@@ -1,0 +1,425 @@
+// Ce qui donne envie de rejouer : le rival, l'humeur des supporters, la carte de récompense après chaque match,
+// les petites histoires à deux choix, les records, les légendes du club et les trophées.
+
+import { CUP_PRIZE, CUP_ROUND_NAMES, CUP_ROUNDS } from './cup';
+import { fanFactor, fmtMoney, removePlayer, round1, scale, SQUAD_MIN, ticketIncome, valueOf, wageOf } from './economy';
+import type { MatchResult } from './match';
+import { hashSeed, makeRng, pick, rnd, shuffle, type Rng } from './rng';
+import { ovr, stars } from './ratings';
+import type { Game, Player, Pos, Reward, SeasonSummary, StatKey, Story } from './types';
+import { ROUNDS } from './world';
+
+const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
+const MAIN_STAT: Record<Pos, StatKey> = { G: 'def', D: 'def', M: 'att', A: 'att' };
+const clampFans = (x: number): number => Math.max(0, Math.min(100, Math.round(x)));
+const squad = (g: Game): Player[] => g.players.filter((p) => p.clubId === g.userClubId);
+const full = (p: Player): string => `${p.first} ${p.last}`;
+
+// ---------- Trophées ----------
+
+export interface Badge {
+  id: string;
+  title: string;
+  text: string;
+}
+
+export const BADGES: Badge[] = [
+  { id: 'first_win', title: 'Première victoire', text: 'Gagner un match.' },
+  { id: 'streak3', title: 'Sur la lancée', text: 'Gagner 3 matchs de suite.' },
+  { id: 'streak5', title: 'Rouleau compresseur', text: 'Gagner 5 matchs de suite.' },
+  { id: 'unbeaten10', title: 'Invincibles', text: 'Rester 10 matchs sans défaite.' },
+  { id: 'thrash', title: 'Carton', text: "Gagner avec 4 buts d'écart ou plus." },
+  { id: 'derby', title: 'Maître du derby', text: 'Battre ton rival.' },
+  { id: 'scorer', title: 'Buteur en série', text: 'Avoir un joueur à 12 buts dans une saison.' },
+  { id: 'gem', title: 'Pépite', text: 'Révéler un joueur au potentiel de 4 étoiles ou plus.' },
+  { id: 'fans', title: 'Idole du public', text: 'Faire monter les supporters à 90.' },
+  { id: 'rich', title: 'Trésor de guerre', text: 'Avoir 300 k€ en caisse.' },
+  { id: 'builder', title: 'Bâtisseur', text: 'Amener un bâtiment au niveau 5.' },
+  { id: 'giant', title: 'Coupeur de têtes', text: "Éliminer en coupe un club d'une division supérieure." },
+  { id: 'cup', title: 'Vainqueur de la Coupe', text: 'Remporter la Coupe.' },
+  { id: 'promo', title: 'Montée', text: 'Monter en division supérieure.' },
+  { id: 'champion', title: 'Champion', text: 'Finir premier de ta division.' },
+  { id: 'elite', title: "Parmi l'élite", text: 'Atteindre la Division 1.' },
+  { id: 'top', title: 'Sur le toit du pays', text: 'Être champion de Division 1.' },
+];
+
+function unlock(g: Game, id: string, fresh: string[]): void {
+  if (g.badges.includes(id)) return;
+  g.badges.push(id);
+  const b = BADGES.find((x) => x.id === id);
+  if (b) fresh.push(b.title);
+}
+
+function announce(g: Game, fresh: string[]): void {
+  if (fresh.length === 0) return;
+  const text = `Trophée débloqué : ${fresh.join(', ')} !`;
+  g.notice = g.notice ? `${g.notice} ${text}` : text;
+}
+
+// ---------- Rival ----------
+
+/** Le rival : le club de ta division dont le niveau est le plus proche du tien. */
+export function pickRival(g: Game): number {
+  const me = g.clubs[g.userClubId];
+  const level = (clubId: number): number => {
+    const ps = g.players.filter((p) => p.clubId === clubId);
+    return ps.reduce((s, p) => s + ovr(p), 0) / Math.max(1, ps.length);
+  };
+  const mine = level(me.id);
+  const others = g.clubs.filter((c) => c.division === me.division && c.id !== me.id);
+  others.sort((a, b) => Math.abs(level(a.id) - mine) - Math.abs(level(b.id) - mine) || a.id - b.id);
+  return others[0]?.id ?? -1;
+}
+
+/** À appeler au début d'une carrière, après le choix du club. */
+export function initHooks(g: Game): void {
+  g.rivalId = g.userClubId >= 0 ? pickRival(g) : -1;
+  g.fans = 50;
+  g.rewards = null;
+  g.story = null;
+  g.nextBoost = null;
+  g.legends = [];
+  g.records = { bigWin: null, streak: 0, bestStreak: 0, unbeaten: 0, bestUnbeaten: 0, wins: 0, played: 0 };
+  g.badges = [];
+}
+
+// ---------- Cartes de récompense ----------
+
+function makeRewards(g: Game, rng: Rng, won: boolean): Reward[] {
+  const S = scale(g);
+  const mine = squad(g);
+  const makers: (() => Reward | null)[] = [
+    () => {
+      const amount = Math.round((won ? 5 : 3.5) * S + rnd(rng) * 2 * S);
+      return { kind: 'cash', title: 'Sponsor local', text: `Un commerçant du coin signe un chèque : +${fmtMoney(amount)}.`, amount };
+    },
+    () => {
+      const cands = mine.filter((p) => !p.fire && p.pos !== 'G');
+      if (cands.length === 0) return null;
+      const p = pick(rng, cands);
+      return { kind: 'fire', title: 'Joueur en feu', text: `${full(p)} marche sur l'eau : niveau +4 pendant 3 matchs.`, playerIds: [p.id] };
+    },
+    () => {
+      const cands = shuffle(rng, mine.filter((p) => ovr(p) < p.pot)).slice(0, 3);
+      if (cands.length === 0) return null;
+      return {
+        kind: 'camp', title: 'Stage de préparation',
+        text: `${cands.map((p) => p.last).join(', ')} : +1 dans leur note principale, pour toujours.`,
+        playerIds: cands.map((p) => p.id),
+      };
+    },
+    () => ({ kind: 'fans', title: 'Portes ouvertes', text: 'Les supporters viennent voir un entraînement : humeur +8, donc plus de recettes au stade.', amount: 8 }),
+    () => {
+      const cands = [...mine, ...g.youth].filter((p) => p.hidden !== undefined);
+      if (cands.length === 0) return null;
+      const p = pick(rng, cands);
+      return { kind: 'scout', title: 'Rapport du recruteur', text: `Le vrai potentiel de ${full(p)} t'est révélé tout de suite.`, playerIds: [p.id] };
+    },
+    () =>
+      g.market.length === 0
+        ? null
+        : { kind: 'discount', title: 'Recruteur malin', text: "−25 % sur tous les joueurs du marché, jusqu'au prochain match." },
+    () => {
+      const cands = mine.filter((p) => p.age <= 28);
+      if (cands.length === 0) return null;
+      const p = pick(rng, cands);
+      const stat = pick(rng, ['att', 'def', 'phy', 'men'] as StatKey[]);
+      return { kind: 'drill', title: 'Travail spécifique', text: `${full(p)} gagne +2 en ${STAT_LABEL[stat]}, pour toujours.`, playerIds: [p.id], stat };
+    },
+  ];
+  const out: Reward[] = [];
+  for (const make of shuffle(rng, makers)) {
+    const r = make();
+    if (r) out.push(r);
+    if (out.length === 3) break;
+  }
+  return out;
+}
+
+export function applyReward(g: Game, index: number): boolean {
+  const r = g.rewards?.[index];
+  if (!r) return false;
+  const players = [...g.players, ...g.youth].filter((p) => r.playerIds?.includes(p.id));
+  switch (r.kind) {
+    case 'cash':
+      g.cash = round1(g.cash + (r.amount ?? 0));
+      break;
+    case 'fire':
+      for (const p of players) p.fire = 3;
+      break;
+    case 'camp':
+      for (const p of players) p[MAIN_STAT[p.pos]] = Math.min(99, p[MAIN_STAT[p.pos]] + 1);
+      break;
+    case 'fans':
+      g.fans = clampFans(g.fans + (r.amount ?? 0));
+      break;
+    case 'scout':
+      for (const p of players) delete p.hidden;
+      break;
+    case 'discount':
+      for (const l of g.market) l.price = Math.max(1, Math.round(l.price * 0.75));
+      break;
+    case 'drill':
+      for (const p of players) if (r.stat) p[r.stat] = Math.min(99, p[r.stat] + 2);
+      break;
+  }
+  g.rewards = null;
+  return true;
+}
+
+// ---------- Petites histoires ----------
+
+function makeStory(g: Game, rng: Rng): Story | null {
+  const S = scale(g);
+  const mine = squad(g);
+  const kinds: Story['id'][] = ['press', 'friendly', 'bonus', 'patron'];
+  if (mine.length > SQUAD_MIN) kinds.push('star');
+  const id = pick(rng, kinds);
+  switch (id) {
+    case 'star': {
+      const p = [...mine].sort((a, b) => valueOf(b) - valueOf(a))[0];
+      const amount = Math.round(valueOf(p) * 1.15);
+      const cost = round1(wageOf(p) * 8);
+      return {
+        id, playerId: p.id, amount, cost,
+        title: 'La star veut partir',
+        text: `${full(p)} a reçu un appel d'un club plus huppé. Il vient te voir dans ton bureau.`,
+        a: { label: 'Le retenir', detail: `Tu lui verses une prime de ${fmtMoney(cost)}. Il reste, et joue en feu (niveau +4) pendant 3 matchs.` },
+        b: { label: 'Le laisser partir', detail: `Il part tout de suite pour ${fmtMoney(amount)}, plus que sa valeur.` },
+      };
+    }
+    case 'press':
+      return {
+        id,
+        title: 'Un journaliste provoque',
+        text: "« Votre équipe a-t-elle vraiment le niveau ? » La question fuse en conférence de presse.",
+        a: { label: 'Répondre du tac au tac', detail: "Supporters +6. Mais l'adversaire sera remonté : ta défense −5 % au prochain match." },
+        b: { label: 'Botter en touche', detail: 'Supporters −2. Aucun autre effet.' },
+      };
+    case 'friendly': {
+      const amount = Math.round(5 * S);
+      return {
+        id, amount,
+        title: 'Un match amical bien payé',
+        text: 'Un sponsor propose un match de gala en milieu de semaine.',
+        a: { label: "Accepter l'invitation", detail: `+${fmtMoney(amount)}. Mais tes joueurs seront fatigués : attaque −5 % au prochain match.` },
+        b: { label: 'Refuser poliment', detail: 'Tes joueurs restent frais : contrôle du jeu +4 % au prochain match.' },
+      };
+    }
+    case 'bonus': {
+      const cost = Math.round(3 * S);
+      return {
+        id, cost,
+        title: 'Le capitaine réclame une prime',
+        text: 'Avant le prochain match, le vestiaire demande une prime de victoire.',
+        a: { label: 'Payer la prime', detail: `−${fmtMoney(cost)}. Équipe motivée : attaque +6 % au prochain match.` },
+        b: { label: 'Refuser', detail: 'Vestiaire déçu : défense −3 % au prochain match.' },
+      };
+    }
+    default: {
+      const amount = Math.round(12 * S);
+      return {
+        id: 'patron', amount,
+        title: 'Un mécène encombrant',
+        text: 'Un riche homme d’affaires veut mettre de l’argent dans le club… à condition de rebaptiser le stade à son nom.',
+        a: { label: 'Accepter son argent', detail: `+${fmtMoney(amount)}. Les supporters détestent l'idée : humeur −10.` },
+        b: { label: "Refuser l'offre", detail: 'Les supporters applaudissent : humeur +5.' },
+      };
+    }
+  }
+}
+
+export function answerStory(g: Game, choice: 'a' | 'b'): boolean {
+  const s = g.story;
+  if (!s) return false;
+  const yes = choice === 'a';
+  switch (s.id) {
+    case 'star': {
+      const p = g.players.find((x) => x.id === s.playerId);
+      if (!p) break;
+      if (yes) {
+        g.cash = round1(g.cash - (s.cost ?? 0));
+        p.fire = 3;
+      } else {
+        g.cash = round1(g.cash + (s.amount ?? 0));
+        g.notice = `${full(p)} quitte le club pour ${fmtMoney(s.amount ?? 0)}.`;
+        removePlayer(g, p.id);
+      }
+      break;
+    }
+    case 'press':
+      if (yes) {
+        g.fans = clampFans(g.fans + 6);
+        g.nextBoost = { att: 1, def: 0.95, ctl: 1, label: 'Adversaire remonté : défense −5 %' };
+      } else g.fans = clampFans(g.fans - 2);
+      break;
+    case 'friendly':
+      if (yes) {
+        g.cash = round1(g.cash + (s.amount ?? 0));
+        g.nextBoost = { att: 0.95, def: 1, ctl: 1, label: 'Joueurs fatigués : attaque −5 %' };
+      } else g.nextBoost = { att: 1, def: 1, ctl: 1.04, label: 'Joueurs frais : contrôle du jeu +4 %' };
+      break;
+    case 'bonus':
+      if (yes) {
+        g.cash = round1(g.cash - (s.cost ?? 0));
+        g.nextBoost = { att: 1.06, def: 1, ctl: 1, label: 'Équipe motivée : attaque +6 %' };
+      } else g.nextBoost = { att: 1, def: 0.97, ctl: 1, label: 'Vestiaire déçu : défense −3 %' };
+      break;
+    case 'patron':
+      if (yes) {
+        g.cash = round1(g.cash + (s.amount ?? 0));
+        g.fans = clampFans(g.fans - 10);
+      } else g.fans = clampFans(g.fans + 5);
+      break;
+  }
+  g.story = null;
+  return true;
+}
+
+// ---------- Après chaque journée ----------
+
+const NEXT_ROUND = ['', 'les seizièmes de finale', 'les huitièmes de finale', 'les quarts de finale', 'les demi-finales', 'la finale'];
+
+/**
+ * Après un match du joueur, en championnat ou en coupe : met à jour supporters, records, légendes et trophées,
+ * puis prépare les cartes de récompense et, en championnat, une éventuelle histoire.
+ */
+export function hooksAfterRound(
+  g: Game,
+  f: { home: number; away: number; hg: number | null; ag: number | null },
+  result: MatchResult,
+  cup?: { round: number; qualified: boolean },
+): void {
+  if (g.userClubId < 0 || f.hg === null || f.ag === null) return;
+  const rng = makeRng(hashSeed(g.seed, g.season, g.round, cup ? 6161 + cup.round : 5151));
+  const side = f.home === g.userClubId ? 0 : 1;
+  const mine = side === 0 ? f.hg : f.ag;
+  const theirs = side === 0 ? f.ag : f.hg;
+  const oppId = side === 0 ? f.away : f.home;
+  const derby = oppId === g.rivalId;
+  const fresh: string[] = [];
+
+  // Supporters : un derby compte double.
+  const mood = mine > theirs ? 3 : mine < theirs ? -3 : 0;
+  g.fans = clampFans(g.fans + mood * (derby ? 2 : 1));
+
+  // Records
+  const rec = g.records;
+  rec.played++;
+  if (mine > theirs) {
+    rec.wins++;
+    rec.streak++;
+    rec.bestStreak = Math.max(rec.bestStreak, rec.streak);
+  } else rec.streak = 0;
+  if (mine >= theirs) {
+    rec.unbeaten++;
+    rec.bestUnbeaten = Math.max(rec.bestUnbeaten, rec.unbeaten);
+  } else rec.unbeaten = 0;
+  const margin = mine - theirs;
+  if (margin > (rec.bigWin?.margin ?? 0)) {
+    rec.bigWin = { margin, text: `${mine} à ${theirs} contre ${g.clubs[oppId].name} (saison ${g.season})` };
+  }
+
+  // Légendes : chaque match et chaque but restent dans l'histoire du club.
+  const byId = new Map(g.players.map((p) => [p.id, p]));
+  const legend = (p: Player) => {
+    let l = g.legends.find((x) => x.id === p.id);
+    if (!l) {
+      l = { id: p.id, name: full(p), goals: 0, apps: 0 };
+      g.legends.push(l);
+    }
+    return l;
+  };
+  for (const id of result.played) {
+    const p = byId.get(id);
+    if (p && p.clubId === g.userClubId) legend(p).apps++;
+  }
+  for (const s of result.scorers) {
+    const p = byId.get(s.playerId);
+    if (p && s.side === side && p.clubId === g.userClubId) legend(p).goals++;
+  }
+
+  // Joueurs en feu : un match de moins.
+  for (const p of squad(g)) {
+    if (!p.fire) continue;
+    p.fire--;
+    if (p.fire <= 0) delete p.fire;
+  }
+
+  // Trophées
+  if (mine > theirs) unlock(g, 'first_win', fresh);
+  if (rec.streak >= 3) unlock(g, 'streak3', fresh);
+  if (rec.streak >= 5) unlock(g, 'streak5', fresh);
+  if (rec.unbeaten >= 10) unlock(g, 'unbeaten10', fresh);
+  if (margin >= 4) unlock(g, 'thrash', fresh);
+  if (derby && mine > theirs) unlock(g, 'derby', fresh);
+  if (squad(g).some((p) => p.goals >= 12)) unlock(g, 'scorer', fresh);
+  if (g.report?.revealed.some((id) => stars(byId.get(id)?.pot ?? 0) >= 4)) unlock(g, 'gem', fresh);
+
+  // Coupe : recette du match, prime de qualification, et un exploit qui enflamme les supporters.
+  if (cup) {
+    const opp = g.clubs[oppId];
+    const tickets = side === 0 ? Math.round(ticketIncome(g, g.buildings.stade) * fanFactor(g)) : 0;
+    if (cup.qualified) {
+      const prize = CUP_PRIZE[cup.round];
+      const giant = opp.division < g.clubs[g.userClubId].division;
+      g.cash = round1(g.cash + prize + tickets);
+      g.fans = clampFans(g.fans + 2 + (giant ? 4 : 0));
+      if (giant) unlock(g, 'giant', fresh);
+      if (cup.round === CUP_ROUNDS - 1) {
+        g.cupWins.push(g.season);
+        unlock(g, 'cup', fresh);
+        g.notice = `Tu remportes la Coupe ! Prime : ${fmtMoney(prize)}.`;
+      } else {
+        g.notice = `Coupe : tu es qualifié pour ${NEXT_ROUND[cup.round + 1]}${giant ? ", en éliminant un club d'une division supérieure" : ''}. Prime : ${fmtMoney(prize)}.`;
+      }
+    } else {
+      g.cash = round1(g.cash + tickets);
+      g.fans = clampFans(g.fans - 2);
+      g.notice = `Coupe : tu es éliminé en ${CUP_ROUND_NAMES[cup.round].toLowerCase()} par ${opp.name}.`;
+    }
+  }
+  checkBadges(g, fresh);
+  announce(g, fresh);
+
+  // La suite : 3 cartes à choisir, et parfois une histoire. Rien après la dernière journée.
+  const last = !cup && g.round >= ROUNDS - 1;
+  g.nextBoost = null;
+  g.rewards = last ? null : makeRewards(g, rng, cup ? cup.qualified : mine > theirs);
+  if (!cup) g.story = !last && rnd(rng) < 0.28 ? makeStory(g, rng) : null;
+}
+
+/** Les trophées qui dépendent de l'état du club, pas d'un match. */
+function checkBadges(g: Game, fresh: string[]): void {
+  if (g.fans >= 90) unlock(g, 'fans', fresh);
+  if (g.cash >= 300) unlock(g, 'rich', fresh);
+  if (Object.values(g.buildings).some((l) => l >= 5)) unlock(g, 'builder', fresh);
+}
+
+/** À appeler après une action du joueur (achat, vente, amélioration) : un trophée a pu se débloquer. */
+export function refreshBadges(g: Game): void {
+  const fresh: string[] = [];
+  checkBadges(g, fresh);
+  announce(g, fresh);
+}
+
+/** Fin de saison, une fois les montées et descentes faites : trophées de saison et, si besoin, nouveau rival. */
+export function hooksSeasonEnd(g: Game, summary: SeasonSummary): void {
+  if (g.userClubId < 0) return;
+  const fresh: string[] = [];
+  const division = g.clubs[g.userClubId].division;
+  if (division < summary.division) unlock(g, 'promo', fresh);
+  if (summary.outcome === 'champion') unlock(g, 'champion', fresh);
+  if (division === 0) unlock(g, 'elite', fresh);
+  if (summary.outcome === 'champion' && summary.division === 0) unlock(g, 'top', fresh);
+  announce(g, fresh);
+
+  g.rewards = null;
+  g.story = null;
+  g.nextBoost = null;
+  for (const p of squad(g)) delete p.fire;
+  if (g.rivalId < 0 || g.clubs[g.rivalId].division !== division) {
+    g.rivalId = pickRival(g);
+    if (g.rivalId >= 0) g.notice = `${g.notice ? g.notice + ' ' : ''}Nouveau rival cette saison : ${g.clubs[g.rivalId].name}.`;
+  }
+}

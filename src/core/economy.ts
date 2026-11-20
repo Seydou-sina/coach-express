@@ -1,0 +1,350 @@
+// L'économie du club du joueur : caisse, valeur des joueurs, bâtiments, marché, jeunes, offres.
+// Tous les montants sont en milliers d'euros (k€).
+
+import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from './rng';
+import { ovr } from './ratings';
+import type { BuildingKey, Fixture, Game, Player, Pos, StaffKey, StatKey } from './types';
+import { DIV_BASE, makePlayer } from './world';
+
+export const SQUAD_MAX = 24;
+export const SQUAD_MIN = 15;
+export const MAX_LEVEL = 5;
+export const START_CASH = 50;
+/** Matchs à jouer pour que le potentiel d'un joueur soit connu avec précision. */
+export const REVEAL_APPS = 5;
+
+/** Les revenus grandissent avec la division : Division 1, 2, 3, 4. */
+const DIV_SCALE = [6, 3.2, 1.8, 1];
+/** Prix pour passer du niveau N au niveau N+1. */
+const UPGRADE_COST = [0, 30, 70, 150, 300];
+/** Recette d'un match à domicile en Division 4, selon le niveau du stade. */
+const TICKETS = [6, 9, 13, 18, 24];
+/** Vitesse de progression des joueurs selon le niveau du centre d'entraînement. */
+const TRAINING = [1, 1.2, 1.4, 1.6, 1.8];
+const UPKEEP_PER_LEVEL = 0.3;
+
+export const BUILDING_KEYS: BuildingKey[] = ['stade', 'entrainement', 'formation'];
+export const BUILDING_LABEL: Record<BuildingKey, string> = {
+  stade: 'Stade',
+  entrainement: "Centre d'entraînement",
+  formation: 'Centre de formation',
+};
+
+export const round1 = (x: number): number => Math.round(x * 10) / 10;
+const squad = (g: Game): Player[] => g.players.filter((p) => p.clubId === g.userClubId);
+/** Les montants grandissent avec la division du joueur. */
+export const scale = (g: Game): number => DIV_SCALE[g.clubs[g.userClubId].division];
+/** Les supporters contents remplissent le stade : de −25 % à +25 % de recettes. */
+export const fanFactor = (g: Game): number => 0.75 + (0.5 * g.fans) / 100;
+
+/** Ce que rapporte un bâtiment à un niveau donné, dit en clair. */
+export function buildingEffect(g: Game, key: BuildingKey, level: number): string {
+  if (key === 'stade') return `${fmtMoney(ticketIncome(g, level))} par match à domicile`;
+  if (key === 'entrainement') return `Progression des joueurs ×${TRAINING[level - 1].toLocaleString('fr-FR')}`;
+  return `Jeunes de niveau ${youthLevel(g, level)} environ, potentiel ${level >= 4 ? 'très élevé' : level >= 2 ? 'élevé' : 'correct'}`;
+}
+
+export const upgradeCost = (level: number): number => (level >= MAX_LEVEL ? Infinity : UPGRADE_COST[level]);
+
+// ---------- Staff ----------
+
+export const STAFF_KEYS: StaffKey[] = ['adjoint', 'recruteur', 'kine'];
+export const STAFF_LABEL: Record<StaffKey, string> = { adjoint: 'Entraîneur adjoint', recruteur: 'Recruteur', kine: 'Kinésithérapeute' };
+export const STAFF_MAX = 3;
+/** Prix pour recruter (niveau 1) puis promouvoir (niveaux 2 et 3). */
+const STAFF_COST = [20, 50, 110];
+/** Salaire par journée selon le niveau. */
+const STAFF_WAGE = [0, 0.5, 1, 1.8];
+
+export const staffCost = (level: number): number => (level >= STAFF_MAX ? Infinity : STAFF_COST[level]);
+export const staffWage = (level: number): number => STAFF_WAGE[level] ?? 0;
+export const staffWages = (g: Game): number => round1(STAFF_KEYS.reduce((s, k) => s + staffWage(g.staff[k]), 0));
+/** L'adjoint améliore le contrôle du jeu en match. */
+export const adjointBoost = (g: Game): number => 1 + 0.015 * g.staff.adjoint;
+/** Le kiné ralentit la fatigue en match. */
+export const kineDrain = (g: Game): number => 1 - 0.08 * g.staff.kine;
+/** Le recruteur fait baisser les prix du marché. */
+const marketDiscount = (g: Game): number => 1 - 0.05 * g.staff.recruteur;
+
+export function staffEffect(key: StaffKey, level: number): string {
+  if (level <= 0) return 'Poste vacant.';
+  if (key === 'adjoint') return `Contrôle du jeu +${(1.5 * level).toLocaleString('fr-FR')} % à chaque match.`;
+  if (key === 'kine') return `Tes joueurs se fatiguent ${8 * level} % moins vite en match.`;
+  return `Potentiel exact des joueurs du marché et des jeunes. Prix du marché −${5 * level} %.`;
+}
+
+export function hireStaff(g: Game, key: StaffKey): boolean {
+  const cost = staffCost(g.staff[key]);
+  if (g.cash < cost) return false;
+  g.cash = round1(g.cash - cost);
+  g.staff[key]++;
+  // Un recruteur donne tout de suite le vrai potentiel des joueurs en vue.
+  if (key === 'recruteur') for (const p of [...g.market.map((l) => l.player), ...g.youth]) delete p.hidden;
+  return true;
+}
+
+export const ticketIncome = (g: Game, level: number): number => Math.round(TICKETS[level - 1] * Math.pow(scale(g), 0.6));
+const youthLevel = (g: Game, level: number): number => DIV_BASE[g.clubs[g.userClubId].division] - 10 + 2 * level;
+
+export function fmtMoney(k: number): string {
+  const abs = Math.abs(k);
+  if (abs >= 1000) return `${(k / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} M€`;
+  return `${k.toLocaleString('fr-FR', { maximumFractionDigits: abs >= 100 ? 0 : 1 })} k€`;
+}
+
+const baseValue = (level: number): number => 10 * Math.pow(1.09, level - 40);
+
+/** Valeur d'un joueur : son niveau, son âge, et la marge de progression qu'on lui prête. */
+export function valueOf(p: Player): number {
+  const o = ovr(p);
+  const age = p.age <= 21 ? 1.3 : p.age <= 25 ? 1.15 : p.age <= 29 ? 1 : p.age <= 31 ? 0.75 : 0.5;
+  // Tant que le potentiel est caché, la valeur suit l'estimation des recruteurs, pas la vérité.
+  const room = p.age <= 26 ? Math.max(0, p.pot + (p.hidden ?? 0) - o) : 0;
+  return Math.max(1, Math.round(baseValue(o) * age * (1 + room * 0.03)));
+}
+
+/** Salaire versé à chaque journée. */
+export const wageOf = (p: Player): number => round1(baseValue(ovr(p)) * 0.02);
+export const wageBill = (g: Game): number => round1(squad(g).reduce((s, p) => s + wageOf(p), 0));
+/** Ce que coûtent les bâtiments et le staff à chaque journée. */
+export const upkeep = (g: Game): number =>
+  round1(UPKEEP_PER_LEVEL * BUILDING_KEYS.reduce((s, k) => s + g.buildings[k] - 1, 0) + staffWages(g));
+
+/** Prime de fin de saison selon la place au classement. */
+export const seasonPrize = (g: Game, position: number): number => Math.round((11 - position) * 4 * scale(g));
+
+// ---------- Progression des joueurs ----------
+
+const STATS: StatKey[] = ['att', 'def', 'phy', 'men'];
+/** Les notes qui progressent le plus à chaque poste (attaque, défense, physique, mental). */
+const GROW: Record<Pos, number[]> = {
+  G: [0, 6, 1, 3],
+  D: [0.5, 6, 2.5, 1.5],
+  M: [3, 3, 2, 2],
+  A: [6, 0.3, 2.5, 1.5],
+};
+
+/**
+ * Après chaque journée, les joueurs qui ont encore une marge peuvent gagner un point dans une note.
+ * Les jeunes progressent vite, ceux qui ont joué deux fois plus que les autres.
+ */
+function train(g: Game, played: Set<number>, rng: Rng): { playerId: number; stat: StatKey }[] {
+  const mine = g.userClubId >= 0 ? TRAINING[g.buildings.entrainement - 1] : 1;
+  const gains: { playerId: number; stat: StatKey }[] = [];
+  for (const p of g.players) {
+    if (p.age > 28 || ovr(p) >= p.pot) continue;
+    let chance = p.age <= 23 ? 0.33 : 0.1;
+    if (!played.has(p.id)) chance *= 0.5;
+    if (p.clubId === g.userClubId) chance *= mine;
+    if (rnd(rng) >= chance) continue;
+    const stat = STATS[weighted(rng, GROW[p.pos])];
+    if (p[stat] >= 99) continue;
+    p[stat]++;
+    if (p.clubId === g.userClubId) gains.push({ playerId: p.id, stat });
+  }
+  return gains;
+}
+
+// ---------- Marché, jeunes, offres ----------
+
+const MARKET_POS: Pos[] = ['G', 'D', 'D', 'D', 'M', 'M', 'M', 'A', 'A', 'A'];
+
+/** Six joueurs à vendre, renouvelés à chaque journée. */
+export function refreshMarket(g: Game, rng: Rng): void {
+  const div = g.clubs[g.userClubId].division;
+  const fixed: Pos[] = ['D', 'M', 'A'];
+  g.market = Array.from({ length: 6 }, (_, i) => {
+    const age = rint(rng, 17, 31);
+    const pos = fixed[i] ?? pick(rng, MARKET_POS);
+    const p = makePlayer(rng, g.nextPlayerId++, -1, pos, DIV_BASE[div] + 1 + gauss(rng) * 5, age);
+    const noise = rint(rng, -5, 5);
+    if (age <= 23 && g.staff.recruteur === 0) p.hidden = noise;
+    return { player: p, price: Math.max(1, Math.round(valueOf(p) * (0.9 + rnd(rng) * 0.4) * marketDiscount(g))) };
+  });
+}
+
+/** Trois jeunes sortent du centre de formation. Leur potentiel n'est connu qu'à peu près. */
+export function makeYouth(g: Game, rng: Rng): void {
+  const L = g.buildings.formation;
+  g.youth = Array.from({ length: 3 }, () => {
+    // makePlayer retire 6 points de niveau aux très jeunes joueurs : on vise donc 6 points plus haut.
+    const p = makePlayer(rng, g.nextPlayerId++, -1, pick(rng, MARKET_POS), youthLevel(g, L) + 6 + gauss(rng) * 3, rint(rng, 16, 18));
+    p.pot = Math.min(95, ovr(p) + rint(rng, 4 + 2 * L, 12 + 4 * L));
+    const noise = rint(rng, -5, 5);
+    if (g.staff.recruteur === 0) p.hidden = noise;
+    return p;
+  });
+}
+
+/** De temps en temps, un autre club fait une offre pour l'un de tes joueurs. */
+function maybeOffer(g: Game, rng: Rng): void {
+  g.offer = null;
+  const mine = squad(g);
+  if (mine.length <= SQUAD_MIN || rnd(rng) > 0.3) return;
+  const target = mine[weighted(rng, mine.map((p) => Math.max(1, ovr(p) - 30)))];
+  const div = g.clubs[g.userClubId].division;
+  const bidders = g.clubs.filter((c) => c.id !== g.userClubId && c.division <= div && c.division >= div - 1);
+  if (bidders.length === 0) return;
+  g.offer = {
+    playerId: target.id,
+    clubId: pick(rng, bidders).id,
+    amount: Math.round(valueOf(target) * (0.85 + rnd(rng) * 0.5)),
+    countered: false,
+  };
+}
+
+export function removePlayer(g: Game, playerId: number): void {
+  g.players = g.players.filter((p) => p.id !== playerId);
+  const club = g.clubs[g.userClubId];
+  // Si le joueur était titulaire, la composition sera refaite automatiquement.
+  if (club.lineup.includes(playerId)) club.lineup = [];
+  if (g.offer?.playerId === playerId) g.offer = null;
+}
+
+// ---------- Actions du joueur (elles renvoient false si elles sont impossibles) ----------
+
+/** Lance la carrière : le joueur prend un club, avec une caisse de départ, un marché et trois jeunes. */
+export function initCareer(g: Game, clubId: number): void {
+  g.userClubId = clubId;
+  g.cash = START_CASH;
+  g.buildings = { stade: 1, entrainement: 1, formation: 1 };
+  g.staff = { adjoint: 0, recruteur: 0, kine: 0 };
+  g.offer = null;
+  g.report = null;
+  g.notice = null;
+  const rng = makeRng(hashSeed(g.seed, clubId, 808));
+  refreshMarket(g, rng);
+  makeYouth(g, rng);
+}
+
+export function buyListing(g: Game, index: number): boolean {
+  const l = g.market[index];
+  if (!l || g.cash < l.price || squad(g).length >= SQUAD_MAX) return false;
+  g.cash = round1(g.cash - l.price);
+  g.players.push({ ...l.player, clubId: g.userClubId });
+  g.market.splice(index, 1);
+  return true;
+}
+
+export function signYouth(g: Game, index: number): boolean {
+  const p = g.youth[index];
+  if (!p || squad(g).length >= SQUAD_MAX) return false;
+  g.players.push({ ...p, clubId: g.userClubId });
+  g.youth.splice(index, 1);
+  return true;
+}
+
+/** Vente immédiate : le joueur part tout de suite, mais à 60 % de sa valeur. */
+export const quickSalePrice = (p: Player): number => Math.max(1, Math.round(valueOf(p) * 0.6));
+
+export function sellNow(g: Game, playerId: number): boolean {
+  const p = g.players.find((x) => x.id === playerId && x.clubId === g.userClubId);
+  if (!p || squad(g).length <= SQUAD_MIN) return false;
+  g.cash = round1(g.cash + quickSalePrice(p));
+  removePlayer(g, playerId);
+  return true;
+}
+
+export function answerOffer(g: Game, answer: 'accept' | 'refuse' | 'counter'): boolean {
+  const o = g.offer;
+  if (!o) return false;
+  const p = g.players.find((x) => x.id === o.playerId);
+  const bidder = g.clubs[o.clubId].name;
+  if (answer === 'refuse' || !p) {
+    g.offer = null;
+    return true;
+  }
+  if (answer === 'accept') {
+    if (squad(g).length <= SQUAD_MIN) return false;
+    g.cash = round1(g.cash + o.amount);
+    g.notice = `${p.first} ${p.last} rejoint ${bidder} pour ${fmtMoney(o.amount)}.`;
+    removePlayer(g, p.id);
+    g.offer = null;
+    return true;
+  }
+  if (o.countered) return false;
+  // Demander plus : une fois sur deux le club monte de 20 %, sinon il retire son offre.
+  const rng = makeRng(hashSeed(g.seed, g.season, g.round, p.id, 606));
+  if (rnd(rng) < 0.5) {
+    g.offer = { ...o, amount: Math.round(o.amount * 1.2), countered: true };
+  } else {
+    g.offer = null;
+    g.notice = `${bidder} refuse de monter et retire son offre pour ${p.first} ${p.last}.`;
+  }
+  return true;
+}
+
+export function upgradeBuilding(g: Game, key: BuildingKey): boolean {
+  const cost = upgradeCost(g.buildings[key]);
+  if (g.cash < cost) return false;
+  g.cash = round1(g.cash - cost);
+  g.buildings[key]++;
+  return true;
+}
+
+// ---------- Appelé par la saison ----------
+
+/**
+ * Après chaque journée : les joueurs progressent, puis, pour le club du joueur,
+ * on passe à la caisse, on renouvelle le marché et une offre peut arriver.
+ */
+export function afterRound(g: Game, played: Set<number>, f: Fixture | null): void {
+  const rng = makeRng(hashSeed(g.seed, g.season, g.round, 4242));
+  const gains = train(g, played, rng);
+  if (g.userClubId < 0 || !f || f.hg === null || f.ag === null) return;
+
+  const home = f.home === g.userClubId;
+  const mine = home ? f.hg : f.ag;
+  const theirs = home ? f.ag : f.hg;
+  const S = scale(g);
+  const tickets = home ? Math.round(ticketIncome(g, g.buildings.stade) * fanFactor(g)) : 0;
+  const sponsor = Math.round(7 * S);
+  // La prime de résultat est doublée dans un derby.
+  const derby = f.home === g.rivalId || f.away === g.rivalId ? 2 : 1;
+  const bonus = round1((mine > theirs ? 2.5 * S : mine === theirs ? 1 * S : 0) * derby);
+  const wages = wageBill(g);
+  const cost = upkeep(g);
+  g.cash = round1(g.cash + tickets + sponsor + bonus - wages - cost);
+
+  const revealed: number[] = [];
+  for (const p of squad(g)) {
+    if (p.hidden !== undefined && p.apps >= REVEAL_APPS) {
+      delete p.hidden;
+      revealed.push(p.id);
+    }
+  }
+
+  g.report = { season: g.season, round: g.round, tickets, sponsor, bonus, wages, upkeep: cost, gains, revealed };
+  g.notice = null;
+  refreshMarket(g, rng);
+  maybeOffer(g, rng);
+}
+
+/**
+ * À la fin de la saison, avant le vieillissement des joueurs : prime de classement,
+ * et vente forcée si la caisse est dans le rouge.
+ */
+export function seasonMoney(g: Game, position: number): void {
+  if (g.userClubId < 0) return;
+  const prize = seasonPrize(g, position);
+  g.cash = round1(g.cash + prize);
+  const notes = [`Prime de fin de saison : ${fmtMoney(prize)}.`];
+  while (g.cash < 0 && squad(g).length > SQUAD_MIN) {
+    const best = squad(g).sort((a, b) => valueOf(b) - valueOf(a))[0];
+    const price = Math.round(valueOf(best) * 0.8);
+    g.cash = round1(g.cash + price);
+    notes.push(`Caisse dans le rouge : la direction vend ${best.first} ${best.last} pour ${fmtMoney(price)}.`);
+    removePlayer(g, best.id);
+  }
+  g.notice = notes.join(' ');
+  g.offer = null;
+  g.report = null;
+}
+
+/** Au début de la nouvelle saison : nouveaux jeunes et nouveau marché. */
+export function seasonIntake(g: Game): void {
+  if (g.userClubId < 0) return;
+  const rng = makeRng(hashSeed(g.seed, g.season, 909));
+  makeYouth(g, rng);
+  refreshMarket(g, rng);
+}

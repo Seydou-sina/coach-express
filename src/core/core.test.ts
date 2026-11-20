@@ -1,0 +1,586 @@
+import { describe, expect, it } from 'vitest';
+import {
+  answerOffer, buyListing, initCareer, quickSalePrice, sellNow, signYouth, SQUAD_MAX, SQUAD_MIN, START_CASH,
+  hireStaff, staffCost, upgradeBuilding, upgradeCost, upkeep, valueOf, wageBill,
+} from './economy';
+import { answerStory, applyReward, BADGES, hooksAfterRound, pickRival } from './hooks';
+import { CUP_AT, CUP_PRIZE, CUP_ROUNDS, cupDue, cupStatus, tieWinner, userCupTie } from './cup';
+import { completeCupRound, nextUserMatch, completeRound, createUserMatch, endSeason, playerMap, squadOf, standings, startCareer, teamInit, validLineup } from './game';
+import { createMatch, MAX_SUBS, powers, simulate, stepMinute, substitute } from './match';
+import { applyChoice, LATE_MINUTE, nextMoment } from './moments';
+import { makeRng, rnd } from './rng';
+import { autoLineup, FIRE_BONUS, FORMATION_IDS, levelAt, ovr, slotsOf } from './ratings';
+import { roundRobin } from './schedule';
+import { CLUBS_PER_DIV, createWorld, DIVISIONS, ROUNDS } from './world';
+
+describe('hasard', () => {
+  it('donne la même suite pour la même graine', () => {
+    const a = makeRng(42), b = makeRng(42);
+    for (let i = 0; i < 100; i++) expect(rnd(a)).toBe(rnd(b));
+  });
+  it('reste entre 0 et 1', () => {
+    const r = makeRng(7);
+    for (let i = 0; i < 1000; i++) {
+      const x = rnd(r);
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThan(1);
+    }
+  });
+});
+
+describe('calendrier', () => {
+  const ids = Array.from({ length: 10 }, (_, i) => i);
+  const fx = roundRobin(ids, makeRng(1));
+
+  it('compte 18 journées de 5 matchs', () => {
+    expect(fx).toHaveLength(90);
+    for (let r = 0; r < 18; r++) {
+      const round = fx.filter((f) => f.round === r);
+      expect(round).toHaveLength(5);
+      expect(new Set(round.flatMap((f) => [f.home, f.away])).size).toBe(10);
+    }
+  });
+  it('fait jouer chaque paire une fois à domicile et une fois à l’extérieur', () => {
+    for (const a of ids) for (const b of ids) {
+      if (a === b) continue;
+      expect(fx.filter((f) => f.home === a && f.away === b)).toHaveLength(1);
+    }
+  });
+  it('donne 9 matchs à domicile à chaque club', () => {
+    for (const a of ids) expect(fx.filter((f) => f.home === a)).toHaveLength(9);
+  });
+});
+
+describe('monde', () => {
+  const g = createWorld(123);
+  it('crée 40 clubs de 18 joueurs', () => {
+    expect(g.clubs).toHaveLength(DIVISIONS * CLUBS_PER_DIV);
+    for (const c of g.clubs) expect(squadOf(g, c.id)).toHaveLength(18);
+    expect(new Set(g.clubs.map((c) => c.name)).size).toBe(g.clubs.length);
+    expect(new Set(g.clubs.map((c) => c.short)).size).toBe(g.clubs.length);
+    for (const c of g.clubs) expect(new Set(squadOf(g, c.id).map((p) => p.last)).size).toBe(18);
+  });
+  it('est identique pour la même graine', () => {
+    expect(createWorld(123)).toEqual(g);
+  });
+  it('aligne 11 joueurs différents dans chaque formation, gardien dans le but', () => {
+    const squad = squadOf(g, 0);
+    for (const f of FORMATION_IDS) {
+      const l = autoLineup(squad, f);
+      expect(new Set(l).size).toBe(11);
+      expect(l).not.toContain(-1);
+      expect(squad.find((p) => p.id === l[0])!.pos).toBe('G');
+      expect(slotsOf(f)).toHaveLength(11);
+    }
+  });
+});
+
+describe('match', () => {
+  const g = createWorld(555);
+  const pm = playerMap(g);
+  const make = (seed: number) => createMatch(seed, teamInit(g, 30, true), teamInit(g, 31, true));
+
+  it('donne le même résultat pour la même graine', () => {
+    expect(simulate(make(9), pm)).toEqual(simulate(make(9), pm));
+  });
+  it('dure 90 minutes et compte les buts comme les événements', () => {
+    const m = make(10);
+    const r = simulate(m, pm);
+    expect(m.minute).toBe(90);
+    expect(r.scorers.filter((s) => s.side === 0)).toHaveLength(r.hg);
+    expect(r.scorers.filter((s) => s.side === 1)).toHaveLength(r.ag);
+    expect(r.played.length).toBeGreaterThanOrEqual(22);
+  });
+  it('limite les remplacements à 5 et interdit de faire rentrer un joueur sorti', () => {
+    const m = createMatch(11, teamInit(g, 30, false), teamInit(g, 31, true));
+    stepMinute(m, pm);
+    const t = m.teams[0];
+    const firstOut = t.on[10];
+    for (let i = 0; i < MAX_SUBS; i++) expect(substitute(m, 0, t.on[10 - i], t.bench[0], pm)).toBe(true);
+    expect(substitute(m, 0, t.on[1], t.bench[0], pm)).toBe(false);
+    expect(t.off).toContain(firstOut);
+    expect(t.bench).not.toContain(firstOut);
+    expect(new Set(t.on).size).toBe(11);
+  });
+});
+
+describe('saison', () => {
+  it('se joue en entier, puis fait monter et descendre 2 clubs par division', () => {
+    const g = createWorld(77);
+    initCareer(g, 35);
+    const um = createUserMatch(g)!;
+    expect(um.match.teams[um.uf.side].ai).toBe(false);
+    expect(um.match.teams[um.uf.side === 0 ? 1 : 0].ai).toBe(true);
+
+    while (g.round < ROUNDS) completeRound(g);
+    for (let d = 0; d < DIVISIONS; d++) {
+      const t = standings(g, d);
+      expect(t).toHaveLength(10);
+      expect(t.every((r) => r.p === ROUNDS)).toBe(true);
+      expect(t.reduce((s, r) => s + r.gf - r.ga, 0)).toBe(0);
+    }
+    const before = standings(g, 3).map((r) => r.clubId);
+    endSeason(g);
+    expect(g.season).toBe(2);
+    expect(g.round).toBe(0);
+    expect(g.history).toHaveLength(1);
+    for (let d = 0; d < DIVISIONS; d++) expect(g.clubs.filter((c) => c.division === d)).toHaveLength(10);
+    expect(g.clubs[before[0]].division).toBe(2);
+    expect(g.clubs[before[1]].division).toBe(2);
+    for (const c of g.clubs) expect(squadOf(g, c.id)).toHaveLength(18);
+    expect(g.players.every((p) => p.goals === 0 && p.apps === 0)).toBe(true);
+  });
+});
+
+describe('décisions en plein match', () => {
+  const g = createWorld(555);
+  const pm = playerMap(g);
+  // On cherche une graine de match qui contient un coup franc.
+  const withFk = (() => {
+    for (let seed = 1; seed < 50; seed++) {
+      const m = createMatch(seed, teamInit(g, 30, false), teamInit(g, 31, true));
+      if (m.fkMinute > 0) return seed;
+    }
+    throw new Error('aucun coup franc trouvé');
+  })();
+  const make = () => createMatch(withFk, teamInit(g, 30, false), teamInit(g, 31, true));
+  const runTo = (m: ReturnType<typeof make>, minute: number) => {
+    while (m.minute < minute) stepMinute(m, pm);
+  };
+
+  it('propose la causerie à la mi-temps, une seule fois, et jamais à l’ordinateur', () => {
+    const m = make();
+    runTo(m, 44);
+    expect(nextMoment(m, 0, pm)).toBeNull();
+    runTo(m, 45);
+    const mo = nextMoment(m, 0, pm)!;
+    expect(mo.id).toBe('half');
+    expect(mo.choices).toHaveLength(3);
+    expect(nextMoment(m, 1, pm)).toBeNull();
+    applyChoice(m, 0, 'half', 'cheer', pm);
+    expect(nextMoment(m, 0, pm)).toBeNull();
+    expect(m.teams[0].boosts).toHaveLength(1);
+  });
+
+  it('applique un effet qui change vraiment les forces, puis qui s’arrête', () => {
+    const m = make();
+    runTo(m, 45);
+    const before = powers(m, 0, pm).ctl;
+    applyChoice(m, 0, 'half', 'cheer', pm);
+    expect(powers(m, 0, pm).ctl / before).toBeCloseTo(1.06, 5);
+
+    const m2 = make();
+    runTo(m2, m2.fkMinute);
+    const att = powers(m2, 0, pm).att;
+    applyChoice(m2, 0, 'freekick', 'short', pm);
+    expect(powers(m2, 0, pm).att / att).toBeCloseTo(1.1, 5);
+    const until = m2.teams[0].boosts[0].until;
+    m2.minute = until + 1;
+    m2.teams[0].tactic.mentality = m2.teams[0].baseMentality;
+    expect(m2.teams[0].boosts[0].until).toBe(m2.fkMinute + 15);
+    const after = powers(m2, 0, pm);
+    m2.teams[0].boosts = [];
+    expect(powers(m2, 0, pm).att).toBeCloseTo(after.att, 8);
+  });
+
+  it('fait tirer le coup franc tout de suite', () => {
+    const m = make();
+    runTo(m, m.fkMinute);
+    const mo = nextMoment(m, 0, pm)!;
+    expect(mo.id).toBe('freekick');
+    const shots = m.teams[0].shots;
+    const events = m.events.length;
+    applyChoice(m, 0, 'freekick', 'direct', pm);
+    expect(m.teams[0].shots).toBe(shots + 1);
+    const ev = m.events[events];
+    expect(['goal', 'save', 'miss']).toContain(ev.type);
+    expect(ev.kind).toBe(4);
+    expect(m.teams[0].goals).toBe(m.events.filter((e) => e.type === 'goal' && e.side === 0).length);
+  });
+
+  it('propose une consigne de fin de match adaptée au score', () => {
+    const m = make();
+    runTo(m, LATE_MINUTE);
+    m.asked = ['half', 'freekick'];
+    m.teams[0].goals = 0;
+    m.teams[1].goals = 1;
+    expect(nextMoment(m, 0, pm)!.choices[0].id).toBe('allin');
+    m.teams[0].goals = 2;
+    expect(nextMoment(m, 0, pm)!.choices[0].id).toBe('lock');
+  });
+
+  it('reste reproductible : mêmes décisions, même match', () => {
+    const play = () => {
+      const m = make();
+      while (!m.finished) {
+        stepMinute(m, pm);
+        const mo = nextMoment(m, 0, pm);
+        if (mo) applyChoice(m, 0, mo.id, mo.choices[0].id, pm);
+      }
+      return m.events;
+    };
+    expect(play()).toEqual(play());
+  });
+});
+
+describe('économie du club', () => {
+  const fresh = () => {
+    const g = createWorld(2024);
+    initCareer(g, 33);
+    return g;
+  };
+
+  it('démarre avec une caisse, 6 joueurs sur le marché et 3 jeunes', () => {
+    const g = fresh();
+    expect(g.cash).toBe(START_CASH);
+    expect(g.market).toHaveLength(6);
+    expect(g.youth).toHaveLength(3);
+    expect(g.youth.every((p) => p.age <= 18 && p.hidden !== undefined && p.pot > 0)).toBe(true);
+  });
+
+  it('achète un joueur si la caisse le permet, sinon refuse', () => {
+    const g = fresh();
+    g.cash = 10000;
+    const { player, price } = g.market[0];
+    expect(buyListing(g, 0)).toBe(true);
+    expect(g.cash).toBe(10000 - price);
+    expect(g.market).toHaveLength(5);
+    expect(squadOf(g, 33).some((p) => p.id === player.id)).toBe(true);
+    g.cash = 0;
+    expect(buyListing(g, 0)).toBe(false);
+    expect(squadOf(g, 33)).toHaveLength(19);
+  });
+
+  it('limite l’effectif entre ' + SQUAD_MIN + ' et ' + SQUAD_MAX + ' joueurs', () => {
+    const g = fresh();
+    g.cash = 1e6;
+    while (squadOf(g, 33).length < SQUAD_MAX) {
+      if (g.youth.length > 0) expect(signYouth(g, 0)).toBe(true);
+      else expect(buyListing(g, 0)).toBe(true);
+    }
+    expect(buyListing(g, 0)).toBe(false);
+    while (squadOf(g, 33).length > SQUAD_MIN) expect(sellNow(g, squadOf(g, 33)[0].id)).toBe(true);
+    expect(sellNow(g, squadOf(g, 33)[0].id)).toBe(false);
+    expect(validLineup(g, g.clubs[33])).toHaveLength(11);
+  });
+
+  it('vend tout de suite à 60 % de la valeur', () => {
+    const g = fresh();
+    const p = squadOf(g, 33)[5];
+    const price = quickSalePrice(p);
+    expect(price).toBe(Math.max(1, Math.round(valueOf(p) * 0.6)));
+    sellNow(g, p.id);
+    expect(g.cash).toBe(START_CASH + price);
+  });
+
+  it('améliore un bâtiment contre de l’argent', () => {
+    const g = fresh();
+    expect(upgradeBuilding(g, 'stade')).toBe(true);
+    expect(g.buildings.stade).toBe(2);
+    expect(g.cash).toBe(START_CASH - upgradeCost(1));
+    expect(upgradeBuilding(g, 'stade')).toBe(false);
+    expect(g.buildings.stade).toBe(2);
+  });
+
+  it('tient les comptes après chaque journée', () => {
+    const g = fresh();
+    const before = g.cash;
+    const wages = wageBill(g);
+    completeRound(g);
+    const r = g.report!;
+    expect(r.wages).toBe(wages);
+    expect(r.sponsor).toBeGreaterThan(0);
+    expect(g.cash).toBeCloseTo(before + r.tickets + r.sponsor + r.bonus - r.wages - r.upkeep, 5);
+    expect(g.market).toHaveLength(6);
+  });
+
+  it('fait progresser les jeunes au fil de la saison et verse la prime de fin de saison', () => {
+    const g = fresh();
+    const young = g.players.filter((p) => p.age <= 21 && p.pot > ovr(p) + 3);
+    const level = () => young.reduce((s, p) => s + ovr(g.players.find((x) => x.id === p.id) ?? p), 0) / young.length;
+    const start = level();
+    while (g.round < ROUNDS) completeRound(g);
+    expect(level()).toBeGreaterThan(start + 1);
+    expect(g.players.every((p) => ovr(p) <= p.pot + 1)).toBe(true);
+    const cash = g.cash;
+    endSeason(g);
+    expect(g.cash).toBeGreaterThan(cash);
+    expect(g.notice).toContain('Prime de fin de saison');
+    expect(g.youth).toHaveLength(3);
+    expect(Number.isFinite(g.cash)).toBe(true);
+  });
+
+  it('gère une offre : accepter fait partir le joueur et entrer l’argent', () => {
+    const g = fresh();
+    const p = squadOf(g, 33)[3];
+    g.offer = { playerId: p.id, clubId: 20, amount: 77, countered: false };
+    expect(answerOffer(g, 'counter')).toBe(true);
+    if (g.offer) {
+      expect(g.offer.amount).toBe(92);
+      expect(answerOffer(g, 'counter')).toBe(false);
+      expect(answerOffer(g, 'accept')).toBe(true);
+      expect(g.cash).toBe(START_CASH + 92);
+      expect(squadOf(g, 33).some((x) => x.id === p.id)).toBe(false);
+    } else {
+      expect(g.notice).toContain('retire son offre');
+      expect(g.cash).toBe(START_CASH);
+    }
+  });
+});
+
+describe('rival, récompenses, histoires et trophées', () => {
+  const fresh = () => {
+    const g = createWorld(909);
+    startCareer(g, 36);
+    return g;
+  };
+  const fakeResult = (g: ReturnType<typeof fresh>, mine: number, theirs: number, opp = 31) => {
+    const f = { round: g.round, home: 36, away: opp, hg: mine, ag: theirs };
+    const scorer = squadOf(g, 36).find((p) => p.pos === 'A')!.id;
+    const eleven = [scorer, ...squadOf(g, 36).filter((p) => p.id !== scorer).slice(0, 10).map((p) => p.id)];
+    const result = {
+      hg: mine, ag: theirs, played: eleven, shots: [0, 0] as [number, number], onTarget: [0, 0] as [number, number], possession: 0.5, pens: null,
+      scorers: Array.from({ length: mine }, (_, i) => ({ playerId: scorer, minute: 10 + i, side: 0 as const })),
+    };
+    hooksAfterRound(g, f, result);
+    return scorer;
+  };
+
+  it('désigne un rival dans la même division', () => {
+    const g = fresh();
+    expect(g.rivalId).toBe(pickRival(g));
+    expect(g.rivalId).not.toBe(36);
+    expect(g.clubs[g.rivalId].division).toBe(g.clubs[36].division);
+  });
+
+  it('fait compter le derby double pour les supporters', () => {
+    const a = fresh();
+    fakeResult(a, 2, 0, a.rivalId);
+    const b = fresh();
+    fakeResult(b, 2, 0, b.clubs.find((c) => c.division === 3 && c.id !== 36 && c.id !== b.rivalId)!.id);
+    expect(a.fans - 50).toBe(2 * (b.fans - 50));
+    expect(a.badges).toContain('derby');
+    expect(b.badges).not.toContain('derby');
+  });
+
+  it('propose 3 cartes différentes après un match, et applique celle qui est choisie', () => {
+    const g = fresh();
+    completeRound(g);
+    expect(g.rewards).toHaveLength(3);
+    expect(new Set(g.rewards!.map((r) => r.kind)).size).toBe(3);
+    g.rewards = [{ kind: 'cash', title: 't', text: 't', amount: 9 }, { kind: 'fans', title: 't', text: 't', amount: 8 }, { kind: 'discount', title: 't', text: 't' }];
+    const cash = g.cash;
+    expect(applyReward(g, 0)).toBe(true);
+    expect(g.cash).toBe(cash + 9);
+    expect(g.rewards).toBeNull();
+    expect(applyReward(g, 0)).toBe(false);
+  });
+
+  it('met un joueur en feu : niveau +' + FIRE_BONUS + ' en match pendant 3 matchs, sans changer sa valeur', () => {
+    const g = fresh();
+    const p = squadOf(g, 36).find((x) => x.pos === 'A')!;
+    const level = levelAt(p, 'A');
+    const general = ovr(p);
+    g.rewards = [{ kind: 'fire', title: 't', text: 't', playerIds: [p.id] }];
+    applyReward(g, 0);
+    expect(levelAt(p, 'A')).toBeCloseTo(level + FIRE_BONUS, 8);
+    expect(ovr(p)).toBe(general);
+    for (let i = 0; i < 3; i++) {
+      expect(p.fire).toBe(3 - i);
+      fakeResult(g, 1, 1);
+    }
+    expect(p.fire).toBeUndefined();
+  });
+
+  it('applique une histoire au prochain match, puis l’efface', () => {
+    const g = fresh();
+    g.story = { id: 'bonus', title: 't', text: 't', a: { label: 'a', detail: 'a' }, b: { label: 'b', detail: 'b' }, cost: 3 };
+    const cash = g.cash;
+    answerStory(g, 'a');
+    expect(g.cash).toBe(cash - 3);
+    expect(g.story).toBeNull();
+    const um = createUserMatch(g)!;
+    expect(um.match.teams[um.uf.side].boosts).toEqual([{ att: 1.06, def: 1, ctl: 1, until: 90 }]);
+    completeRound(g);
+    expect(g.nextBoost).toBeNull();
+  });
+
+  it('laisse partir la star contre de l’argent', () => {
+    const g = fresh();
+    const star = squadOf(g, 36)[0];
+    g.story = { id: 'star', title: 't', text: 't', a: { label: 'a', detail: 'a' }, b: { label: 'b', detail: 'b' }, playerId: star.id, amount: 120, cost: 5 };
+    const cash = g.cash;
+    answerStory(g, 'b');
+    expect(g.cash).toBe(cash + 120);
+    expect(squadOf(g, 36).some((p) => p.id === star.id)).toBe(false);
+  });
+
+  it('tient les records, les légendes et débloque les trophées de série', () => {
+    const g = fresh();
+    const scorer = fakeResult(g, 5, 0);
+    fakeResult(g, 1, 0);
+    fakeResult(g, 2, 1);
+    expect(g.records.bestStreak).toBe(3);
+    expect(g.records.bigWin!.margin).toBe(5);
+    expect(g.badges).toEqual(expect.arrayContaining(['first_win', 'thrash', 'streak3']));
+    expect(g.notice).toContain('Trophée débloqué');
+    expect(g.legends.find((l) => l.id === scorer)).toMatchObject({ goals: 8, apps: 3 });
+    fakeResult(g, 0, 1);
+    expect(g.records.streak).toBe(0);
+    expect(g.records.bestStreak).toBe(3);
+    expect(new Set(BADGES.map((b) => b.id)).size).toBe(BADGES.length);
+  });
+
+  it('joue 2 saisons complètes avec tout branché, sans rien casser', () => {
+    const g = fresh();
+    for (let s = 0; s < 2; s++) {
+      while (g.round < ROUNDS) {
+        completeRound(g);
+        if (g.rewards) applyReward(g, 0);
+        if (g.story) answerStory(g, 'a');
+      }
+      endSeason(g);
+      expect(g.rewards).toBeNull();
+      expect(g.story).toBeNull();
+      expect(g.clubs[g.rivalId].division).toBe(g.clubs[36].division);
+    }
+    // 18 journées par saison, plus au moins le tour préliminaire de la coupe.
+    expect(g.records.played).toBeGreaterThanOrEqual(2 * ROUNDS + 2);
+    expect(g.legends.reduce((x, l) => x + l.apps, 0)).toBeGreaterThanOrEqual(2 * ROUNDS * 11);
+    expect(g.fans).toBeGreaterThanOrEqual(0);
+    expect(g.fans).toBeLessThanOrEqual(100);
+    expect(Number.isFinite(g.cash)).toBe(true);
+  });
+});
+
+describe('coupe', () => {
+  const fresh = (clubId = 36) => {
+    const g = createWorld(1234);
+    startCareer(g, clubId);
+    return g;
+  };
+
+  it('tire un tour préliminaire de 8 matchs avec tous les clubs de Division 4', () => {
+    const g = fresh();
+    expect(g.cup.round).toBe(0);
+    expect(g.cup.rounds[0]).toHaveLength(8);
+    expect(g.cup.byes).toHaveLength(24);
+    const first = g.cup.rounds[0].flatMap((t) => [t.home, t.away]);
+    expect(new Set(first).size).toBe(16);
+    for (const c of g.clubs.filter((x) => x.division === 3)) expect(first).toContain(c.id);
+    // Le petit reçoit.
+    for (const t of g.cup.rounds[0]) expect(g.clubs[t.home].division).toBeGreaterThanOrEqual(g.clubs[t.away].division);
+  });
+
+  it('s’intercale après 2 journées de championnat, et le joueur joue son match', () => {
+    const g = fresh();
+    expect(nextUserMatch(g)!.kind).toBe('league');
+    completeRound(g);
+    completeRound(g);
+    expect(g.round).toBe(CUP_AT[0]);
+    expect(cupDue(g)).toBe(true);
+    const next = nextUserMatch(g)!;
+    expect(next.kind).toBe('cup');
+    const um = createUserMatch(g)!;
+    expect(um.match.cup).toBe(true);
+    const cash = g.cash;
+    const result = simulate(um.match, um.pm);
+    completeCupRound(g, { idx: um.uf.idx, result });
+    expect(g.cup.round).toBe(1);
+    expect(g.cup.rounds[1]).toHaveLength(16);
+    expect(g.round).toBe(CUP_AT[0]);
+    expect(nextUserMatch(g)!.kind).toBe('league');
+    const tie = g.cup.rounds[0][um.uf.idx];
+    const qualified = tieWinner(tie) === 36;
+    expect(g.notice).toContain(qualified ? 'qualifié' : 'éliminé');
+    if (qualified) expect(g.cash).toBeGreaterThanOrEqual(cash + CUP_PRIZE[0]);
+    expect(g.rewards).toHaveLength(3);
+    expect(cupStatus(g).length).toBeGreaterThan(10);
+  });
+
+  it('départage toujours un match nul aux tirs au but', () => {
+    const g = fresh();
+    const pm = playerMap(g);
+    let draws = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const r = simulate(createMatch(seed, teamInit(g, 30, true), teamInit(g, 31, true), { cup: true }), pm);
+      if (r.hg === r.ag) {
+        draws++;
+        expect(r.pens).not.toBeNull();
+        expect(r.pens![0]).not.toBe(r.pens![1]);
+      } else expect(r.pens).toBeNull();
+      const league = simulate(createMatch(seed, teamInit(g, 30, true), teamInit(g, 31, true)), pm);
+      expect(league.pens).toBeNull();
+      expect([league.hg, league.ag]).toEqual([r.hg, r.ag]);
+    }
+    expect(draws).toBeGreaterThan(3);
+  });
+
+  it('va jusqu’à un vainqueur avant la fin de la saison, puis repart la saison suivante', () => {
+    const g = fresh();
+    while (g.round < ROUNDS) completeRound(g);
+    expect(g.cup.round).toBe(CUP_ROUNDS);
+    expect(g.cup.rounds.map((r) => r.length)).toEqual([8, 16, 8, 4, 2, 1]);
+    expect(g.cup.winner).not.toBeNull();
+    expect(g.cup.rounds.flat().every((t) => tieWinner(t) !== null)).toBe(true);
+    expect(userCupTie(g)).toBeNull();
+    endSeason(g);
+    expect(g.cup.round).toBe(0);
+    expect(g.cup.winner).toBeNull();
+  });
+});
+
+describe('staff', () => {
+  const fresh = () => {
+    const g = createWorld(4242);
+    startCareer(g, 36);
+    g.cash = 1000;
+    return g;
+  };
+
+  it('se recrute et se promeut jusqu’au niveau 3, contre de l’argent et un salaire', () => {
+    const g = fresh();
+    const before = upkeep(g);
+    expect(hireStaff(g, 'kine')).toBe(true);
+    expect(g.cash).toBe(1000 - staffCost(0));
+    expect(upkeep(g)).toBeGreaterThan(before);
+    expect(hireStaff(g, 'kine')).toBe(true);
+    expect(hireStaff(g, 'kine')).toBe(true);
+    expect(g.staff.kine).toBe(3);
+    expect(hireStaff(g, 'kine')).toBe(false);
+    g.cash = 0;
+    expect(hireStaff(g, 'adjoint')).toBe(false);
+  });
+
+  it('le kiné garde les joueurs plus frais, l’adjoint améliore le contrôle du jeu', () => {
+    const plain = fresh();
+    const a = createUserMatch(plain)!;
+    simulate(a.match, a.pm);
+    const g = fresh();
+    hireStaff(g, 'kine');
+    hireStaff(g, 'adjoint');
+    const b = createUserMatch(g)!;
+    expect(b.match.teams[b.uf.side].boosts).toEqual([{ att: 1, def: 1, ctl: 1.015, until: 90 }]);
+    expect(b.match.teams[b.uf.side === 0 ? 1 : 0].boosts).toEqual([]);
+    simulate(b.match, b.pm);
+    const energy = (m: typeof a.match, side: 0 | 1) => {
+      const t = m.teams[side];
+      const starters = t.on.filter((id) => !t.bench.includes(id) && t.energy[id] < 100);
+      return starters.reduce((s, id) => s + t.energy[id], 0) / starters.length;
+    };
+    expect(energy(b.match, b.uf.side)).toBeGreaterThan(energy(a.match, a.uf.side) + 2);
+  });
+
+  it('le recruteur donne le vrai potentiel et fait baisser les prix', () => {
+    const g = fresh();
+    expect(g.youth.some((p) => p.hidden !== undefined)).toBe(true);
+    hireStaff(g, 'recruteur');
+    expect([...g.youth, ...g.market.map((l) => l.player)].every((p) => p.hidden === undefined)).toBe(true);
+    const without = fresh();
+    completeRound(g);
+    completeRound(without);
+    expect(g.market.every((l) => l.player.hidden === undefined)).toBe(true);
+    const sum = (x: typeof g) => x.market.reduce((s, l) => s + l.price, 0);
+    expect(sum(g)).toBeLessThan(sum(without));
+  });
+});

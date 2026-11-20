@@ -1,0 +1,124 @@
+import type { FormLetter } from '../core/game';
+import { BEATS, FORMATION_IDS, FORMATIONS, MENTALITIES, MENTALITY_LABEL, STYLE_LABEL, STYLES } from '../core/ratings';
+import type { Club, FormationId, Player, Style, Tactic } from '../core/types';
+
+export const shortName = (p: Player): string => `${p.first[0]}. ${p.last}`;
+export const ordinal = (n: number): string => (n === 1 ? '1er' : `${n}e`);
+
+export function Crest({ club, size = 36 }: { club: Club; size?: number }) {
+  const [c1, c2] = club.colors;
+  return (
+    <svg className="crest" viewBox="0 0 40 44" width={size} height={size * 1.1} aria-hidden="true">
+      <path d="M4 3h32v20c0 10-7 15-16 19C11 38 4 33 4 23z" fill={c1} stroke={c2} strokeWidth="3" />
+      <text x="20" y="25" textAnchor="middle" fontSize="11" fontWeight="800" fill={c2}>
+        {club.short}
+      </text>
+    </svg>
+  );
+}
+
+export function Stars({ n }: { n: number }) {
+  return (
+    <span className="stars" role="img" aria-label={`Potentiel : ${n} sur 5`}>
+      <span aria-hidden="true">
+        {'★'.repeat(n)}
+        <span className="stars-off">{'★'.repeat(5 - n)}</span>
+      </span>
+    </span>
+  );
+}
+
+const FORM_WORD: Record<FormLetter, string> = { V: 'victoire', N: 'nul', D: 'défaite' };
+
+export function FormDots({ letters }: { letters: FormLetter[] }) {
+  if (letters.length === 0) return <span className="muted">Aucun match joué</span>;
+  return (
+    <span className="form" role="img" aria-label={`Derniers matchs : ${letters.map((l) => FORM_WORD[l]).join(', ')}`}>
+      {letters.map((l, i) => (
+        <span key={i} className={`form-dot form-${l}`} aria-hidden="true">
+          {l}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Dit si mon style prend le dessus sur celui de l'adversaire. */
+export function StyleDuel({ mine, theirs }: { mine: Style; theirs: Style }) {
+  if (BEATS[mine] === theirs) {
+    return (
+      <p className="duel duel-good">
+        ▲ Ton style ({STYLE_LABEL[mine]}) prend le dessus sur le sien ({STYLE_LABEL[theirs]}).
+      </p>
+    );
+  }
+  if (BEATS[theirs] === mine) {
+    const counter = STYLES.find((s) => BEATS[s] === theirs)!;
+    return (
+      <p className="duel duel-bad">
+        ▼ Son style ({STYLE_LABEL[theirs]}) domine le tien. Passe en {STYLE_LABEL[counter]} pour le contrer.
+      </p>
+    );
+  }
+  const counter = STYLES.find((s) => BEATS[s] === theirs)!;
+  return (
+    <p className="duel">
+      ● Styles identiques : aucun avantage. {STYLE_LABEL[counter]} battrait {STYLE_LABEL[theirs]}.
+    </p>
+  );
+}
+
+function Segmented<T extends string>(props: {
+  legend: string;
+  options: readonly T[];
+  label: (o: T) => string;
+  value: T;
+  onChange: (o: T) => void;
+}) {
+  return (
+    <fieldset className="seg">
+      <legend>{props.legend}</legend>
+      <div className="seg-row">
+        {props.options.map((o) => (
+          <button
+            key={o}
+            type="button"
+            className={o === props.value ? 'seg-btn is-on' : 'seg-btn'}
+            aria-pressed={o === props.value}
+            onClick={() => props.onChange(o)}
+          >
+            {props.label(o)}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export function TacticControls({ value, onChange }: { value: Tactic; onChange: (t: Tactic) => void }) {
+  return (
+    <div className="tactic">
+      <Segmented<FormationId>
+        legend={`Formation — ${FORMATIONS[value.formation].label}`}
+        options={FORMATION_IDS}
+        label={(f) => f}
+        value={value.formation}
+        onChange={(formation) => onChange({ ...value, formation })}
+      />
+      <Segmented
+        legend="Style de jeu"
+        options={STYLES}
+        label={(s) => STYLE_LABEL[s]}
+        value={value.style}
+        onChange={(style) => onChange({ ...value, style })}
+      />
+      <Segmented
+        legend="État d'esprit"
+        options={MENTALITIES}
+        label={(m) => MENTALITY_LABEL[m]}
+        value={value.mentality}
+        onChange={(mentality) => onChange({ ...value, mentality })}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,324 @@
+// Cartes de récompense, petites histoires, enjeu du prochain match et onglet Palmarès.
+
+import { CUP_PRIZE, CUP_ROUND_NAMES, cupStatus, tieWinner } from '../core/cup';
+import { fanFactor, fmtMoney } from '../core/economy';
+import { standings } from '../core/game';
+import { BADGES } from '../core/hooks';
+import type { Game } from '../core/types';
+import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
+import { useStore } from '../store';
+import { Crest, ordinal } from './bits';
+
+const points = (n: number): string => (n <= 1 ? `${n} point` : `${n} points`);
+const matches = (n: number): string => (n <= 1 ? `${n} match` : `${n} matchs`);
+
+// ---------- Après le match : la carte à choisir ----------
+
+export function RewardCard() {
+  const rewards = useStore((s) => s.game?.rewards);
+  const pick = useStore((s) => s.pickReward);
+  if (!rewards) return null;
+  return (
+    <section className="card moment span-2" aria-labelledby="reward-title">
+      <p className="kicker">Récompense d'après-match</p>
+      <h2 id="reward-title">Choisis une carte</h2>
+      <p className="lead">Une seule des trois. Les deux autres disparaissent.</p>
+      <div className="choices">
+        {rewards.map((r, i) => (
+          <button key={i} type="button" className={`choice reward reward-${r.kind}`} onClick={() => pick(i)}>
+            <strong>{r.title}</strong>
+            <span>{r.text}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function StoryCard() {
+  const story = useStore((s) => s.game?.story);
+  const answer = useStore((s) => s.answerStory);
+  if (!story) return null;
+  return (
+    <section className="card moment story span-2" aria-labelledby="story-title">
+      <p className="kicker">Dans les coulisses</p>
+      <h2 id="story-title">{story.title}</h2>
+      <p className="lead">{story.text}</p>
+      <div className="choices">
+        <button type="button" className="choice" onClick={() => answer('a')}>
+          <strong>{story.a.label}</strong>
+          <span>{story.a.detail}</span>
+        </button>
+        <button type="button" className="choice" onClick={() => answer('b')}>
+          <strong>{story.b.label}</strong>
+          <span>{story.b.detail}</span>
+        </button>
+      </div>
+    </section>
+  );
+}
+
+// ---------- Avant le match : ce qui se joue ----------
+
+/** Dit en une phrase où en est le joueur dans la course à la montée, au titre ou au maintien. */
+function stakes(game: Game): string | null {
+  if (game.round < 3) return null;
+  const div = game.clubs[game.userClubId].division;
+  const t = standings(game, div);
+  const i = t.findIndex((r) => r.clubId === game.userClubId);
+  if (i < 0) return null;
+  const pts = t[i].pts;
+  const target = div === 0 ? 0 : MOVES - 1;
+  if (i <= target) {
+    const lead = pts - t[target + 1].pts;
+    if (lead === 0) return `Tu es ${div === 0 ? 'en tête' : 'en position de montée'}, mais à égalité de points avec le ${ordinal(target + 2)}.`;
+    return `Tu es ${div === 0 ? 'en tête' : 'en position de montée'}, avec ${points(lead)} d'avance sur le ${ordinal(target + 2)}.`;
+  }
+  if (div < DIVISIONS - 1 && i >= t.length - MOVES) {
+    const gap = t[t.length - MOVES - 1].pts - pts;
+    if (gap === 0) return 'Tu es en zone de descente, à égalité de points avec le premier club sauvé.';
+    return `Tu es en zone de descente, à ${points(gap)} du maintien.`;
+  }
+  if (t[target].pts === pts) return `Tu es à égalité de points avec le ${ordinal(target + 1)} : ${div === 0 ? 'le titre' : 'la montée'} se joue à la différence de buts.`;
+  return `Tu es à ${points(t[target].pts - pts)} ${div === 0 ? 'du titre' : 'de la montée'}.`;
+}
+
+export function MatchHype({ game, oppId, cup }: { game: Game; oppId: number; cup?: boolean }) {
+  const div = game.clubs[game.userClubId].division;
+  const t = standings(game, div);
+  const pos = (id: number): number => t.findIndex((r) => r.clubId === id) + 1;
+  const tags: { text: string; cls: string }[] = [];
+  if (oppId === game.rivalId) tags.push({ text: 'Derby : les supporters comptent double', cls: 'tag-bad' });
+  if (cup) {
+    tags.push({ text: 'Élimination directe : tirs au but en cas de nul', cls: 'tag-mid' });
+    if (game.clubs[oppId].division < div) tags.push({ text: 'Exploit possible : adversaire de division supérieure', cls: 'tag-good' });
+  } else {
+    if (game.round >= 3 && pos(game.userClubId) <= 3 && pos(oppId) <= 3) tags.push({ text: 'Choc au sommet', cls: 'tag-mid' });
+    if (game.round >= 3 && pos(game.userClubId) >= t.length - 2 && pos(oppId) >= t.length - 2) tags.push({ text: 'Match de la peur', cls: 'tag-mid' });
+    if (game.round === ROUNDS - 1) tags.push({ text: 'Dernière journée', cls: 'tag-good' });
+  }
+  const line = cup ? `Une qualification rapporte ${fmtMoney(CUP_PRIZE[game.cup.round])}.` : stakes(game);
+  if (tags.length === 0 && !line && !game.nextBoost) return null;
+  return (
+    <div className="hype">
+      {tags.length > 0 && (
+        <p className="hype-tags">
+          {tags.map((x) => (
+            <span key={x.text} className={`tag ${x.cls}`}>
+              {x.text}
+            </span>
+          ))}
+        </p>
+      )}
+      {line && <p className="hype-line">{line}</p>}
+      {game.nextBoost && <p className="hype-boost">Pour ce match — {game.nextBoost.label}.</p>}
+    </div>
+  );
+}
+
+export function FansMeter({ game }: { game: Game }) {
+  const effect = Math.round((fanFactor(game) - 1) * 100);
+  const mood = game.fans >= 75 ? 'en fête' : game.fans >= 55 ? 'contents' : game.fans >= 40 ? 'partagés' : game.fans >= 20 ? 'mécontents' : 'en colère';
+  return (
+    <div className="fans">
+      <div className="stat-row">
+        <span className="muted">Supporters {mood}</span>
+        <strong>{game.fans}/100</strong>
+      </div>
+      <div className="meter" role="img" aria-label={`Humeur des supporters : ${game.fans} sur 100`}>
+        <span style={{ width: `${game.fans}%` }} className={game.fans < 40 ? 'meter-low' : ''} />
+      </div>
+      <p className="muted small">
+        Billetterie {effect >= 0 ? '+' : '−'}
+        {Math.abs(effect)} %. Une victoire fait monter l'humeur, une défaite la fait baisser ; le derby compte double.
+      </p>
+    </div>
+  );
+}
+
+// ---------- La Coupe ----------
+
+export function CupCard() {
+  const game = useStore((s) => s.game)!;
+  const me = game.userClubId;
+  const cup = game.cup;
+  if (cup.rounds.length === 0) {
+    return (
+      <section className="card span-2">
+        <h2>Coupe</h2>
+        <p className="muted">La Coupe commencera à la saison prochaine.</p>
+      </section>
+    );
+  }
+  const last = cup.rounds.length - 1;
+  const score = (t: (typeof cup.rounds)[number][number]): string =>
+    t.hg === null ? 'à jouer' : `${t.hg} – ${t.ag}${t.pens ? ` (tirs au but ${t.pens[0]} à ${t.pens[1]})` : ''}`;
+
+  return (
+    <section className="card span-2">
+      <h2>Coupe · saison {game.season}</h2>
+      <p className="hype-line">{cupStatus(game)}</p>
+      <ol className="fixtures">
+        {cup.rounds.map((ties, k) => {
+          const tie = ties.find((t) => t.home === me || t.away === me);
+          if (!tie) return null;
+          const opp = game.clubs[tie.home === me ? tie.away : tie.home];
+          const w = tieWinner(tie);
+          return (
+            <li key={k} className={w === null ? 'is-next' : ''}>
+              <span className="fx-cup">{CUP_ROUND_NAMES[k]}</span>
+              <span className="club-cell fx-opp">
+                <Crest club={opp} size={20} />
+                {opp.name}
+              </span>
+              <span className="fx-score">
+                {score(tie)} {w !== null && <span className={`form-dot form-${w === me ? 'V' : 'D'}`}>{w === me ? 'V' : 'D'}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <details className="cup-all">
+        <summary>
+          {cup.winner !== null ? 'Voir la finale' : `Voir tous les matchs : ${CUP_ROUND_NAMES[last].toLowerCase()}`}
+        </summary>
+        <ul className="results">
+          {cup.rounds[last].map((t) => (
+            <li key={`${t.home}-${t.away}`} className={t.home === me || t.away === me ? 'is-me' : ''}>
+              <span className="res-home">{game.clubs[t.home].name}</span>
+              <span className="res-score">{t.hg === null ? '–' : `${t.hg} – ${t.ag}`}</span>
+              <span className="res-away">{game.clubs[t.away].name}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </section>
+  );
+}
+
+// ---------- Palmarès ----------
+
+export function TrophyScreen() {
+  const game = useStore((s) => s.game)!;
+  const rec = game.records;
+  const titles = game.history.filter((h) => h.outcome === 'champion' || h.outcome === 'promu');
+  const rival = game.rivalId >= 0 ? game.clubs[game.rivalId] : null;
+  const scorers = [...game.legends].filter((l) => l.goals > 0).sort((a, b) => b.goals - a.goals || a.apps - b.apps).slice(0, 8);
+  const loyal = [...game.legends].sort((a, b) => b.apps - a.apps).slice(0, 5);
+  const best = [...game.history].sort((a, b) => a.division - b.division || a.position - b.position)[0];
+
+  return (
+    <div className="grid">
+      <section className="card span-2">
+        <h2>La vitrine</h2>
+        {titles.length === 0 && game.cupWins.length === 0 ? (
+          <p className="muted">La vitrine est vide pour l'instant. Ta première montée ou ton premier titre viendra s'y ranger.</p>
+        ) : (
+          <ul className="cups">
+            {game.cupWins.map((season) => (
+              <li key={`coupe-${season}`} className="cup cup-gold">
+                <strong>Vainqueur de la Coupe</strong>
+                <span className="muted">Saison {season}</span>
+              </li>
+            ))}
+            {titles.map((h) => (
+              <li key={h.season} className={h.outcome === 'champion' ? 'cup cup-gold' : 'cup'}>
+                <strong>{h.outcome === 'champion' ? `Champion de ${DIV_NAMES[h.division]}` : `Montée en ${DIV_NAMES[h.division - 1]}`}</strong>
+                <span className="muted">
+                  Saison {h.season} · {h.points} points
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="card span-2">
+        <div className="card-head">
+          <h2>Trophées</h2>
+          <p className="muted">
+            {game.badges.length} sur {BADGES.length}
+          </p>
+        </div>
+        <ul className="badges">
+          {BADGES.map((b) => {
+            const got = game.badges.includes(b.id);
+            return (
+              <li key={b.id} className={got ? 'badge is-got' : 'badge'}>
+                <strong>{b.title}</strong>
+                <span>{b.text}</span>
+                <span className="badge-state">{got ? 'Débloqué' : 'À débloquer'}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className="card">
+        <h2>Records du club</h2>
+        <dl className="ledger">
+          <div>
+            <dt>Victoires</dt>
+            <dd>
+              {rec.wins} en {matches(rec.played)}
+            </dd>
+          </div>
+          <div>
+            <dt>Plus large victoire</dt>
+            <dd className="wrap">{rec.bigWin ? rec.bigWin.text : 'Aucune encore'}</dd>
+          </div>
+          <div>
+            <dt>Victoires de suite (record)</dt>
+            <dd>{rec.bestStreak}</dd>
+          </div>
+          <div>
+            <dt>Matchs sans défaite (record)</dt>
+            <dd>{rec.bestUnbeaten}</dd>
+          </div>
+          <div>
+            <dt>Meilleure saison</dt>
+            <dd className="wrap">{best ? `${ordinal(best.position)} de ${DIV_NAMES[best.division]} (saison ${best.season})` : 'Première saison en cours'}</dd>
+          </div>
+        </dl>
+        {rival && (
+          <p className="rival">
+            <Crest club={rival} size={28} />
+            <span>
+              Ton rival : <strong>{rival.name}</strong>. Contre lui, l'humeur des supporters et la prime de résultat comptent double.
+            </span>
+          </p>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>Légendes du club</h2>
+        {scorers.length === 0 ? (
+          <p className="muted">Les meilleurs buteurs de l'histoire du club s'afficheront ici après ton premier but.</p>
+        ) : (
+          <>
+            <h3 className="sub">Meilleurs buteurs de l'histoire</h3>
+            <ol className="scorers">
+              {scorers.map((l) => (
+                <li key={l.id}>
+                  <span>
+                    {l.name} <span className="muted">· {matches(l.apps)}</span>
+                  </span>
+                  <strong>{l.goals}</strong>
+                </li>
+              ))}
+            </ol>
+            <h3 className="sub">Les plus fidèles</h3>
+            <ol className="scorers">
+              {loyal.map((l) => (
+                <li key={l.id}>
+                  <span>{l.name}</span>
+                  <strong>{matches(l.apps)}</strong>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}

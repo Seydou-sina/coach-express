@@ -1,0 +1,96 @@
+import { useEffect } from 'react';
+import { fmtMoney } from './core/economy';
+import { standings } from './core/game';
+import { DIV_NAMES, ROUNDS } from './core/world';
+import { useStore, type Screen } from './store';
+import { Crest, ordinal } from './ui/bits';
+import { TrophyScreen } from './ui/hooksUi';
+import { ManageScreen, MarketScreen } from './ui/manage';
+import { MatchScreen } from './ui/MatchScreen';
+import { ClubScreen, FixturesScreen, SeasonEnd, SquadScreen, TableScreen } from './ui/screens';
+import { Start } from './ui/Start';
+
+const TABS: { id: Screen; label: string }[] = [
+  { id: 'club', label: 'Club' },
+  { id: 'squad', label: 'Équipe' },
+  { id: 'market', label: 'Marché' },
+  { id: 'manage', label: 'Gestion' },
+  { id: 'table', label: 'Classements' },
+  { id: 'fixtures', label: 'Calendrier' },
+  { id: 'trophy', label: 'Palmarès' },
+];
+
+export default function App() {
+  const game = useStore((s) => s.game);
+  const screen = useStore((s) => s.screen);
+  const go = useStore((s) => s.go);
+  const quit = useStore((s) => s.quit);
+  const round = game?.round;
+
+  // Chaque nouvel écran s'ouvre en haut de page.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [screen, round]);
+
+  if (!game || game.userClubId < 0) return <Start />;
+  if (game.round >= ROUNDS) return <SeasonEnd />;
+  if (screen === 'match') return <MatchScreen />;
+
+  const current: Screen = screen === 'season' ? 'club' : screen;
+  const club = game.clubs[game.userClubId];
+  const position = standings(game, club.division).findIndex((r) => r.clubId === club.id) + 1;
+
+  const confirmQuit = (): void => {
+    if (window.confirm('Abandonner cette carrière ? La sauvegarde sera effacée.')) quit();
+  };
+
+  return (
+    <div className="page">
+      <header className="top">
+        <Crest club={club} size={44} />
+        <div className="top-text">
+          <h1>{club.name}</h1>
+          <p className="muted">
+            Saison {game.season} · {DIV_NAMES[club.division]} · {ordinal(position)} · journée {Math.min(game.round + 1, ROUNDS)}/{ROUNDS}
+          </p>
+        </div>
+        <p className="top-cash" title="La caisse du club">
+          <span className="muted small">Caisse</span>
+          <strong className={game.cash < 0 ? 'money-bad' : 'cash'}>{fmtMoney(game.cash)}</strong>
+        </p>
+        <button type="button" className="btn btn-quiet" onClick={confirmQuit}>
+          Nouvelle carrière
+        </button>
+      </header>
+      <nav className="nav" aria-label="Sections du jeu">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={t.id === current ? 'nav-btn is-on' : 'nav-btn'}
+            aria-current={t.id === current ? 'page' : undefined}
+            onClick={() => go(t.id)}
+          >
+            {t.label}
+            {((t.id === 'market' && game.offer) || (t.id === 'manage' && game.youth.length > 0) || (t.id === 'club' && (game.rewards || game.story))) && (
+              <span
+                className="nav-dot"
+                role="img"
+                aria-label={t.id === 'market' ? 'une offre à étudier' : t.id === 'manage' ? 'des jeunes à signer' : 'une décision à prendre'}
+              />
+            )}
+          </button>
+        ))}
+      </nav>
+      <main>
+        {current === 'club' && <ClubScreen />}
+        {current === 'squad' && <SquadScreen />}
+        {current === 'market' && <MarketScreen />}
+        {current === 'manage' && <ManageScreen />}
+        {current === 'table' && <TableScreen />}
+        {current === 'fixtures' && <FixturesScreen />}
+        {current === 'trophy' && <TrophyScreen />}
+      </main>
+    </div>
+  );
+}

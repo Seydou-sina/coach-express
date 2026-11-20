@@ -1,0 +1,211 @@
+export type Pos = 'G' | 'D' | 'M' | 'A';
+export type Style = 'possession' | 'contre' | 'pressing';
+export type Mentality = 'defensif' | 'equilibre' | 'offensif';
+export type FormationId = '4-4-2' | '4-3-3' | '3-5-2' | '5-3-2' | '4-5-1';
+
+export interface Tactic {
+  formation: FormationId;
+  style: Style;
+  mentality: Mentality;
+}
+
+export interface Player {
+  id: number;
+  clubId: number;
+  first: string;
+  last: string;
+  age: number;
+  pos: Pos;
+  /** Les 4 notes, de 1 à 99. */
+  att: number;
+  def: number;
+  phy: number;
+  men: number;
+  /** Niveau maximal qu'il peut atteindre à son poste. */
+  pot: number;
+  /** Statistiques de la saison en cours. */
+  goals: number;
+  apps: number;
+  /**
+   * Présent tant que le potentiel n'est pas connu avec précision : c'est l'erreur d'estimation des recruteurs.
+   * Il disparaît quand le joueur a assez joué sous tes ordres.
+   */
+  hidden?: number;
+  /** Nombre de matchs pendant lesquels le joueur est « en feu » (niveau +4). */
+  fire?: number;
+}
+
+/** Une carte de récompense proposée après un match. Tout ce qu'elle donne est déjà tiré au sort. */
+export interface Reward {
+  kind: 'cash' | 'fire' | 'camp' | 'fans' | 'scout' | 'discount' | 'drill';
+  title: string;
+  text: string;
+  amount?: number;
+  playerIds?: number[];
+  stat?: StatKey;
+}
+
+/** Une petite histoire de la vie du club, avec deux réponses possibles. */
+export interface Story {
+  id: 'star' | 'press' | 'friendly' | 'bonus' | 'patron';
+  title: string;
+  text: string;
+  a: { label: string; detail: string };
+  b: { label: string; detail: string };
+  playerId?: number;
+  amount?: number;
+  cost?: number;
+}
+
+/** Un effet sur ton équipe pour le prochain match seulement. */
+export interface NextBoost {
+  att: number;
+  def: number;
+  ctl: number;
+  label: string;
+}
+
+/** Un joueur dans l'histoire du club : il y reste même après son départ. */
+export interface Legend {
+  id: number;
+  name: string;
+  goals: number;
+  apps: number;
+}
+
+export interface Records {
+  bigWin: { margin: number; text: string } | null;
+  /** Victoires de suite en cours, et record. */
+  streak: number;
+  bestStreak: number;
+  /** Matchs sans défaite en cours, et record. */
+  unbeaten: number;
+  bestUnbeaten: number;
+  wins: number;
+  played: number;
+}
+
+export type StatKey = 'att' | 'def' | 'phy' | 'men';
+export type BuildingKey = 'stade' | 'entrainement' | 'formation';
+export type StaffKey = 'adjoint' | 'recruteur' | 'kine';
+
+/** Un match de coupe. En cas d'égalité, les tirs au but désignent le vainqueur. */
+export interface CupTie {
+  home: number;
+  away: number;
+  hg: number | null;
+  ag: number | null;
+  pens: [number, number] | null;
+}
+
+export interface Cup {
+  /** Prochain tour à jouer (0 = tour préliminaire). 6 = coupe terminée. */
+  round: number;
+  /** Les matchs de chaque tour déjà tiré au sort. */
+  rounds: CupTie[][];
+  /** Les clubs qui entrent directement en seizièmes. */
+  byes: number[];
+  winner: number | null;
+}
+
+/** Un joueur à vendre sur le marché. Les montants sont en milliers d'euros. */
+export interface Listing {
+  player: Player;
+  price: number;
+}
+
+/** Une offre d'un autre club pour l'un de tes joueurs. */
+export interface Offer {
+  playerId: number;
+  clubId: number;
+  amount: number;
+  /** Tu as déjà demandé plus : l'offre ne montera pas davantage. */
+  countered: boolean;
+}
+
+/** Le bilan de la dernière journée : argent et progrès des joueurs. */
+export interface Report {
+  season: number;
+  round: number;
+  tickets: number;
+  sponsor: number;
+  bonus: number;
+  wages: number;
+  upkeep: number;
+  gains: { playerId: number; stat: StatKey }[];
+  /** Joueurs dont le potentiel vient d'être révélé. */
+  revealed: number[];
+}
+
+export interface Club {
+  id: number;
+  name: string;
+  short: string;
+  colors: [string, string];
+  /** 0 = Division 1 (la plus haute). */
+  division: number;
+  tactic: Tactic;
+  /** Les 11 titulaires, dans l'ordre des postes de la formation. Vide = composition automatique. */
+  lineup: number[];
+}
+
+export interface Fixture {
+  round: number;
+  home: number;
+  away: number;
+  hg: number | null;
+  ag: number | null;
+}
+
+export interface SeasonSummary {
+  season: number;
+  division: number;
+  position: number;
+  points: number;
+  outcome: 'champion' | 'promu' | 'maintenu' | 'relegue';
+}
+
+export interface Game {
+  version: 4;
+  seed: number;
+  season: number;
+  /** Prochaine journée à jouer (0 à 17). 18 = saison terminée. */
+  round: number;
+  /** -1 tant que le joueur n'a pas choisi son club. */
+  userClubId: number;
+  nextPlayerId: number;
+  clubs: Club[];
+  players: Player[];
+  /** Les rencontres de la saison, par division. */
+  fixtures: Fixture[][];
+  history: SeasonSummary[];
+  /** La caisse du club, en milliers d'euros. */
+  cash: number;
+  /** Niveau de chaque bâtiment, de 1 à 5. */
+  buildings: Record<BuildingKey, number>;
+  /** Les joueurs à vendre cette journée. */
+  market: Listing[];
+  /** Les jeunes du centre de formation qui attendent un contrat. */
+  youth: Player[];
+  offer: Offer | null;
+  report: Report | null;
+  /** Un message à lire sur l'écran du club (offre retirée, prime de fin de saison…). */
+  notice: string | null;
+  /** Le club ennemi : les derbys comptent double pour les supporters. -1 = aucun. */
+  rivalId: number;
+  /** Humeur des supporters, de 0 à 100. Elle fait monter ou baisser la billetterie. */
+  fans: number;
+  /** Les 3 cartes à choisir après le dernier match. */
+  rewards: Reward[] | null;
+  story: Story | null;
+  nextBoost: NextBoost | null;
+  legends: Legend[];
+  records: Records;
+  /** Trophées débloqués. */
+  badges: string[];
+  cup: Cup;
+  /** Saisons où le joueur a remporté la Coupe. */
+  cupWins: number[];
+  /** Niveau de chaque membre du staff, de 0 (poste vacant) à 3. */
+  staff: Record<StaffKey, number>;
+}
