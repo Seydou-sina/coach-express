@@ -5,13 +5,13 @@
 // - En fin de contrat, le club prolonge ses joueurs utiles ; les autres partent libres (et un jeune les remplace).
 //   Un bon joueur ambitieux refuse parfois de prolonger : c'est l'occasion de le signer sans indemnité.
 
-import { divScale, marketWage, round1, wageOf } from './economy';
+import { divScale, marketWage, round1, valueOf, wageOf } from './economy';
 import { note } from './inbox';
-import { FREE, logMove, releaseToFree } from './mercato';
-import { ovr } from './ratings';
+import { ABROAD, FREE, logMove, releaseToFree, spendable, strip } from './mercato';
+import { ovr, slotsOf } from './ratings';
 import { gauss, rint, rnd, type Rng } from './rng';
 import type { Club, Game, Player } from './types';
-import { DIVISIONS, makePlayer, ROUNDS } from './world';
+import { DIV_BASE, DIVISIONS, makePlayer, ROUNDS } from './world';
 
 /** La taille d'un club, relative à sa division : de 0,75 (petit) à 1,3 (grand). */
 const STATURE_MIN = 0.75;
@@ -158,4 +158,91 @@ export function freedNews(g: Game, freed: Player[]): void {
     const from = g.free.find((a) => a.player.id === p.id)?.from ?? -1;
     note(g, `Fin de contrat : ${p.first} ${p.last} (niveau ${ovr(p)}, ${p.age} ans) quitte ${g.clubs[from]?.name ?? 'son club'} libre. Marché › Libres.`);
   }
+}
+
+// ---------- Les jeunes qui percent ----------
+
+/** Un jeune (24 ans ou moins) parmi les 3 meilleurs de son club, au niveau de la division du dessus, est repéré. */
+const STAR_AGE = 24;
+/** Chaque fin de saison, un jeune repéré change de club une fois sur deux ; 10 mouvements au plus. */
+const STAR_CHANCE = 0.5;
+const STAR_MOVES = 10;
+/** En Division 1, un jeune de niveau 78 ou plus peut partir dans un grand club étranger (3 fois sur 10). */
+const ABROAD_ABOVE = 6;
+const ABROAD_CHANCE = 0.3;
+/** Le club qui achète paie 15 % de plus que sa valeur (30 % pour un club étranger). */
+const STAR_PREMIUM = 1.15;
+const ABROAD_PREMIUM = 1.3;
+
+/** Signe un nouveau contrat (le joueur change de club). */
+function freshContract(p: Player, rng: Rng): Player {
+  return { ...strip(p), contract: rint(rng, 2, 4), wage: marketWage(p) };
+}
+
+/** Le titulaire le plus faible d'un club à un poste (le moins bon des joueurs qui occupent ce poste dans sa formation). */
+function weakestStarter(g: Game, c: Club, pos: Player['pos']): Player | null {
+  const need = slotsOf(c.tactic.formation).filter((x) => x === pos).length;
+  const atPos = squadOf(g, c.id)
+    .filter((p) => p.pos === pos && !p.loanOut)
+    .sort((a, b) => ovr(b) - ovr(a));
+  return atPos[Math.max(0, Math.min(need, atPos.length) - 1)] ?? null;
+}
+
+/**
+ * Les jeunes qui percent sont achetés plus haut : par un club de la division du dessus qui en a besoin (son titulaire
+ * le plus faible à ce poste fait le chemin inverse), ou, en Division 1, par un grand club étranger. Si c'est un de tes
+ * anciens joueurs, ton pourcentage à la revente tombe (voir logMove). Renvoie les actualités de ta division.
+ */
+export function risingStars(g: Game, rng: Rng): string[] {
+  const myDiv = g.userClubId >= 0 ? g.clubs[g.userClubId].division : -1;
+  const notes: string[] = [];
+  const candidates = aiClubs(g)
+    .flatMap((c) =>
+      squadOf(g, c.id)
+        .filter((p) => !p.loanOut && !p.investor)
+        .sort((a, b) => ovr(b) - ovr(a))
+        .slice(0, 3)
+        .filter((p) => p.age <= STAR_AGE && ovr(p) >= (c.division > 0 ? DIV_BASE[c.division - 1] - 1 : DIV_BASE[0] + ABROAD_ABOVE))
+        .map((p) => ({ p, c })),
+    )
+    .sort((a, b) => ovr(b.p) - ovr(a.p));
+  let moves = 0;
+  for (const { p, c } of candidates) {
+    if (moves >= STAR_MOVES) break;
+    if (rnd(rng) >= STAR_CHANCE) continue;
+    if (c.division === 0) {
+      if (rnd(rng) >= ABROAD_CHANCE) continue;
+      const fee = Math.round(valueOf(p) * ABROAD_PREMIUM);
+      logMove(g, p, c.id, ABROAD, fee);
+      c.cash = round1((c.cash ?? 0) + fee);
+      g.players = g.players.filter((x) => x.id !== p.id);
+      // Le club réinvestit l'argent : il recrute un joueur un peu moins fort (3 points de moins), déjà confirmé.
+      const signing = makePlayer(rng, g.nextPlayerId++, c.id, p.pos, ovr(p) - 3 + gauss(rng), rint(rng, 24, 28));
+      g.players.push({ ...signing, contract: rint(rng, 2, 4), wage: marketWage(signing) });
+      c.lineup = [];
+      moves++;
+      if (myDiv === 0) notes.push(`Mercato : ${p.first} ${p.last} (niveau ${ovr(p)}, ${p.age} ans) quitte ${c.name} pour un grand club étranger (${fee} k€).`);
+      continue;
+    }
+    const fee = Math.round(valueOf(p) * STAR_PREMIUM);
+    const buyers = aiClubs(g)
+      .filter((b) => b.division === c.division - 1 && spendable(g, b.id) >= fee)
+      .map((b) => ({ b, weak: weakestStarter(g, b, p.pos) }))
+      .filter((x): x is { b: Club; weak: Player } => !!x.weak && ovr(x.weak) < ovr(p) - 1)
+      .sort((x, y) => (y.b.cash ?? 0) - (x.b.cash ?? 0));
+    if (buyers.length === 0) continue;
+    const { b, weak } = buyers[0];
+    logMove(g, p, c.id, b.id, fee);
+    b.cash = round1((b.cash ?? 0) - fee);
+    c.cash = round1((c.cash ?? 0) + fee);
+    // Le titulaire le plus faible de l'acheteur fait le chemin inverse : chacun garde 18 joueurs.
+    g.players = g.players.map((x) => (x.id === p.id ? { ...freshContract(x, rng), clubId: b.id } : x.id === weak.id ? { ...freshContract(x, rng), clubId: c.id } : x));
+    b.lineup = [];
+    c.lineup = [];
+    moves++;
+    if (b.division === myDiv || c.division === myDiv) {
+      notes.push(`Mercato : ${p.first} ${p.last} (niveau ${ovr(p)}, ${p.age} ans) monte de ${c.name} à ${b.name} (${fee} k€).`);
+    }
+  }
+  return notes.slice(0, 4);
 }

@@ -12,7 +12,7 @@ Jeu de manager de football, solo, dans le navigateur. Les 5 étapes du plan sont
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
 | `npm run preview` | Sert la version construite (dans `dist/`) sur http://localhost:4173, avec l'installation et le hors-connexion |
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
-| `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
+| `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
 
 ## Sauvegardes
@@ -129,10 +129,18 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   (35 % pour l'un de ses 3 meilleurs) ; ton joueur compte à 60 % s'il ne jouerait pas chez lui, à 70 % à 31 ans ou plus.
   Il manque de la valeur : tu ajoutes de l'argent ; il y en a trop : le club ajoute 80 % de la différence, dans la
   limite de sa caisse.
-- Pourcentage à la revente : en acceptant une offre ou en échangeant, tu peux garder 20 % de la prochaine revente du
-  joueur (le club paie ou l'estime 10 % de moins). Ta part arrive dans la caisse quand il est revendu.
+- Pourcentage à la revente : en acceptant une offre, en vendant tout de suite (case dans Marché › Vendre) ou en
+  échangeant, tu peux garder 20 % de la prochaine revente du joueur (le club paie ou l'estime 10 % de moins). Ta part
+  arrive dans la caisse quand il est revendu.
+- Les jeunes qui percent : en fin de saison, un joueur de 24 ans ou moins, parmi les 3 meilleurs de son club et au
+  niveau de la division du dessus, est acheté une fois sur deux par un club de cette division qui en a besoin (15 % au-dessus
+  de sa valeur ; son titulaire le plus faible fait le chemin inverse). En Division 1, un jeune de niveau 78 ou plus
+  part parfois dans un grand club étranger (30 % au-dessus de sa valeur) ; le club recrute un remplaçant presque aussi
+  fort. 10 mouvements par saison au plus.
 - Marché vivant : à chaque journée, les clubs de l'ordinateur se transfèrent des joueurs (le plus faible titulaire
-  de l'acheteur part en échange) et signent des joueurs libres. Tes joueurs vendus rejoignent un club, tes fins de
+  de l'acheteur part en échange) et signent des joueurs libres. Quand un club recrute (un joueur libre, ou un joueur que tu
+  lui vends), le nouveau prend la place d'un titulaire et c'est le plus faible joueur du poste qui part libre. En fin de
+  saison, 3 fois sur 5 un joueur libéré par un club rival signe aussitôt ailleurs. Tes joueurs vendus rejoignent un club, tes fins de
   contrat deviennent joueurs libres (ton rival saute dessus), et un club peut souffler une cible à ton scout.
   Marché › Libres pour signer un joueur sans club (prime et contrat court), Marché › Mercato pour le journal.
 - Chaque club de l'ordinateur a sa caisse : il ne peut acheter, signer un joueur libre ou te faire une offre que s'il

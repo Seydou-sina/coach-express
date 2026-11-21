@@ -39,10 +39,10 @@ import { bonusAmount } from './contracts';
 import type { MatchResult } from './match';
 import { borrowListing, debtPayments, endLoans, exerciseOption, isWindowOpen, lendPlayer, loanDestination, loanedIn, loanedOut, splitPlan, windowText } from './transfers';
 import { seasonOutcome } from './game';
-import { ABROAD, budgets, cashOf, FREE, freeBonus, freeWage, logMove, mercatoAfterRound, SELL_ON_DISCOUNT, SELL_ON_PCT, sellOnPlayers, signFree, spendable } from './mercato';
+import { ABROAD, budgets, cashOf, FREE, freeBonus, freeWage, joinAiClub, logMove, mercatoAfterRound, SELL_ON_DISCOUNT, SELL_ON_PCT, sellOnPlayers, signFree, spendable } from './mercato';
 import { askValue, BENCH_FACTOR, isKeyPlayer, KEY_PREMIUM, offerValue, proposeSwap, SURPLUS_SHARE, SWAP_MARGIN, swapTargets, swapTerms, wouldPlay } from './swaps';
 import { marketWage, QUICK_DECAY, quickSaleBuyer, quickSalesDone, sellOnAmount } from './economy';
-import { aiContractsSeasonEnd, aiSeasonFinances, aiWageBill, statureOf } from './rivals';
+import { aiContractsSeasonEnd, aiSeasonFinances, aiWageBill, risingStars, statureOf } from './rivals';
 import { canRetrain, developmentAfterRound, levelIfRetrained, retrainRounds, setFocus, startRetrain, stopRetrain } from './development';
 import { COUNTRIES, knowledgeOf, maxMissions, missionCost, scoutPlayer, signFind, startMission } from './scout';
 
@@ -2372,5 +2372,74 @@ describe('sauvegarde : salaires des clubs rivaux', () => {
     expect(rival.stature).toBeGreaterThan(0);
     expect(back.game.players.filter((p) => p.clubId === rival.id).every((p) => (p.contract ?? 0) >= 1 && p.wage !== undefined)).toBe(true);
     expect(back.game.version).toBe(SAVE_VERSION);
+  });
+});
+
+describe('le marché des joueurs libres', () => {
+  const club = () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    return g;
+  };
+
+  it("fait partir le plus faible joueur du poste, pas un titulaire, quand un club rival recrute", () => {
+    const g = club();
+    const c = g.clubs.find((x) => x.id !== 33 && x.division === 1)!;
+    const defenders = squadOf(g, c.id).filter((p) => p.pos === 'D').sort((a, b) => ovr(a) - ovr(b));
+    const newcomer = squadOf(g, 33).find((p) => p.pos === 'D')!;
+    const size = squadOf(g, c.id).length;
+    joinAiClub(g, { ...newcomer }, c.id);
+    expect(squadOf(g, c.id)).toHaveLength(size);
+    expect(g.free.at(-1)!.player.id).toBe(defenders[0].id);
+    for (const d of defenders.slice(1)) expect(g.players.find((p) => p.id === d.id)!.clubId).toBe(c.id);
+  });
+
+  it('fait signer aussitôt une partie des joueurs libérés en fin de saison', () => {
+    const g = club();
+    const season = g.season;
+    for (let r = 0; r < ROUNDS; r++) completeRound(g);
+    endSeason(g);
+    const rush = g.mercato.filter((m) => m.season === season && m.round >= ROUNDS && m.from === FREE && m.to >= 0);
+    expect(rush.length).toBeGreaterThan(0);
+  });
+});
+
+describe('les jeunes qui percent et le pourcentage à la revente', () => {
+  const club = () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    g.cash = 5000;
+    return g;
+  };
+
+  it("garde 20 % de la prochaine revente sur une vente immédiate, au prix de 10 % de moins", () => {
+    const g = club();
+    for (const c of g.clubs) if (c.id !== 33) c.cash = 100000;
+    const p = squadOf(g, 33).find((x) => x.age <= 23) ?? squadOf(g, 33)[10];
+    const price = quickSalePrice(p, g);
+    const cash = g.cash;
+    expect(sellNow(g, p.id, true)).toBe(true);
+    expect(g.cash).toBeCloseTo(cash + sellOnAmount(price), 5);
+    expect(g.players.find((x) => x.id === p.id)!.sellOn).toEqual({ clubId: 33, pct: SELL_ON_PCT });
+  });
+
+  it('fait monter un jeune qui perce dans la division du dessus, et te verse ton pourcentage', () => {
+    const g = club();
+    // Un jeune de Division 2, parmi les meilleurs de son club, au niveau de la Division 1 ; c'est un de tes anciens joueurs.
+    const seller = g.clubs.find((c) => c.id !== 33 && c.division === 1)!;
+    const p = squadOf(g, seller.id).sort((a, b) => ovr(b) - ovr(a))[0];
+    p.age = 20;
+    p.att = p.def = p.phy = p.men = 85;
+    p.sellOn = { clubId: 33, pct: SELL_ON_PCT };
+    for (const c of g.clubs) if (c.division === 0 && c.id !== 33) c.cash = 100000;
+    const cash = g.cash;
+    // Une chance sur deux à chaque essai : on essaie plusieurs graines.
+    for (let seed = 1; seed < 40 && g.players.find((x) => x.id === p.id)!.clubId === seller.id; seed++) risingStars(g, makeRng(seed));
+    const moved = g.players.find((x) => x.id === p.id)!;
+    expect(g.clubs[moved.clubId].division).toBe(0);
+    expect(moved.contract).toBeGreaterThanOrEqual(2);
+    expect(moved.sellOn).toBeUndefined();
+    expect(g.cash).toBeGreaterThan(cash);
+    expect(squadOf(g, seller.id)).toHaveLength(18);
   });
 });

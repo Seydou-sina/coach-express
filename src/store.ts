@@ -63,7 +63,7 @@ interface Store {
   /** Lève l'option d'achat d'un joueur emprunté. */
   exerciseOption: (playerId: number) => void;
   signYouth: (index: number) => void;
-  sell: (playerId: number) => void;
+  sell: (playerId: number, sellOn?: boolean) => void;
   answerOffer: (answer: 'accept' | 'refuse' | 'counter', sellOn?: boolean) => void;
   /** Échange un de tes joueurs contre celui d'un autre club, aux conditions du club. */
   swap: (theirId: number, myId: number, sellOn: boolean) => void;
@@ -235,7 +235,7 @@ export const useStore = create<Store>()(
             signYouth(g, index);
             refreshBadges(g);
           }),
-        sell: (playerId) => update((g) => void sellNow(g, playerId)),
+        sell: (playerId, sellOn) => update((g) => void sellNow(g, playerId, sellOn)),
         answerOffer: (answer, sellOn) => update((g) => void answerOffer(g, answer, sellOn)),
         swap: (theirId, myId, sellOn) => update((g) => void proposeSwap(g, theirId, myId, sellOn)),
         swapTarget: null,

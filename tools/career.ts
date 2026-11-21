@@ -5,7 +5,7 @@
 
 import { canRenew, demandOf, expiring, maxYears, renew } from '../src/core/contracts';
 import {
-  answerOffer, buyListing, careCost, careLeft, hireStaff, MAX_LEVEL, quickSalePrice, sellNow, signYouth, staffCost,
+  answerOffer, buyListing, careCost, careLeft, hireStaff, MAX_LEVEL, quickSalePrice, sellNow, sellOnAmount, signYouth, staffCost,
   STAFF_MAX, treatPlayer, upgradeBuilding, upgradeCost, valueOf, wageBill, upkeep,
 } from '../src/core/economy';
 import {
@@ -21,6 +21,9 @@ import type { BuildingKey, Difficulty, Game, Player, Pos, StaffKey } from '../sr
 import { createWorld, DIV_NAMES, DIVISIONS, ROUNDS } from '../src/core/world';
 import { SEAT_MAX, startWorks, worksCost } from '../src/core/stadium';
 import { aiWageBill } from '../src/core/rivals';
+import { freeBonus, signFree } from '../src/core/mercato';
+import { proposeSwap, swapTerms } from '../src/core/swaps';
+import { isWindowOpen } from '../src/core/transfers';
 import { acceptNational, nationalOffer, playNations, reputation } from '../src/core/coach';
 
 /** Nombre de saisons par carrière (SEASONS=15 npm run career pour voir plus loin). */
@@ -45,6 +48,20 @@ const CAREERS = [
 /** Ce que le joueur a dépensé en achats sur le marché cette saison (buyListing ne passe pas par le journal du mercato). */
 let spent = 0;
 let quick = 0;
+/** SIMPLE=1 npm run career : le pilote d'avant, sans joueurs libres, sans échanges ni pourcentage à la revente. */
+const SIMPLE = !!process.env.SIMPLE;
+/** NO_FREE=1 ou NO_SWAPS=1 : sans joueurs libres, ou sans échanges (pour mesurer chacun). */
+const NO_FREE = !!process.env.NO_FREE;
+const NO_SWAPS = !!process.env.NO_SWAPS;
+/** NO_QUICK_PCT=1 : pas de pourcentage à la revente sur les ventes immédiates. */
+const NO_QUICK_PCT = !!process.env.NO_QUICK_PCT;
+/** Bilan de la carrière : échanges (nombre, argent versé ou reçu), joueurs libres signés, pourcentages touchés. */
+/** D'où viennent les joueurs libres signés (FREE_ORIGINS=1). */
+const freeOrigins: Record<string, number> = {};
+const moves = { swaps: 0, swapCash: 0, free: 0, freeBonus: 0, sellOn: 0, sellOnCash: 0 };
+/** Au plus 2 échanges par saison. */
+let swapsThisSeason = 0;
+const SWAPS_PER_SEASON = 2;
 /** DETAIL=1 npm run career : le détail des recettes et dépenses de chaque saison. */
 const DETAIL = !!process.env.DETAIL;
 /** RIVALS=1 npm run career : la caisse des clubs de l'ordinateur, division par division. */
@@ -88,7 +105,11 @@ function manage(g: Game): void {
   // Une offre : vendre un remplaçant si l'offre vaut sa valeur, garder les titulaires.
   if (g.offer) {
     const p = g.players.find((x) => x.id === g.offer!.playerId);
-    answerOffer(g, p && !best11.has(p.id) && g.offer.amount >= valueOf(p) ? 'accept' : 'refuse');
+    const yes = p && !best11.has(p.id) && g.offer.amount >= valueOf(p);
+    // Un jeune vendu : garder 20 % de sa prochaine revente.
+    const keep = !SIMPLE && !!p && p.age <= 23;
+    if (yes && keep) moves.sellOn++;
+    answerOffer(g, yes ? 'accept' : 'refuse', yes ? keep : false);
   }
   // Soigner les blessés quand c'est possible et pas ruineux.
   for (const p of mine(g).filter((x) => (x.out ?? 0) > 0)) if (careLeft(g) > 0 && g.cash > careCost(g) * 3) treatPlayer(g, p.id);
@@ -107,6 +128,49 @@ function manage(g: Game): void {
   for (let i = g.youth.length - 1; i >= 0; i--) {
     const y = g.youth[i];
     if (mine(g).length < 26 && y.pot + (y.hidden ?? 0) >= avg - 2) signYouth(g, i);
+  }
+
+  if (!SIMPLE) {
+    // Les joueurs libres : un vrai renfort sans indemnité (une prime, un salaire un peu plus haut).
+    for (let i = NO_FREE ? -1 : g.free.length - 1; i >= 0; i--) {
+      const p = g.free[i].player;
+      const bonus = freeBonus(p);
+      const a = g.free[i];
+      const origin = a.from < 0 ? 'sans club' : a.round >= ROUNDS ? 'fin de saison' : 'remplacé en cours de saison';
+      if (mine(g).length < 28 && p.age <= 31 && ovr(p) >= weakest(g)[p.pos] + 2 && bonus <= g.cash * 0.3 && signFree(g, i)) {
+        freeOrigins[origin] = (freeOrigins[origin] ?? 0) + 1;
+        moves.free++;
+        moves.freeBonus += bonus;
+      }
+    }
+    // Les échanges, pendant le mercato : un remplaçant contre un joueur nettement meilleur que le titulaire le plus faible
+    // à son poste, dans un club d'une division voisine. Le moins cher des échanges possibles.
+    if (!NO_SWAPS && isWindowOpen(g) && swapsThisSeason < SWAPS_PER_SEASON) {
+      const w = weakest(g);
+      const myDiv = g.clubs[g.userClubId].division;
+      const on = new Set(validLineup(g, g.clubs[g.userClubId]));
+      const targets = g.players
+        .filter((p) => {
+          const c = g.clubs[p.clubId];
+          return c && c.id !== g.userClubId && c.division < DIVISIONS && Math.abs(c.division - myDiv) <= 1 && !p.loanOut && !p.loanIn && p.age <= 29 && ovr(p) >= w[p.pos] + 4;
+        })
+        .sort((a, b) => ovr(b) - ovr(a))
+        .slice(0, 8);
+      const offered = mine(g).filter((p) => !on.has(p.id) && !p.loanIn && !p.loanOut);
+      let best: { t: number; m: number; cash: number; keep: boolean } | null = null;
+      for (const t of targets) {
+        for (const m of offered) {
+          const keep = m.age <= 23;
+          const terms = swapTerms(g, t.id, m.id, keep);
+          if (!terms.refusal && terms.cash <= g.cash * 0.4 && (!best || terms.cash < best.cash)) best = { t: t.id, m: m.id, cash: terms.cash, keep };
+        }
+      }
+      if (best && proposeSwap(g, best.t, best.m, best.keep)) {
+        swapsThisSeason++;
+        moves.swaps++;
+        moves.swapCash += best.cash;
+      }
+    }
   }
 
   // Le marché : un vrai renfort, pas trop cher.
@@ -146,8 +210,11 @@ function manage(g: Game): void {
     const on = new Set(validLineup(g, g.clubs[g.userClubId]));
     const out = [...mine(g)].filter((p) => !on.has(p.id)).sort((a, b) => ovr(a) - ovr(b))[0];
     if (!out) break;
-    const price = quickSalePrice(out, g);
-    if (!sellNow(g, out.id)) break;
+    // Un jeune prometteur vendu : garder 20 % de sa prochaine revente (prix −10 %).
+    const keep = !SIMPLE && !NO_QUICK_PCT && out.age <= 21 && out.pot + (out.hidden ?? 0) >= ovr(out) + 6;
+    const price = keep ? sellOnAmount(quickSalePrice(out, g)) : quickSalePrice(out, g);
+    if (!sellNow(g, out.id, keep)) break;
+    if (keep) moves.sellOn++;
     quick += price;
   }
 }
@@ -167,6 +234,7 @@ function playNext(g: Game): void {
 }
 
 for (const c of CAREERS) {
+  for (const key of Object.keys(moves) as (keyof typeof moves)[]) moves[key] = 0;
   const g = createWorld(c.seed);
   const d4 = standings(g, DIVISIONS - 1).map((r) => r.clubId).sort((a, b) => clubLevel(g, b) - clubLevel(g, a));
   startCareer(g, d4[c.pick], LEVEL);
@@ -175,6 +243,7 @@ for (const c of CAREERS) {
   for (let s = 0; s < SEASONS; s++) {
     spent = 0;
     quick = 0;
+    swapsThisSeason = 0;
     const div = g.clubs[g.userClubId].division;
     const cash0 = g.cash;
     for (const key of Object.keys(money) as (keyof typeof money)[]) money[key] = 0;
@@ -223,6 +292,13 @@ for (const c of CAREERS) {
       });
       console.log('        rivaux : ' + parts.join(' · '));
     }
+    for (const m of g.inbox ?? []) {
+      const hit = m.season >= g.season - 1 && /pourcentage à la revente .* te rapporte (\d+) k€/.exec(m.text);
+      if (hit && !(m as { counted?: boolean }).counted) {
+        (m as { counted?: boolean }).counted = true;
+        moves.sellOnCash += Number(hit[1]);
+      }
+    }
     const before = g.userClubId;
     endSeason(g);
     if (g.userClubId !== before) console.log(`   → licencié : nouveau club ${g.clubs[g.userClubId].name} (${DIV_NAMES[g.clubs[g.userClubId].division]})`);
@@ -231,6 +307,8 @@ for (const c of CAREERS) {
   const b = g.buildings;
   console.log(
     `  Fin : caisse ${Math.round(g.cash)} k€, bâtiments ${b.stade}/${b.entrainement}/${b.formation}/${b.medical}, staff ${g.staff.adjoint}/${g.staff.recruteur}/${g.staff.kine}/${g.staff.scout}, ` +
+      `échanges ${moves.swaps} (${moves.swapCash >= 0 ? 'payé' : 'reçu'} ${Math.abs(Math.round(moves.swapCash))} k€), libres ${moves.free} (primes ${Math.round(moves.freeBonus)} k€), revente ${moves.sellOn} (touché ${Math.round(moves.sellOnCash)} k€), ` +
       `seats ${g.seats?.vip ?? 0}/${g.seats?.loges ?? 0}, trophées ${g.badges.length}, nations ${g.national?.wins.length ?? '-'}, coupes ${g.cupWins.length}, Europe ${g.euroWins.length}, valeur de l'effectif ${Math.round(mine(g).reduce((s, p) => s + valueOf(p), 0))} k€ (vente rapide ${Math.round(mine(g).reduce((s, p) => s + quickSalePrice(p), 0))})`,
   );
 }
+if (process.env.FREE_ORIGINS) console.log('Origine des joueurs libres signés :', freeOrigins);

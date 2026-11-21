@@ -366,13 +366,15 @@ export const quickSalePrice = (p: Player, g?: Game): number =>
 export const quickSaleBuyer = (g: Game, p: Player): number =>
   buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6363)), quickSalePrice(p, g));
 
-export function sellNow(g: Game, playerId: number): boolean {
+export function sellNow(g: Game, playerId: number, sellOn = false): boolean {
   const p = g.players.find((x) => x.id === playerId && x.clubId === g.userClubId);
   if (!p || squad(g).length <= SQUAD_MIN || !isWindowOpen(g)) return false;
   // Une vente immédiate doit trouver un club capable de payer : l'argent ne tombe pas du ciel.
   const buyer = quickSaleBuyer(g, p);
   if (buyer < 0) return false;
-  const price = quickSalePrice(p, g);
+  // Garder 20 % de la prochaine revente : le club paie 10 % de moins.
+  const price = sellOn ? sellOnAmount(quickSalePrice(p, g)) : quickSalePrice(p, g);
+  if (sellOn) p.sellOn = { clubId: g.userClubId, pct: SELL_ON_PCT };
   g.quickSold = { window: saleWindow(g), count: quickSalesDone(g) + 1 };
   g.cash = round1(g.cash + price);
   removePlayer(g, playerId);

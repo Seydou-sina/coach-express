@@ -5,13 +5,13 @@
 import { divScale, marketWage, round1, SQUAD_MAX, valueOf } from './economy';
 import { autoLineup, levelAt, ovr, slotsOf } from './ratings';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from './rng';
-import type { Game, MercatoMove, Player } from './types';
+import type { Club, Game, MercatoMove, Player } from './types';
 import { DIV_BASE, DIVISIONS, makePlayer } from './world';
 import { signOn } from './contracts';
 import { isWindowOpen } from './transfers';
 import { clauseRaids } from './perks';
 import { note, tell } from './inbox';
-import { aiContractsSeasonEnd, aiSeasonFinances, debtLimit, ensureAiContracts, freedNews, initStatures } from './rivals';
+import { aiContractsSeasonEnd, aiSeasonFinances, debtLimit, ensureAiContracts, freedNews, initStatures, risingStars } from './rivals';
 
 /** Le club d'arrivée ou de départ dans le journal : un club, un joueur libre, ou l'étranger. */
 export const FREE = -1;
@@ -19,6 +19,8 @@ export const ABROAD = -2;
 /** Chances, à chaque journée, d'un transfert entre deux clubs de l'ordinateur et d'une signature d'un joueur libre. */
 const AI_TRANSFER = 0.5;
 const FREE_SIGNING = 0.45;
+/** En fin de saison, un joueur libéré par un club rival signe aussitôt ailleurs 3 fois sur 5. */
+export const FREE_RUSH = 0.6;
 /** Chance, à chaque journée, qu'un club souffle à ton scout un joueur de son rapport. */
 export const SCOUT_STEAL = 0.1;
 /** Taille de la liste des joueurs libres. */
@@ -129,11 +131,13 @@ export function releaseToFree(g: Game, p: Player, from: number): void {
 }
 
 /**
- * Un joueur rejoint un club de l'ordinateur, qui libère en échange son plus faible titulaire au même poste :
- * l'effectif reste à 18.
+ * Un joueur rejoint un club de l'ordinateur : il prend la place d'un titulaire, qui passe remplaçant, et c'est le plus
+ * faible joueur du club à ce poste (souvent un remplaçant) qui part libre. L'effectif reste à 18.
  */
 export function joinAiClub(g: Game, p: Player, clubId: number): void {
-  const out = weakestAt(g, clubId, p.pos, p.id);
+  const out = g.players
+    .filter((x) => x.clubId === clubId && x.id !== p.id && x.pos === p.pos && !x.loanOut)
+    .sort((a, b) => ovr(a) - ovr(b))[0];
   g.players = g.players.filter((x) => x.id !== p.id);
   g.players.push({ ...strip(p), clubId });
   if (out) releaseToFree(g, out, clubId);
@@ -290,12 +294,14 @@ function forcedSale(g: Game, rng: Rng): string | null {
 }
 
 /** Un club signe un joueur libre qui renforce son onze. Ton rival saute sur tes anciens joueurs. */
-function aiSignsFree(g: Game, rng: Rng): string | null {
-  if (g.free.length === 0) return null;
-  const a = g.free[weighted(rng, g.free.map((x) => Math.max(1, ovr(x.player) - 30)))];
+/**
+ * Un club de l'ordinateur qui a besoin de ce joueur libre (meilleur que son titulaire le plus faible à ce poste, à peu
+ * près du niveau de sa division) et peut payer la prime le signe. Renvoie ce club, ou null si aucun n'en veut.
+ */
+function placeFree(g: Game, a: Game['free'][number], rng: Rng): Club | null {
   const p = a.player;
   const fits = aiClubs(g).filter((c) => {
-    if (!canPay(g, c.id, freeBonus(p))) return false;
+    if (c.id === a.from || !canPay(g, c.id, freeBonus(p))) return false;
     const weak = weakestAt(g, c.id, p.pos);
     return weak && ovr(weak) < ovr(p) - 1 && Math.abs(DIV_BASE[c.division] - ovr(p)) <= 10;
   });
@@ -307,7 +313,16 @@ function aiSignsFree(g: Game, rng: Rng): string | null {
   logMove(g, p, FREE, club.id, freeBonus(p), exMine ? { ex: true } : {});
   pay(g, club.id, FREE, freeBonus(p));
   joinAiClub(g, p, club.id);
-  if (!exMine) return null;
+  return club;
+}
+
+function aiSignsFree(g: Game, rng: Rng): string | null {
+  if (g.free.length === 0) return null;
+  const a = g.free[weighted(rng, g.free.map((x) => Math.max(1, ovr(x.player) - 30)))];
+  const p = a.player;
+  const exMine = a.from === g.userClubId;
+  const club = placeFree(g, a, rng);
+  if (!club || !exMine) return null;
   return club.id === g.rivalId
     ? `${p.first} ${p.last}, que tu as laissé partir, signe chez ton rival ${club.name} !`
     : `${p.first} ${p.last}, que tu as laissé partir, signe à ${club.name}.`;
@@ -377,7 +392,20 @@ export function mercatoSeasonEnd(g: Game, places?: Map<number, { division: numbe
     .filter((a) => a.player.age < 34);
   // Fins de contrat : les clubs prolongent leurs joueurs utiles, les autres partent libres.
   const freed = aiContractsSeasonEnd(g, rng);
+  // Les meilleurs joueurs libérés trouvent vite preneur : 3 fois sur 5, un autre club les signe aussitôt.
+  const signed: string[] = [];
+  const freedIds = new Set(freed.map((p) => p.id));
+  for (const a of [...g.free].filter((x) => freedIds.has(x.player.id)).sort((x, y) => ovr(y.player) - ovr(x.player))) {
+    if (rnd(rng) >= FREE_RUSH) continue;
+    const club = placeFree(g, a, rng);
+    if (club && signed.length < 3 && ovr(a.player) >= userLevel(g) - 6) {
+      signed.push(`Fin de contrat : ${a.player.first} ${a.player.last} (niveau ${ovr(a.player)}) quitte ${g.clubs[a.from]?.name ?? 'son club'} et signe aussitôt à ${club.name}.`);
+    }
+  }
+  // Les jeunes qui percent sont achetés par la division du dessus (ou par l'étranger) ; ils signent un nouveau contrat.
+  const stars = risingStars(g, rng);
   trimPool(g);
+  note(g, ...signed, ...stars);
   freedNews(g, freed);
 }
 

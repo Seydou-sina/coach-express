@@ -244,6 +244,9 @@ export function MarketScreen() {
   const counts = { reserve: 0, bench: 0, on: 0, all: squad.length };
   for (const p of squad) counts[roleOf(p.id)]++;
   const [view, setView] = useState<SellView>(counts.reserve > 0 ? 'reserve' : 'all');
+  /** Garder 20 % de la prochaine revente sur les ventes immédiates (le club paie 10 % de moins). */
+  const [keepPct, setKeepPct] = useState(false);
+  const salePrice = (p: Player): number => (keepPct ? sellOnAmount(quickSalePrice(p, game)) : quickSalePrice(p, game));
   const sorted = squad
     .filter((p) => view === 'all' || roleOf(p.id) === view)
     .sort((a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a));
@@ -274,7 +277,8 @@ export function MarketScreen() {
   const confirmSale = (p: Player): void => {
     const done = quickSalesDone(game);
     const glut = done >= 2 ? ` Le marché sature : ${done} ventes immédiates déjà pendant ce mercato, le prix baisse de 20 % à chaque nouvelle vente.` : '';
-    if (window.confirm(`Vendre ${p.first} ${p.last} tout de suite pour ${fmtMoney(quickSalePrice(p, game))} ? Il quittera le club définitivement.${glut}`)) sell(p.id);
+    const pctText = keepPct ? ` Tu gardes ${Math.round(SELL_ON_PCT * 100)} % de sa prochaine revente.` : '';
+    if (window.confirm(`Vendre ${p.first} ${p.last} tout de suite pour ${fmtMoney(salePrice(p))} ? Il quittera le club définitivement.${pctText}${glut}`)) sell(p.id, keepPct);
   };
 
   return (
@@ -381,6 +385,10 @@ export function MarketScreen() {
         <p className="muted small">
           Vente immédiate à 60 % de la valeur, à un club qui peut payer (bouton grisé sinon) ; au-delà de 2 par mercato, le prix baisse de 20 % à chaque vente. Les offres des autres clubs paient mieux. Minimum {SQUAD_MIN} joueurs.
         </p>
+        <label className="small swap-sellon">
+          <input type="checkbox" checked={keepPct} onChange={(e) => setKeepPct(e.target.checked)} /> Garder {Math.round(SELL_ON_PCT * 100)} % de leur prochaine revente
+          (prix −{Math.round(SELL_ON_DISCOUNT * 100)} %) : utile pour un jeune qui va percer
+        </label>
         <div className="table-wrap">
           <table className="table">
             <thead>
@@ -413,8 +421,8 @@ export function MarketScreen() {
                   <td className="num">{fmtMoney(valueOf(p))}</td>
                   <td className="num">{fmtMoney(wageOf(p))}</td>
                   <td>
-                    <button type="button" className="btn btn-small btn-row" disabled={!open || squad.length <= SQUAD_MIN || quickSaleBuyer(game, p) < 0} title={quickSaleBuyer(game, p) < 0 ? "Aucun club ne peut payer ce joueur pour l'instant" : undefined} onClick={() => confirmSale(p)} aria-label={`Vendre ${p.first} ${p.last} pour ${fmtMoney(quickSalePrice(p, game))}`}>
-                      {fmtMoney(quickSalePrice(p, game))}
+                    <button type="button" className="btn btn-small btn-row" disabled={!open || squad.length <= SQUAD_MIN || quickSaleBuyer(game, p) < 0} title={quickSaleBuyer(game, p) < 0 ? "Aucun club ne peut payer ce joueur pour l'instant" : undefined} onClick={() => confirmSale(p)} aria-label={`Vendre ${p.first} ${p.last} pour ${fmtMoney(salePrice(p))}`}>
+                      {fmtMoney(salePrice(p))}
                     </button>
                   </td>
                   <td>
