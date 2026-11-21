@@ -6,7 +6,7 @@ import { ovr } from './ratings';
 import type { BuildingKey, Fixture, Game, Player, Pos, StaffKey, StatKey } from './types';
 import { DIV_BASE, makePlayer } from './world';
 
-export const SQUAD_MAX = 24;
+export const SQUAD_MAX = 30;
 export const SQUAD_MIN = 15;
 export const MAX_LEVEL = 5;
 export const START_CASH = 50;

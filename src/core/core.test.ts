@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   answerOffer, buyListing, initCareer, quickSalePrice, sellNow, signYouth, SQUAD_MAX, SQUAD_MIN, START_CASH,
-  hireStaff, makeYouth, progressChance, staffCost, upgradeBuilding, upgradeCost, upkeep, valueOf, wageBill, wageOf,
+  hireStaff, makeYouth, progressChance, refreshMarket, staffCost, upgradeBuilding, upgradeCost, upkeep, valueOf, wageBill, wageOf,
 } from './economy';
 import { answerStory, applyReward, BADGES, hooksAfterRound, pickRival, refreshBadges } from './hooks';
 import { CUP_AT, CUP_PRIZE, CUP_ROUNDS, cupDue, cupStatus, tieWinner, userCupTie } from './cup';
@@ -11,10 +11,10 @@ import { makeObjectives, objectiveStatus } from './objectives';
 import { jobOffers } from './jobs';
 import { applyChoice as answerMoment, MAX_MOMENTS, nextMoment as momentNow } from './moments';
 import { penaltyTakers, takePenalty } from './match';
-import { available } from './ratings';
+import { available, BENCH_SIZE } from './ratings';
 import { WINTER_ROUND } from './hooks';
 import { clubLevel, completeEuroRound, topClubsRecruit } from './game';
-import { completeCupRound, nextUserMatch, completeRound, createUserMatch, endSeason, form, playerMap, squadOf, standings, startCareer, teamInit, validLineup } from './game';
+import { completeCupRound, nextUserMatch, completeRound, createUserMatch, endSeason, form, playerMap, validBench, squadOf, standings, startCareer, teamInit, validLineup } from './game';
 import { createMatch, MAX_SUBS, powers, resultOf, simulate, stepMinute, substitute } from './match';
 import { applyChoice, LATE_MINUTE, nextMoment } from './moments';
 import { makeRng, rnd } from './rng';
@@ -275,10 +275,17 @@ describe('économie du club', () => {
     const g = fresh();
     g.cash = 1e6;
     while (squadOf(g, 33).length < SQUAD_MAX) {
+      // Le marché ne propose que 6 joueurs : on le réapprovisionne pour remplir l'effectif.
+      if (g.market.length === 0) refreshMarket(g, makeRng(squadOf(g, 33).length));
       if (g.youth.length > 0) expect(signYouth(g, 0)).toBe(true);
       else expect(buyListing(g, 0)).toBe(true);
     }
+    if (g.market.length === 0) refreshMarket(g, makeRng(99));
     expect(buyListing(g, 0)).toBe(false);
+    // Avec 30 joueurs : 11 titulaires, 7 remplaçants, et 12 joueurs en réserve qui ne vont pas sur la feuille de match.
+    const ti = teamInit(g, 33, false);
+    expect(ti.on).toHaveLength(11);
+    expect(ti.bench).toHaveLength(BENCH_SIZE);
     while (squadOf(g, 33).length > SQUAD_MIN) expect(sellNow(g, squadOf(g, 33)[0].id)).toBe(true);
     expect(sellNow(g, squadOf(g, 33)[0].id)).toBe(false);
     expect(validLineup(g, g.clubs[33])).toHaveLength(11);
@@ -1025,5 +1032,50 @@ describe('variété : cartons, blessures, décisions, cartes, saisons', () => {
     const before = g.userClubId;
     endSeason(g, { newClubId: 9999 });
     expect(g.userClubId).toBe(before);
+  });
+});
+
+describe('feuille de match : 11 titulaires, 7 remplaçants, le reste en réserve', () => {
+  const big = () => {
+    const g = createWorld(81);
+    startCareer(g, 36);
+    // On complète l'effectif à 30 avec des jeunes du centre.
+    while (squadOf(g, 36).length < 30) {
+      if (g.youth.length === 0) makeYouth(g, makeRng(squadOf(g, 36).length));
+      signYouth(g, 0);
+    }
+    return g;
+  };
+
+  it('limite le banc à 7 joueurs disponibles, avec un gardien', () => {
+    const g = big();
+    const ti = teamInit(g, 36, false);
+    expect(ti.bench).toHaveLength(BENCH_SIZE);
+    expect(new Set([...ti.on, ...ti.bench]).size).toBe(18);
+    expect(ti.bench.some((id) => g.players.find((p) => p.id === id)!.pos === 'G')).toBe(true);
+    // Un remplaçant blessé est remplacé sur le banc par un joueur de la réserve.
+    const hurt = g.players.find((p) => p.id === ti.bench[1])!;
+    hurt.out = 2;
+    const again = teamInit(g, 36, false);
+    expect(again.bench).toHaveLength(BENCH_SIZE);
+    expect(again.bench).not.toContain(hurt.id);
+    // L'ordinateur aussi n'a que 7 remplaçants.
+    expect(teamInit(g, 30, true).bench.length).toBeLessThanOrEqual(BENCH_SIZE);
+  });
+
+  it('garde les remplaçants choisis par le joueur, et complète si besoin', () => {
+    const g = big();
+    const club = g.clubs[36];
+    const on = validLineup(g, club);
+    const reserve = squadOf(g, 36).filter((p) => !on.includes(p.id) && !validBench(g, club, on).includes(p.id));
+    const picked = reserve.slice(0, 3).map((p) => p.id);
+    club.subs = picked;
+    const bench = validBench(g, club, on);
+    expect(bench).toHaveLength(BENCH_SIZE);
+    for (const id of picked) expect(bench).toContain(id);
+    // Un match se joue avec ce banc.
+    const um = createUserMatch(g)!;
+    expect(um.match.teams[um.uf.side].bench).toEqual(expect.arrayContaining(picked));
+    expect(um.match.teams[um.uf.side].bench.length).toBeLessThanOrEqual(BENCH_SIZE);
   });
 });

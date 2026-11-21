@@ -148,8 +148,12 @@ export function FansMeter({ game }: { game: Game }) {
       </div>
       <p className="muted small">
         Billetterie {effect >= 0 ? '+' : '−'}
-        {Math.abs(effect)} %. Une victoire fait monter l'humeur, une défaite la fait baisser ; le derby compte double.
+        {Math.abs(effect)} %
       </p>
+      <details className="more">
+        <summary>Comment ça marche</summary>
+        <p>Une victoire fait monter l'humeur, une défaite la fait baisser ; le derby compte double. Plus les supporters sont contents, plus le stade rapporte.</p>
+      </details>
     </div>
   );
 }
@@ -369,9 +373,9 @@ export function TrophyScreen() {
           {BADGES.map((b) => {
             const got = game.badges.includes(b.id);
             return (
-              <li key={b.id} className={got ? 'badge is-got' : 'badge'}>
+              <li key={b.id} className={got ? 'badge is-got' : 'badge'} title={b.text}>
                 <strong>{b.title}</strong>
-                <span>{b.text}</span>
+                <span className="badge-text">{b.text}</span>
                 <span className="badge-state">{got ? 'Débloqué' : 'À débloquer'}</span>
               </li>
             );

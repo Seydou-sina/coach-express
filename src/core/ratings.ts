@@ -96,6 +96,25 @@ export const ovr = (p: Player): number => Math.round(trueLevel(p, p.pos));
 /** Potentiel affiché en étoiles (1 à 5). */
 export const stars = (pot: number): number => Math.max(1, Math.min(5, Math.round((pot - 38) / 10)));
 
+/** Remplaçants sur la feuille de match : les autres joueurs restent en réserve. */
+export const BENCH_SIZE = 7;
+
+/** Le meilleur banc possible : un gardien, puis les meilleurs joueurs de champ, hors titulaires. */
+export function autoBench(squad: Player[], on: number[], keep: number[] = []): number[] {
+  const taken = new Set([...on, ...keep]);
+  const free = squad.filter((p) => !taken.has(p.id)).sort((a, b) => ovr(b) - ovr(a));
+  const out = [...keep];
+  if (!keep.some((id) => squad.find((p) => p.id === id)?.pos === 'G')) {
+    const keeper = free.find((p) => p.pos === 'G');
+    if (keeper && out.length < BENCH_SIZE) out.push(keeper.id);
+  }
+  for (const p of free) {
+    if (out.length >= BENCH_SIZE) break;
+    if (!out.includes(p.id)) out.push(p.id);
+  }
+  return out;
+}
+
 /** Un joueur ni blessé ni suspendu. */
 export const available = (p: Player): boolean => !(p.out ?? 0) && !(p.banned ?? 0);
 

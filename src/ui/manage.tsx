@@ -4,7 +4,8 @@ import {
   BUILDING_KEYS, BUILDING_LABEL, buildingEffect, fmtMoney, MAX_LEVEL, quickSalePrice, REVEAL_APPS, SQUAD_MAX, SQUAD_MIN,
   STAFF_KEYS, STAFF_LABEL, STAFF_MAX, staffCost, staffEffect, staffWage, upgradeCost, upkeep, valueOf, wageBill, wageOf,
 } from '../core/economy';
-import { squadOf, validLineup } from '../core/game';
+import { useState } from 'react';
+import { squadOf, validBench, validLineup } from '../core/game';
 import { levelAt, ovr, POS_LABEL, slotsOf, stars } from '../core/ratings';
 import type { Game, Player, Pos, StatKey } from '../core/types';
 import { useStore } from '../store';
@@ -13,6 +14,7 @@ import { SaveCard } from './SaveCard';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
+type SellView = 'reserve' | 'bench' | 'on' | 'all';
 
 /** Potentiel d'un joueur : des étoiles sûres, ou une fourchette tant qu'il n'a pas assez joué. */
 export function Potential({ p }: { p: Player }) {
@@ -30,42 +32,27 @@ export function Potential({ p }: { p: Player }) {
   );
 }
 
+/** L'essentiel d'un joueur ; le détail (notes, valeur, salaire) est dans sa fiche, au clic sur son nom. */
 function PlayerLine({ p }: { p: Player }) {
+  const openSheet = useStore((s) => s.openSheet);
   return (
     <>
       <div className="pcard-head">
         <span className={`pos-tag pos-${p.pos}`} title={POS_LABEL[p.pos]}>
           {p.pos}
         </span>
-        <strong>
+        <button type="button" className="linklike pcard-name" onClick={() => openSheet(p.id)}>
           {p.first} {p.last}
-        </strong>
+        </button>
         <span className="muted">{p.age} ans</span>
       </div>
-      <dl className="pstats">
-        <div className="pstats-main">
-          <dt>Niveau</dt>
-          <dd>{ovr(p)}</dd>
-        </div>
-        <div>
-          <dt>ATT</dt>
-          <dd>{p.att}</dd>
-        </div>
-        <div>
-          <dt>DÉF</dt>
-          <dd>{p.def}</dd>
-        </div>
-        <div>
-          <dt>PHY</dt>
-          <dd>{p.phy}</dd>
-        </div>
-        <div>
-          <dt>MEN</dt>
-          <dd>{p.men}</dd>
-        </div>
-      </dl>
-      <p className="small">
-        Potentiel <Potential p={p} /> <span className="muted">· salaire {fmtMoney(wageOf(p))} par journée</span>
+      <p className="pcard-sum">
+        <span className="pcard-level" title="Niveau général">
+          {ovr(p)}
+        </span>
+        <span>
+          Potentiel <Potential p={p} />
+        </span>
       </p>
     </>
   );
@@ -101,14 +88,32 @@ export function NoticeToast() {
   );
 }
 
-export function OfferCard() {
+/**
+ * Offre reçue pour un de tes joueurs. En version courte (écran Club), une seule ligne et un bouton vers le Marché,
+ * où l'offre est détaillée.
+ */
+export function OfferCard({ short }: { short?: boolean }) {
   const game = useStore((s) => s.game)!;
   const answer = useStore((s) => s.answerOffer);
+  const go = useStore((s) => s.go);
   const o = game.offer;
   const p = o ? game.players.find((x) => x.id === o.playerId) : null;
   if (!o || !p) return null;
   const tooFew = squadOf(game, game.userClubId).length <= SQUAD_MIN;
   const value = valueOf(p);
+  if (short) {
+    return (
+      <section className="card offer offer-short">
+        <p>
+          <span className="kicker">Offre reçue</span> {game.clubs[o.clubId].name} propose <strong>{fmtMoney(o.amount)}</strong> pour {p.first}{' '}
+          {p.last}.
+        </p>
+        <button type="button" className="btn btn-small" onClick={() => go('market')}>
+          Répondre dans le Marché
+        </button>
+      </section>
+    );
+  }
   return (
     <section className="card offer span-2">
       <p className="kicker">Offre reçue</p>
@@ -133,13 +138,18 @@ export function OfferCard() {
           Refuser l'offre
         </button>
       </div>
-      <p className="muted small">
-        {tooFew
-          ? `Tu ne peux pas vendre : il te faut au moins ${SQUAD_MIN} joueurs.`
-          : o.countered
-            ? "L'offre disparaît après le prochain match."
-            : "Demander plus : une fois sur deux le club accepte, sinon il retire son offre. L'offre disparaît après le prochain match."}
-      </p>
+      {tooFew ? (
+        <p className="muted small">Tu ne peux pas vendre : il te faut au moins {SQUAD_MIN} joueurs.</p>
+      ) : (
+        <details className="more">
+          <summary>Comment marche une offre</summary>
+          <p>
+            {o.countered
+              ? "L'offre disparaît après le prochain match."
+              : "Demander plus : une fois sur deux le club accepte, sinon il retire son offre. L'offre disparaît après le prochain match."}
+          </p>
+        </details>
+      )}
     </section>
   );
 }
@@ -162,27 +172,28 @@ export function ReportCard() {
           {fmtMoney(Math.round(net * 10) / 10)}
         </strong>{' '}
         dans la caisse
+        {r.gains.length > 0 && <span className="muted"> · {r.gains.length} joueur{r.gains.length > 1 ? 's ont' : ' a'} progressé</span>}
       </p>
-      <p className="muted small">
-        {r.tickets > 0 ? `Billetterie +${fmtMoney(r.tickets)} · ` : ''}
-        Sponsors +{fmtMoney(r.sponsor)}
-        {r.bonus > 0 ? ` · Prime de résultat +${fmtMoney(r.bonus)}` : ''} · Salaires −{fmtMoney(r.wages)}
-        {r.upkeep > 0 ? ` · Bâtiments et staff −${fmtMoney(r.upkeep)}` : ''}
-      </p>
-      <h3 className="sub">Progrès à l'entraînement</h3>
-      {r.gains.length === 0 ? (
-        <p className="muted">Aucun joueur n'a progressé cette journée.</p>
-      ) : (
-        <ul className="gains">
-          {/* Au-delà de 6 joueurs, on résume : la liste complète prendrait la moitié de l'écran. */}
-          {r.gains.slice(0, 6).map((x) => (
-            <li key={x.playerId}>
-              <span aria-hidden="true">▲</span> {name(x.playerId)} <span className="muted">· {STAT_LABEL[x.stat]}</span> <strong>+1</strong>
-            </li>
-          ))}
-          {r.gains.length > 6 && <li className="gains-more">et {r.gains.length - 6} autres</li>}
-        </ul>
-      )}
+      <details className="more">
+        <summary>Détail des recettes et des progrès</summary>
+        <p>
+          {r.tickets > 0 ? `Billetterie +${fmtMoney(r.tickets)} · ` : ''}
+          Sponsors +{fmtMoney(r.sponsor)}
+          {r.bonus > 0 ? ` · Prime de résultat +${fmtMoney(r.bonus)}` : ''} · Salaires −{fmtMoney(r.wages)}
+          {r.upkeep > 0 ? ` · Bâtiments et staff −${fmtMoney(r.upkeep)}` : ''}
+        </p>
+        {r.gains.length === 0 ? (
+          <p>Aucun joueur n'a progressé cette journée.</p>
+        ) : (
+          <ul className="gains">
+            {r.gains.map((x) => (
+              <li key={x.playerId}>
+                <span aria-hidden="true">▲</span> {name(x.playerId)} <span className="muted">· {STAT_LABEL[x.stat]}</span> <strong>+1</strong>
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
       {r.revealed.map((id) => {
         const p = game.players.find((x) => x.id === id);
         return p ? (
@@ -201,10 +212,26 @@ export function MarketScreen() {
   const game = useStore((s) => s.game)!;
   const buy = useStore((s) => s.buy);
   const sell = useStore((s) => s.sell);
+  const openSheet = useStore((s) => s.openSheet);
   const squad = squadOf(game, game.userClubId);
   const full = squad.length >= SQUAD_MAX;
   const weakest = weakestStarters(game);
-  const sorted = [...squad].sort((a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a));
+  const club = game.clubs[game.userClubId];
+  const on = validLineup(game, club);
+  const bench = validBench(game, club, on);
+  const roleOf = (id: number): SellView => (on.includes(id) ? 'on' : bench.includes(id) ? 'bench' : 'reserve');
+  const counts = { reserve: 0, bench: 0, on: 0, all: squad.length };
+  for (const p of squad) counts[roleOf(p.id)]++;
+  const [view, setView] = useState<SellView>(counts.reserve > 0 ? 'reserve' : 'all');
+  const sorted = squad
+    .filter((p) => view === 'all' || roleOf(p.id) === view)
+    .sort((a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a));
+  const views: [SellView, string][] = [
+    ['reserve', `Réserve (${counts.reserve})`],
+    ['bench', `Remplaçants (${counts.bench})`],
+    ['on', `Titulaires (${counts.on})`],
+    ['all', `Tous (${counts.all})`],
+  ];
 
   const confirmSale = (p: Player): void => {
     if (window.confirm(`Vendre ${p.first} ${p.last} tout de suite pour ${fmtMoney(quickSalePrice(p))} ? Il quittera le club définitivement.`)) sell(p.id);
@@ -252,6 +279,13 @@ export function MarketScreen() {
       <div className="col">
       <section className="card fill">
         <h2>Vendre un de tes joueurs</h2>
+        <div className="tabs" role="group" aria-label="Joueurs affichés">
+          {views.map(([id, label]) => (
+            <button key={id} type="button" className={id === view ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={id === view} onClick={() => setView(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
         <p className="muted small">
           Vente immédiate à 60 % de la valeur. Les offres des autres clubs paient mieux. Minimum {SQUAD_MIN} joueurs.
         </p>
@@ -277,7 +311,9 @@ export function MarketScreen() {
                     </span>
                   </td>
                   <td className="name-td">
-                    {p.first[0]}. {p.last}
+                    <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
+                      {p.first[0]}. {p.last}
+                    </button>
                   </td>
                   <td className="num">{p.age}</td>
                   <td className="num pts">{ovr(p)}</td>
@@ -329,10 +365,13 @@ export function ManageScreen() {
             <dd>+{buildingEffect(game, 'stade', game.buildings.stade).split(' par ')[0]}</dd>
           </div>
         </dl>
-        <p className="muted small">
-          S'y ajoutent les sponsors à chaque journée, une prime pour chaque victoire ou match nul, et une prime de classement en fin de saison. Si la
-          caisse est dans le rouge à la fin de la saison, la direction vend ton joueur le plus cher.
-        </p>
+        <details className="more">
+          <summary>Comment la caisse évolue</summary>
+          <p>
+            S'y ajoutent les sponsors à chaque journée, une prime pour chaque victoire ou match nul, et une prime de classement en fin de saison. Si
+            la caisse est dans le rouge à la fin de la saison, la direction vend ton joueur le plus cher.
+          </p>
+        </details>
       </section>
       <SaveCard />
       </div>

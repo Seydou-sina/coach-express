@@ -1,0 +1,132 @@
+// La fiche joueur : toutes les informations d'un joueur, affichées seulement à la demande (clic sur son nom).
+// Elle s'ouvre dans une boîte de dialogue native : Échap la ferme et le focus revient où il était.
+
+import { useEffect, useRef } from 'react';
+import { fmtMoney, REVEAL_APPS, valueOf, wageOf } from '../core/economy';
+import { validBench, validLineup } from '../core/game';
+import { ovr, POS_LABEL } from '../core/ratings';
+import type { Game, Player } from '../core/types';
+import { useStore } from '../store';
+import { Potential } from './manage';
+
+type Found = { p: Player; where: 'mine' | 'market' | 'youth' | 'other'; price?: number };
+
+/** Cherche le joueur dans l'effectif, sur le marché ou parmi les jeunes du centre. */
+function findPlayer(g: Game, id: number): Found | null {
+  const listing = g.market.find((l) => l.player.id === id);
+  if (listing) return { p: listing.player, where: 'market', price: listing.price };
+  const young = g.youth.find((p) => p.id === id);
+  if (young) return { p: young, where: 'youth' };
+  const p = g.players.find((x) => x.id === id);
+  if (!p) return null;
+  return { p, where: p.clubId === g.userClubId ? 'mine' : 'other' };
+}
+
+export function PlayerSheet() {
+  const game = useStore((s) => s.game);
+  const id = useStore((s) => s.sheet);
+  const close = useStore((s) => s.closeSheet);
+  const ref = useRef<HTMLDialogElement>(null);
+  const found = game && id !== null ? findPlayer(game, id) : null;
+
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (found && !d.open) d.showModal();
+    if (!found && d.open) d.close();
+  }, [found]);
+
+  let role = '';
+  if (game && found?.where === 'mine') {
+    const club = game.clubs[game.userClubId];
+    const on = validLineup(game, club);
+    role = on.includes(found.p.id) ? 'Titulaire' : validBench(game, club, on).includes(found.p.id) ? 'Remplaçant' : 'Réserve';
+  }
+  const status: string[] = [];
+  if (found) {
+    const p = found.p;
+    if (p.fire) status.push(`En feu (${p.fire} match${p.fire > 1 ? 's' : ''})`);
+    if ((p.out ?? 0) > 0) status.push(`Blessé : ${p.out} match${(p.out ?? 0) > 1 ? 's' : ''} d'absence`);
+    if ((p.banned ?? 0) > 0) status.push(`Suspendu : ${p.banned} match${(p.banned ?? 0) > 1 ? 's' : ''}`);
+    if ((p.yellows ?? 0) > 0) status.push(`${p.yellows} carton${(p.yellows ?? 0) > 1 ? 's' : ''} jaune${(p.yellows ?? 0) > 1 ? 's' : ''}`);
+  }
+  const origin =
+    found?.where === 'market' ? 'Sur le marché' : found?.where === 'youth' ? 'Jeune du centre de formation' : found?.where === 'other' && game ? game.clubs[found.p.clubId]?.name : role;
+
+  return (
+    <dialog ref={ref} className="sheet" onClose={close} aria-labelledby="sheet-title">
+      {found && (
+        <div className="sheet-body">
+          <div className="pcard-head">
+            <span className={`pos-tag pos-${found.p.pos}`} title={POS_LABEL[found.p.pos]}>
+              {found.p.pos}
+            </span>
+            <h2 id="sheet-title">
+              {found.p.first} {found.p.last}
+            </h2>
+          </div>
+          <p className="muted">
+            {POS_LABEL[found.p.pos]} · {found.p.age} ans{origin ? ` · ${origin}` : ''}
+          </p>
+          {status.length > 0 && <p className="sheet-status">{status.join(' · ')}</p>}
+          <dl className="pstats">
+            <div className="pstats-main">
+              <dt>Niveau</dt>
+              <dd>{ovr(found.p)}</dd>
+            </div>
+            <div>
+              <dt>ATT</dt>
+              <dd>{found.p.att}</dd>
+            </div>
+            <div>
+              <dt>DÉF</dt>
+              <dd>{found.p.def}</dd>
+            </div>
+            <div>
+              <dt>PHY</dt>
+              <dd>{found.p.phy}</dd>
+            </div>
+            <div>
+              <dt>MEN</dt>
+              <dd>{found.p.men}</dd>
+            </div>
+          </dl>
+          <dl className="ledger">
+            <div>
+              <dt>Potentiel</dt>
+              <dd>
+                <Potential p={found.p} />
+                {found.p.hidden !== undefined && <span className="muted small"> précis après {REVEAL_APPS} matchs</span>}
+              </dd>
+            </div>
+            {found.price !== undefined && (
+              <div>
+                <dt>Prix</dt>
+                <dd>{fmtMoney(found.price)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>Valeur estimée</dt>
+              <dd>{fmtMoney(valueOf(found.p))}</dd>
+            </div>
+            <div>
+              <dt>Salaire par journée</dt>
+              <dd>{fmtMoney(wageOf(found.p))}</dd>
+            </div>
+            {found.where === 'mine' && (
+              <div>
+                <dt>Cette saison</dt>
+                <dd>
+                  {found.p.apps} match{found.p.apps > 1 ? 's' : ''}, {found.p.goals} but{found.p.goals > 1 ? 's' : ''}
+                </dd>
+              </div>
+            )}
+          </dl>
+          <button type="button" className="btn" onClick={close}>
+            Fermer la fiche
+          </button>
+        </div>
+      )}
+    </dialog>
+  );
+}

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { fmtMoney, seasonPrize } from '../core/economy';
 import { CUP_ROUND_NAMES } from '../core/cup';
-import { form, nextUserMatch, playerMap, seasonOutcome, squadOf, standings, topScorers, validLineup, type Row } from '../core/game';
-import { ovr, POS_LABEL, STYLE_LABEL } from '../core/ratings';
+import { form, nextUserMatch, playerMap, seasonOutcome, squadOf, standings, topScorers, validBench, validLineup, type Row } from '../core/game';
+import { BENCH_SIZE, ovr, POS_LABEL, STYLE_LABEL } from '../core/ratings';
 import type { Game, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
@@ -188,7 +188,7 @@ export function ClubScreen() {
           </section>
         )}
         <ObjectivesCard />
-        <OfferCard />
+        <OfferCard short />
       </div>
 
       {/* Colonne 2 : la division */}
@@ -249,30 +249,55 @@ export function ClubScreen() {
 
 const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 
+type SquadView = 'match' | 'reserve' | 'all';
+
 export function SquadScreen() {
   const game = useStore((s) => s.game)!;
   const setTactic = useStore((s) => s.setTactic);
-  const setLineup = useStore((s) => s.setLineup);
+  const setMatchSquad = useStore((s) => s.setMatchSquad);
+  const openSheet = useStore((s) => s.openSheet);
+  const [view, setView] = useState<SquadView>('match');
   const club = game.clubs[game.userClubId];
   const pm = useMemo(() => playerMap(game), [game]);
   const squad = squadOf(game, club.id);
   const on = validLineup(game, club);
-  const onSet = new Set(on);
-  const bench = squad.filter((p) => !onSet.has(p.id)).map((p) => p.id);
+  const bench = validBench(game, club, on);
+  const role = (id: number): 'on' | 'bench' | 'reserve' => (on.includes(id) ? 'on' : bench.includes(id) ? 'bench' : 'reserve');
+  const reserve = squad.filter((p) => role(p.id) === 'reserve').map((p) => p.id);
   const uf = nextUserMatch(game);
   const opp = uf ? game.clubs[uf.side === 0 ? uf.fixture.away : uf.fixture.home] : null;
 
+  /** Échange deux joueurs entre titulaires, remplaçants et réserve. */
   const swap = (a: number, b: number): void => {
-    const next = [...on];
-    const ia = next.indexOf(a);
-    const ib = next.indexOf(b);
-    if (ia >= 0 && ib >= 0) [next[ia], next[ib]] = [next[ib], next[ia]];
-    else if (ia >= 0) next[ia] = b;
-    else if (ib >= 0) next[ib] = a;
-    setLineup(next);
+    const nextOn = [...on];
+    const nextBench = [...bench];
+    const ra = role(a);
+    const rb = role(b);
+    if (ra === 'on' && rb === 'on') {
+      const ia = nextOn.indexOf(a);
+      const ib = nextOn.indexOf(b);
+      [nextOn[ia], nextOn[ib]] = [nextOn[ib], nextOn[ia]];
+    } else if (ra === 'on' || rb === 'on') {
+      const [starter, other] = ra === 'on' ? [a, b] : [b, a];
+      nextOn[nextOn.indexOf(starter)] = other;
+      // Le titulaire prend la place de son remplaçant sur le banc, ou part en réserve.
+      if (role(other) === 'bench') nextBench[nextBench.indexOf(other)] = starter;
+    } else {
+      const [sub, res] = ra === 'bench' ? [a, b] : [b, a];
+      nextBench[nextBench.indexOf(sub)] = res;
+    }
+    setMatchSquad(nextOn, nextBench);
   };
 
-  const sorted = [...squad].sort((a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a));
+  const ROLE_LABEL = { on: 'Titulaire', bench: 'Remplaçant', reserve: 'Réserve' } as const;
+  const shown = squad
+    .filter((p) => (view === 'all' ? true : view === 'match' ? role(p.id) !== 'reserve' : role(p.id) === 'reserve'))
+    .sort((a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a));
+  const views: [SquadView, string][] = [
+    ['match', `Feuille de match (${on.length + bench.length})`],
+    ['reserve', `Réserve (${reserve.length})`],
+    ['all', `Tous (${squad.length})`],
+  ];
 
   return (
     <div className="screen screen-squad">
@@ -288,10 +313,10 @@ export function SquadScreen() {
             <StyleDuel mine={club.tactic.style} theirs={opp.tactic.style} />
           </>
         )}
-        <p className="rule">
-          <strong>Le duel des styles :</strong> le pressing étouffe la possession, la possession use la contre-attaque, la
-          contre-attaque punit le pressing.
-        </p>
+        <details className="more">
+          <summary>Le duel des styles</summary>
+          <p>Le pressing étouffe la possession, la possession use la contre-attaque, la contre-attaque punit le pressing.</p>
+        </details>
       </section>
       </div>
 
@@ -299,17 +324,35 @@ export function SquadScreen() {
       <section className="card">
         <div className="card-head">
           <h2>Composition</h2>
-          <button type="button" className="btn" onClick={() => setLineup([])}>
-            Aligner le meilleur onze
+          <button type="button" className="btn btn-small" onClick={() => setMatchSquad([], [])}>
+            Meilleur onze et meilleur banc
           </button>
         </div>
-        <LineupBoard formation={club.tactic.formation} on={on} bench={bench} pm={pm} onSwap={swap} />
+        <LineupBoard
+          formation={club.tactic.formation}
+          on={on}
+          bench={bench}
+          reserve={reserve}
+          pm={pm}
+          onSwap={swap}
+          benchTitle={`Remplaçants (${bench.length} sur ${BENCH_SIZE})`}
+        />
       </section>
       </div>
 
       <div className="col">
       <section className="card fill">
-        <h2>Effectif ({squad.length} joueurs)</h2>
+        <div className="card-head">
+          <h2>Effectif ({squad.length} joueurs)</h2>
+        </div>
+        <div className="tabs" role="group" aria-label="Joueurs affichés">
+          {views.map(([id, label]) => (
+            <button key={id} type="button" className={id === view ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={id === view} onClick={() => setView(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="muted small">Clique sur un nom pour voir la fiche complète du joueur.</p>
         <div className="table-wrap">
           <table className="table">
             <thead>
@@ -318,45 +361,38 @@ export function SquadScreen() {
                 <th scope="col">Joueur</th>
                 <th scope="col" className="num">Âge</th>
                 <th scope="col" className="num" title="Niveau général">Niv.</th>
-                <th scope="col" className="num" title="Attaque">ATT</th>
-                <th scope="col" className="num" title="Défense">DÉF</th>
-                <th scope="col" className="num" title="Physique">PHY</th>
-                <th scope="col" className="num" title="Mental">MEN</th>
                 <th scope="col">Potentiel</th>
-                <th scope="col" className="num" title="Matchs joués">MJ</th>
-                <th scope="col" className="num">Buts</th>
+                <th scope="col">Rôle</th>
               </tr>
             </thead>
             <tbody>
-              {sorted.map((p) => (
-                <tr key={p.id} className={onSet.has(p.id) ? '' : 'is-sub'}>
+              {shown.map((p) => (
+                <tr key={p.id} className={role(p.id) === 'on' ? '' : 'is-sub'}>
                   <td>
                     <span className={`pos-tag pos-${p.pos}`} title={POS_LABEL[p.pos]}>
                       {p.pos}
                     </span>
                   </td>
                   <td className="name-td">
-                    {shortName(p)} {p.fire ? <span className="tag tag-fire">en feu</span> : null}
+                    <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
+                      {shortName(p)}
+                    </button>
+                    {p.fire ? <span className="tag tag-fire">en feu</span> : null}
                     {(p.out ?? 0) > 0 && <span className="tag tag-bad">blessé · {p.out} m.</span>}
                     {(p.banned ?? 0) > 0 && <span className="tag tag-bad">suspendu</span>}
                     {(p.yellows ?? 0) === 2 && !p.banned && <span className="tag tag-mid" title="Au prochain carton jaune, un match de suspension">2 jaunes</span>}
-                    {!onSet.has(p.id) && <span className="muted"> · remp.</span>}
                   </td>
                   <td className="num">{p.age}</td>
                   <td className="num pts">{ovr(p)}</td>
-                  <td className="num">{p.att}</td>
-                  <td className="num">{p.def}</td>
-                  <td className="num">{p.phy}</td>
-                  <td className="num">{p.men}</td>
                   <td>
                     <Potential p={p} />
                   </td>
-                  <td className="num">{p.apps}</td>
-                  <td className="num">{p.goals}</td>
+                  <td className="muted">{ROLE_LABEL[role(p.id)]}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {shown.length === 0 && <p className="muted small">Aucun joueur en réserve : toute ton équipe est sur la feuille de match.</p>}
         </div>
       </section>
       </div>

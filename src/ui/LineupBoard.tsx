@@ -20,20 +20,23 @@ interface Props {
   /** Pendant un match : joueurs expulsés et joueurs blessés encore sur le terrain. */
   sentOff?: number[];
   hurt?: number[];
+  /** Joueurs hors de la feuille de match : affichés à la demande, sous les remplaçants. */
+  reserve?: number[];
 }
 
 const ROWS: Pos[] = ['A', 'M', 'D', 'G'];
 
 /** Terrain vu du dessus : on touche un joueur, puis un autre, pour les échanger. */
-export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTitle, benchLocked, sentOff, hurt }: Props) {
+export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTitle, benchLocked, sentOff, hurt, reserve }: Props) {
   const [sel, setSel] = useState<number | null>(null);
   const slots = slotsOf(formation);
 
   const choose = (id: number): void => {
     if (sel === null) return setSel(id);
     if (sel === id) return setSel(null);
-    const bothBench = !on.includes(sel) && !on.includes(id);
-    if (bothBench) return setSel(id);
+    // Deux remplaçants, ou deux joueurs de la réserve : rien à échanger, on change simplement de sélection.
+    const group = (x: number): string => (on.includes(x) ? 'on' : bench.includes(x) ? 'bench' : 'reserve');
+    if (group(sel) === group(id) && group(id) !== 'on') return setSel(id);
     onSwap(sel, id);
     setSel(null);
   };
@@ -74,10 +77,13 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
     );
   };
 
-  const benchPlayers = bench
-    .map((id) => pm.get(id))
-    .filter((p): p is Player => !!p)
-    .sort((a, b) => ROWS.indexOf(b.pos) - ROWS.indexOf(a.pos) || ovr(b) - ovr(a));
+  const sortPlayers = (ids: number[]): Player[] =>
+    ids
+      .map((id) => pm.get(id))
+      .filter((p): p is Player => !!p)
+      .sort((a, b) => ROWS.indexOf(b.pos) - ROWS.indexOf(a.pos) || ovr(b) - ovr(a));
+  const benchPlayers = sortPlayers(bench);
+  const reservePlayers = reserve ? sortPlayers(reserve) : [];
 
   return (
     <div className="board">
@@ -99,6 +105,18 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
       </div>
       <h3 className="bench-title">{benchTitle ?? 'Remplaçants'}</h3>
       <div className="bench">{benchPlayers.map((p) => chip(p, null))}</div>
+      {reserve && (
+        <details className="reserve">
+          <summary>
+            Réserve ({reservePlayers.length} joueur{reservePlayers.length > 1 ? 's' : ''}) : hors de la feuille de match
+          </summary>
+          {reservePlayers.length === 0 ? (
+            <p className="muted small">Tous tes joueurs sont sur la feuille de match.</p>
+          ) : (
+            <div className="bench">{reservePlayers.map((p) => chip(p, null))}</div>
+          )}
+        </details>
+      )}
     </div>
   );
 }

@@ -23,6 +23,12 @@ interface Store {
   chooseClub: (clubId: number) => void;
   setTactic: (t: Tactic) => void;
   setLineup: (ids: number[]) => void;
+  /** Titulaires et remplaçants en une fois (les autres joueurs passent en réserve). */
+  setMatchSquad: (on: number[], subs: number[]) => void;
+  /** Fiche joueur ouverte (affichage seulement, pas sauvegardé). */
+  sheet: number | null;
+  openSheet: (playerId: number) => void;
+  closeSheet: () => void;
   /** Enregistre le match du joueur et simule le reste de la journée. */
   commitRound: (uf: UserFixture, result: MatchResult) => void;
   /** Lance la saison suivante ; avec un club, le joueur accepte son offre d'emploi. */
@@ -77,6 +83,15 @@ export const useStore = create<Store>()(
             club.tactic = { ...t };
           }),
         setLineup: (ids) => update((g) => void (g.clubs[g.userClubId].lineup = [...ids])),
+        setMatchSquad: (on, subs) =>
+          update((g) => {
+            const club = g.clubs[g.userClubId];
+            club.lineup = [...on];
+            club.subs = [...subs];
+          }),
+        sheet: null,
+        openSheet: (playerId) => set({ sheet: playerId }),
+        closeSheet: () => set({ sheet: null }),
         commitRound: (uf, result) =>
           update(
             (g) =>

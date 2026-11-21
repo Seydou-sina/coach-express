@@ -8,7 +8,7 @@ import { jobOffers, switchClub } from './jobs';
 import { makeObjectives, settleObjectives } from './objectives';
 import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMap, type TeamInit } from './match';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, type Rng } from './rng';
-import { autoLineup, available, levelAt, ovr, repairLineup, slotsOf, STYLES } from './ratings';
+import { autoBench, autoLineup, available, BENCH_SIZE, levelAt, ovr, repairLineup, slotsOf, STYLES } from './ratings';
 import type { Club, Fixture, Game, Player, SeasonSummary, Tactic } from './types';
 import { DIV_BASE, DIVISIONS, makeFixtures, makePlayer, MOVES, ROUNDS } from './world';
 
@@ -44,6 +44,17 @@ export function validLineup(g: Game, club: Club): number[] {
   return autoLineup(availableSquad(g, club.id), club.tactic.formation);
 }
 
+/**
+ * Les 7 remplaçants du club du joueur : ceux qu'il a choisis s'ils sont disponibles,
+ * complétés par les meilleurs joueurs disponibles hors titulaires.
+ */
+export function validBench(g: Game, club: Club, on: number[]): number[] {
+  const ok = squadOf(g, club.id).filter(available);
+  const ids = new Set(ok.map((p) => p.id));
+  const chosen = (club.subs ?? []).filter((id) => ids.has(id) && !on.includes(id)).slice(0, BENCH_SIZE);
+  return autoBench(ok, on, chosen);
+}
+
 export function teamInit(g: Game, clubId: number, ai: boolean, rng?: Rng): TeamInit {
   const club = g.clubs[clubId];
   const squad = squadOf(g, clubId);
@@ -64,8 +75,8 @@ export function teamInit(g: Game, clubId: number, ai: boolean, rng?: Rng): TeamI
     ai,
     tactic,
     on,
-    // Les blessés et suspendus ne sont pas sur le banc.
-    bench: squad.filter((p) => !onSet.has(p.id) && available(p)).map((p) => p.id),
+    // 7 remplaçants au plus, jamais blessés ni suspendus ; les autres restent en réserve.
+    bench: ai ? autoBench(squad.filter((p) => available(p) && !onSet.has(p.id)), on) : validBench(g, club, on),
   };
 }
 

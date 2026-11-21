@@ -530,6 +530,8 @@ code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-si
   .badge { padding: 4px 8px; }
   .badges { gap: 4px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); }
   .badge span { font-size: 0.74rem; }
+  /* Fenêtre basse : la description d'un trophée s'affiche au survol (et reste lue par les lecteurs d'écran). */
+  .badge .badge-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
 /* Fenêtre très basse : un cran plus petit encore. */
@@ -579,3 +581,30 @@ code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-si
 .card-yellow { background: #facc15; }
 .card-red { background: #ef4444; }
 .ev-injury { color: #f97316; font-weight: 800; font-size: 0.9em; }
+
+/* Fiche joueur et informations à la demande */
+.linklike {
+  font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left;
+  text-decoration: underline; text-decoration-color: #ffffff44; text-underline-offset: 3px;
+}
+.linklike:hover { color: var(--accent); text-decoration-color: var(--accent); }
+.pcard-name { font-weight: 700; }
+.pcard-sum { display: flex; align-items: center; gap: 10px; }
+.pcard-level { display: inline-grid; place-items: center; min-width: 2.2em; padding: 2px 6px; border-radius: 8px; background: #0b171299; color: var(--accent); font-weight: 800; font-size: 1.1rem; }
+.sheet {
+  width: min(420px, calc(100% - 32px)); padding: 0; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel); color: var(--text); box-shadow: 0 20px 60px #000c;
+}
+.sheet::backdrop { background: #0009; }
+.sheet-body { display: grid; gap: 10px; padding: 16px; justify-items: stretch; }
+.sheet-body h2 { margin: 0; font-size: 1.2rem; }
+.sheet-body .btn { justify-self: start; }
+.sheet-status { color: var(--warn); font-weight: 600; }
+details.more, details.reserve { margin-top: 8px; }
+details.more summary, details.reserve summary { cursor: pointer; color: var(--muted); font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+details.more summary:hover, details.reserve summary:hover { color: var(--text); }
+details.more > p, details.more > dl, details.more > ul { margin-top: 6px; }
+details.more > p { color: var(--muted); font-size: 0.9rem; }
+
+.offer-short { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.offer-short .kicker { margin-right: 6px; }

@@ -7,6 +7,7 @@ import { Crest, ordinal } from './ui/bits';
 import { TrophyScreen } from './ui/hooksUi';
 import { ManageScreen, MarketScreen, NoticeToast } from './ui/manage';
 import { MatchScreen } from './ui/MatchScreen';
+import { PlayerSheet } from './ui/PlayerSheet';
 import { ClubScreen, FixturesScreen, SeasonEnd, SquadScreen, TableScreen } from './ui/screens';
 import { Start } from './ui/Start';
 
@@ -94,6 +95,7 @@ export default function App() {
         {current === 'trophy' && <TrophyScreen />}
       </main>
       <NoticeToast />
+      <PlayerSheet />
     </div>
   );
 }

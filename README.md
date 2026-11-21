@@ -36,7 +36,10 @@ Ces fichiers ne sont pas enregistrés dans git.
 
 ## Ce que contient le jeu
 
-- 4 divisions de 10 clubs inventés, 18 joueurs par club, 4 notes par joueur.
+- 4 divisions de 10 clubs inventés, 18 joueurs par club au départ, 4 notes par joueur. Ton effectif peut monter à 30.
+- Feuille de match : 11 titulaires et 7 remplaçants au plus ; les autres joueurs sont en réserve.
+- Informations à la demande : fiche joueur complète au clic sur un nom, détails repliables (recettes, règles),
+  tableaux filtrés (feuille de match, réserve, tous).
 - Match minute par minute avec commentaires, pause à la mi-temps, vitesses ×1, ×2 et ×4.
 - Terrain 2D vu du dessus : les occasions sont jouées à l'écran, le score ne change qu'une fois l'action finie.
 - Jusqu'à 3 décisions par match, tirées d'un éventail de 10 situations : causerie, coup franc, consigne de fin de match,

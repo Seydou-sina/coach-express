@@ -161,6 +161,8 @@ export interface Club {
   tactic: Tactic;
   /** Les 11 titulaires, dans l'ordre des postes de la formation. Vide = composition automatique. */
   lineup: number[];
+  /** Les remplaçants choisis pour la feuille de match (7 au plus). Les autres joueurs sont en réserve. */
+  subs?: number[];
 }
 
 export interface Fixture {
