@@ -14,6 +14,8 @@ export interface Player {
   clubId: number;
   first: string;
   last: string;
+  /** Pays d'origine, pour un joueur repéré à l'étranger par le scout. */
+  nation?: string;
   age: number;
   pos: Pos;
   /** Les 4 notes, de 1 à 99. */
@@ -98,8 +100,40 @@ export interface Records {
 }
 
 export type StatKey = 'att' | 'def' | 'phy' | 'men';
-export type BuildingKey = 'stade' | 'entrainement' | 'formation';
-export type StaffKey = 'adjoint' | 'recruteur' | 'kine';
+export type BuildingKey = 'stade' | 'entrainement' | 'formation' | 'medical';
+export type StaffKey = 'adjoint' | 'recruteur' | 'kine' | 'scout';
+/** Tranche d'âge visée par une mission du scout. */
+export type ScoutBand = 'pepites' | 'espoirs' | 'confirmes';
+
+/** Une mission du scout à l'étranger. */
+export interface ScoutMission {
+  id: number;
+  country: string;
+  /** Poste recherché ; null = peu importe. */
+  pos: Pos | null;
+  band: ScoutBand;
+  /** Journées avant son retour. */
+  left: number;
+}
+
+/** Un joueur du rapport du scout : une pépite à signer ou une recrue à acheter. */
+export interface ScoutFind {
+  player: Player;
+  kind: 'pepite' | 'recrue';
+  /** Prime de signature (pépite) ou indemnité de transfert (recrue). */
+  price: number;
+  /** Journées avant qu'il signe ailleurs. */
+  left: number;
+  country: string;
+}
+
+export interface Scouting {
+  /** Connaissance de chaque pays, de 0 à 100. */
+  knowledge: Record<string, number>;
+  missions: ScoutMission[];
+  finds: ScoutFind[];
+  nextId: number;
+}
 
 /** Un match de coupe. En cas d'égalité, les tirs au but désignent le vainqueur. */
 export interface CupTie {
@@ -196,7 +230,7 @@ export interface Objective {
 }
 
 export interface Game {
-  version: 6;
+  version: 8;
   seed: number;
   season: number;
   /** Prochaine journée à jouer (0 à 17). 18 = saison terminée. */
@@ -213,6 +247,8 @@ export interface Game {
   cash: number;
   /** Niveau de chaque bâtiment, de 1 à 5. */
   buildings: Record<BuildingKey, number>;
+  /** Soins du centre médical déjà donnés depuis le dernier match. */
+  careUsed?: number;
   /** Les joueurs à vendre cette journée. */
   market: Listing[];
   /** Les jeunes du centre de formation qui attendent un contrat. */
@@ -238,6 +274,8 @@ export interface Game {
   cupWins: number[];
   /** Niveau de chaque membre du staff, de 0 (poste vacant) à 3. */
   staff: Record<StaffKey, number>;
+  /** Le scout : sa connaissance des pays, ses missions et ses rapports. */
+  scouting: Scouting;
   /** La Coupe d'Europe de la saison : vide si le club ne s'est pas qualifié. */
   euro: Cup;
   /** Saisons où le joueur a remporté la Coupe d'Europe. */

@@ -28,6 +28,7 @@ Ces fichiers ne sont pas enregistrés dans git.
 - `src/core/cup.ts` — la Coupe : tirage au sort, tours, vainqueur.
 - `src/core/euro.ts` — la Coupe d'Europe et ses 15 clubs étrangers inventés.
 - `src/core/objectives.ts` — les objectifs de la direction pour chaque saison.
+- `src/core/scout.ts` — le scout : les 12 pays, les missions, les rapports.
 - `src/core/jobs.ts` — les offres d'emploi de fin de saison et le changement de club.
 - `src/core/hooks.ts` — le rival, les supporters, les cartes de récompense, les petites histoires, les records et les trophées.
 - `src/ui/` — les écrans React. `Pitch2D.tsx` dessine le terrain animé, `sfx.ts` fabrique les sons.
@@ -38,8 +39,8 @@ Ces fichiers ne sont pas enregistrés dans git.
 
 - 4 divisions de 10 clubs inventés, 18 joueurs par club au départ, 4 notes par joueur. Ton effectif peut monter à 30.
 - Feuille de match : 11 titulaires et 7 remplaçants au plus ; les autres joueurs sont en réserve.
-- Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre de formation, Sauvegarde), Marché (Acheter, Vendre,
-  Offre reçue), Classements (Classement, Buteurs), Calendrier (Championnat, Coupe, Coupe d'Europe), Palmarès (Vitrine,
+- Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre médical, Centre de formation, Sauvegarde), Marché (Acheter, Vendre,
+  Scout, Offre reçue), Classements (Classement, Buteurs), Calendrier (Championnat, Coupe, Coupe d'Europe), Palmarès (Vitrine,
   Trophées, Records). L'écran Club résume le reste et renvoie à la bonne page.
 - Informations à la demande : fiche joueur complète au clic sur un nom, détails repliables (recettes, règles),
   tableaux filtrés (feuille de match, réserve, tous).
@@ -58,7 +59,9 @@ Ces fichiers ne sont pas enregistrés dans git.
 - Une caisse : billetterie, sponsors, primes de résultat et de classement ; salaires et entretien.
 - Marché de 6 joueurs renouvelé à chaque journée, offres des autres clubs, vente immédiate.
 - 3 jeunes par saison, au potentiel d'abord estimé puis révélé après 5 matchs.
-- 3 bâtiments à 5 niveaux : stade (recettes), centre d'entraînement (progression), centre de formation (jeunes).
+- 4 bâtiments à 5 niveaux : stade (recettes), centre d'entraînement (progression), centre de formation (jeunes),
+  centre médical (moins de blessures, absences plus courtes, et jusqu'à 3 soins payants entre deux matchs :
+  chaque soin retire un match d'absence à un blessé).
 - Après chaque match, une carte de récompense à choisir parmi 3, tirées de 13 (argent, joueur en feu, soins express,
   prêt d'un club ami…), sans revoir les mêmes d'un match à l'autre.
 - 12 petites histoires à 2 choix (la star veut partir, clash dans le vestiaire, retour précipité…), qui pèsent sur le
@@ -69,7 +72,13 @@ Ces fichiers ne sont pas enregistrés dans git.
 - Humeur des supporters, de 0 à 100, qui fait varier la billetterie de −25 % à +25 %.
 - Onglet Palmarès : vitrine des titres, 22 trophées à débloquer, records du club, meilleurs buteurs de l'histoire.
 - Une Coupe à élimination directe entre les 40 clubs, intercalée entre les journées ; tirs au but en cas de nul.
-- 3 postes de staff à 3 niveaux : adjoint (contrôle du jeu), recruteur (potentiel exact, prix en baisse), kiné (fatigue).
+- 4 postes de staff à 3 niveaux : adjoint (contrôle du jeu), recruteur (potentiel exact, prix en baisse), kiné (fatigue,
+  blessures) et scout.
+- Le scout (Marché › Scout) part en mission dans 12 pays : tu choisis le pays, le poste et l'âge (pépites, espoirs,
+  confirmés). Il revient au bout de 2 à 4 journées avec 2 à 4 joueurs : des pépites à signer contre une prime, des
+  joueurs à acheter. Plus il connaît le pays, meilleurs et moins chers sont les joueurs, et plus son avis sur leur
+  potentiel est juste (sinon, gare aux fausses pépites). Chaque mission lui apprend le pays. Un joueur du rapport
+  signe ailleurs au bout de 3 journées.
 - Coupe d'Europe : les 2 premiers de Division 1 affrontent la saison suivante 15 grands clubs étrangers (4 tours, grosses primes).
 - Objectifs de la direction : 3 ou 4 par saison (place visée, parcours en coupe, défi du club), chacun récompensé.
 - Riposte des grands clubs : quand tu domines la Division 1, les 3 meilleurs adversaires recrutent des stars de ton niveau.

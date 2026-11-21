@@ -1,12 +1,13 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { answerOffer, buyListing, hireStaff, sellNow, signYouth, upgradeBuilding } from './core/economy';
+import { answerOffer, buyListing, hireStaff, sellNow, signYouth, treatPlayer, upgradeBuilding } from './core/economy';
 import { completeCupRound, completeEuroRound, completeRound, endSeason, squadOf, startCareer, validLineup, type UserFixture } from './core/game';
 import { answerStory, applyReward, refreshBadges } from './core/hooks';
 import type { MatchResult } from './core/match';
 import { autoLineup } from './core/ratings';
 import { migrate, readSaveFile, SAVE_VERSION, saveFileName, toSaveFile } from './core/saveFile';
-import type { BuildingKey, Game, StaffKey, Tactic } from './core/types';
+import type { BuildingKey, Game, Pos, ScoutBand, StaffKey, Tactic } from './core/types';
+import { dropFind, signFind, startMission } from './core/scout';
 import { createWorld, ROUNDS } from './core/world';
 
 export type Screen = 'club' | 'squad' | 'market' | 'manage' | 'table' | 'fixtures' | 'trophy' | 'match' | 'season';
@@ -42,6 +43,14 @@ interface Store {
   answerOffer: (answer: 'accept' | 'refuse' | 'counter') => void;
   upgrade: (key: BuildingKey) => void;
   hire: (key: StaffKey) => void;
+  /** Soigne un blessé au centre médical : un match d'absence en moins. */
+  treat: (playerId: number) => void;
+  /** Envoie le scout en mission à l'étranger. */
+  sendScout: (country: string, pos: Pos | null, band: ScoutBand) => void;
+  /** Signe une pépite ou achète une recrue du rapport du scout. */
+  signFind: (index: number) => void;
+  /** Laisse filer un joueur du rapport du scout. */
+  dropFind: (index: number) => void;
   dismissNotice: () => void;
   pickReward: (index: number) => void;
   answerStory: (choice: 'a' | 'b' | 'c') => void;
@@ -142,6 +151,14 @@ export const useStore = create<Store>()(
             upgradeBuilding(g, key);
             refreshBadges(g);
           }),
+        treat: (playerId) => update((g) => void treatPlayer(g, playerId)),
+        sendScout: (country, pos, band) => update((g) => void startMission(g, country, pos, band)),
+        signFind: (index) =>
+          update((g) => {
+            signFind(g, index);
+            refreshBadges(g);
+          }),
+        dropFind: (index) => update((g) => void dropFind(g, index)),
         hire: (key) =>
           update((g) => {
             hireStaff(g, key);

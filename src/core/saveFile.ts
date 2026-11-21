@@ -7,9 +7,10 @@ import { makeObjectives } from './objectives';
 import { initCareer } from './economy';
 import { initHooks } from './hooks';
 import type { Game } from './types';
+import { emptyScouting, initScouting } from './scout';
 
 /** Version actuelle de la sauvegarde. À augmenter, avec une étape dans migrate(), dès que Game change. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 8;
 export const SAVE_APP = 'coach-express';
 
 export interface SaveState {
@@ -39,7 +40,7 @@ export function migrate(state: unknown, version: number): unknown {
     g.report = null;
     g.notice = null;
     g.cash = 0;
-    g.buildings = { stade: 1, entrainement: 1, formation: 1 };
+    g.buildings = { stade: 1, entrainement: 1, formation: 1, medical: 1 };
     if (g.userClubId >= 0) initCareer(g, g.userClubId);
   }
   if (version < 3 && s?.game) {
@@ -51,7 +52,7 @@ export function migrate(state: unknown, version: number): unknown {
     const g = s.game;
     g.cup = emptyCup();
     g.cupWins = [];
-    g.staff = { adjoint: 0, recruteur: 0, kine: 0 };
+    g.staff = { adjoint: 0, recruteur: 0, kine: 0, scout: 0 };
   }
   if (version < 5 && s?.game) {
     // Sauvegarde d'avant la Coupe d'Europe et les objectifs : la direction fixe tout de suite ceux de la saison en cours.
@@ -64,10 +65,25 @@ export function migrate(state: unknown, version: number): unknown {
   if (version < 6 && s?.game) {
     // Sauvegarde d'avant les changements de club : toutes les saisons passées l'ont été avec le club actuel.
     const g = s.game;
-    g.version = 6;
     const name = g.userClubId >= 0 ? g.clubs[g.userClubId].name : undefined;
     for (const h of g.history) h.club ??= name;
     g.recent ??= [];
+  }
+  if (version < 7 && s?.game) {
+    // Sauvegarde d'avant le centre médical : il part du niveau 1.
+    const g = s.game;
+    g.buildings.medical ??= 1;
+    g.careUsed ??= 0;
+  }
+  if (version < 8 && s?.game) {
+    // Sauvegarde d'avant le scout : le poste est vacant, et le futur scout connaît déjà deux pays.
+    const g = s.game;
+    g.version = 8;
+    g.staff.scout ??= 0;
+    if (!g.scouting || Object.keys(g.scouting.knowledge ?? {}).length === 0) {
+      if (g.userClubId >= 0) initScouting(g);
+      else g.scouting = emptyScouting();
+    }
   }
   return s;
 }

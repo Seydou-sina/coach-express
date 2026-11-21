@@ -8,8 +8,9 @@ import { ovr, POS_LABEL } from '../core/ratings';
 import type { Game, Player } from '../core/types';
 import { useStore } from '../store';
 import { Potential } from './manage';
+import { countryOf } from '../core/scout';
 
-type Found = { p: Player; where: 'mine' | 'market' | 'youth' | 'other'; price?: number };
+type Found = { p: Player; where: 'mine' | 'market' | 'youth' | 'scout' | 'other'; price?: number };
 
 /** Cherche le joueur dans l'effectif, sur le marché ou parmi les jeunes du centre. */
 function findPlayer(g: Game, id: number): Found | null {
@@ -17,6 +18,8 @@ function findPlayer(g: Game, id: number): Found | null {
   if (listing) return { p: listing.player, where: 'market', price: listing.price };
   const young = g.youth.find((p) => p.id === id);
   if (young) return { p: young, where: 'youth' };
+  const find = g.scouting.finds.find((f) => f.player.id === id);
+  if (find) return { p: find.player, where: 'scout', price: find.price };
   const p = g.players.find((x) => x.id === id);
   if (!p) return null;
   return { p, where: p.clubId === g.userClubId ? 'mine' : 'other' };
@@ -51,7 +54,7 @@ export function PlayerSheet() {
     if ((p.yellows ?? 0) > 0) status.push(`${p.yellows} carton${(p.yellows ?? 0) > 1 ? 's' : ''} jaune${(p.yellows ?? 0) > 1 ? 's' : ''}`);
   }
   const origin =
-    found?.where === 'market' ? 'Sur le marché' : found?.where === 'youth' ? 'Jeune du centre de formation' : found?.where === 'other' && game ? game.clubs[found.p.clubId]?.name : role;
+    found?.where === 'market' ? 'Sur le marché' : found?.where === 'youth' ? 'Jeune du centre de formation' : found?.where === 'scout' ? 'Repéré par ton scout' : found?.where === 'other' && game ? game.clubs[found.p.clubId]?.name : role;
 
   return (
     <dialog ref={ref} className="sheet" onClose={close} aria-labelledby="sheet-title">
@@ -66,7 +69,7 @@ export function PlayerSheet() {
             </h2>
           </div>
           <p className="muted">
-            {POS_LABEL[found.p.pos]} · {found.p.age} ans{origin ? ` · ${origin}` : ''}
+            {POS_LABEL[found.p.pos]} · {found.p.age} ans{found.p.nation ? ` · ${countryOf(found.p.nation).name}` : ''}{origin ? ` · ${origin}` : ''}
           </p>
           {status.length > 0 && <p className="sheet-status">{status.join(' · ')}</p>}
           <dl className="pstats">

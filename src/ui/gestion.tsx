@@ -1,9 +1,9 @@
 // L'écran Gestion, découpé en sous-onglets : un sujet par page.
-// Finances (l'argent), Stade (recettes et supporters), Entraînement (progrès, adjoint, kiné, infirmerie),
-// Centre de formation (jeunes, recruteur) et Sauvegarde.
+// Finances (l'argent), Stade (recettes et supporters), Entraînement (progrès, adjoint),
+// Centre médical (blessés, soins, kiné), Centre de formation (jeunes, recruteur) et Sauvegarde.
 
 import {
-  BUILDING_LABEL, buildingEffect, fmtMoney, homeGate, MAX_LEVEL, resultBonus, REVEAL_APPS, seasonPrize, sponsorIncome, SQUAD_MAX,
+  BUILDING_LABEL, buildingEffect, careCost, careLeft, careSlots, fmtMoney, homeGate, MAX_LEVEL, resultBonus, REVEAL_APPS, seasonPrize, sponsorIncome, SQUAD_MAX,
   STAFF_LABEL, STAFF_MAX, staffCost, staffEffect, staffWage, staffWages, upgradeCost, upkeep, wageBill, wageOf,
 } from '../core/economy';
 import { squadOf, standings } from '../core/game';
@@ -15,7 +15,7 @@ import { FansMeter } from './hooksUi';
 import { PlayerLine, Potential, ReportCard } from './manage';
 import { SaveCard } from './SaveCard';
 
-type Tab = 'finances' | 'stade' | 'entrainement' | 'formation' | 'sauvegarde';
+type Tab = 'finances' | 'stade' | 'entrainement' | 'medical' | 'formation' | 'sauvegarde';
 
 export function ManageScreen() {
   const game = useStore((s) => s.game)!;
@@ -25,6 +25,7 @@ export function ManageScreen() {
     { id: 'finances', label: 'Finances' },
     { id: 'stade', label: 'Stade' },
     { id: 'entrainement', label: 'Entraînement' },
+    { id: 'medical', label: 'Centre médical', dot: canTreat(game) },
     { id: 'formation', label: 'Centre de formation', dot: game.youth.length > 0 },
     { id: 'sauvegarde', label: 'Sauvegarde' },
   ];
@@ -34,6 +35,7 @@ export function ManageScreen() {
       {tab === 'finances' && <Finances game={game} />}
       {tab === 'stade' && <Stadium game={game} />}
       {tab === 'entrainement' && <Training game={game} />}
+      {tab === 'medical' && <Medical game={game} />}
       {tab === 'formation' && <Academy game={game} />}
       {tab === 'sauvegarde' && (
         <div className="screen screen-save">
@@ -89,7 +91,7 @@ function BuildingCard({ game, kind, title }: { game: Game; kind: BuildingKey; ti
   );
 }
 
-function StaffCard({ game, kind }: { game: Game; kind: StaffKey }) {
+export function StaffCard({ game, kind }: { game: Game; kind: StaffKey }) {
   const hire = useStore((s) => s.hire);
   const level = game.staff[kind];
   const cost = staffCost(level);
@@ -303,19 +305,18 @@ function Stadium({ game }: { game: Game }) {
 
 function Training({ game }: { game: Game }) {
   const openSheet = useStore((s) => s.openSheet);
-  const go = useStore((s) => s.go);
-  const mine = squadOf(game, game.userClubId);
-  const absent = mine.filter((p) => (p.out ?? 0) > 0 || (p.banned ?? 0) > 0);
-  const warned = mine.filter((p) => (p.yellows ?? 0) === 2 && !p.banned);
   const r = game.report && game.report.season === game.season ? game.report : null;
   const name = (id: number): string => {
     const p = game.players.find((x) => x.id === id);
     return p ? `${p.first[0]}. ${p.last}` : 'Joueur parti';
   };
   return (
-    <div className="screen screen-train">
+    <div className="screen screen-two">
       <div className="col">
         <BuildingCard game={game} kind="entrainement" />
+        <StaffCard game={game} kind="adjoint" />
+      </div>
+      <div className="col">
         <section className="card">
           <h2>Derniers progrès</h2>
           {!r || r.gains.length === 0 ? (
@@ -333,36 +334,123 @@ function Training({ game }: { game: Game }) {
               ))}
             </ul>
           )}
+          <details className="more">
+            <summary>Comment les joueurs progressent</summary>
+            <p>
+              Après chaque match, un joueur de 28 ans ou moins encore sous son potentiel peut gagner un point. Jusqu'à 23 ans, il progresse trois
+              fois plus souvent ; jouer le match double ses chances ; plus il est fort, plus chaque point est dur. Le centre d'entraînement accélère
+              le tout.
+            </p>
+          </details>
         </section>
       </div>
+    </div>
+  );
+}
+
+// ---------- Centre médical ----------
+
+/** Un blessé peut être soigné tout de suite : sert à signaler la page. */
+const canTreat = (g: Game): boolean =>
+  careLeft(g) > 0 && g.cash >= careCost(g) && squadOf(g, g.userClubId).some((p) => (p.out ?? 0) > 0);
+
+function Medical({ game }: { game: Game }) {
+  const openSheet = useStore((s) => s.openSheet);
+  const treat = useStore((s) => s.treat);
+  const go = useStore((s) => s.go);
+  const mine = squadOf(game, game.userClubId);
+  const injured = mine.filter((p) => (p.out ?? 0) > 0).sort((a, b) => ovr(b) - ovr(a));
+  const banned = mine.filter((p) => (p.banned ?? 0) > 0);
+  const warned = mine.filter((p) => (p.yellows ?? 0) === 2 && !p.banned);
+  const slots = careSlots(game);
+  const left = careLeft(game);
+  const cost = careCost(game);
+  return (
+    <div className="screen screen-med">
       <div className="col">
-        <StaffCard game={game} kind="adjoint" />
+        <BuildingCard game={game} kind="medical" />
         <StaffCard game={game} kind="kine" />
       </div>
       <div className="col">
+        <section className="card fill">
+          <div className="card-head">
+            <h2>Infirmerie</h2>
+            <p className="muted small">
+              {slots === 0
+                ? 'Pas de soins au niveau 1'
+                : `Soins disponibles : ${left} sur ${slots} · ${fmtMoney(cost)} le soin`}
+            </p>
+          </div>
+          {injured.length === 0 ? (
+            <p className="muted">Aucun blessé. Toute l'équipe peut jouer.</p>
+          ) : (
+            <ul className="patients">
+              {injured.map((p) => (
+                <li key={p.id}>
+                  <span className={`pos-tag pos-${p.pos}`} title={POS_LABEL[p.pos]}>
+                    {p.pos}
+                  </span>
+                  <span className="patient-name">
+                    <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
+                      {p.first[0]}. {p.last}
+                    </button>{' '}
+                    <span className="muted small">niveau {ovr(p)}</span>
+                  </span>
+                  <span className="tag tag-bad">
+                    absent {p.out} match{(p.out ?? 0) > 1 ? 's' : ''}
+                  </span>
+                  {slots > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      disabled={left <= 0 || game.cash < cost}
+                      onClick={() => treat(p.id)}
+                      aria-label={`Soigner ${p.first} ${p.last} pour ${fmtMoney(cost)} : un match d'absence en moins`}
+                    >
+                      Soigner · −1 match
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {slots > 0 && left === 0 && injured.length > 0 && (
+            <p className="muted small">Tous les soins sont donnés : les prochains seront possibles après le prochain match.</p>
+          )}
+          {slots === 0 && injured.length > 0 && (
+            <p className="muted small">Améliore le centre médical pour pouvoir soigner tes blessés et les faire revenir plus vite.</p>
+          )}
+          <details className="more">
+            <summary>Comment marchent les soins</summary>
+            <p>
+              Un soin retire un match d'absence à un blessé. Le nombre de soins entre deux matchs dépend du niveau du centre médical. Le kiné, lui,
+              réduit la fatigue en match et le risque de blessure.
+            </p>
+          </details>
+        </section>
+      </div>
+      <div className="col">
         <section className="card">
-          <h2>Infirmerie et suspensions</h2>
-          {absent.length === 0 ? (
-            <p className="muted">Personne n'est blessé ni suspendu. Toute l'équipe est disponible.</p>
+          <h2>Suspensions</h2>
+          {banned.length === 0 ? (
+            <p className="muted">Aucun joueur suspendu.</p>
           ) : (
             <ul className="absents">
-              {absent.map((p) => (
+              {banned.map((p) => (
                 <li key={p.id}>
                   <span className={`pos-tag pos-${p.pos}`}>{p.pos}</span>
                   <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
                     {p.first[0]}. {p.last}
                   </button>
                   <span className="tag tag-bad">
-                    {(p.out ?? 0) > 0 ? `blessé · ${p.out} m.` : `suspendu · ${p.banned} m.`}
+                    suspendu {p.banned} match{(p.banned ?? 0) > 1 ? 's' : ''}
                   </span>
                 </li>
               ))}
             </ul>
           )}
           {warned.length > 0 && (
-            <p className="muted small">
-              Menacés de suspension (2 jaunes) : {warned.map((p) => p.last).join(', ')}.
-            </p>
+            <p className="muted small">Menacés de suspension (2 jaunes) : {warned.map((p) => p.last).join(', ')}.</p>
           )}
           <div className="actions">
             <button type="button" className="btn btn-small" onClick={() => go('squad')}>

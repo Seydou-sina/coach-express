@@ -56,6 +56,8 @@ export interface TeamInit {
   drain?: number;
   /** Niveau du kiné (0 à 3) : moins de blessures, et moins longues. */
   medical?: number;
+  /** Centre médical : risque de blessure (1 = normal) et matchs d'absence en moins. */
+  care?: { risk: number; cut: number };
 }
 
 export interface MatchTeam extends TeamInit {
@@ -650,12 +652,12 @@ function incidents(m: MatchState, pm: PlayerMap): void {
     }
 
     // Blessures : plus probables pour un joueur fatigué, moins fréquentes et plus courtes avec un bon kiné.
-    if (rnd(m.rng2) < DISCIPLINE.injury * (1 - 0.12 * (t.medical ?? 0))) {
+    if (rnd(m.rng2) < DISCIPLINE.injury * (1 - 0.12 * (t.medical ?? 0)) * (t.care?.risk ?? 1)) {
       const cands = live.filter((x) => !t.hurt.includes(x.id));
       if (cands.length === 0) continue;
       const w = cands.map((x) => (x.i === 0 ? 0.3 : 1.5 - (t.energy[x.id] ?? 100) / 100));
       const { id, i } = cands[weighted(m.rng2, w)];
-      const out = Math.max(1, INJURY_LENGTH[weighted(m.rng2, INJURY_ODDS)] - ((t.medical ?? 0) >= 2 ? 1 : 0));
+      const out = Math.max(1, INJURY_LENGTH[weighted(m.rng2, INJURY_ODDS)] - ((t.medical ?? 0) >= 2 ? 1 : 0) - (t.care?.cut ?? 0));
       t.hurt.push(id);
       m.injuries.push({ playerId: id, out });
       m.events.push({

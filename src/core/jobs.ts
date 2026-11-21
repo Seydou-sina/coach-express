@@ -6,6 +6,7 @@ import { clubLevel, standings } from './game';
 import { pickRival } from './hooks';
 import type { Game } from './types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from './world';
+import { initScouting } from './scout';
 
 export interface JobOffer {
   clubId: number;
@@ -92,8 +93,11 @@ export function switchClub(g: Game, clubId: number): string {
   club.lineup = [];
   const div = club.division;
   const level = BUILDINGS_BY_DIV[div] ?? 1;
-  g.buildings = { stade: level, entrainement: level, formation: level };
-  g.staff = div === 0 ? { adjoint: 1, recruteur: 1, kine: 1 } : { adjoint: 0, recruteur: 0, kine: 0 };
+  g.buildings = { stade: level, entrainement: level, formation: level, medical: level };
+  g.careUsed = 0;
+  g.staff = div === 0 ? { adjoint: 1, recruteur: 1, kine: 1, scout: 1 } : { adjoint: 0, recruteur: 0, kine: 0, scout: 0 };
+  // Le scout du nouveau club a ses propres pays de prédilection ; les rapports de l'ancien club restent là-bas.
+  initScouting(g);
   g.cash = Math.round(30 * scale(g));
   g.fans = 50;
   g.legends = [];

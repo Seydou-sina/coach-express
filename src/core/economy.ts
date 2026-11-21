@@ -5,6 +5,7 @@ import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from '.
 import { ovr } from './ratings';
 import type { BuildingKey, Fixture, Game, Player, Pos, StaffKey, StatKey } from './types';
 import { DIV_BASE, makePlayer } from './world';
+import { initScouting } from './scout';
 
 export const SQUAD_MAX = 30;
 export const SQUAD_MIN = 15;
@@ -23,12 +24,50 @@ const TICKETS = [6, 9, 13, 18, 24];
 const TRAINING = [1, 1.12, 1.24, 1.36, 1.48];
 const UPKEEP_PER_LEVEL = 0.3;
 
-export const BUILDING_KEYS: BuildingKey[] = ['stade', 'entrainement', 'formation'];
+export const BUILDING_KEYS: BuildingKey[] = ['stade', 'entrainement', 'formation', 'medical'];
 export const BUILDING_LABEL: Record<BuildingKey, string> = {
   stade: 'Stade',
   entrainement: "Centre d'entraînement",
   formation: 'Centre de formation',
+  medical: 'Centre médical',
 };
+
+// ---------- Centre médical ----------
+
+/** Par niveau du centre médical : soins possibles entre deux matchs, risque de blessure, matchs d'absence en moins. */
+const CARE_SLOTS = [0, 1, 1, 2, 3];
+const CARE_RISK = [1, 0.95, 0.9, 0.85, 0.8];
+const CARE_CUT = [0, 0, 1, 1, 1];
+
+export const careSlots = (g: Game, level = g.buildings.medical): number => CARE_SLOTS[level - 1] ?? 0;
+export const careLeft = (g: Game): number => Math.max(0, careSlots(g) - (g.careUsed ?? 0));
+/** Ce que le centre médical change en match pour l'équipe du joueur. */
+export const careInMatch = (g: Game): { risk: number; cut: number } => ({
+  risk: CARE_RISK[g.buildings.medical - 1] ?? 1,
+  cut: CARE_CUT[g.buildings.medical - 1] ?? 0,
+});
+/** Prix d'une séance de soins : un match d'absence en moins pour un blessé. */
+export const careCost = (g: Game): number => round1(2 * scale(g));
+
+function medicalEffect(level: number): string {
+  const parts: string[] = [];
+  const slots = CARE_SLOTS[level - 1];
+  parts.push(slots === 0 ? 'Infirmerie de base, sans soins' : `${slots} soin${slots > 1 ? 's' : ''} entre deux matchs`);
+  if (CARE_RISK[level - 1] < 1) parts.push(`blessures −${Math.round(100 * (1 - CARE_RISK[level - 1]))} %`);
+  if (CARE_CUT[level - 1] > 0) parts.push('absences plus courtes d’un match');
+  return parts.join(', ');
+}
+
+/** Soigne un blessé : un match d'absence en moins. */
+export function treatPlayer(g: Game, playerId: number): boolean {
+  const p = g.players.find((x) => x.id === playerId);
+  const cost = careCost(g);
+  if (!p || p.clubId !== g.userClubId || !(p.out ?? 0) || careLeft(g) <= 0 || g.cash < cost) return false;
+  g.cash = round1(g.cash - cost);
+  g.careUsed = (g.careUsed ?? 0) + 1;
+  p.out = p.out! > 1 ? p.out! - 1 : undefined;
+  return true;
+}
 
 export const round1 = (x: number): number => Math.round(x * 10) / 10;
 const squad = (g: Game): Player[] => g.players.filter((p) => p.clubId === g.userClubId);
@@ -41,6 +80,7 @@ export const fanFactor = (g: Game): number => 0.75 + (0.5 * g.fans) / 100;
 export function buildingEffect(g: Game, key: BuildingKey, level: number): string {
   if (key === 'stade') return `${fmtMoney(ticketIncome(g, level))} par match à domicile`;
   if (key === 'entrainement') return `Progression des joueurs ×${TRAINING[level - 1].toLocaleString('fr-FR')}`;
+  if (key === 'medical') return medicalEffect(level);
   return `Jeunes de niveau ${youthLevel(g, level)} environ, potentiel ${level >= 4 ? 'très élevé' : level >= 2 ? 'élevé' : 'correct'}`;
 }
 
@@ -48,8 +88,8 @@ export const upgradeCost = (level: number): number => (level >= MAX_LEVEL ? Infi
 
 // ---------- Staff ----------
 
-export const STAFF_KEYS: StaffKey[] = ['adjoint', 'recruteur', 'kine'];
-export const STAFF_LABEL: Record<StaffKey, string> = { adjoint: 'Entraîneur adjoint', recruteur: 'Recruteur', kine: 'Kinésithérapeute' };
+export const STAFF_KEYS: StaffKey[] = ['adjoint', 'recruteur', 'kine', 'scout'];
+export const STAFF_LABEL: Record<StaffKey, string> = { adjoint: 'Entraîneur adjoint', recruteur: 'Recruteur', kine: 'Kinésithérapeute', scout: 'Scout' };
 export const STAFF_MAX = 3;
 /** Prix pour recruter (niveau 1) puis promouvoir (niveaux 2 et 3). */
 const STAFF_COST = [20, 50, 110];
@@ -69,7 +109,10 @@ const marketDiscount = (g: Game): number => 1 - 0.05 * g.staff.recruteur;
 export function staffEffect(key: StaffKey, level: number): string {
   if (level <= 0) return 'Poste vacant.';
   if (key === 'adjoint') return `Contrôle du jeu +${(1.5 * level).toLocaleString('fr-FR')} % à chaque match.`;
-  if (key === 'kine') return `Tes joueurs se fatiguent ${8 * level} % moins vite en match.`;
+  if (key === 'kine') return `En match : fatigue −${8 * level} %, blessures −${12 * level} %${level >= 2 ? ", absences plus courtes d’un match" : ""}.`;
+  if (key === 'scout') {
+    return `Missions à l'étranger : ${level >= 3 ? 2 : 1} à la fois, ${level >= 2 ? 3 : 2} joueurs ou plus par rapport, avis ${['', 'correct', 'précis', 'très précis'][level]} sur le potentiel.`;
+  }
   return `Potentiel exact des joueurs du marché et des jeunes. Prix du marché −${5 * level} %.`;
 }
 
@@ -235,8 +278,10 @@ export function removePlayer(g: Game, playerId: number): void {
 export function initCareer(g: Game, clubId: number): void {
   g.userClubId = clubId;
   g.cash = START_CASH;
-  g.buildings = { stade: 1, entrainement: 1, formation: 1 };
-  g.staff = { adjoint: 0, recruteur: 0, kine: 0 };
+  g.buildings = { stade: 1, entrainement: 1, formation: 1, medical: 1 };
+  g.careUsed = 0;
+  g.staff = { adjoint: 0, recruteur: 0, kine: 0, scout: 0 };
+  initScouting(g);
   g.offer = null;
   g.report = null;
   g.notice = null;

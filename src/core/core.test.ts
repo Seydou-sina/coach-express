@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  answerOffer, buyListing, initCareer, quickSalePrice, sellNow, signYouth, SQUAD_MAX, SQUAD_MIN, START_CASH,
+  answerOffer, buyListing, careCost, careLeft, careSlots, initCareer, treatPlayer, quickSalePrice, sellNow, signYouth, SQUAD_MAX, SQUAD_MIN, START_CASH,
   hireStaff, makeYouth, progressChance, refreshMarket, staffCost, upgradeBuilding, upgradeCost, upkeep, valueOf, wageBill, wageOf,
 } from './economy';
 import { answerStory, applyReward, BADGES, hooksAfterRound, pickRival, refreshBadges } from './hooks';
@@ -21,6 +21,7 @@ import { makeRng, rnd } from './rng';
 import { autoLineup, FIRE_BONUS, FORMATION_IDS, levelAt, ovr, slotsOf } from './ratings';
 import { roundRobin } from './schedule';
 import { CLUBS_PER_DIV, createWorld, DIVISIONS, ROUNDS } from './world';
+import { COUNTRIES, knowledgeOf, maxMissions, missionCost, scoutPlayer, signFind, startMission } from './scout';
 
 describe('hasard', () => {
   it('donne la même suite pour la même graine', () => {
@@ -307,6 +308,45 @@ describe('économie du club', () => {
     expect(g.cash).toBe(START_CASH - upgradeCost(1));
     expect(upgradeBuilding(g, 'stade')).toBe(false);
     expect(g.buildings.stade).toBe(2);
+  });
+
+  it('soigne les blessés au centre médical, selon son niveau', () => {
+    const g = fresh();
+    const p = squadOf(g, 33)[3];
+    p.out = 3;
+    // Au niveau 1, pas de soins.
+    expect(careSlots(g)).toBe(0);
+    expect(treatPlayer(g, p.id)).toBe(false);
+    g.buildings.medical = 4;
+    expect(careSlots(g)).toBe(2);
+    const cash = g.cash;
+    expect(treatPlayer(g, p.id)).toBe(true);
+    expect(p.out).toBe(2);
+    expect(g.cash).toBeCloseTo(cash - careCost(g), 5);
+    expect(treatPlayer(g, p.id)).toBe(true);
+    expect(p.out).toBe(1);
+    // Plus de soins avant le prochain match.
+    expect(careLeft(g)).toBe(0);
+    expect(treatPlayer(g, p.id)).toBe(false);
+    // Un joueur valide ou d'un autre club ne se soigne pas.
+    g.careUsed = 0;
+    expect(treatPlayer(g, squadOf(g, 33)[4].id)).toBe(false);
+    const other = squadOf(g, 34)[0];
+    other.out = 2;
+    expect(treatPlayer(g, other.id)).toBe(false);
+    // Le dernier match d'absence soigné, il redevient disponible.
+    expect(treatPlayer(g, p.id)).toBe(true);
+    expect(p.out).toBeUndefined();
+    expect(available(p)).toBe(true);
+  });
+
+  it('rend les soins après chaque match du club', () => {
+    const g = createWorld(77);
+    startCareer(g, 33);
+    g.buildings.medical = 5;
+    g.careUsed = 3;
+    completeRound(g);
+    expect(careLeft(g)).toBe(3);
   });
 
   it('tient les comptes après chaque journée', () => {
@@ -642,12 +682,32 @@ describe('fichier de sauvegarde', () => {
     for (const k of later) delete g[k];
     const back = readSaveFile(JSON.stringify({ state: { game: g }, version: 1 }));
     expect(back.game.cash).toBe(START_CASH);
-    expect(back.game.staff).toEqual({ adjoint: 0, recruteur: 0, kine: 0 });
+    expect(back.game.staff).toEqual({ adjoint: 0, recruteur: 0, kine: 0, scout: 0 });
     expect(back.game.cup.rounds).toEqual([]);
     expect(back.game.clubs[back.game.rivalId].division).toBe(back.game.clubs[34].division);
     // La partie reprise se joue normalement.
     completeRound(back.game);
     expect(back.game.round).toBe(3);
+  });
+
+  it("ajoute le centre médical à une sauvegarde d'avant", () => {
+    const g = played();
+    delete (g.buildings as Partial<typeof g.buildings>).medical;
+    delete g.careUsed;
+    const back = readSaveFile(JSON.stringify({ state: { game: g }, version: 6 }));
+    expect(back.game.buildings.medical).toBe(1);
+    expect(back.game.version).toBe(SAVE_VERSION);
+    completeRound(back.game);
+  });
+
+  it("ajoute le scout à une sauvegarde d'avant", () => {
+    const g = played() as unknown as Record<string, unknown>;
+    delete g.scouting;
+    delete (g.staff as Record<string, number>).scout;
+    const back = readSaveFile(JSON.stringify({ state: { game: g }, version: 7 }));
+    expect(back.game.staff.scout).toBe(0);
+    expect(Object.keys(back.game.scouting.knowledge)).toHaveLength(COUNTRIES.length);
+    completeRound(back.game);
   });
 
   it("refuse proprement ce qui n'est pas une sauvegarde", () => {
@@ -861,7 +921,7 @@ describe('fin de partie : Coupe d’Europe, objectifs, riposte des grands clubs'
     withHistory.history = [{ season: 1, division: 3, position: 2, points: 30, outcome: 'promu' }];
     const migrated = readSaveFile(JSON.stringify({ state: { game: withHistory }, version: 4 }));
     expect(migrated.game.history[0].club).toBe(migrated.game.clubs[34].name);
-    expect(migrated.game.version).toBe(6);
+    expect(migrated.game.version).toBe(SAVE_VERSION);
   });
 });
 
@@ -1077,5 +1137,85 @@ describe('feuille de match : 11 titulaires, 7 remplaçants, le reste en réserve
     const um = createUserMatch(g)!;
     expect(um.match.teams[um.uf.side].bench).toEqual(expect.arrayContaining(picked));
     expect(um.match.teams[um.uf.side].bench.length).toBeLessThanOrEqual(BENCH_SIZE);
+  });
+});
+
+describe('le scout', () => {
+  const ready = (level = 1) => {
+    const g = createWorld(4321);
+    startCareer(g, 35);
+    g.staff.scout = level;
+    g.cash = 500;
+    return g;
+  };
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+  it('connaît bien deux pays au départ, à peine les autres', () => {
+    const g = ready();
+    const k = COUNTRIES.map((c) => knowledgeOf(g, c.id)).sort((a, b) => b - a);
+    expect(k[1]).toBeGreaterThanOrEqual(50);
+    expect(k[2]).toBeLessThanOrEqual(20);
+  });
+
+  it('part en mission contre des frais, une seule à la fois au niveau 1', () => {
+    const g = ready();
+    const cost = missionCost(g, 'br');
+    expect(startMission(g, 'br', 'A', 'pepites')).toBe(true);
+    expect(g.cash).toBeCloseTo(500 - cost, 5);
+    expect(startMission(g, 'it', null, 'confirmes')).toBe(false);
+    g.staff.scout = 3;
+    expect(maxMissions(g)).toBe(2);
+    expect(startMission(g, 'it', null, 'confirmes')).toBe(true);
+    // Sans scout, pas de mission.
+    const h = ready(0);
+    expect(startMission(h, 'br', null, 'pepites')).toBe(false);
+  });
+
+  it('rentre au bout du voyage avec des joueurs du pays, au poste et à l’âge demandés', () => {
+    const g = ready(2);
+    const before = knowledgeOf(g, 'br');
+    startMission(g, 'br', 'A', 'pepites');
+    for (let i = 0; i < COUNTRIES.find((c) => c.id === 'br')!.trip; i++) completeRound(g);
+    expect(g.scouting.missions).toHaveLength(0);
+    expect(g.scouting.finds.length).toBeGreaterThanOrEqual(3);
+    for (const f of g.scouting.finds) {
+      expect(f.player.pos).toBe('A');
+      expect(f.player.nation).toBe('br');
+      expect(f.player.age).toBeGreaterThanOrEqual(16);
+      expect(f.player.age).toBeLessThanOrEqual(19);
+      expect(f.kind).toBe('pepite');
+    }
+    expect(knowledgeOf(g, 'br')).toBeGreaterThan(before);
+  });
+
+  it('trouve de meilleurs joueurs, moins chers et mieux jugés, dans un pays bien connu', () => {
+    const g = ready(2);
+    const sample = (k: number) => {
+      g.scouting.knowledge.es = k;
+      const rng = makeRng(99);
+      return Array.from({ length: 200 }, () => scoutPlayer(g, rng, 'es', null, 'espoirs'));
+    };
+    const low = sample(5);
+    const high = sample(95);
+    expect(mean(high.map((f) => ovr(f.player)))).toBeGreaterThan(mean(low.map((f) => ovr(f.player))) + 2);
+    expect(mean(high.map((f) => f.price / valueOf(f.player)))).toBeLessThan(mean(low.map((f) => f.price / valueOf(f.player))));
+    // Les fausses pépites (potentiel surestimé) sont bien plus rares quand le scout connaît le pays.
+    const fooled = (xs: typeof low) => xs.filter((f) => (f.player.hidden ?? 0) >= 7).length;
+    expect(fooled(high)).toBeLessThan(fooled(low));
+  });
+
+  it('signe une pépite du rapport, qui disparaît sinon au bout de 3 journées', () => {
+    const g = ready(1);
+    const rng = makeRng(7);
+    g.scouting.finds = [scoutPlayer(g, rng, 'sn', null, 'pepites'), scoutPlayer(g, rng, 'sn', null, 'pepites')];
+    const n = squadOf(g, 35).length;
+    const cash = g.cash;
+    const price = g.scouting.finds[0].price;
+    expect(signFind(g, 0)).toBe(true);
+    expect(squadOf(g, 35)).toHaveLength(n + 1);
+    expect(g.cash).toBeCloseTo(cash - price, 5);
+    expect(g.scouting.finds).toHaveLength(1);
+    for (let i = 0; i < 3; i++) completeRound(g);
+    expect(g.scouting.finds).toHaveLength(0);
   });
 });

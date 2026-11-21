@@ -1,6 +1,7 @@
 // Création du monde : 4 divisions de 10 clubs, 18 joueurs par club.
 
 import { CITIES, COLORS, FIRST_NAMES, LAST_NAMES, PREFIXES } from './data';
+import { emptyScouting } from './scout';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, shuffle, type Rng } from './rng';
 import { FORMATION_IDS, ovr, STYLES } from './ratings';
 import { roundRobin } from './schedule';
@@ -114,7 +115,7 @@ export function createWorld(seed: number): Game {
   }
 
   return {
-    version: 6,
+    version: 8,
     seed,
     season: 1,
     round: 0,
@@ -125,7 +126,7 @@ export function createWorld(seed: number): Game {
     fixtures: makeFixtures(clubs, seed, 1),
     history: [],
     cash: 0,
-    buildings: { stade: 1, entrainement: 1, formation: 1 },
+    buildings: { stade: 1, entrainement: 1, formation: 1, medical: 1 },
     market: [],
     youth: [],
     offer: null,
@@ -141,7 +142,8 @@ export function createWorld(seed: number): Game {
     badges: [],
     cup: { round: 6, rounds: [], byes: [], winner: null },
     cupWins: [],
-    staff: { adjoint: 0, recruteur: 0, kine: 0 },
+    staff: { adjoint: 0, recruteur: 0, kine: 0, scout: 0 },
+    scouting: emptyScouting(),
     euro: { round: 4, rounds: [], byes: [], winner: null },
     euroWins: [],
     objectives: [],

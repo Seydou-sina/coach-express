@@ -68,11 +68,11 @@ export default function App() {
               onClick={() => go(t.id)}
             >
               {t.label}
-              {((t.id === 'market' && game.offer) || (t.id === 'manage' && game.youth.length > 0) || (t.id === 'club' && (game.rewards || game.story))) && (
+              {((t.id === 'market' && (game.offer || game.scouting.finds.length > 0)) || (t.id === 'manage' && game.youth.length > 0) || (t.id === 'club' && (game.rewards || game.story))) && (
                 <span
                   className="nav-dot"
                   role="img"
-                  aria-label={t.id === 'market' ? 'une offre à étudier' : t.id === 'manage' ? 'des jeunes à signer' : 'une décision à prendre'}
+                  aria-label={t.id === 'market' ? 'une offre ou un rapport du scout à étudier' : t.id === 'manage' ? 'des jeunes à signer' : 'une décision à prendre'}
                 />
               )}
             </button>

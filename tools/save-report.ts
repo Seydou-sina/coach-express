@@ -68,7 +68,7 @@ for (const o of g.objectives) {
 
 out(`\nCaisse : ${fmtMoney(g.cash)} · salaires ${fmtMoney(wageBill(g))} et bâtiments/staff ${fmtMoney(upkeep(g))} par journée`);
 out(`Supporters : ${g.fans}/100 · rival : ${g.rivalId >= 0 ? g.clubs[g.rivalId].name : 'aucun'}`);
-out(`Bâtiments : stade ${g.buildings.stade}, entraînement ${g.buildings.entrainement}, formation ${g.buildings.formation}`);
+out(`Bâtiments : stade ${g.buildings.stade}, entraînement ${g.buildings.entrainement}, formation ${g.buildings.formation}, médical ${g.buildings.medical ?? 1}`);
 out(`Staff : adjoint ${g.staff.adjoint}, recruteur ${g.staff.recruteur}, kiné ${g.staff.kine}`);
 
 out(`\nEffectif : ${squad.length} joueurs, niveau moyen ${avg.toFixed(1)}`);

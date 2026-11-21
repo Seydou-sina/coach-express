@@ -1,7 +1,7 @@
 // La saison : préparer les équipes, jouer une journée, tenir le classement, passer à la saison suivante.
 
 import { advanceCup, cupDue, drawCup, tieWinner, userCupTie } from './cup';
-import { adjointBoost, afterRound, initCareer, kineDrain, seasonIntake, seasonMoney } from './economy';
+import { adjointBoost, afterRound, careInMatch, initCareer, kineDrain, seasonIntake, seasonMoney } from './economy';
 import { advanceEuro, drawEuro, emptyEuro, EURO_BASE, EURO_SPOTS, euroDue, euroTieWinner, foreignize, FOREIGN, userEuroTie } from './euro';
 import { hooksAfterRound, hooksSeasonEnd, initHooks } from './hooks';
 import { jobOffers, switchClub } from './jobs';
@@ -11,6 +11,7 @@ import { gauss, hashSeed, makeRng, pick, rint, rnd, type Rng } from './rng';
 import { autoBench, autoLineup, available, BENCH_SIZE, levelAt, ovr, repairLineup, slotsOf, STYLES } from './ratings';
 import type { Club, Fixture, Game, Player, SeasonSummary, Tactic } from './types';
 import { DIV_BASE, DIVISIONS, makeFixtures, makePlayer, MOVES, ROUNDS } from './world';
+import { scoutAfterRound } from './scout';
 
 export const playerMap = (g: Game): PlayerMap => new Map(g.players.map((p) => [p.id, p]));
 export const squadOf = (g: Game, clubId: number): Player[] => g.players.filter((p) => p.clubId === clubId);
@@ -117,6 +118,7 @@ function userMods(g: Game, m: MatchState, f: { home: number; away: number }): vo
   if (g.staff.adjoint > 0) t.boosts.push({ att: 1, def: 1, ctl: adjointBoost(g), until: 90 });
   if (g.staff.kine > 0) t.drain = kineDrain(g);
   t.medical = g.staff.kine;
+  t.care = careInMatch(g);
 }
 
 // ---------- Cartons, blessures, suspensions ----------
@@ -125,6 +127,8 @@ const plural = (n: number, word: string): string => `${n} ${word}${n > 1 ? 's' :
 
 /** Un match de plus est passé pour ces clubs : les absences raccourcissent d'autant. */
 function serveAbsences(g: Game, clubIds: Set<number>): void {
+  // Le centre médical retrouve ses créneaux de soins après chaque match du club.
+  if (clubIds.has(g.userClubId)) g.careUsed = 0;
   for (const p of g.players) {
     if (!clubIds.has(p.clubId)) continue;
     if (p.out) p.out = p.out > 1 ? p.out - 1 : undefined;
@@ -357,6 +361,7 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   serveAbsences(g, new Set(g.clubs.filter((c) => c.division < DIVISIONS).map((c) => c.id)));
   const notes = results.flatMap((r) => applyIncidents(g, r, pm));
   afterRound(g, played, mine);
+  notes.push(...scoutAfterRound(g));
   if (mine && mineResult) hooksAfterRound(g, mine, mineResult);
   addNotes(g, notes);
   g.round++;

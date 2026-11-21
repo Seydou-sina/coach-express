@@ -204,13 +204,34 @@ function ClubPulse({ game }: { game: Game }) {
     },
     { label: 'Supporters', value: `${game.fans}/100, ${mood}`, go: () => goSub('manage', 'stade'), to: 'Stade' },
     {
-      label: 'Progrès, infirmerie',
-      value: `${r ? r.gains.length : 0} progrès · ${absent} absent${absent > 1 ? 's' : ''}`,
+      label: 'Infirmerie',
+      value: absent === 0 ? 'personne' : `${absent} absent${absent > 1 ? 's' : ''}`,
       cls: absent > 0 ? 'money-bad' : '',
+      go: () => goSub('manage', 'medical'),
+      to: 'Centre médical',
+    },
+    {
+      label: 'Progrès',
+      value: `${r ? r.gains.length : 0} à la dernière journée`,
       go: () => goSub('manage', 'entrainement'),
       to: 'Entraînement',
     },
   ];
+  const sc = game.scouting;
+  if (game.staff.scout > 0 || sc.finds.length > 0) {
+    const back = sc.missions.length ? Math.min(...sc.missions.map((m) => m.left)) : 0;
+    rows.push({
+      label: 'Scout',
+      value: sc.finds.length
+        ? `${sc.finds.length} joueur${sc.finds.length > 1 ? 's' : ''} à voir`
+        : back
+          ? `retour dans ${back} j.`
+          : 'au club',
+      cls: sc.finds.length ? 'money-good' : '',
+      go: () => goSub('market', 'scout'),
+      to: 'Scout',
+    });
+  }
   if (game.youth.length > 0) {
     rows.push({ label: 'Jeunes à signer', value: `${game.youth.length}`, go: () => goSub('manage', 'formation'), to: 'Formation' });
   }
