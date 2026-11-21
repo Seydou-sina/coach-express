@@ -8,9 +8,10 @@ import { initCareer } from './economy';
 import { initHooks } from './hooks';
 import type { Game } from './types';
 import { emptyScouting, initScouting } from './scout';
+import { initContracts } from './contracts';
 
 /** Version actuelle de la sauvegarde. À augmenter, avec une étape dans migrate(), dès que Game change. */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 export const SAVE_APP = 'coach-express';
 
 export interface SaveState {
@@ -78,12 +79,17 @@ export function migrate(state: unknown, version: number): unknown {
   if (version < 8 && s?.game) {
     // Sauvegarde d'avant le scout : le poste est vacant, et le futur scout connaît déjà deux pays.
     const g = s.game;
-    g.version = 8;
     g.staff.scout ??= 0;
     if (!g.scouting || Object.keys(g.scouting.knowledge ?? {}).length === 0) {
       if (g.userClubId >= 0) initScouting(g);
       else g.scouting = emptyScouting();
     }
+  }
+  if (version < 9 && s?.game) {
+    // Sauvegarde d'avant les contrats : chaque joueur du club reçoit un contrat de 1 à 4 saisons, à son salaire actuel.
+    const g = s.game;
+    g.version = 9;
+    if (g.userClubId >= 0 && g.players.some((p) => p.clubId === g.userClubId && p.contract === undefined)) initContracts(g);
   }
   return s;
 }

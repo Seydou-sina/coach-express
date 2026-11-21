@@ -16,6 +16,12 @@ export interface Player {
   last: string;
   /** Pays d'origine, pour un joueur repéré à l'étranger par le scout. */
   nation?: string;
+  /** Joueur du club : saisons de contrat restantes, celle en cours comprise (1 = dernière année). */
+  contract?: number;
+  /** Joueur du club : salaire par journée, fixé à la signature ou à la prolongation. */
+  wage?: number;
+  /** Négociation en cours : une offre refusée le vexe, et il faut attendre la journée suivante. */
+  talks?: { season: number; round: number; snub: number };
   age: number;
   pos: Pos;
   /** Les 4 notes, de 1 à 99. */
@@ -230,7 +236,7 @@ export interface Objective {
 }
 
 export interface Game {
-  version: 8;
+  version: 9;
   seed: number;
   season: number;
   /** Prochaine journée à jouer (0 à 17). 18 = saison terminée. */

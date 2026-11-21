@@ -28,6 +28,7 @@ Ces fichiers ne sont pas enregistrés dans git.
 - `src/core/cup.ts` — la Coupe : tirage au sort, tours, vainqueur.
 - `src/core/euro.ts` — la Coupe d'Europe et ses 15 clubs étrangers inventés.
 - `src/core/objectives.ts` — les objectifs de la direction pour chaque saison.
+- `src/core/contracts.ts` — les contrats : durée, demandes de salaire, prolongations, départs libres.
 - `src/core/scout.ts` — le scout : les 12 pays, les missions, les rapports.
 - `src/core/jobs.ts` — les offres d'emploi de fin de saison et le changement de club.
 - `src/core/hooks.ts` — le rival, les supporters, les cartes de récompense, les petites histoires, les records et les trophées.
@@ -57,6 +58,11 @@ Ces fichiers ne sont pas enregistrés dans git.
 - Saison de 18 journées, 2 montées et 2 descentes, vieillissement des joueurs entre deux saisons.
 - Progression après chaque match : les joueurs qui ont une marge gagnent des points, affichés dans le bilan de la journée.
 - Une caisse : billetterie, sponsors, primes de résultat et de classement ; salaires et entretien.
+- Contrats (Équipe › Contrats) : chaque joueur du club a un contrat de 1 à 4 saisons et un salaire fixé à la
+  signature. Quand il reste 2 saisons ou moins, il dit ce qu'il demande pour prolonger, et pourquoi (pépite, buteur,
+  manque de temps de jeu, vétéran…). On accepte, ou on propose 15 % de moins au risque de le vexer. Sans accord, il
+  part libre en fin de saison ; un joueur en dernière année vaut 20 % de moins. L'écran de fin de saison offre une
+  dernière chance de prolonger.
 - Marché de 6 joueurs renouvelé à chaque journée, offres des autres clubs, vente immédiate.
 - 3 jeunes par saison, au potentiel d'abord estimé puis révélé après 5 matchs.
 - 4 bâtiments à 5 niveaux : stade (recettes), centre d'entraînement (progression), centre de formation (jeunes),

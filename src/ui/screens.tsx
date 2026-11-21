@@ -11,6 +11,9 @@ import { EURO_ROUND_NAMES, EURO_SPOTS, inEuro } from '../core/euro';
 import { jobOffers } from '../core/jobs';
 import { CupCard, EuroCard, MatchHype, ObjectivesCard, RewardCard, StoryCard } from './hooksUi';
 import { LineupBoard } from './LineupBoard';
+import { ContractsPage, LastCallCard } from './contracts';
+import { expiring } from '../core/contracts';
+import { WINTER_ROUND } from '../core/hooks';
 import { OfferCard, Potential } from './manage';
 
 // ---------- Classement ----------
@@ -232,6 +235,16 @@ function ClubPulse({ game }: { game: Game }) {
       to: 'Scout',
     });
   }
+  const ending = expiring(game).length;
+  if (ending > 0) {
+    rows.push({
+      label: 'Contrats',
+      value: `${ending} en fin de contrat`,
+      cls: game.round >= WINTER_ROUND ? 'money-bad' : '',
+      go: () => goSub('squad', 'contrats'),
+      to: 'Contrats',
+    });
+  }
   if (game.youth.length > 0) {
     rows.push({ label: 'Jeunes à signer', value: `${game.youth.length}`, go: () => goSub('manage', 'formation'), to: 'Formation' });
   }
@@ -374,6 +387,27 @@ type SquadView = 'match' | 'reserve' | 'all';
 
 export function SquadScreen() {
   const game = useStore((s) => s.game)!;
+  const tab = (useStore((s) => s.sub.squad) as 'compo' | 'contrats' | undefined) ?? 'compo';
+  const goSub = useStore((s) => s.goSub);
+  const ending = expiring(game).length;
+  return (
+    <div className="subpage">
+      <SubTabs
+        items={[
+          { id: 'compo', label: 'Composition' },
+          { id: 'contrats', label: ending ? `Contrats (${ending} en fin)` : 'Contrats', dot: ending > 0 && game.round >= WINTER_ROUND },
+        ]}
+        value={tab}
+        onChange={(id) => goSub('squad', id)}
+        label="Équipe"
+      />
+      {tab === 'compo' ? <LineupPage /> : <ContractsPage game={game} />}
+    </div>
+  );
+}
+
+function LineupPage() {
+  const game = useStore((s) => s.game)!;
   const setTactic = useStore((s) => s.setTactic);
   const setMatchSquad = useStore((s) => s.setMatchSquad);
   const openSheet = useStore((s) => s.openSheet);
@@ -502,6 +536,7 @@ export function SquadScreen() {
                     {(p.out ?? 0) > 0 && <span className="tag tag-bad">blessé · {p.out} m.</span>}
                     {(p.banned ?? 0) > 0 && <span className="tag tag-bad">suspendu</span>}
                     {(p.yellows ?? 0) === 2 && !p.banned && <span className="tag tag-mid" title="Au prochain carton jaune, un match de suspension">2 jaunes</span>}
+                    {p.contract === 1 && <span className="tag tag-mid" title="Dernière année de contrat : à prolonger dans Équipe › Contrats">fin de contrat</span>}
                   </td>
                   <td className="num">{p.age}</td>
                   <td className="num pts">{ovr(p)}</td>
@@ -682,6 +717,7 @@ export function SeasonEnd() {
         </button>
       </section>
       <ObjectivesCard title="Bilan des objectifs" />
+      <LastCallCard game={game} />
       </div>
       <div className="col">
       <section className="card">

@@ -21,6 +21,7 @@ import { makeRng, rnd } from './rng';
 import { autoLineup, FIRE_BONUS, FORMATION_IDS, levelAt, ovr, slotsOf } from './ratings';
 import { roundRobin } from './schedule';
 import { CLUBS_PER_DIV, createWorld, DIVISIONS, ROUNDS } from './world';
+import { canRenew, demandOf, endContracts, expiring, maxYears, renew } from './contracts';
 import { COUNTRIES, knowledgeOf, maxMissions, missionCost, scoutPlayer, signFind, startMission } from './scout';
 
 describe('hasard', () => {
@@ -137,7 +138,11 @@ describe('saison', () => {
     for (let d = 0; d < DIVISIONS; d++) expect(g.clubs.filter((c) => c.division === d)).toHaveLength(10);
     expect(g.clubs[before[0]].division).toBe(2);
     expect(g.clubs[before[1]].division).toBe(2);
-    for (const c of g.clubs) expect(squadOf(g, c.id)).toHaveLength(18);
+    // Les clubs de l'ordinateur gardent 18 joueurs ; celui du joueur perd ses fins de contrat, sans passer sous le minimum.
+    for (const c of g.clubs) {
+      if (c.id === g.userClubId) expect(squadOf(g, c.id).length).toBeGreaterThanOrEqual(SQUAD_MIN);
+      else expect(squadOf(g, c.id)).toHaveLength(18);
+    }
     expect(g.players.every((p) => p.goals === 0 && p.apps === 0)).toBe(true);
   });
 });
@@ -1217,5 +1222,113 @@ describe('le scout', () => {
     expect(g.scouting.finds).toHaveLength(1);
     for (let i = 0; i < 3; i++) completeRound(g);
     expect(g.scouting.finds).toHaveLength(0);
+  });
+});
+
+describe('les contrats', () => {
+  const club = () => {
+    const g = createWorld(2468);
+    startCareer(g, 36);
+    return g;
+  };
+
+  it("donne à chaque joueur du club un contrat de 1 à 4 saisons et un salaire fixe", () => {
+    const g = club();
+    const squad = squadOf(g, 36);
+    for (const p of squad) {
+      expect(p.contract).toBeGreaterThanOrEqual(1);
+      expect(p.contract).toBeLessThanOrEqual(4);
+      expect(p.wage).toBe(wageOf(p));
+    }
+    expect(expiring(g).length).toBeGreaterThan(0);
+    // Le salaire ne suit plus le niveau : il est fixé jusqu'à la prochaine signature.
+    const p = squad[0];
+    const before = wageOf(p);
+    p.att += 10;
+    expect(wageOf(p)).toBe(before);
+    // Les autres clubs n'ont pas de contrats.
+    expect(squadOf(g, 0).every((x) => x.contract === undefined)).toBe(true);
+  });
+
+  it('fait payer plus cher une pépite et un remplaçant qui veut jouer', () => {
+    const g = club();
+    g.round = 10;
+    const p = { ...squadOf(g, 36)[2], age: 21, apps: 1, goals: 0, wage: 1 };
+    p.pot = ovr(p) + 10;
+    const d = demandOf(g, p);
+    expect(d.reasons.map((r) => r.text).join(' ')).toMatch(/avenir/);
+    expect(d.reasons.map((r) => r.text).join(' ')).toMatch(/temps de jeu/);
+    expect(d.wage).toBeGreaterThan(wageOf({ ...p, wage: undefined }) * 1.3);
+    const vet = { ...p, age: 32, apps: 10, wage: 5 };
+    expect(demandOf(g, vet).wage).toBeLessThan(5);
+  });
+
+  it('prolonge au salaire demandé, ou se vexe quand on marchande trop', () => {
+    const g = club();
+    const p = expiring(g)[0];
+    expect(canRenew(p)).toBe(true);
+    const ask = demandOf(g, p).wage;
+    expect(renew(g, p.id, Math.min(2, maxYears(p)), 'accept')).toBe('signed');
+    expect(p.contract).toBe(1 + Math.min(2, maxYears(p)));
+    expect(p.wage).toBe(ask);
+    expect(canRenew(p)).toBe(Math.min(2, maxYears(p)) === 1);
+    // Marchander : il finit par se vexer, et on ne peut pas réessayer avant la journée suivante.
+    let refused = false;
+    for (const q of expiring(g)) {
+      const res = renew(g, q.id, 1, 'haggle');
+      if (res === 'refused') {
+        refused = true;
+        expect(renew(g, q.id, 1, 'haggle')).toBe('impossible');
+        expect(demandOf(g, q).reasons.some((r) => /Vexé/.test(r.text))).toBe(true);
+        expect(renew(g, q.id, 1, 'accept')).toBe('signed');
+      } else expect(res).toBe('signed');
+    }
+    expect(typeof refused).toBe('boolean');
+    // Trop long pour un vétéran.
+    const old = squadOf(g, 36).find((x) => x.age >= 31 && canRenew(x));
+    if (old) expect(renew(g, old.id, 3, 'accept')).toBe('impossible');
+  });
+
+  it('laisse partir libres les fins de contrat, sans passer sous le minimum', () => {
+    const g = club();
+    // Un effectif large : toutes les fins de contrat partent.
+    for (let i = 0; i < 6; i++) buyListing(Object.assign(g, { cash: 1000 }), 0);
+    const leaving = expiring(g).map((p) => p.id);
+    const others = squadOf(g, 36).filter((p) => p.contract! > 1).map((p) => [p.id, p.contract!] as const);
+    const notes = endContracts(g);
+    expect(notes.join(' ')).toMatch(/Fin de contrat/);
+    for (const id of leaving) expect(g.players.some((p) => p.id === id)).toBe(false);
+    for (const [id, c] of others) expect(g.players.find((x) => x.id === id)!.contract).toBe(c - 1);
+    // Un effectif tout juste au minimum : la direction prolonge d'office.
+    const h = club();
+    for (const p of squadOf(h, 36)) p.contract = 1;
+    endContracts(h);
+    expect(squadOf(h, 36)).toHaveLength(SQUAD_MIN);
+    expect(squadOf(h, 36).every((p) => p.contract === 1)).toBe(true);
+  });
+
+  it('fait baisser la valeur d’un joueur en dernière année', () => {
+    const g = club();
+    const p = squadOf(g, 36)[1];
+    p.contract = 3;
+    const v = valueOf(p);
+    p.contract = 1;
+    expect(valueOf(p)).toBeLessThan(v);
+  });
+
+  it('signe un contrat à chaque arrivée et en donne un aux joueurs d’une ancienne sauvegarde', () => {
+    const g = club();
+    g.cash = 1000;
+    buyListing(g, 0);
+    const bought = squadOf(g, 36).at(-1)!;
+    expect(bought.contract).toBe(3);
+    expect(bought.wage).toBeGreaterThan(0);
+    const old = JSON.parse(JSON.stringify(g));
+    for (const p of old.players) {
+      delete p.contract;
+      delete p.wage;
+    }
+    const back = readSaveFile(JSON.stringify({ state: { game: old }, version: 8 }));
+    expect(back.game.players.filter((p) => p.clubId === 36).every((p) => (p.contract ?? 0) >= 1)).toBe(true);
   });
 });

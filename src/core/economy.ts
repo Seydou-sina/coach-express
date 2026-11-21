@@ -6,6 +6,7 @@ import { ovr } from './ratings';
 import type { BuildingKey, Fixture, Game, Player, Pos, StaffKey, StatKey } from './types';
 import { DIV_BASE, makePlayer } from './world';
 import { initScouting } from './scout';
+import { initContracts, signOn } from './contracts';
 
 export const SQUAD_MAX = 30;
 export const SQUAD_MIN = 15;
@@ -146,14 +147,19 @@ export function valueOf(p: Player): number {
   const age = p.age <= 21 ? 1.3 : p.age <= 25 ? 1.15 : p.age <= 29 ? 1 : p.age <= 31 ? 0.75 : 0.5;
   // Tant que le potentiel est caché, la valeur suit l'estimation des recruteurs, pas la vérité.
   const room = p.age <= 26 ? Math.max(0, p.pot + (p.hidden ?? 0) - o) : 0;
-  return Math.max(1, Math.round(baseValue(o) * age * (1 + room * 0.03)));
+  const lastYear = p.contract === 1 ? LAST_YEAR_VALUE : 1;
+  return Math.max(1, Math.round(baseValue(o) * age * (1 + room * 0.03) * lastYear));
 }
 
 /**
  * Salaire versé à chaque journée. Il grimpe moins vite que la valeur du joueur :
  * une très bonne équipe coûte cher, sans ruiner un club qui gagne.
  */
-export const wageOf = (p: Player): number => round1(0.2 * Math.pow(1.08, ovr(p) - 40));
+export const marketWage = (p: Player): number => round1(0.2 * Math.pow(1.08, ovr(p) - 40));
+/** Le salaire du joueur : celui de son contrat s'il est au club, sinon ce qu'il demanderait. */
+export const wageOf = (p: Player): number => p.wage ?? marketWage(p);
+/** Un joueur en dernière année de contrat vaut moins cher : il pourrait partir pour rien. */
+export const LAST_YEAR_VALUE = 0.8;
 export const wageBill = (g: Game): number => round1(squad(g).reduce((s, p) => s + wageOf(p), 0));
 /** Ce que coûtent les bâtiments et le staff à chaque journée. */
 export const upkeep = (g: Game): number =>
@@ -282,6 +288,7 @@ export function initCareer(g: Game, clubId: number): void {
   g.careUsed = 0;
   g.staff = { adjoint: 0, recruteur: 0, kine: 0, scout: 0 };
   initScouting(g);
+  initContracts(g);
   g.offer = null;
   g.report = null;
   g.notice = null;
@@ -294,7 +301,7 @@ export function buyListing(g: Game, index: number): boolean {
   const l = g.market[index];
   if (!l || g.cash < l.price || squad(g).length >= SQUAD_MAX) return false;
   g.cash = round1(g.cash - l.price);
-  g.players.push({ ...l.player, clubId: g.userClubId });
+  g.players.push(signOn({ ...l.player, clubId: g.userClubId }));
   g.market.splice(index, 1);
   return true;
 }
@@ -302,7 +309,7 @@ export function buyListing(g: Game, index: number): boolean {
 export function signYouth(g: Game, index: number): boolean {
   const p = g.youth[index];
   if (!p || squad(g).length >= SQUAD_MAX) return false;
-  g.players.push({ ...p, clubId: g.userClubId });
+  g.players.push(signOn({ ...p, clubId: g.userClubId }));
   g.youth.splice(index, 1);
   return true;
 }

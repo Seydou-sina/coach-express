@@ -9,6 +9,7 @@ import type { Game, Player } from '../core/types';
 import { useStore } from '../store';
 import { Potential } from './manage';
 import { countryOf } from '../core/scout';
+import { contractEnd } from '../core/contracts';
 
 type Found = { p: Player; where: 'mine' | 'market' | 'youth' | 'scout' | 'other'; price?: number };
 
@@ -116,6 +117,12 @@ export function PlayerSheet() {
               <dt>Salaire par journée</dt>
               <dd>{fmtMoney(wageOf(found.p))}</dd>
             </div>
+            {found.where === 'mine' && found.p.contract !== undefined && (
+              <div>
+                <dt>Contrat</dt>
+                <dd>{found.p.contract === 1 ? 'se termine cette saison' : `jusqu'à la fin de la saison ${contractEnd(game!, found.p)}`}</dd>
+              </div>
+            )}
             {found.where === 'mine' && (
               <div>
                 <dt>Cette saison</dt>

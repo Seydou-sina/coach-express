@@ -11,6 +11,8 @@ import { MatchScreen } from './ui/MatchScreen';
 import { PlayerSheet } from './ui/PlayerSheet';
 import { ClubScreen, FixturesScreen, SeasonEnd, SquadScreen, TableScreen } from './ui/screens';
 import { Start } from './ui/Start';
+import { expiring } from './core/contracts';
+import { WINTER_ROUND } from './core/hooks';
 
 const TABS: { id: Screen; label: string }[] = [
   { id: 'club', label: 'Club' },
@@ -68,11 +70,12 @@ export default function App() {
               onClick={() => go(t.id)}
             >
               {t.label}
-              {((t.id === 'market' && (game.offer || game.scouting.finds.length > 0)) || (t.id === 'manage' && game.youth.length > 0) || (t.id === 'club' && (game.rewards || game.story))) && (
+              {((t.id === 'market' && (game.offer || game.scouting.finds.length > 0)) ||
+                (t.id === 'squad' && game.round >= WINTER_ROUND && expiring(game).length > 0) || (t.id === 'manage' && game.youth.length > 0) || (t.id === 'club' && (game.rewards || game.story))) && (
                 <span
                   className="nav-dot"
                   role="img"
-                  aria-label={t.id === 'market' ? 'une offre ou un rapport du scout à étudier' : t.id === 'manage' ? 'des jeunes à signer' : 'une décision à prendre'}
+                  aria-label={t.id === 'market' ? 'une offre ou un rapport du scout à étudier' : t.id === 'squad' ? 'des contrats à prolonger' : t.id === 'manage' ? 'des jeunes à signer' : 'une décision à prendre'}
                 />
               )}
             </button>

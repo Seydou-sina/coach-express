@@ -9,6 +9,7 @@ import { hashSeed, makeRng, pick, rint, rnd, shuffle, type Rng } from './rng';
 import { ovr, stars } from './ratings';
 import type { Game, Player, Pos, Reward, SeasonSummary, StatKey, Story } from './types';
 import { makePlayer, ROUNDS } from './world';
+import { signOn } from './contracts';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const MAIN_STAT: Record<Pos, StatKey> = { G: 'def', D: 'def', M: 'att', A: 'att' };
@@ -200,7 +201,7 @@ function makeRewards(g: Game, rng: Rng, won: boolean): Reward[] {
         const avg = mine.reduce((s, p) => s + ovr(p), 0) / Math.max(1, mine.length);
         const pos = pick(rng, ['D', 'M', 'A'] as Pos[]);
         const p = makePlayer(rng, g.nextPlayerId++, g.userClubId, pos, avg + 3, rint(rng, 22, 27));
-        return { kind: 'loan', title: "Prêt d'un club ami", text: `${full(p)} (${pos === 'D' ? 'défenseur' : pos === 'M' ? 'milieu' : 'attaquant'}, niveau ${ovr(p)}) rejoint l'équipe gratuitement.`, player: p };
+        return { kind: 'loan', title: "Prêt d'un club ami", text: `${full(p)} (${pos === 'D' ? 'défenseur' : pos === 'M' ? 'milieu' : 'attaquant'}, niveau ${ovr(p)}) rejoint l'équipe gratuitement jusqu'à la fin de la saison.`, player: p };
       },
     },
     {
@@ -269,7 +270,7 @@ export function applyReward(g: Game, index: number): boolean {
       g.youth.push(makeOneYouth(g, makeRng(hashSeed(g.seed, g.season, g.round, 1212))));
       break;
     case 'loan':
-      if (r.player && squad(g).length < SQUAD_MAX) g.players.push({ ...r.player, clubId: g.userClubId });
+      if (r.player && squad(g).length < SQUAD_MAX) g.players.push(signOn({ ...r.player, clubId: g.userClubId }, 1));
       break;
     case 'mental':
       for (const p of players) p.men = Math.min(99, p.men + 3);

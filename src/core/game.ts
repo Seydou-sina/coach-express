@@ -12,6 +12,7 @@ import { autoBench, autoLineup, available, BENCH_SIZE, levelAt, ovr, repairLineu
 import type { Club, Fixture, Game, Player, SeasonSummary, Tactic } from './types';
 import { DIV_BASE, DIVISIONS, makeFixtures, makePlayer, MOVES, ROUNDS } from './world';
 import { scoutAfterRound } from './scout';
+import { endContracts, fillContracts } from './contracts';
 
 export const playerMap = (g: Game): PlayerMap => new Map(g.players.map((p) => [p.id, p]));
 export const squadOf = (g: Game, clubId: number): Player[] => g.players.filter((p) => p.clubId === clubId);
@@ -529,6 +530,8 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
     objectives = settleObjectives(g);
     seasonMoney(g, outcome.position);
     g.notice = [objectives.text, g.notice].filter(Boolean).join(' ');
+    // Fin des contrats du club que le joueur quitte : sans objet s'il change de club.
+    if (!accepted) g.notice = [g.notice, ...endContracts(g)].filter(Boolean).join(' ');
   }
 
   tables.forEach((table, d) => {
@@ -541,6 +544,8 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
     g.notice = [g.notice, switchClub(g, accepted.clubId)].filter(Boolean).join(' ');
     qualified = euroClubs.has(g.userClubId);
   }
+  // Un jeune qui remplace un retraité signe son premier contrat.
+  if (g.userClubId >= 0) fillContracts(g);
   if (outcome) {
     hooksSeasonEnd(g, outcome, { qualified, objectivesMet: objectives.met, objectivesTotal: objectives.total, switched: !!accepted });
   }

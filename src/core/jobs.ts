@@ -7,6 +7,7 @@ import { pickRival } from './hooks';
 import type { Game } from './types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from './world';
 import { initScouting } from './scout';
+import { initContracts } from './contracts';
 
 export interface JobOffer {
   clubId: number;
@@ -98,6 +99,7 @@ export function switchClub(g: Game, clubId: number): string {
   g.staff = div === 0 ? { adjoint: 1, recruteur: 1, kine: 1, scout: 1 } : { adjoint: 0, recruteur: 0, kine: 0, scout: 0 };
   // Le scout du nouveau club a ses propres pays de prédilection ; les rapports de l'ancien club restent là-bas.
   initScouting(g);
+  initContracts(g);
   g.cash = Math.round(30 * scale(g));
   g.fans = 50;
   g.legends = [];
