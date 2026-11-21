@@ -107,7 +107,11 @@ export const useStore = create<Store>()(
             answerStory(g, choice);
             refreshBadges(g);
           }),
-        signYouth: (index) => update((g) => void signYouth(g, index)),
+        signYouth: (index) =>
+          update((g) => {
+            signYouth(g, index);
+            refreshBadges(g);
+          }),
         sell: (playerId) => update((g) => void sellNow(g, playerId)),
         answerOffer: (answer) => update((g) => void answerOffer(g, answer)),
         upgrade: (key) =>
@@ -115,7 +119,11 @@ export const useStore = create<Store>()(
             upgradeBuilding(g, key);
             refreshBadges(g);
           }),
-        hire: (key) => update((g) => void hireStaff(g, key)),
+        hire: (key) =>
+          update((g) => {
+            hireStaff(g, key);
+            refreshBadges(g);
+          }),
         dismissNotice: () => update((g) => void (g.notice = null)),
         exportSave: () => {
           const { game, sound } = get();
@@ -124,7 +132,11 @@ export const useStore = create<Store>()(
         importSave: (text) => {
           const { game, sound } = readSaveFile(text);
           // Le jeu revient sur l'écran du club : le message de réussite s'y affiche.
-          if (game.userClubId >= 0) game.notice = 'Partie reprise depuis ton fichier de sauvegarde.';
+          if (game.userClubId >= 0) {
+            game.notice = 'Partie reprise depuis ton fichier de sauvegarde.';
+            // Un trophée oublié par une ancienne version du jeu se débloque à la reprise.
+            refreshBadges(game);
+          }
           set({ game, sound, screen: 'club' });
         },
         quit: () => set({ game: null, screen: 'club' }),

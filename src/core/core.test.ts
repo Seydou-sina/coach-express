@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   answerOffer, buyListing, initCareer, quickSalePrice, sellNow, signYouth, SQUAD_MAX, SQUAD_MIN, START_CASH,
-  hireStaff, staffCost, upgradeBuilding, upgradeCost, upkeep, valueOf, wageBill,
+  hireStaff, makeYouth, progressChance, staffCost, upgradeBuilding, upgradeCost, upkeep, valueOf, wageBill, wageOf,
 } from './economy';
-import { answerStory, applyReward, BADGES, hooksAfterRound, pickRival } from './hooks';
+import { answerStory, applyReward, BADGES, hooksAfterRound, pickRival, refreshBadges } from './hooks';
 import { CUP_AT, CUP_PRIZE, CUP_ROUNDS, cupDue, cupStatus, tieWinner, userCupTie } from './cup';
 import { readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './saveFile';
 import { completeCupRound, nextUserMatch, completeRound, createUserMatch, endSeason, playerMap, squadOf, standings, startCareer, teamInit, validLineup } from './game';
@@ -635,5 +635,63 @@ describe('fichier de sauvegarde', () => {
     const g = played();
     g.clubs[34].name = 'Étoile Saint-Aldric';
     expect(saveFileName(g)).toBe('coach-express-etoile-saint-aldric-saison1-journee3.json');
+  });
+});
+
+describe('équilibre de la progression et de l’argent', () => {
+  const youngster = (level: number, pot = 95) => {
+    const g = createWorld(5);
+    const p = { ...squadOf(g, 30).find((x) => x.pos === 'A')!, age: 18, pot };
+    const k = level - ovr(p);
+    return { ...p, att: p.att + k, def: p.def + k, phy: p.phy + k, men: p.men + k };
+  };
+
+  it('ralentit la progression des joueurs déjà forts', () => {
+    const low = progressChance(youngster(65), true);
+    expect(progressChance(youngster(72), true)).toBeCloseTo(low, 8);
+    expect(progressChance(youngster(83), true)).toBeLessThan(low * 0.55);
+    // Au-delà de 90, le frein atteint son plancher : 15 % de la vitesse normale.
+    expect(progressChance(youngster(92), true)).toBeCloseTo(low * 0.15, 8);
+    expect(progressChance(youngster(70, 70), true)).toBe(0);
+    expect(progressChance(youngster(65), false)).toBeCloseTo(low / 2, 8);
+  });
+
+  it('fait sortir du centre de formation des jeunes sous le niveau de la division, au potentiel plafonné', () => {
+    const g = createWorld(8);
+    const d1 = g.clubs.find((c) => c.division === 0)!.id;
+    startCareer(g, d1);
+    g.buildings.formation = 5;
+    const levels: number[] = [];
+    for (let i = 0; i < 30; i++) {
+      makeYouth(g, makeRng(i));
+      for (const p of g.youth) {
+        expect(p.pot).toBeLessThanOrEqual(92);
+        expect(p.pot).toBeGreaterThan(ovr(p));
+        levels.push(ovr(p));
+      }
+    }
+    // Niveau moyen de la Division 1 : 72. Les jeunes arrivent en dessous, à quelques exceptions près.
+    expect(levels.reduce((s, x) => s + x, 0) / levels.length).toBeLessThan(72);
+  });
+
+  it('paie un joueur de 85 moins de 7 k€ par journée', () => {
+    expect(wageOf(youngster(85))).toBeLessThan(7);
+    expect(wageOf(youngster(50))).toBeGreaterThan(0.3);
+  });
+
+  it('débloque « Pépite » quand le recruteur révèle un jeune de 4 étoiles', () => {
+    const g = createWorld(8);
+    startCareer(g, 36);
+    g.cash = 1000;
+    const gem = { ...g.youth[0], pot: 85, hidden: 3 };
+    g.youth = [gem];
+    signYouth(g, 0);
+    refreshBadges(g);
+    expect(g.badges).not.toContain('gem');
+    hireStaff(g, 'recruteur');
+    // Le recruteur révèle le potentiel des jeunes à venir ; celui d'un jeune déjà signé se révèle en jouant, ou par une carte.
+    g.players.find((p) => p.id === gem.id)!.hidden = undefined;
+    refreshBadges(g);
+    expect(g.badges).toContain('gem');
   });
 });

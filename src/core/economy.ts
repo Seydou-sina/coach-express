@@ -20,7 +20,7 @@ const UPGRADE_COST = [0, 30, 70, 150, 300];
 /** Recette d'un match à domicile en Division 4, selon le niveau du stade. */
 const TICKETS = [6, 9, 13, 18, 24];
 /** Vitesse de progression des joueurs selon le niveau du centre d'entraînement. */
-const TRAINING = [1, 1.2, 1.4, 1.6, 1.8];
+const TRAINING = [1, 1.12, 1.24, 1.36, 1.48];
 const UPKEEP_PER_LEVEL = 0.3;
 
 export const BUILDING_KEYS: BuildingKey[] = ['stade', 'entrainement', 'formation'];
@@ -84,7 +84,10 @@ export function hireStaff(g: Game, key: StaffKey): boolean {
 }
 
 export const ticketIncome = (g: Game, level: number): number => Math.round(TICKETS[level - 1] * Math.pow(scale(g), 0.6));
-const youthLevel = (g: Game, level: number): number => DIV_BASE[g.clubs[g.userClubId].division] - 10 + 2 * level;
+/** Les jeunes du centre arrivent un peu sous le niveau de la division, même avec le meilleur centre de formation. */
+const youthLevel = (g: Game, level: number): number => DIV_BASE[g.clubs[g.userClubId].division] - 12 + 2 * level;
+/** Potentiel maximal d'un jeune du centre : 20 points au-dessus du niveau moyen de la division. */
+const youthCap = (g: Game): number => Math.min(95, DIV_BASE[g.clubs[g.userClubId].division] + 20);
 
 export function fmtMoney(k: number): string {
   const abs = Math.abs(k);
@@ -103,8 +106,11 @@ export function valueOf(p: Player): number {
   return Math.max(1, Math.round(baseValue(o) * age * (1 + room * 0.03)));
 }
 
-/** Salaire versé à chaque journée. */
-export const wageOf = (p: Player): number => round1(baseValue(ovr(p)) * 0.02);
+/**
+ * Salaire versé à chaque journée. Il grimpe moins vite que la valeur du joueur :
+ * une très bonne équipe coûte cher, sans ruiner un club qui gagne.
+ */
+export const wageOf = (p: Player): number => round1(0.2 * Math.pow(1.08, ovr(p) - 40));
 export const wageBill = (g: Game): number => round1(squad(g).reduce((s, p) => s + wageOf(p), 0));
 /** Ce que coûtent les bâtiments et le staff à chaque journée. */
 export const upkeep = (g: Game): number =>
@@ -128,15 +134,25 @@ const GROW: Record<Pos, number[]> = {
  * Après chaque journée, les joueurs qui ont encore une marge peuvent gagner un point dans une note.
  * Les jeunes progressent vite, ceux qui ont joué deux fois plus que les autres.
  */
+/**
+ * Chance qu'un joueur gagne un point après une journée.
+ * `training` vaut 1 pour les clubs de l'ordinateur, et le multiplicateur du centre d'entraînement pour le tien.
+ */
+export function progressChance(p: Player, played: boolean, training = 1): number {
+  if (p.age > 28 || ovr(p) >= p.pot) return 0;
+  let chance = p.age <= 23 ? 0.33 : 0.1;
+  if (!played) chance *= 0.5;
+  // Plus un joueur est fort, plus chaque point est dur à gagner : pleine vitesse jusqu'à 72, quatre fois plus lent à 88.
+  chance *= Math.max(0.15, Math.min(1, (94 - ovr(p)) / 22));
+  return chance * training;
+}
+
 function train(g: Game, played: Set<number>, rng: Rng): { playerId: number; stat: StatKey }[] {
   const mine = g.userClubId >= 0 ? TRAINING[g.buildings.entrainement - 1] : 1;
   const gains: { playerId: number; stat: StatKey }[] = [];
   for (const p of g.players) {
-    if (p.age > 28 || ovr(p) >= p.pot) continue;
-    let chance = p.age <= 23 ? 0.33 : 0.1;
-    if (!played.has(p.id)) chance *= 0.5;
-    if (p.clubId === g.userClubId) chance *= mine;
-    if (rnd(rng) >= chance) continue;
+    const chance = progressChance(p, played.has(p.id), p.clubId === g.userClubId ? mine : 1);
+    if (chance <= 0 || rnd(rng) >= chance) continue;
     const stat = STATS[weighted(rng, GROW[p.pos])];
     if (p[stat] >= 99) continue;
     p[stat]++;
@@ -169,7 +185,7 @@ export function makeYouth(g: Game, rng: Rng): void {
   g.youth = Array.from({ length: 3 }, () => {
     // makePlayer retire 6 points de niveau aux très jeunes joueurs : on vise donc 6 points plus haut.
     const p = makePlayer(rng, g.nextPlayerId++, -1, pick(rng, MARKET_POS), youthLevel(g, L) + 6 + gauss(rng) * 3, rint(rng, 16, 18));
-    p.pot = Math.min(95, ovr(p) + rint(rng, 4 + 2 * L, 12 + 4 * L));
+    p.pot = Math.max(ovr(p) + 2, Math.min(youthCap(g), ovr(p) + rint(rng, 3 + L, 8 + 3 * L)));
     const noise = rint(rng, -5, 5);
     if (g.staff.recruteur === 0) p.hidden = noise;
     return p;
@@ -301,7 +317,7 @@ export function afterRound(g: Game, played: Set<number>, f: Fixture | null): voi
   const sponsor = Math.round(7 * S);
   // La prime de résultat est doublée dans un derby.
   const derby = f.home === g.rivalId || f.away === g.rivalId ? 2 : 1;
-  const bonus = round1((mine > theirs ? 2.5 * S : mine === theirs ? 1 * S : 0) * derby);
+  const bonus = round1((mine > theirs ? 4 * S : mine === theirs ? 1.5 * S : 0) * derby);
   const wages = wageBill(g);
   const cost = upkeep(g);
   g.cash = round1(g.cash + tickets + sponsor + bonus - wages - cost);

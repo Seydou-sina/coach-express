@@ -31,7 +31,7 @@ export const BADGES: Badge[] = [
   { id: 'thrash', title: 'Carton', text: "Gagner avec 4 buts d'écart ou plus." },
   { id: 'derby', title: 'Maître du derby', text: 'Battre ton rival.' },
   { id: 'scorer', title: 'Buteur en série', text: 'Avoir un joueur à 12 buts dans une saison.' },
-  { id: 'gem', title: 'Pépite', text: 'Révéler un joueur au potentiel de 4 étoiles ou plus.' },
+  { id: 'gem', title: 'Pépite', text: 'Avoir un joueur de 21 ans ou moins au potentiel connu de 4 étoiles ou plus.' },
   { id: 'fans', title: 'Idole du public', text: 'Faire monter les supporters à 90.' },
   { id: 'rich', title: 'Trésor de guerre', text: 'Avoir 300 k€ en caisse.' },
   { id: 'builder', title: 'Bâtisseur', text: 'Amener un bâtiment au niveau 5.' },
@@ -354,7 +354,6 @@ export function hooksAfterRound(
   if (margin >= 4) unlock(g, 'thrash', fresh);
   if (derby && mine > theirs) unlock(g, 'derby', fresh);
   if (squad(g).some((p) => p.goals >= 12)) unlock(g, 'scorer', fresh);
-  if (g.report?.revealed.some((id) => stars(byId.get(id)?.pot ?? 0) >= 4)) unlock(g, 'gem', fresh);
 
   // Coupe : recette du match, prime de qualification, et un exploit qui enflamme les supporters.
   if (cup) {
@@ -394,6 +393,8 @@ function checkBadges(g: Game, fresh: string[]): void {
   if (g.fans >= 90) unlock(g, 'fans', fresh);
   if (g.cash >= 300) unlock(g, 'rich', fresh);
   if (Object.values(g.buildings).some((l) => l >= 5)) unlock(g, 'builder', fresh);
+  // Le potentiel peut être connu de trois façons : 5 matchs joués, un recruteur, ou la carte « Rapport du recruteur ».
+  if (squad(g).some((p) => p.age <= 21 && p.hidden === undefined && stars(p.pot) >= 4)) unlock(g, 'gem', fresh);
 }
 
 /** À appeler après une action du joueur (achat, vente, amélioration) : un trophée a pu se débloquer. */
