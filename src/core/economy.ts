@@ -9,6 +9,7 @@ import { initScouting } from './scout';
 import { initContracts, signOn } from './contracts';
 import { buyerNear, initClubCash, initFreeAgents, sellToAi } from './mercato';
 import { pickStat } from './development';
+import { tell } from './inbox';
 
 export const SQUAD_MAX = 30;
 export const SQUAD_MIN = 15;
@@ -328,13 +329,20 @@ export function signYouth(g: Game, index: number): boolean {
 /** Vente immédiate : le joueur part tout de suite, mais à 60 % de sa valeur. */
 export const quickSalePrice = (p: Player): number => Math.max(1, Math.round(valueOf(p) * 0.6));
 
+/** Le club qui achèterait tout de suite ce joueur, ou -2 (ABROAD) si aucun club ne peut payer : la vente est alors impossible. */
+export const quickSaleBuyer = (g: Game, p: Player): number =>
+  buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6363)), quickSalePrice(p));
+
 export function sellNow(g: Game, playerId: number): boolean {
   const p = g.players.find((x) => x.id === playerId && x.clubId === g.userClubId);
   if (!p || squad(g).length <= SQUAD_MIN) return false;
+  // Une vente immédiate doit trouver un club capable de payer : l'argent ne tombe pas du ciel.
+  const buyer = quickSaleBuyer(g, p);
+  if (buyer < 0) return false;
   const price = quickSalePrice(p);
   g.cash = round1(g.cash + price);
   removePlayer(g, playerId);
-  sellToAi(g, p, buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6363)), price), price);
+  sellToAi(g, p, buyer, price);
   return true;
 }
 
@@ -350,7 +358,7 @@ export function answerOffer(g: Game, answer: 'accept' | 'refuse' | 'counter'): b
   if (answer === 'accept') {
     if (squad(g).length <= SQUAD_MIN) return false;
     g.cash = round1(g.cash + o.amount);
-    g.notice = `${p.first} ${p.last} rejoint ${bidder} pour ${fmtMoney(o.amount)}.`;
+    tell(g, `${p.first} ${p.last} rejoint ${bidder} pour ${fmtMoney(o.amount)}.`);
     removePlayer(g, p.id);
     sellToAi(g, p, o.clubId, o.amount);
     g.offer = null;
@@ -363,7 +371,7 @@ export function answerOffer(g: Game, answer: 'accept' | 'refuse' | 'counter'): b
     g.offer = { ...o, amount: Math.round(o.amount * 1.2), countered: true };
   } else {
     g.offer = null;
-    g.notice = `${bidder} refuse de monter et retire son offre pour ${p.first} ${p.last}.`;
+    tell(g, `${bidder} refuse de monter et retire son offre pour ${p.first} ${p.last}.`);
   }
   return true;
 }
@@ -431,7 +439,7 @@ export function seasonMoney(g: Game, position: number): void {
     sellToAi(g, best, buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, best.id, 6464)), price), price);
   }
   // Le message en attente (une prolongation signée sur l'écran de fin de saison…) reste lisible.
-  g.notice = [g.notice, ...notes].filter(Boolean).join(' ');
+  tell(g, ...notes);
   g.offer = null;
   g.report = null;
 }

@@ -12,6 +12,7 @@ Jeu de manager de football, solo, dans le navigateur. Les 5 étapes du plan sont
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
 | `npm run preview` | Sert la version construite (dans `dist/`) sur http://localhost:4173, avec l'installation et le hors-connexion |
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
+| `npm run career` | Fait jouer 3 carrières de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux (quelques minutes) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
 
 ## Sauvegardes
@@ -43,6 +44,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
 - `src/core/contracts.ts` — les contrats : durée, demandes de salaire, prolongations, départs libres.
 - `src/core/mercato.ts` — le marché vivant : transferts entre clubs, joueurs libres, journal.
 - `src/core/development.ts` — le plan de progression : axe de travail, reconversion de poste.
+- `src/core/inbox.ts` — la boîte de réception : tous les messages du club passent par `tell()`.
 - `src/core/scout.ts` — le scout : les 12 pays, les missions, les rapports.
 - `src/core/jobs.ts` — les offres d'emploi de fin de saison et le changement de club.
 - `src/core/hooks.ts` — le rival, les supporters, les cartes de récompense, les petites histoires, les records et les trophées.
@@ -59,6 +61,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   Trophées, Records). L'écran Club résume le reste et renvoie à la bonne page.
 - Guide des premiers pas : une bulle de conseil explique chaque écran la première fois qu'on y vient (19 conseils ;
   ceux des bases seulement pendant la première saison). On peut les masquer ou les revoir dans Gestion › Sauvegarde.
+- Boîte de réception (bouton Messages de l'en-tête, avec le nombre de messages non lus) : chaque message du club
+  (transferts, blessures, contrats, primes, coupes, trophées) y est gardé, rangé par journée et filtrable par sujet.
 - Informations à la demande : fiche joueur complète au clic sur un nom, détails repliables (recettes, règles),
   tableaux filtrés (feuille de match, réserve, tous).
 - Notes de match de 3 à 10 pour chaque joueur et homme du match (résultat, buts, passes, buts encaissés, arrêts,
@@ -118,7 +122,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   signe ailleurs au bout de 3 journées.
 - Coupe d'Europe : les 2 premiers de Division 1 affrontent la saison suivante 15 grands clubs étrangers (4 tours, grosses primes).
 - Objectifs de la direction : 3 ou 4 par saison (place visée, parcours en coupe, défi du club), chacun récompensé.
-- Riposte des grands clubs : quand tu domines la Division 1, les 3 meilleurs adversaires recrutent des stars de ton niveau.
+- Riposte des grands clubs : dès que tu es au niveau du meilleur rival de Division 1, les 3 meilleurs clubs recrutent
+  des stars de ton niveau (3, 2 et 2), payées par de nouveaux investisseurs ; à la trêve, si tu mènes, les deux premiers
+  recrutent encore. Tout le monde veut battre le champion : en championnat, l'adversaire joue à +4 % contre le champion
+  en titre (+2 % par titre de plus d'affilée, jusqu'à +8 %) et +2 % contre le leader.
+- La vente immédiate exige un club capable de payer : l'argent des transferts vient des caisses des clubs.
 
 ## Pas encore fait
 

@@ -3,7 +3,7 @@
 import { advanceCup, cupDue, drawCup, tieWinner, userCupTie } from './cup';
 import { adjointBoost, afterRound, careInMatch, valueOf, initCareer, kineDrain, seasonIntake, seasonMoney } from './economy';
 import { advanceEuro, drawEuro, emptyEuro, EURO_BASE, EURO_SPOTS, euroDue, euroTieWinner, foreignize, FOREIGN, userEuroTie } from './euro';
-import { hooksAfterRound, hooksSeasonEnd, initHooks } from './hooks';
+import { hooksAfterRound, hooksSeasonEnd, initHooks, WINTER_ROUND } from './hooks';
 import { jobOffers, switchClub } from './jobs';
 import { makeObjectives, settleObjectives } from './objectives';
 import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMap, type TeamInit } from './match';
@@ -13,8 +13,9 @@ import type { Club, Fixture, Game, Player, SeasonSummary, Tactic } from './types
 import { DIV_BASE, DIVISIONS, makeFixtures, makePlayer, MOVES, ROUNDS } from './world';
 import { scoutAfterRound } from './scout';
 import { endContracts, fillContracts } from './contracts';
-import { mercatoAfterRound, mercatoSeasonEnd } from './mercato';
+import { ABROAD, logMove, mercatoAfterRound, mercatoSeasonEnd } from './mercato';
 import { developmentAfterRound } from './development';
+import { tell } from './inbox';
 
 export const playerMap = (g: Game): PlayerMap => new Map(g.players.map((p) => [p.id, p]));
 export const squadOf = (g: Game, clubId: number): Player[] => g.players.filter((p) => p.clubId === clubId);
@@ -105,15 +106,36 @@ function buildMatch(g: Game, div: number, idx: number): MatchState {
     teamInit(g, f.home, f.home !== g.userClubId, rng),
     teamInit(g, f.away, f.away !== g.userClubId, rng),
   );
-  userMods(g, m, f);
+  userMods(g, m, f, true);
   return m;
 }
 
 /** Ce qui ne vaut que pour l'équipe du joueur : l'effet d'une petite histoire, l'adjoint et le kiné. */
-function userMods(g: Game, m: MatchState, f: { home: number; away: number }): void {
+/**
+ * En Division 1, tout le monde veut battre le champion en titre : +4 %, puis +2 % par titre de plus d'affilée
+ * (jusqu'à +8 %), et +2 % contre le leader du championnat. L'adversaire joue au-dessus de son niveau.
+ * Renvoie le bonus (1 = aucun).
+ */
+export function targetBoost(g: Game): number {
+  if (g.userClubId < 0 || g.clubs[g.userClubId].division !== 0) return 1;
+  const name = g.clubs[g.userClubId].name;
+  let titles = 0;
+  for (let i = g.history.length - 1; i >= 0; i--) {
+    const h = g.history[i];
+    if (h.outcome !== 'champion' || h.division !== 0 || (h.club ?? name) !== name) break;
+    titles++;
+  }
+  const champion = titles > 0 ? Math.min(0.08, 0.04 + 0.02 * (titles - 1)) : 0;
+  const leader = g.round >= 5 && standings(g, 0)[0]?.clubId === g.userClubId;
+  return Math.round((1 + champion + (leader ? 0.02 : 0)) * 100) / 100;
+}
+
+function userMods(g: Game, m: MatchState, f: { home: number; away: number }, league = false): void {
   const side: 0 | 1 | -1 = f.home === g.userClubId ? 0 : f.away === g.userClubId ? 1 : -1;
   if (side === -1) return;
   const t = m.teams[side];
+  const target = league ? targetBoost(g) : 1;
+  if (target > 1) m.teams[side === 0 ? 1 : 0].boosts.push({ att: target, def: target, ctl: target, until: 120 });
   if (g.nextBoost) {
     const { att, def, ctl } = g.nextBoost;
     t.boosts.push({ att, def, ctl, until: 90 });
@@ -174,8 +196,7 @@ function applyIncidents(g: Game, r: MatchResult, pm: PlayerMap): string[] {
 }
 
 function addNotes(g: Game, notes: string[]): void {
-  if (notes.length === 0) return;
-  g.notice = [g.notice, ...notes].filter(Boolean).join(' ');
+  tell(g, ...notes);
 }
 
 function buildCupMatch(g: Game, round: number, idx: number): MatchState {
@@ -387,6 +408,10 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   if (mine && mineResult) hooksAfterRound(g, mine, mineResult);
   addNotes(g, notes);
   g.round++;
+  if (g.round === WINTER_ROUND && g.userClubId >= 0 && g.clubs[g.userClubId].division === 0 && standings(g, 0)[0].clubId === g.userClubId) {
+    const winter = topClubsRecruit(g, true);
+    if (winter.length > 0) addNotes(g, [`Mercato d'hiver : pour te rattraper, ${winter.join(' et ')} recrutent une star.`]);
+  }
   // Si le joueur n'est plus en lice, le tour de coupe suivant se joue sans lui.
   while (cupDue(g) && !userCupTie(g)) completeCupRound(g);
   while (euroDue(g) && !userEuroTie(g)) completeEuroRound(g);
@@ -511,16 +536,22 @@ function agePlayers(g: Game, rng: Rng): void {
  * Quand le joueur domine la Division 1, les 3 meilleurs clubs adverses recrutent chacun 2 stars de son niveau,
  * à la place de leurs 2 titulaires les plus faibles. Renvoie leurs noms.
  */
-export function topClubsRecruit(g: Game): string[] {
+/**
+ * La riposte des grands clubs : quand tu es au niveau du meilleur rival de Division 1 (ou au-dessus), les meilleurs
+ * clubs recrutent des stars de ton niveau à la place de leurs titulaires les plus faibles.
+ * Entre deux saisons : 3 stars pour le premier, 2 pour les deux suivants. À la trêve, si tu mènes : 1 pour les deux premiers.
+ */
+export function topClubsRecruit(g: Game, winter = false): string[] {
   if (g.userClubId < 0 || g.clubs[g.userClubId].division !== 0) return [];
   const mine = clubLevel(g, g.userClubId);
   const others = g.clubs
     .filter((c) => c.division === 0 && c.id !== g.userClubId)
     .map((c) => ({ c, level: clubLevel(g, c.id) }))
     .sort((a, b) => b.level - a.level);
-  if (others.length === 0 || others[0].level >= mine) return [];
-  const rng = makeRng(hashSeed(g.seed, g.season, 2727));
-  return others.slice(0, 3).map(({ c }) => {
+  if (others.length === 0 || others[0].level >= mine + 1) return [];
+  const rng = makeRng(hashSeed(g.seed, g.season, winter ? 2828 : 2727));
+  const counts = winter ? [1, 1] : [3, 2, 2];
+  return others.slice(0, counts.length).map(({ c }, rank) => {
     const slots = slotsOf(c.tactic.formation);
     const squad = squadOf(g, c.id);
     const byId = new Map(squad.map((p) => [p.id, p]));
@@ -528,12 +559,13 @@ export function topClubsRecruit(g: Game): string[] {
       .map((id, i) => ({ id, pos: slots[i], level: levelAt(byId.get(id)!, slots[i]) }))
       .filter((x) => x.pos !== 'G')
       .sort((a, b) => a.level - b.level)
-      .slice(0, 2);
+      .slice(0, counts[rank]);
     for (const w of weakest) {
       g.players = g.players.filter((p) => p.id !== w.id);
-      const star = makePlayer(rng, g.nextPlayerId++, c.id, w.pos, mine - 2 + gauss(rng) * 1.5, rint(rng, 24, 29));
+      const star = makePlayer(rng, g.nextPlayerId++, c.id, w.pos, mine - 1 + gauss(rng) * 1.5, rint(rng, 24, 29));
       g.players.push(star);
-      if (c.cash !== undefined) c.cash = Math.round(c.cash - valueOf(star));
+      // Les stars sont payées par de nouveaux investisseurs : la caisse du club ne bouge pas (sinon il devrait les revendre aussitôt).
+      logMove(g, star, ABROAD, c.id, valueOf(star));
     }
     return c.name;
   });
@@ -555,9 +587,9 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
     // Les primes d'objectifs comptent avant la vérification de la caisse en fin de saison.
     objectives = settleObjectives(g);
     seasonMoney(g, outcome.position);
-    g.notice = [objectives.text, g.notice].filter(Boolean).join(' ');
+    tell(g, objectives.text);
     // Fin des contrats du club que le joueur quitte : sans objet s'il change de club.
-    if (!accepted) g.notice = [g.notice, ...endContracts(g)].filter(Boolean).join(' ');
+    if (!accepted) tell(g, ...endContracts(g));
   }
 
   tables.forEach((table, d) => {
@@ -567,7 +599,7 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
 
   agePlayers(g, makeRng(hashSeed(g.seed, g.season, 991)));
   if (accepted) {
-    g.notice = [g.notice, switchClub(g, accepted.clubId)].filter(Boolean).join(' ');
+    tell(g, switchClub(g, accepted.clubId));
     qualified = euroClubs.has(g.userClubId);
   }
   // Un jeune qui remplace un retraité signe son premier contrat.
@@ -587,11 +619,11 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
     drawCup(g);
     if (qualified) {
       drawEuro(g);
-      g.notice = `${g.notice ?? ''} Tu es qualifié pour la Coupe d'Europe : 15 grands clubs étrangers t'attendent !`.trim();
+      tell(g, "Tu es qualifié pour la Coupe d'Europe : 15 grands clubs étrangers t'attendent !");
     } else g.euro = emptyEuro();
     const recruits = topClubsRecruit(g);
     if (recruits.length > 0) {
-      g.notice = `${g.notice ?? ''} Pour te détrôner, ${recruits.join(', ')} ont recruté des stars.`.trim();
+      tell(g, `Pour te détrôner, ${recruits.join(', ')} ont recruté des stars.`);
     }
   }
   seasonIntake(g);

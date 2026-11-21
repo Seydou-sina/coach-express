@@ -1,6 +1,6 @@
 // Marché des transferts (acheter, vendre), offres reçues, bilan de la journée, et petites pièces partagées.
 
-import { fmtMoney, quickSalePrice, REVEAL_APPS, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/economy';
+import { fmtMoney, quickSalePrice, quickSaleBuyer, REVEAL_APPS, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/economy';
 import { useState } from 'react';
 import { squadOf, validBench, validLineup } from '../core/game';
 import { levelAt, ovr, POS_LABEL, slotsOf, stars } from '../core/ratings';
@@ -76,13 +76,26 @@ function weakestStarters(g: Game): Record<Pos, number> {
 export function NoticeToast() {
   const notice = useStore((s) => s.game?.notice);
   const dismiss = useStore((s) => s.dismissNotice);
+  const openInbox = useStore((s) => s.openInbox);
   if (!notice) return null;
   return (
     <section className="toast" role="status">
       <p>{notice}</p>
-      <button type="button" className="btn btn-small" onClick={dismiss}>
-        Fermer le message
-      </button>
+      <div className="toast-actions">
+        <button type="button" className="btn btn-small" onClick={dismiss}>
+          Fermer le message
+        </button>
+        <button
+          type="button"
+          className="linklike small"
+          onClick={() => {
+            dismiss();
+            openInbox();
+          }}
+        >
+          Tous les messages
+        </button>
+      </div>
     </section>
   );
 }
@@ -316,7 +329,7 @@ export function MarketScreen() {
           ))}
         </div>
         <p className="muted small">
-          Vente immédiate à 60 % de la valeur. Les offres des autres clubs paient mieux. Minimum {SQUAD_MIN} joueurs.
+          Vente immédiate à 60 % de la valeur, à un club qui peut payer (bouton grisé sinon). Les offres des autres clubs paient mieux. Minimum {SQUAD_MIN} joueurs.
         </p>
         <div className="table-wrap">
           <table className="table">
@@ -349,7 +362,7 @@ export function MarketScreen() {
                   <td className="num">{fmtMoney(valueOf(p))}</td>
                   <td className="num">{fmtMoney(wageOf(p))}</td>
                   <td>
-                    <button type="button" className="btn btn-small btn-row" disabled={squad.length <= SQUAD_MIN} onClick={() => confirmSale(p)} aria-label={`Vendre ${p.first} ${p.last} pour ${fmtMoney(quickSalePrice(p))}`}>
+                    <button type="button" className="btn btn-small btn-row" disabled={squad.length <= SQUAD_MIN || quickSaleBuyer(game, p) < 0} title={quickSaleBuyer(game, p) < 0 ? "Aucun club ne peut payer ce joueur pour l'instant" : undefined} onClick={() => confirmSale(p)} aria-label={`Vendre ${p.first} ${p.last} pour ${fmtMoney(quickSalePrice(p))}`}>
                       {fmtMoney(quickSalePrice(p))}
                     </button>
                   </td>

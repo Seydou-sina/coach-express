@@ -95,19 +95,25 @@ export function joinAiClub(g: Game, p: Player, clubId: number): void {
   g.clubs[clubId].lineup = [];
 }
 
-/** Un club de l'ordinateur autour de la division donnée, qui peut payer ce montant (sinon le plus riche d'entre eux). */
+/**
+ * Un club de l'ordinateur autour de la division donnée, qui peut payer ce montant.
+ * Si aucun ne le peut, le joueur part à l'étranger (ABROAD) : personne ne paie au-delà de sa caisse.
+ */
 export function buyerNear(g: Game, division: number, rng: Rng, fee = 0): number {
   const near = aiClubs(g).filter((c) => Math.abs(c.division - division) <= 1);
   const pool = near.length ? near : aiClubs(g);
   const able = pool.filter((c) => canPay(g, c.id, fee));
-  if (able.length) return pick(rng, able).id;
-  return [...pool].sort((a, b) => cashOf(g, b.id) - cashOf(g, a.id))[0].id;
+  return able.length ? pick(rng, able).id : ABROAD;
 }
 
 /** Un joueur du club du joueur part chez un club de l'ordinateur (vente, offre acceptée, vente forcée). */
 export function sellToAi(g: Game, p: Player, clubId: number, fee: number): void {
   const from = p.clubId;
   logMove(g, p, from, clubId, fee, { ex: true });
+  if (clubId === ABROAD) {
+    g.players = g.players.filter((x) => x.id !== p.id);
+    return;
+  }
   pay(g, clubId, from, fee);
   joinAiClub(g, p, clubId);
 }
@@ -209,7 +215,17 @@ function forcedSale(g: Game, rng: Rng): string | null {
   const buyer = aiClubs(g)
     .filter((c) => c.id !== seller.id && canPay(g, c.id, fee) && c.division <= seller.division + 1)
     .sort((a, b) => cashOf(g, b.id) - cashOf(g, a.id))[0];
-  if (!buyer) return null;
+  if (!buyer) {
+    const price = Math.round(fee * 0.7);
+    logMove(g, star, seller.id, ABROAD, price, { forced: true });
+    seller.cash = round1((seller.cash ?? 0) + price);
+    const squad = g.players.filter((p) => p.clubId === seller.id && p.id !== star.id);
+    const level = squad.reduce((s, p) => s + ovr(p), 0) / Math.max(1, squad.length) - 2;
+    g.players = g.players.filter((p) => p.id !== star.id);
+    g.players.push(makePlayer(rng, g.nextPlayerId++, seller.id, star.pos, level + 4 + gauss(rng) * 3, rint(rng, 18, 21)));
+    seller.lineup = [];
+    return null;
+  }
   const weak = weakestAt(g, buyer.id, star.pos);
   if (!weak) return null;
   logMove(g, star, seller.id, buyer.id, fee, { forced: true });
@@ -294,13 +310,14 @@ export function mercatoSeasonEnd(g: Game, places?: Map<number, { division: numbe
   if (g.userClubId < 0) return;
   const rng = makeRng(hashSeed(g.seed, g.season, 6262));
   // Bilan de la saison : une partie de la caisse part en salaires, une saison réussie ou ratée fait varier les recettes
-  // (de −8 % à +8 % de la valeur de l'effectif), et la prime de classement s'ajoute. Les clubs du bas de tableau
+  // (de −2 % à +8 % de la valeur de l'effectif), et la prime de classement s'ajoute. Les clubs du bas de tableau
   // finissent parfois dans le rouge : ils devront vendre.
   for (const c of aiClubs(g)) {
     if (c.cash === undefined) continue;
     const place = places?.get(c.id);
     const prize = place ? (11 - place.position) * 4 * divScale(place.division) : 0;
-    c.cash = Math.round(c.cash * 0.85 + (squadValue(g, c.id) * rint(rng, -8, 8)) / 100 + prize * 0.6);
+    // Un gros effectif rapporte aussi plus (billetterie, droits télé) : de −2 % à +8 % de sa valeur selon la saison.
+    c.cash = Math.round(c.cash * 0.85 + (squadValue(g, c.id) * (2 + rint(rng, -4, 6))) / 100 + prize * 0.6);
   }
   g.free = g.free
     .map((a) => {

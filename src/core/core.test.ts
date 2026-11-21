@@ -6,6 +6,7 @@ import {
 import { answerStory, applyReward, BADGES, hooksAfterRound, pickRival, refreshBadges } from './hooks';
 import { CUP_AT, CUP_PRIZE, CUP_ROUNDS, cupDue, cupStatus, tieWinner, userCupTie } from './cup';
 import { readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './saveFile';
+import { kindOf, markAllRead, tell, unread } from './inbox';
 import { EURO_AT, EURO_ROUNDS, FOREIGN, drawEuro, euroDue, euroReached, inEuro } from './euro';
 import { makeObjectives, objectiveStatus } from './objectives';
 import { jobOffers } from './jobs';
@@ -13,7 +14,7 @@ import { applyChoice as answerMoment, MAX_MOMENTS, nextMoment as momentNow } fro
 import { penaltyTakers, takePenalty } from './match';
 import { available, BENCH_SIZE } from './ratings';
 import { WINTER_ROUND } from './hooks';
-import { clubLevel, completeEuroRound, topClubsRecruit } from './game';
+import { clubLevel, completeEuroRound, targetBoost, topClubsRecruit } from './game';
 import { completeCupRound, nextUserMatch, completeRound, createUserMatch, endSeason, form, playerMap, validBench, squadOf, standings, startCareer, teamInit, validLineup } from './game';
 import { createMatch, MAX_SUBS, maxSubs, powers, resultOf, simulate, stepMinute, substitute } from './match';
 import { applyChoice, LATE_MINUTE, nextMoment } from './moments';
@@ -1619,5 +1620,63 @@ describe('les notes de match', () => {
     const weak = demandOf(g, { ...p, rsum: 12 * 5.4 });
     expect(weak.reasons.some((r) => /Saison difficile/.test(r.text))).toBe(true);
     expect(weak.wage).toBeLessThan(d.wage);
+  });
+});
+
+describe('la pression au sommet', () => {
+  const champion = () => {
+    const g = createWorld(4242);
+    const d1 = g.clubs.find((c) => c.division === 0)!;
+    startCareer(g, d1.id);
+    return { g, name: d1.name };
+  };
+  const title = (season: number, club: string) =>
+    ({ season, division: 0, position: 1, points: 40, outcome: 'champion' as const, club });
+
+  it('motive les adversaires du champion, de plus en plus à chaque titre', () => {
+    const { g, name } = champion();
+    expect(targetBoost(g)).toBe(1);
+    g.history.push(title(1, name));
+    expect(targetBoost(g)).toBe(1.04);
+    g.history.push(title(2, name));
+    expect(targetBoost(g)).toBe(1.06);
+    g.history.push(title(3, name), title(4, name));
+    expect(targetBoost(g)).toBe(1.08);
+    // Un titre gagné avec un autre club ne compte pas.
+    g.history.push(title(5, 'Autre club'));
+    expect(targetBoost(g)).toBe(1);
+  });
+
+  it("ne vend pas un joueur sur-le-champ si aucun club ne peut le payer", () => {
+    const { g } = champion();
+    for (const c of g.clubs) if (c.id !== g.userClubId) c.cash = 0;
+    const p = squadOf(g, g.userClubId)[3];
+    const cash = g.cash;
+    expect(sellNow(g, p.id)).toBe(false);
+    expect(g.cash).toBe(cash);
+    expect(g.players.find((x) => x.id === p.id)!.clubId).toBe(g.userClubId);
+  });
+});
+
+describe('la boîte de réception', () => {
+  it('garde chaque message, avec sa journée, en plus de la bulle', () => {
+    const g = createWorld(999);
+    startCareer(g, 33);
+    tell(g, 'Premier message.', null, 'Second message : Dupont rejoint Avenir pour 12 k€.');
+    expect(g.notice).toContain('Premier message.');
+    expect(g.inbox!.map((m) => m.text)).toEqual(['Premier message.', 'Second message : Dupont rejoint Avenir pour 12 k€.']);
+    expect(g.inbox![1]).toMatchObject({ season: 1, round: 0, read: false });
+    expect(kindOf(g.inbox![1])).toBe('transferts');
+    expect(unread(g)).toBe(2);
+    markAllRead(g);
+    expect(unread(g)).toBe(0);
+    // Les messages de la saison arrivent tout seuls, et la boîte ne grossit pas sans fin.
+    while (g.round < ROUNDS) completeRound(g);
+    endSeason(g);
+    expect(g.inbox!.length).toBeGreaterThan(2);
+    for (let i = 0; i < 200; i++) tell(g, `Message ${i}`);
+    expect(g.inbox!.length).toBe(120);
+    expect(g.inbox!.at(-1)!.text).toBe('Message 199');
+    expect(new Set(g.inbox!.map((m) => m.id)).size).toBe(120);
   });
 });

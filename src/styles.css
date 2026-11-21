@@ -846,3 +846,26 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
   .screen-match .match-ratings { grid-template-columns: repeat(3, minmax(0, 1fr)); font-size: 0.8rem; margin-bottom: 6px; gap: 0 10px; }
   .screen-match .match-ratings li { padding: 1px 0; }
 }
+
+/* Boîte de réception */
+.inbox-btn { position: relative; }
+.inbox-count {
+  display: inline-block; min-width: 1.5em; margin-left: 6px; padding: 0 5px; border-radius: 999px;
+  background: var(--warn); color: #241c05; font-size: 0.75rem; font-weight: 800; text-align: center; line-height: 1.5;
+}
+.inbox { width: min(640px, calc(100% - 24px)); }
+.inbox .tabs { margin: 4px 0 8px; }
+.inbox-list { max-height: min(60vh, 520px); overflow: auto; display: grid; gap: 6px; padding-right: 4px; }
+.inbox-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.inbox-list .sub { margin: 4px 0 2px; font-size: 0.82rem; }
+.inbox-item { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 8px; background: var(--panel-2); font-size: 0.9rem; }
+.inbox-item.is-new { border-left: 3px solid var(--warn); font-weight: 600; }
+.inbox-kind { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); }
+.kind-transferts { color: #7cc4ff; }
+.kind-argent { color: var(--warn); }
+.kind-competitions { color: var(--accent); }
+.toast-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+@media (max-width: 700px) {
+  .inbox-item { grid-template-columns: 1fr; gap: 2px; }
+  .toast-actions { flex-direction: row; align-items: center; justify-content: space-between; }
+}

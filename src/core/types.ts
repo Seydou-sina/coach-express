@@ -142,6 +142,15 @@ export interface ScoutFind {
   country: string;
 }
 
+/** Un message du club, gardé dans la boîte de réception. */
+export interface InboxItem {
+  id: number;
+  season: number;
+  round: number;
+  text: string;
+  read: boolean;
+}
+
 /** Un joueur sans club, que les clubs (et toi) peuvent signer. */
 export interface FreeAgent {
   player: Player;
@@ -329,6 +338,8 @@ export interface Game {
   free: FreeAgent[];
   /** Le journal des transferts. */
   mercato: MercatoMove[];
+  /** La boîte de réception : tous les messages du club (absente des vieilles sauvegardes). */
+  inbox?: InboxItem[];
   /** La Coupe d'Europe de la saison : vide si le club ne s'est pas qualifié. */
   euro: Cup;
   /** Saisons où le joueur a remporté la Coupe d'Europe. */

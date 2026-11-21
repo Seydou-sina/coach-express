@@ -11,6 +11,7 @@ import type { Game, Player, Pos, Reward, SeasonSummary, StatKey, Story } from '.
 import { makePlayer, ROUNDS } from './world';
 import { signOn } from './contracts';
 import { ABROAD, buyerNear, logMove, sellToAi } from './mercato';
+import { tell } from './inbox';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const MAIN_STAT: Record<Pos, StatKey> = { G: 'def', D: 'def', M: 'att', A: 'att' };
@@ -60,8 +61,7 @@ function unlock(g: Game, id: string, fresh: string[]): void {
 
 function announce(g: Game, fresh: string[]): void {
   if (fresh.length === 0) return;
-  const text = `Trophée débloqué : ${fresh.join(', ')} !`;
-  g.notice = g.notice ? `${g.notice} ${text}` : text;
+  tell(g, `Trophée débloqué : ${fresh.join(', ')} !`);
 }
 
 // ---------- Rival ----------
@@ -446,7 +446,7 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
         p.fire = 3;
       } else {
         g.cash = round1(g.cash + (s.amount ?? 0));
-        g.notice = `${full(p)} quitte le club pour ${fmtMoney(s.amount ?? 0)}.`;
+        tell(g, `${full(p)} quitte le club pour ${fmtMoney(s.amount ?? 0)}.`);
         removePlayer(g, p.id);
         sellToAi(g, p, buyerNear(g, Math.max(0, g.clubs[g.userClubId].division - 1), makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6565)), s.amount ?? 0), s.amount ?? 0);
       }
@@ -511,10 +511,10 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
         const relapse = rnd(makeRng(hashSeed(g.seed, g.season, g.round, 7777))) < 1 / 3;
         if (relapse) {
           p.out = (p.out ?? 0) + 2;
-          g.notice = `${full(p)} rechute à l'entraînement : ${p.out} matchs d'absence.`;
+          tell(g, `${full(p)} rechute à l'entraînement : ${p.out} matchs d'absence.`);
         } else {
           delete p.out;
-          g.notice = `${full(p)} est de retour, et il a l'air en forme !`;
+          tell(g, `${full(p)} est de retour, et il a l'air en forme !`);
         }
       }
       break;
@@ -522,7 +522,7 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
       if (!p) break;
       if (yes) {
         g.cash = round1(g.cash + (s.amount ?? 0));
-        g.notice = `${full(p)} rejoint un géant européen pour ${fmtMoney(s.amount ?? 0)}.`;
+        tell(g, `${full(p)} rejoint un géant européen pour ${fmtMoney(s.amount ?? 0)}.`);
         logMove(g, p, g.userClubId, ABROAD, s.amount ?? 0, { ex: true });
         removePlayer(g, p.id);
       } else p.fire = 2;
@@ -636,13 +636,13 @@ export function hooksAfterRound(
       if (cup.round === EURO_ROUNDS - 1) {
         g.euroWins.push(g.season);
         unlock(g, 'euro', fresh);
-        g.notice = `Tu remportes la Coupe d'Europe ! Prime : ${fmtMoney(prize)}.`;
+        tell(g, `Tu remportes la Coupe d'Europe ! Prime : ${fmtMoney(prize)}.`);
       } else {
-        g.notice = `Coupe d'Europe : tu élimines ${opp.name} et te qualifies pour ${NEXT_EURO[cup.round + 1]}. Prime : ${fmtMoney(prize)}.`;
+        tell(g, `Coupe d'Europe : tu élimines ${opp.name} et te qualifies pour ${NEXT_EURO[cup.round + 1]}. Prime : ${fmtMoney(prize)}.`);
       }
     } else {
       g.cash = round1(g.cash + tickets);
-      g.notice = `Coupe d'Europe : tu es éliminé en ${EURO_ROUND_NAMES[cup.round].toLowerCase()} par ${opp.name} (${opp.country ?? 'étranger'}).`;
+      tell(g, `Coupe d'Europe : tu es éliminé en ${EURO_ROUND_NAMES[cup.round].toLowerCase()} par ${opp.name} (${opp.country ?? 'étranger'}).`);
     }
   }
 
@@ -659,14 +659,14 @@ export function hooksAfterRound(
       if (cup.round === CUP_ROUNDS - 1) {
         g.cupWins.push(g.season);
         unlock(g, 'cup', fresh);
-        g.notice = `Tu remportes la Coupe ! Prime : ${fmtMoney(prize)}.`;
+        tell(g, `Tu remportes la Coupe ! Prime : ${fmtMoney(prize)}.`);
       } else {
-        g.notice = `Coupe : tu es qualifié pour ${NEXT_ROUND[cup.round + 1]}${giant ? ", en éliminant un club d'une division supérieure" : ''}. Prime : ${fmtMoney(prize)}.`;
+        tell(g, `Coupe : tu es qualifié pour ${NEXT_ROUND[cup.round + 1]}${giant ? ", en éliminant un club d'une division supérieure" : ''}. Prime : ${fmtMoney(prize)}.`);
       }
     } else {
       g.cash = round1(g.cash + tickets);
       g.fans = clampFans(g.fans - 2);
-      g.notice = `Coupe : tu es éliminé en ${CUP_ROUND_NAMES[cup.round].toLowerCase()} par ${opp.name}.`;
+      tell(g, `Coupe : tu es éliminé en ${CUP_ROUND_NAMES[cup.round].toLowerCase()} par ${opp.name}.`);
     }
   }
   checkBadges(g, fresh);
@@ -725,6 +725,6 @@ export function hooksSeasonEnd(
   for (const p of squad(g)) delete p.fire;
   if (g.rivalId < 0 || g.clubs[g.rivalId].division !== division) {
     g.rivalId = pickRival(g);
-    if (g.rivalId >= 0) g.notice = `${g.notice ? g.notice + ' ' : ''}Nouveau rival cette saison : ${g.clubs[g.rivalId].name}.`;
+    if (g.rivalId >= 0) tell(g, `Nouveau rival cette saison : ${g.clubs[g.rivalId].name}.`);
   }
 }

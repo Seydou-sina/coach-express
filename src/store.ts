@@ -11,6 +11,7 @@ import { setFocus, startRetrain, stopRetrain } from './core/development';
 import { dropFind, signFind, startMission } from './core/scout';
 import { contractEnd, renew } from './core/contracts';
 import { signFree } from './core/mercato';
+import { markAllRead, tell } from './core/inbox';
 import { createWorld, ROUNDS } from './core/world';
 
 export type Screen = 'club' | 'squad' | 'market' | 'manage' | 'table' | 'fixtures' | 'trophy' | 'match' | 'season';
@@ -69,6 +70,10 @@ interface Store {
   /** Laisse filer un joueur du rapport du scout. */
   dropFind: (index: number) => void;
   dismissNotice: () => void;
+  /** La boîte de réception ouverte (affichage seulement). Le fermer marque tous les messages comme lus. */
+  inboxOpen: boolean;
+  openInbox: () => void;
+  closeInbox: () => void;
   pickReward: (index: number) => void;
   answerStory: (choice: 'a' | 'b' | 'c') => void;
   /** Le contenu du fichier à télécharger et son nom. */
@@ -179,10 +184,12 @@ export const useStore = create<Store>()(
             const p = g.players.find((x) => x.id === playerId);
             const res = renew(g, playerId, years, mode);
             if (!p || res === 'impossible') return;
-            g.notice =
+            tell(
+              g,
               res === 'signed'
                 ? `${p.first} ${p.last} prolonge jusqu'à la fin de la saison ${contractEnd(g, p)}, pour ${fmtMoney(p.wage ?? 0)} par journée.`
-                : `${p.first} ${p.last} refuse ton offre et se vexe : il demande davantage. Tu pourras refaire une offre après le prochain match.`;
+                : `${p.first} ${p.last} refuse ton offre et se vexe : il demande davantage. Tu pourras refaire une offre après le prochain match.`,
+            );
           }),
         setFocus: (playerId, focus) => update((g) => void setFocus(g, playerId, focus)),
         retrain: (playerId, to) => update((g) => void (to ? startRetrain(g, playerId, to) : stopRetrain(g, playerId))),
@@ -204,6 +211,12 @@ export const useStore = create<Store>()(
             refreshBadges(g);
           }),
         dismissNotice: () => update((g) => void (g.notice = null)),
+        inboxOpen: false,
+        openInbox: () => set({ inboxOpen: true }),
+        closeInbox: () => {
+          set({ inboxOpen: false });
+          update((g) => markAllRead(g));
+        },
         exportSave: () => {
           const { game, sound } = get();
           return { name: saveFileName(game), text: JSON.stringify(toSaveFile({ game, sound }), null, 1) };

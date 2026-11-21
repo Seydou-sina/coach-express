@@ -10,7 +10,8 @@
     "test": "vitest run",
     "balance": "tsx tools/balance.ts",
     "save": "tsx tools/save-report.ts",
-    "icons": "tsx tools/icons.ts"
+    "icons": "tsx tools/icons.ts",
+    "career": "tsx tools/career.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

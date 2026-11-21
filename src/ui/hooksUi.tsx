@@ -4,7 +4,7 @@ import { CUP_PRIZE, CUP_ROUND_NAMES, cupStatus, tieWinner } from '../core/cup';
 import { fanFactor, fmtMoney } from '../core/economy';
 import { EURO_AT, EURO_PRIZE, EURO_ROUND_NAMES, euroStatus, euroTieWinner, inEuro } from '../core/euro';
 import { objectiveStatus } from '../core/objectives';
-import { standings } from '../core/game';
+import { standings, targetBoost } from '../core/game';
 import { BADGES } from '../core/hooks';
 import type { Game } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
@@ -109,6 +109,8 @@ export function MatchHype({ game, oppId, kind = 'league' }: { game: Game; oppId:
     if (game.round >= 3 && pos(game.userClubId) <= 3 && pos(oppId) <= 3) tags.push({ text: 'Choc au sommet', cls: 'tag-mid' });
     if (game.round >= 3 && pos(game.userClubId) >= t.length - 2 && pos(oppId) >= t.length - 2) tags.push({ text: 'Match de la peur', cls: 'tag-mid' });
     if (game.round === ROUNDS - 1) tags.push({ text: 'Dernière journée', cls: 'tag-good' });
+    const target = targetBoost(game);
+    if (target > 1) tags.push({ text: `Tout le monde veut te battre : adversaire +${Math.round((target - 1) * 100)} %`, cls: 'tag-bad' });
   }
   const line =
     kind === 'euro'
