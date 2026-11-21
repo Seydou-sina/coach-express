@@ -12,7 +12,11 @@ import { jobOffers } from '../core/jobs';
 import { CupCard, EuroCard, MatchHype, ObjectivesCard, RewardCard, StoryCard } from './hooksUi';
 import { LineupBoard } from './LineupBoard';
 import { ContractsPage, LastCallCard } from './contracts';
+import { boardMood, boardVerdict } from '../core/board';
+import { moraleOf, moraleWord } from '../core/morale';
+import { firedOffer } from '../core/jobs';
 import { DevelopmentPage } from './progression';
+import { OrdersPage } from './orders';
 import { expiring } from '../core/contracts';
 import { WINTER_ROUND } from '../core/hooks';
 import { OfferCard, Potential } from './manage';
@@ -222,7 +226,15 @@ function ClubPulse({ game }: { game: Game }) {
   const r = game.report && game.report.season === game.season ? game.report : null;
   const net = r ? Math.round((r.tickets + r.sponsor + r.bonus - r.wages - r.upkeep) * 10) / 10 : null;
   const mood = game.fans >= 70 ? 'en feu' : game.fans >= 45 ? 'confiants' : game.fans >= 25 ? 'inquiets' : 'en colère';
+  const squadMorale = Math.round(mine.reduce((s, p) => s + moraleOf(p), 0) / Math.max(1, mine.length));
   const rows: { label: string; value: string; cls?: string; go: () => void; to: string }[] = [
+    {
+      label: 'Vestiaire',
+      value: `moral ${squadMorale}/100, ${moraleWord(squadMorale).word}`,
+      cls: moraleWord(squadMorale).cls,
+      go: () => goSub('squad', 'compo'),
+      to: 'Équipe',
+    },
     {
       label: 'Caisse',
       value: `${fmtMoney(game.cash)}${net !== null ? ` (${net >= 0 ? '+' : ''}${fmtMoney(net)})` : ''}`,
@@ -238,12 +250,7 @@ function ClubPulse({ game }: { game: Game }) {
       go: () => goSub('manage', 'medical'),
       to: 'Centre médical',
     },
-    {
-      label: 'Progrès',
-      value: `${r ? r.gains.length : 0} à la dernière journée`,
-      go: () => goSub('manage', 'entrainement'),
-      to: 'Entraînement',
-    },
+
   ];
   const sc = game.scouting;
   if (game.staff.scout > 0 || sc.finds.length > 0) {
@@ -397,7 +404,7 @@ export function ClubScreen() {
       {/* Colonne 3 : la vie du club, en bref ; le détail est dans Gestion */}
       <div className="col">
         <OfferCard short />
-        <ObjectivesCard />
+        <ObjectivesCard trust />
         <ClubPulse game={game} />
       </div>
     </div>
@@ -412,7 +419,7 @@ type SquadView = 'match' | 'reserve' | 'all';
 
 export function SquadScreen() {
   const game = useStore((s) => s.game)!;
-  const tab = (useStore((s) => s.sub.squad) as 'compo' | 'contrats' | 'progression' | undefined) ?? 'compo';
+  const tab = (useStore((s) => s.sub.squad) as 'compo' | 'consignes' | 'contrats' | 'progression' | undefined) ?? 'compo';
   const goSub = useStore((s) => s.goSub);
   const ending = expiring(game).length;
   return (
@@ -420,6 +427,7 @@ export function SquadScreen() {
       <SubTabs
         items={[
           { id: 'compo', label: 'Composition' },
+          { id: 'consignes', label: 'Consignes' },
           { id: 'contrats', label: ending ? `Contrats (${ending} en fin)` : 'Contrats', dot: ending > 0 && game.round >= WINTER_ROUND },
           { id: 'progression', label: 'Progression' },
         ]}
@@ -428,6 +436,7 @@ export function SquadScreen() {
         label="Équipe"
       />
       {tab === 'compo' && <LineupPage />}
+      {tab === 'consignes' && <OrdersPage game={game} />}
       {tab === 'contrats' && <ContractsPage game={game} />}
       {tab === 'progression' && <DevelopmentPage game={game} />}
     </div>
@@ -496,6 +505,9 @@ function LineupPage() {
             <StyleDuel mine={club.tactic.style} theirs={opp.tactic.style} />
           </>
         )}
+        <p className="muted small">
+          Pressing, défense, largeur, jeu de passes, capitaine et tireur : onglet <strong>Consignes</strong>.
+        </p>
         <details className="more">
           <summary>Le duel des styles</summary>
           <p>Le pressing étouffe la possession, la possession use la contre-attaque, la contre-attaque punit le pressing.</p>
@@ -546,6 +558,7 @@ function LineupPage() {
                 <th scope="col" className="num" title="Niveau général">Niv.</th>
                 <th scope="col">Potentiel</th>
                 <th scope="col" className="num" title="Note moyenne de la saison (★ : homme du match)">Note</th>
+                <th scope="col" className="num" title="Moral, de 0 à 100 : il pèse jusqu'à 2 points de niveau en plus ou 3 en moins">Moral</th>
                 <th scope="col">Rôle</th>
               </tr>
             </thead>
@@ -575,6 +588,9 @@ function LineupPage() {
                   </td>
                   <td className="num">
                     <SeasonRating p={p} />
+                  </td>
+                  <td className={`num ${moraleWord(moraleOf(p)).cls}`} title={moraleWord(moraleOf(p)).word}>
+                    {moraleOf(p)}
                   </td>
                   <td className="muted">{ROLE_LABEL[role(p.id)]}</td>
                 </tr>
@@ -712,7 +728,9 @@ export function SeasonEnd() {
   const div = game.clubs[game.userClubId].division;
   const best = squadOf(game, game.userClubId).sort((a, b) => b.goals - a.goals)[0];
   const goesUp = out.outcome === 'promu' || (out.outcome === 'champion' && div > 0);
-  const offers = jobOffers(game);
+  const verdict = boardVerdict(game, out.outcome);
+  const fired = verdict.fired ? firedOffer(game) : undefined;
+  const offers = verdict.fired ? (fired ? [fired] : []) : jobOffers(game);
   const accept = (clubId: number): void => {
     const club = game.clubs[clubId];
     if (window.confirm(`Quitter ${game.clubs[game.userClubId].name} pour prendre les rênes de ${club.name} ? Ta caisse, tes installations, ton staff et ton effectif resteront ici ; tes trophées te suivent.`)) {
@@ -745,8 +763,28 @@ export function SeasonEnd() {
             Meilleur buteur du club : <strong>{best.first} {best.last}</strong> ({best.goals} buts).
           </p>
         )}
-        <button type="button" className="btn btn-primary btn-big" onClick={() => nextSeason()}>
-          {offers.length > 0 ? `Rester et lancer la saison ${game.season + 1}` : `Lancer la saison ${game.season + 1}`}
+        {verdict.fired ? (
+          <p className="board-verdict money-bad">
+            La direction te remercie : sa confiance tombe à {verdict.trust}/100.
+            {fired ? ` Tu rebondis à ${game.clubs[fired.clubId].name}, qui cherche un entraîneur.` : ''}
+          </p>
+        ) : (
+          <p className="board-verdict">
+            Direction : confiance <strong className={boardMood(verdict.trust).cls}>{verdict.trust}/100</strong> après le bilan, {boardMood(verdict.trust).word}.
+          </p>
+        )}
+        <button
+          type="button"
+          className="btn btn-primary btn-big"
+          onClick={() => (verdict.fired && fired ? nextSeason(fired.clubId) : nextSeason())}
+        >
+          {verdict.fired
+            ? fired
+              ? `Rejoindre ${game.clubs[fired.clubId].name} pour la saison ${game.season + 1}`
+              : `Lancer la saison ${game.season + 1}`
+            : offers.length > 0
+              ? `Rester et lancer la saison ${game.season + 1}`
+              : `Lancer la saison ${game.season + 1}`}
         </button>
       </section>
       <ObjectivesCard title="Bilan des objectifs" />

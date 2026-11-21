@@ -5,8 +5,11 @@ import { DIVISIONS } from '../core/world';
 import { useStore } from '../store';
 import { useState } from 'react';
 import { Crest } from './bits';
+import { DIFFICULTY, DIFFICULTY_LABEL } from '../core/economy';
+import type { Difficulty } from '../core/types';
 import { ImportButton } from './SaveCard';
 import { InstallButton } from './InstallCard';
+import { CareersCard } from './Careers';
 
 /** Niveau moyen du meilleur onze d'un club. */
 function clubLevel(g: Game, clubId: number): number {
@@ -23,6 +26,7 @@ export function Start() {
   const startCareer = useStore((s) => s.startCareer);
   const chooseClub = useStore((s) => s.chooseClub);
   const [importMsg, setImportMsg] = useState<string | null>(null);
+  const [diff, setDiff] = useState<Difficulty>('normal');
 
   if (!game) {
     return (
@@ -47,6 +51,9 @@ export function Start() {
             </p>
           )}
         </div>
+        <div className="start-careers">
+          <CareersCard title="Reprendre une carrière" hideEmpty />
+        </div>
       </main>
     );
   }
@@ -56,8 +63,8 @@ export function Start() {
     .map((c) => ({ club: c, level: clubLevel(game, c.id) }))
     .sort((a, b) => b.level - a.level);
 
-  const difficulty = (rank: number): { label: string; cls: string } =>
-    rank < 3 ? { label: 'Facile', cls: 'tag-good' } : rank < 7 ? { label: 'Moyen', cls: 'tag-mid' } : { label: 'Difficile', cls: 'tag-bad' };
+  const standing = (rank: number): { label: string; cls: string } =>
+    rank < 3 ? { label: 'Favori', cls: 'tag-good' } : rank < 7 ? { label: 'Milieu de tableau', cls: 'tag-mid' } : { label: 'Outsider', cls: 'tag-bad' };
 
   return (
     <main className="start">
@@ -65,10 +72,21 @@ export function Start() {
         <p className="kicker">Division 4 · Saison 1</p>
         <h1>Choisis ton club</h1>
         <p className="lead">Les clubs sont classés du plus fort au plus faible. Plus le club est faible, plus le défi est grand.</p>
+        <fieldset className="seg difficulty">
+          <legend>Difficulté</legend>
+          <div className="seg-row">
+            {(['facile', 'normal', 'difficile'] as Difficulty[]).map((d) => (
+              <button key={d} type="button" className={d === diff ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={d === diff} onClick={() => setDiff(d)}>
+                {DIFFICULTY_LABEL[d]}
+              </button>
+            ))}
+          </div>
+          <p className="muted small">{DIFFICULTY[diff].text} La difficulté ne change plus ensuite.</p>
+        </fieldset>
       </div>
       <ul className="club-grid">
         {clubs.map(({ club, level }, rank) => {
-          const d = difficulty(rank);
+          const d = standing(rank);
           return (
             <li key={club.id} className="club-card">
               <Crest club={club} size={44} />
@@ -81,7 +99,7 @@ export function Start() {
                   Niveau <strong>{Math.round(level)}</strong> <span className={`tag ${d.cls}`}>{d.label}</span>
                 </p>
               </div>
-              <button type="button" className="btn btn-primary" onClick={() => chooseClub(club.id)} aria-label={`Diriger ${club.name}`}>
+              <button type="button" className="btn btn-primary" onClick={() => chooseClub(club.id, diff)} aria-label={`Diriger ${club.name}`}>
                 Diriger
               </button>
             </li>

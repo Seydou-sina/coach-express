@@ -7,11 +7,14 @@ import { answerStory, applyReward, BADGES, hooksAfterRound, pickRival, refreshBa
 import { CUP_AT, CUP_PRIZE, CUP_ROUNDS, cupDue, cupStatus, tieWinner, userCupTie } from './cup';
 import { readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './saveFile';
 import { kindOf, markAllRead, tell, unread } from './inbox';
+import { DIFFICULTY, sponsorIncome } from './economy';
 import { EURO_AT, EURO_ROUNDS, FOREIGN, drawEuro, euroDue, euroReached, inEuro } from './euro';
 import { makeObjectives, objectiveStatus } from './objectives';
 import { jobOffers } from './jobs';
 import { applyChoice as answerMoment, MAX_MOMENTS, nextMoment as momentNow } from './moments';
-import { penaltyTakers, takePenalty } from './match';
+import { captainOf, penaltyTakers, takePenalty } from './match';
+import { DEFAULT_ORDERS, orderMods, ordersOf } from './orders';
+import type { Instructions } from './types';
 import { available, BENCH_SIZE } from './ratings';
 import { WINTER_ROUND } from './hooks';
 import { clubLevel, completeEuroRound, targetBoost, topClubsRecruit } from './game';
@@ -22,7 +25,11 @@ import { makeRng, rnd } from './rng';
 import { autoLineup, FIRE_BONUS, FORMATION_IDS, levelAt, ovr, slotsOf } from './ratings';
 import { roundRobin } from './schedule';
 import { CLUBS_PER_DIV, createWorld, DIVISIONS, ROUNDS } from './world';
-import { canRenew, demandOf, endContracts, expiring, maxYears, renew, seasonRating } from './contracts';
+import { canRenew, demandOf, endContracts, expiring, maxYears, PROMISE_DISCOUNT, renew, seasonRating } from './contracts';
+import { askBoard, boardAfterMatch, boardVerdict, nextSeasonTrust, trustOf } from './board';
+import { checkPromises, moraleAfterMatch, moraleBonus, moraleOf, talkTo } from './morale';
+import { firedOffer } from './jobs';
+import { seasonOutcome } from './game';
 import { budgets, cashOf, FREE, freeBonus, freeWage, mercatoAfterRound, signFree } from './mercato';
 import { canRetrain, developmentAfterRound, levelIfRetrained, retrainRounds, setFocus, startRetrain, stopRetrain } from './development';
 import { COUNTRIES, knowledgeOf, maxMissions, missionCost, scoutPlayer, signFind, startMission } from './scout';
@@ -1678,5 +1685,149 @@ describe('la boîte de réception', () => {
     expect(g.inbox!.length).toBe(120);
     expect(g.inbox!.at(-1)!.text).toBe('Message 199');
     expect(new Set(g.inbox!.map((m) => m.id)).size).toBe(120);
+  });
+});
+
+describe('les niveaux de difficulté', () => {
+  it('change la caisse de départ, les recettes et la force des adversaires', () => {
+    const make = (d: 'facile' | 'normal' | 'difficile') => {
+      const g = createWorld(5555);
+      startCareer(g, 35, d);
+      return g;
+    };
+    const [easy, normal, hard] = [make('facile'), make('normal'), make('difficile')];
+    expect([easy.cash, normal.cash, hard.cash]).toEqual([80, 50, 35]);
+    expect(sponsorIncome(easy)).toBeGreaterThan(sponsorIncome(normal));
+    expect(sponsorIncome(hard)).toBeLessThan(sponsorIncome(normal));
+    const oppBoost = (g: ReturnType<typeof make>) => {
+      const um = createUserMatch(g)!;
+      const opp = um.match.teams[um.uf.side === 0 ? 1 : 0];
+      return opp.boosts.reduce((s, b) => s * b.ctl, 1);
+    };
+    expect(oppBoost(easy)).toBeCloseTo(DIFFICULTY.facile.opponents, 5);
+    expect(oppBoost(normal)).toBe(1);
+    expect(oppBoost(hard)).toBeCloseTo(DIFFICULTY.difficile.opponents, 5);
+    // Une vieille sauvegarde, sans difficulté, se joue en normal.
+    delete normal.difficulty;
+    expect(oppBoost(normal)).toBe(1);
+  });
+});
+
+describe('les consignes tactiques', () => {
+  it("suivent le style par défaut, et chaque consigne a un prix et un contre", () => {
+    expect(ordersOf({ formation: '4-4-2', style: 'pressing', mentality: 'equilibre' }).press).toBe('haut');
+    expect(ordersOf({ formation: '4-4-2', style: 'contre', mentality: 'equilibre' }).passing).toBe('long');
+    const base = { ...DEFAULT_ORDERS };
+    // Le jeu long fait plus mal contre un pressing haut ; le jeu large contre un bloc bas.
+    expect(orderMods({ ...base, passing: 'long' }, { ...base, press: 'haut' }, false).att).toBeGreaterThan(orderMods({ ...base, passing: 'long' }, base, false).att);
+    expect(orderMods({ ...base, width: 'large' }, { ...base, line: 'basse' }, false).att).toBeGreaterThan(orderMods({ ...base, width: 'large' }, base, false).att);
+    // Défense haute et piège du hors-jeu se paient cher face à des attaquants rapides.
+    expect(orderMods({ ...base, line: 'haute', trap: true }, base, true).def).toBeLessThan(0.9);
+    expect(orderMods({ ...base, trap: true }, base, false).def).toBeGreaterThan(1);
+    // Rien n'est gratuit : chaque consigne fait baisser au moins une force.
+    for (const o of [{ press: 'haut' }, { press: 'bas' }, { line: 'haute' }, { line: 'basse' }, { width: 'large' }, { width: 'etroit' }, { passing: 'court' }, { passing: 'long' }] as Partial<Instructions>[]) {
+      const m = orderMods({ ...base, ...o }, base, false);
+      expect(Math.min(m.att, m.def, m.ctl)).toBeLessThan(1);
+    }
+  });
+
+  it('font jouer le capitaine et le tireur choisis', () => {
+    const g = createWorld(3141);
+    const pm = playerMap(g);
+    const home = teamInit(g, 0, true);
+    const away = teamInit(g, 1, true);
+    const m = createMatch(9, home, away);
+    const t = m.teams[0];
+    const lowMental = [...t.on.slice(1)].sort((a, b) => pm.get(a)!.men - pm.get(b)!.men)[0];
+    expect(captainOf(t, pm)).not.toBe(lowMental);
+    t.tactic.captain = lowMental;
+    expect(captainOf(t, pm)).toBe(lowMental);
+    t.tactic.captain = 999999;
+    expect(captainOf(t, pm)).toBeUndefined();
+    const weakest = [...t.on.slice(1)].sort((a, b) => pm.get(a)!.att - pm.get(b)!.att)[0];
+    t.tactic.taker = weakest;
+    expect(penaltyTakers(m, 0, pm)[0].player.id).toBe(weakest);
+  });
+});
+
+describe('la direction', () => {
+  const career = () => {
+    const g = createWorld(6060);
+    startCareer(g, 35);
+    return g;
+  };
+
+  it('suit les résultats, pose ses limites et répond aux demandes', () => {
+    const g = career();
+    expect(trustOf(g)).toBe(60);
+    boardAfterMatch(g, 'win', false, 1);
+    expect(trustOf(g)).toBe(62);
+    boardAfterMatch(g, 'loss', true, 1);
+    expect(trustOf(g)).toBe(59);
+    // Une demande par saison : refusée sous le seuil, acceptée au-dessus.
+    g.board!.trust = 50;
+    expect(askBoard(g, 'budget')).toBe('refused');
+    expect(askBoard(g, 'budget')).toBe('impossible');
+    g.season++;
+    g.board!.trust = 80;
+    const cash = g.cash;
+    expect(askBoard(g, 'budget')).toBe('ok');
+    expect(g.cash).toBeGreaterThan(cash);
+    expect(trustOf(g)).toBe(75);
+    expect(nextSeasonTrust(100)).toBe(84);
+    expect(nextSeasonTrust(30)).toBe(42);
+  });
+
+  it('licencie un entraîneur sans confiance, qui rebondit dans un club de la même division', () => {
+    const g = career();
+    while (g.round < ROUNDS) completeRound(g);
+    g.board = { trust: 5 };
+    const old = g.userClubId;
+    const out = seasonOutcome(g);
+    expect(boardVerdict(g, out.outcome).fired).toBe(true);
+    const offer = firedOffer(g)!;
+    endSeason(g);
+    expect(g.userClubId).not.toBe(old);
+    expect(g.userClubId).toBe(offer.clubId);
+    expect(g.clubs[g.userClubId].division).toBe(offer.nextDivision);
+    expect(trustOf(g)).toBe(60);
+  });
+});
+
+describe('le moral des joueurs', () => {
+  it('monte avec les victoires et le temps de jeu, et pèse en match', () => {
+    const g = createWorld(7070);
+    startCareer(g, 35);
+    const squad = squadOf(g, 35);
+    const starter = squad[0];
+    const benched = squad.find((p) => p.id !== starter.id)!;
+    moraleAfterMatch(g, 'win', new Set([starter.id]), starter.id);
+    expect(moraleOf(starter)).toBeGreaterThan(moraleOf(benched));
+    expect(moraleBonus({ ...starter, morale: 100 })).toBe(2);
+    expect(moraleBonus({ ...starter, morale: 0 })).toBe(-3);
+    expect(moraleBonus({ ...starter, morale: undefined })).toBe(0);
+    // Un entretien remonte le moral, pas plus d'une fois toutes les 3 journées.
+    benched.morale = 30;
+    expect(talkTo(g, benched.id)).toMatch(/rassuré/);
+    expect(moraleOf(benched)).toBe(42);
+    expect(talkTo(g, benched.id)).toBeNull();
+  });
+
+  it('tient compte des promesses de temps de jeu', () => {
+    const g = createWorld(8080);
+    startCareer(g, 35);
+    const p = expiring(g)[0] ?? squadOf(g, 35)[0];
+    p.contract = 1;
+    const normal = demandOf(g, p).wage;
+    expect(renew(g, p.id, 1, 'accept', true)).toBe('signed');
+    expect(p.wage).toBeCloseTo(normal * PROMISE_DISCOUNT, 1);
+    expect(p.promise).toBeDefined();
+    // Promesse non tenue en fin de saison : le moral chute.
+    p.promise = { season: g.season, apps: 99 };
+    const before = moraleOf(p);
+    const notes = checkPromises(g);
+    expect(notes.join(' ')).toMatch(/non tenue/);
+    expect(moraleOf(p)).toBe(before - 30);
+    expect(p.promise).toBeUndefined();
   });
 });

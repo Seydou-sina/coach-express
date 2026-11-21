@@ -1,7 +1,7 @@
 // Équipe › Contrats : qui arrive en fin de contrat, ce qu'il demande pour rester, et la négociation.
 
 import { useState } from 'react';
-import { canHaggle, canRenew, contractEnd, demandOf, maxYears, RENEW_FROM } from '../core/contracts';
+import { canHaggle, canRenew, contractEnd, demandOf, maxYears, PROMISE_DISCOUNT, RENEW_FROM } from '../core/contracts';
 import { fmtMoney, round1, wageBill, wageOf } from '../core/economy';
 import { squadOf } from '../core/game';
 import { ovr, POS_LABEL } from '../core/ratings';
@@ -82,8 +82,10 @@ function Negotiation({ game, p }: { game: Game; p: Player }) {
   const openSheet = useStore((s) => s.openSheet);
   const max = maxYears(p);
   const [years, setYears] = useState(Math.min(2, max));
+  const [promise, setPromise] = useState(false);
   const y = Math.min(years, max);
-  const d = demandOf(game, p);
+  const base = demandOf(game, p);
+  const d = { ...base, wage: promise ? round1(base.wage * PROMISE_DISCOUNT) : base.wage };
   const lower = round1(d.wage * 0.85);
   const now = wageOf(p);
   const rise = now > 0 ? Math.round((100 * (d.wage - now)) / now) : 0;
@@ -148,11 +150,18 @@ function Negotiation({ game, p }: { game: Game; p: Player }) {
           <p className="muted small">
             Nouveau contrat jusqu'à la fin de la saison {contractEnd(game, p) + y}.{max < 4 ? ` À ${p.age} ans, ${seasons(max)} au plus.` : ''}
           </p>
+          <label className="check">
+            <input type="checkbox" checked={promise} onChange={(e) => setPromise(e.target.checked)} />
+            Lui promettre du temps de jeu (−10 % sur sa demande)
+          </label>
+          {promise && (
+            <p className="muted small">Il devra jouer au moins la moitié des matchs de championnat restants (ou de la saison prochaine). Sinon, son moral chutera.</p>
+          )}
           <div className="actions">
-            <button type="button" className="btn btn-primary" onClick={() => renew(p.id, y, 'accept')}>
+            <button type="button" className="btn btn-primary" onClick={() => renew(p.id, y, 'accept', promise)}>
               Accepter · {fmtMoney(d.wage)}
             </button>
-            <button type="button" className="btn" disabled={!haggle} onClick={() => renew(p.id, y, 'haggle')}>
+            <button type="button" className="btn" disabled={!haggle} onClick={() => renew(p.id, y, 'haggle', promise)}>
               Proposer {fmtMoney(lower)}
             </button>
           </div>

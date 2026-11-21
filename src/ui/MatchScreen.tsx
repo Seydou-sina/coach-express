@@ -12,6 +12,8 @@ import type { Game, Tactic } from '../core/types';
 import { useStore } from '../store';
 import { Crest, EventIcon, fmtRating, ratingClass, StyleDuel, TacticControls, TeamTag } from './bits';
 import { LineupBoard } from './LineupBoard';
+import { OrdersControls } from './orders';
+import { ordersOf } from '../core/orders';
 import { Pitch2D, type Scene } from './Pitch2D';
 import { sfx } from './sfx';
 
@@ -54,6 +56,8 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
   const [running, setRunning] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [panel, setPanel] = useState(false);
+  /** Dans le panneau tactique : les joueurs (changements) ou les consignes d'équipe. */
+  const [ordersView, setOrdersView] = useState(false);
   /** Nombre d'événements déjà montrés au joueur : le score ne change qu'une fois l'action jouée. */
   const [revealed, setRevealed] = useState(0);
   const [scene, setScene] = useState<Scene | null>(null);
@@ -296,12 +300,25 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
         )}
         {tacticOpen && (
           <div className="match-tactic">
-            <h2>Tactique et changements</h2>
+            <div className="card-head">
+              <h2>Tactique et changements</h2>
+              <div className="tabs" role="group" aria-label="Panneau tactique">
+                <button type="button" className={ordersView ? 'seg-btn' : 'seg-btn is-on'} aria-pressed={!ordersView} onClick={() => setOrdersView(false)}>
+                  Joueurs
+                </button>
+                <button type="button" className={ordersView ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={ordersView} onClick={() => setOrdersView(true)}>
+                  Consignes
+                </button>
+              </div>
+            </div>
             <p className="muted small">
               Le match est en pause. En face : {theirs.tactic.formation} · {STYLE_LABEL[theirs.tactic.style]}.
             </p>
             <StyleDuel mine={mine.tactic.style} theirs={theirs.tactic.style} />
             <TacticControls value={mine.tactic} onChange={changeTactic} row />
+            {ordersView ? (
+              <OrdersControls value={ordersOf(mine.tactic)} onChange={(o) => changeTactic({ ...mine.tactic, orders: o })} compact />
+            ) : (
             <LineupBoard
               formation={mine.tactic.formation}
               on={mine.on}
@@ -314,6 +331,7 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
               sentOff={mine.sentOff}
               hurt={mine.hurt}
             />
+            )}
           </div>
         )}
       </section>

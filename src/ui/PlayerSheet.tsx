@@ -13,6 +13,7 @@ import { contractEnd } from '../core/contracts';
 import { freeBonus } from '../core/mercato';
 import { STAT_LABEL } from '../core/development';
 import { SeasonRating } from './bits';
+import { canTalk, moraleOf, moraleWord } from '../core/morale';
 
 type Found = { p: Player; where: 'mine' | 'market' | 'youth' | 'scout' | 'free' | 'other'; price?: number };
 
@@ -35,6 +36,7 @@ export function PlayerSheet() {
   const game = useStore((s) => s.game);
   const id = useStore((s) => s.sheet);
   const close = useStore((s) => s.closeSheet);
+  const talk = useStore((s) => s.talk);
   const ref = useRef<HTMLDialogElement>(null);
   const found = game && id !== null ? findPlayer(game, id) : null;
 
@@ -132,6 +134,22 @@ export function PlayerSheet() {
                 </dd>
               </div>
             )}
+            {found.where === 'mine' && (
+              <div>
+                <dt>Moral</dt>
+                <dd className={moraleWord(moraleOf(found.p)).cls}>
+                  {moraleOf(found.p)}/100 · {moraleWord(moraleOf(found.p)).word}
+                </dd>
+              </div>
+            )}
+            {found.where === 'mine' && found.p.promise && (
+              <div>
+                <dt>Promesse</dt>
+                <dd className="wrap">
+                  {found.p.promise.apps} matchs joués d'ici la fin de la saison {found.p.promise.season} (il en a {found.p.apps})
+                </dd>
+              </div>
+            )}
             {found.where === 'mine' && found.p.contract !== undefined && (
               <div>
                 <dt>Contrat</dt>
@@ -156,9 +174,16 @@ export function PlayerSheet() {
               </div>
             )}
           </dl>
-          <button type="button" className="btn" onClick={close}>
-            Fermer la fiche
-          </button>
+          <div className="actions">
+            {found.where === 'mine' && game && (
+              <button type="button" className="btn" disabled={!canTalk(game, found.p)} onClick={() => talk(found.p.id)} title={canTalk(game, found.p) ? undefined : 'Un entretien toutes les 3 journées au plus'}>
+                Parler avec lui
+              </button>
+            )}
+            <button type="button" className="btn" onClick={close}>
+              Fermer la fiche
+            </button>
+          </div>
         </div>
       )}
     </dialog>

@@ -6,11 +6,14 @@ import { ovr } from './ratings';
 import { hashSeed, makeRng, rint, rnd } from './rng';
 import type { Game, Player } from './types';
 import { FREE, logMove, releaseToFree } from './mercato';
+import { makePromise } from './morale';
 
 /** Durée d'un contrat signé avec un joueur acheté, un jeune du centre, une recrue du scout. */
 export const NEW_CONTRACT = 3;
 /** Une pépite repérée par le scout signe pour plus longtemps. */
 export const PROMISE_CONTRACT = 4;
+/** Promettre du temps de jeu fait baisser la demande de salaire de 10 %. */
+export const PROMISE_DISCOUNT = 0.9;
 /** On peut discuter d'une prolongation quand il reste 2 saisons ou moins. */
 export const RENEW_FROM = 2;
 
@@ -124,21 +127,25 @@ export type RenewResult = 'signed' | 'refused' | 'impossible';
  * Prolonge un joueur de `years` saisons après celle-ci. `accept` : au salaire demandé ;
  * `haggle` : 15 % de moins, qu'il peut refuser (il est alors vexé et demande plus).
  */
-export function renew(g: Game, playerId: number, years: number, mode: 'accept' | 'haggle'): RenewResult {
+export function renew(g: Game, playerId: number, years: number, mode: 'accept' | 'haggle', promise = false): RenewResult {
   const p = mine(g).find((x) => x.id === playerId);
   if (!p || !canRenew(p) || years < 1 || years > maxYears(p)) return 'impossible';
   if (mode === 'haggle' && !canHaggle(g, p)) return 'impossible';
   const d = demandOf(g, p);
+  // Promettre du temps de jeu : il demande 10 % de moins.
+  if (promise) d.wage = round1(d.wage * PROMISE_DISCOUNT);
   if (mode === 'haggle') {
     const rng = makeRng(hashSeed(g.seed, g.season, g.round, p.id, 777));
     if (rnd(rng) >= d.haggle) {
       p.talks = { season: g.season, round: g.round, snub: snubs(g, p) + 1 };
+      p.morale = Math.max(0, (p.morale ?? 60) - 10);
       return 'refused';
     }
   }
   p.wage = mode === 'haggle' ? round1(d.wage * 0.85) : d.wage;
   p.contract = p.contract! + years;
   delete p.talks;
+  if (promise) makePromise(g, p);
   return 'signed';
 }
 

@@ -1,0 +1,114 @@
+// La direction : sa confiance envers l'entraîneur (0 à 100), qui bouge avec les résultats et les objectifs.
+// Trop basse en fin de saison, l'entraîneur est remercié et doit reprendre un club plus modeste.
+// Une fois par saison, on peut lui demander un coup de pouce (budget de transferts, agrandissement du stade).
+
+import { MAX_LEVEL, round1, scale, upgradeCost } from './economy';
+import { tell } from './inbox';
+import { objectiveStatus } from './objectives';
+import type { Game, SeasonSummary } from './types';
+
+export const TRUST_START = 60;
+/** Sous ce seuil en fin de saison, l'entraîneur est licencié. */
+export const FIRE_BELOW = 25;
+/** Sous ce seuil à la trêve, la direction pose un ultimatum. */
+export const ULTIMATUM = 35;
+
+const clamp = (x: number): number => Math.max(0, Math.min(100, Math.round(x)));
+export const trustOf = (g: Game): number => g.board?.trust ?? TRUST_START;
+const board = (g: Game) => (g.board ??= { trust: TRUST_START });
+
+export function boardMood(trust: number): { word: string; cls: string } {
+  if (trust >= 80) return { word: 'confiance totale', cls: 'money-good' };
+  if (trust >= 60) return { word: 'sereine', cls: 'money-good' };
+  if (trust >= 40) return { word: 'attentive', cls: '' };
+  if (trust >= FIRE_BELOW) return { word: 'inquiète', cls: 'money-bad' };
+  return { word: 'sur la sellette', cls: 'money-bad' };
+}
+
+/** Après chaque match de championnat : le résultat, et la place par rapport à l'objectif. */
+export function boardAfterMatch(g: Game, result: 'win' | 'draw' | 'loss', derby: boolean, position: number): string[] {
+  if (g.userClubId < 0) return [];
+  const b = board(g);
+  const before = b.trust;
+  let delta = result === 'win' ? 2 : result === 'loss' ? -2 : 0;
+  if (derby) delta += result === 'win' ? 1 : result === 'loss' ? -1 : 0;
+  const target = g.objectives.find((o) => o.id === 'league')?.target;
+  if (target && g.round >= 6) delta += position <= target ? 0.5 : position > target + 2 ? -1 : 0;
+  b.trust = clamp(b.trust + delta);
+  const notes: string[] = [];
+  if (before >= ULTIMATUM && b.trust < ULTIMATUM) notes.push(`La direction s'inquiète : sa confiance tombe à ${b.trust}/100.`);
+  return notes;
+}
+
+/** Ce que la fin de saison change à la confiance : objectifs atteints ou manqués, montée, titre, descente. */
+export function seasonTrustDelta(g: Game, outcome: SeasonSummary['outcome']): number {
+  let d = 0;
+  for (const o of g.objectives) {
+    const st = objectiveStatus(g, o).state;
+    d += st === 'ok' ? 8 : st === 'ko' ? -6 : 0;
+  }
+  // Une descente coûte cher… sauf pour un club tout juste monté : la direction savait que ce serait dur.
+  const last = g.history[g.history.length - 1];
+  const name = g.clubs[g.userClubId].name;
+  const justUp = !!last && (last.club ?? name) === name && (last.outcome === 'promu' || (last.outcome === 'champion' && last.division > 0));
+  d += outcome === 'champion' ? 12 : outcome === 'promu' ? 8 : outcome === 'relegue' ? (justUp ? -12 : -25) : 0;
+  return d;
+}
+
+/** Le verdict de fin de saison : la confiance après le bilan, et le licenciement éventuel. */
+export function boardVerdict(g: Game, outcome: SeasonSummary['outcome']): { trust: number; fired: boolean } {
+  const trust = clamp(trustOf(g) + seasonTrustDelta(g, outcome));
+  return { trust, fired: trust < FIRE_BELOW };
+}
+
+/**
+ * La saison suivante, la direction repart d'une confiance plus mesurée : elle attend de nouveaux résultats.
+ * Elle garde 60 % de l'écart avec la normale (une confiance de 100 devient 84, une confiance de 30 devient 42).
+ */
+export const nextSeasonTrust = (trust: number): number => clamp(TRUST_START + (trust - TRUST_START) * 0.6);
+
+/** À la trêve : un ultimatum si la confiance est basse. */
+export function winterWarning(g: Game): string | null {
+  return trustOf(g) < ULTIMATUM
+    ? `Ultimatum de la direction : confiance ${trustOf(g)}/100. Sans redressement, tu seras remercié en fin de saison.`
+    : null;
+}
+
+/** Nouveau club, nouvelle direction : la confiance repart de zéro. */
+export function resetBoard(g: Game): void {
+  g.board = { trust: TRUST_START };
+}
+
+// ---------- Les demandes à la direction (une par saison) ----------
+
+export type BoardRequest = 'budget' | 'stade';
+
+export const canAsk = (g: Game): boolean => g.board?.asked !== g.season;
+export const budgetGift = (g: Game): number => Math.round(15 * scale(g));
+/** Confiance minimale pour que la direction accepte. */
+export const REQUEST_TRUST: Record<BoardRequest, number> = { budget: 60, stade: 70 };
+
+/** Une demande : acceptée si la confiance est assez haute (elle en coûte un peu), sinon refusée (et ça agace). */
+export function askBoard(g: Game, what: BoardRequest): 'ok' | 'refused' | 'impossible' {
+  if (g.userClubId < 0 || !canAsk(g)) return 'impossible';
+  if (what === 'stade' && g.buildings.stade >= MAX_LEVEL) return 'impossible';
+  const b = board(g);
+  b.asked = g.season;
+  if (b.trust < REQUEST_TRUST[what]) {
+    b.trust = clamp(b.trust - 3);
+    tell(g, `La direction refuse : elle attend d'abord des résultats (confiance ${b.trust}/100).`);
+    return 'refused';
+  }
+  if (what === 'budget') {
+    const gift = budgetGift(g);
+    g.cash = round1(g.cash + gift);
+    b.trust = clamp(b.trust - 5);
+    tell(g, `La direction débloque un budget de ${gift} k€ pour les transferts. Elle attend des résultats en retour.`);
+  } else {
+    const cost = upgradeCost(g.buildings.stade);
+    g.buildings.stade++;
+    b.trust = clamp(b.trust - 8);
+    tell(g, `La direction finance l'agrandissement du stade (${cost} k€) : il passe au niveau ${g.buildings.stade}.`);
+  }
+  return 'ok';
+}

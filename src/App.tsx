@@ -31,7 +31,7 @@ export default function App() {
   const game = useStore((s) => s.game);
   const screen = useStore((s) => s.screen);
   const go = useStore((s) => s.go);
-  const quit = useStore((s) => s.quit);
+  const newCareer = useStore((s) => s.newCareer);
   const round = game?.round;
   const mainRef = useRef<HTMLElement>(null);
 
@@ -63,8 +63,10 @@ export default function App() {
   const club = game.clubs[game.userClubId];
   const position = standings(game, club.division).findIndex((r) => r.clubId === club.id) + 1;
 
-  const confirmQuit = (): void => {
-    if (window.confirm('Abandonner cette carrière ? La sauvegarde sera effacée.')) quit();
+  const confirmNew = (): void => {
+    if (!window.confirm(`Commencer une nouvelle carrière ? Celle avec ${club.name} est rangée dans « Mes carrières » (Gestion › Sauvegarde) : tu pourras la reprendre.`)) return;
+    const err = newCareer();
+    if (err) window.alert(err);
   };
 
   return (
@@ -104,7 +106,7 @@ export default function App() {
         </p>
         <InboxButton />
         <InstallButton />
-        <button type="button" className="btn btn-quiet btn-small" onClick={confirmQuit}>
+        <button type="button" className="btn btn-quiet btn-small" onClick={confirmNew}>
           Nouvelle carrière
         </button>
       </header>

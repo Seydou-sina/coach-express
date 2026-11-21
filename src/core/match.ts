@@ -6,13 +6,15 @@
 import { hashSeed, makeRng, rint, rnd, weighted, type Rng } from './rng';
 import { autoLineup, BEATS, FORMATIONS, levelAt, slotsOf, STYLE_LABEL, STYLES } from './ratings';
 import type { Mentality, Player, Pos, Style, Tactic } from './types';
+import { FAST_GAP, orderMods, ordersOf, pressDrain, pressFouls, speedGap } from './orders';
+import { moraleBonus } from './morale';
 
 export type PlayerMap = Map<number, Player>;
 
 /** Réglages du moteur, ajustés avec l'outil d'équilibrage (npm run balance). */
 export const TUNE = {
   /** Probabilité de tir par minute et par équipe, à forces égales. */
-  shotRate: 0.132,
+  shotRate: 0.126,
   /** Poids du contrôle du jeu dans le partage des occasions. */
   ctlExp: 2.0,
   /** Poids du rapport attaque/défense dans le nombre de tirs. */
@@ -253,7 +255,7 @@ export function powers(m: MatchState, side: 0 | 1, pm: PlayerMap): Powers {
     const p = pm.get(t.on[i]);
     if (!p || t.sentOff.includes(p.id)) continue;
     const s = slots[i];
-    let level = levelAt(p, s) - tired(t.energy[p.id] ?? 100);
+    let level = levelAt(p, s) - tired(t.energy[p.id] ?? 100) + moraleBonus(p);
     // Un joueur blessé reste sur le terrain mais ne vaut plus grand-chose.
     if (t.hurt.includes(p.id)) level *= 0.65;
     sum[s] += level;
@@ -264,11 +266,21 @@ export function powers(m: MatchState, side: 0 | 1, pm: PlayerMap): Powers {
   const avgM = sum.M / Math.max(1, cnt.M);
   const avgA = sum.A / Math.max(1, cnt.A);
 
+  // Les consignes, face à celles de l'adversaire : ses attaquants sont-ils plus rapides que nos défenseurs ?
+  const oSlots = slotsOf(o.tactic.formation);
+  const phyOf = (team: MatchTeam, s: readonly Pos[]) =>
+    team.on.map((id, k) => ({ phy: team.sentOff.includes(id) ? 0 : (pm.get(id)?.phy ?? 50), slot: s[k] })).filter((x) => x.phy > 0);
+  const oppFaster = speedGap(phyOf(o, oSlots), phyOf(t, slots)) >= FAST_GAP;
+  const mods = orderMods(ordersOf(t.tactic), ordersOf(o.tactic), oppFaster);
+  // Le capitaine, s'il est sur le terrain, tient l'équipe : un peu plus de maîtrise selon son mental.
+  const cap = pm.get(captainOf(t, pm) ?? -1);
+  const leader = cap ? 1 + Math.max(0, Math.min(0.02, (cap.men - 60) / 1500)) : 1;
+
   const ment = MENTALITY_MOD[t.tactic.mentality];
   const force = (level: number): number => Math.exp(level / TUNE.scale);
-  let att = force(0.7 * avgA + 0.3 * avgM) * f.att * ment.att;
-  let def = force(0.55 * avgD + 0.2 * avgM + 0.25 * gk) * f.def * ment.def;
-  let ctl = force(0.6 * avgM + 0.2 * avgD + 0.2 * avgA) * f.ctl;
+  let att = force(0.7 * avgA + 0.3 * avgM) * f.att * ment.att * mods.att;
+  let def = force(0.55 * avgD + 0.2 * avgM + 0.25 * gk) * f.def * ment.def * mods.def;
+  let ctl = force(0.6 * avgM + 0.2 * avgD + 0.2 * avgA) * f.ctl * mods.ctl * leader;
 
   if (BEATS[t.tactic.style] === o.tactic.style) {
     att *= TUNE.styleBonus;
@@ -354,9 +366,17 @@ function shot(m: MatchState, side: 0 | 1, ratio: number, gkLevel: number, pm: Pl
 }
 
 /** Les meilleurs tireurs de penalty sur le terrain, avec leur chance de marquer. */
+/** Le capitaine sur le terrain : celui choisi, sinon le joueur au meilleur mental. Absent s'il est sorti ou expulsé. */
+export function captainOf(t: MatchTeam, pm: PlayerMap): number | undefined {
+  const live = t.on.filter((id) => !t.sentOff.includes(id));
+  if (t.tactic.captain !== undefined) return live.includes(t.tactic.captain) ? t.tactic.captain : undefined;
+  return [...live].sort((a, b) => (pm.get(b)?.men ?? 0) - (pm.get(a)?.men ?? 0))[0];
+}
+
 export function penaltyTakers(m: MatchState, side: 0 | 1, pm: PlayerMap): { player: Player; chance: number }[] {
   const t = m.teams[side];
   const keeper = powers(m, side === 0 ? 1 : 0, pm).gk;
+  const taker = t.tactic.taker;
   return t.on
     .slice(1)
     .filter((id) => !t.sentOff.includes(id))
@@ -366,7 +386,8 @@ export function penaltyTakers(m: MatchState, side: 0 | 1, pm: PlayerMap): { play
       const skill = 0.5 * p.att + 0.5 * p.men;
       return { player: p, chance: Math.max(0.55, Math.min(0.9, 0.7 + (skill - keeper) * 0.004)) };
     })
-    .sort((a, b) => b.chance - a.chance)
+    // Le tireur désigné passe en premier ; les autres suivent du plus sûr au moins sûr.
+    .sort((a, b) => Number(b.player.id === taker) - Number(a.player.id === taker) || b.chance - a.chance)
     .slice(0, 3);
 }
 
@@ -652,7 +673,8 @@ function incidents(m: MatchState, pm: PlayerMap): void {
     if (live.length === 0) continue;
 
     // Cartons : un jaune de temps en temps, un rouge direct plus rarement.
-    const fouls = STYLE_FOULS[t.tactic.style] * (t.tactic.mentality === 'offensif' ? 1.05 : 1);
+    const fouls =
+      STYLE_FOULS[t.tactic.style] * (t.tactic.mentality === 'offensif' ? 1.05 : 1) * pressFouls(ordersOf(t.tactic)) * (captainOf(t, pm) !== undefined ? 0.95 : 1);
     if (rnd(m.rng2) < DISCIPLINE.yellow * fouls) {
       // Un joueur averti se calme et risque moins un second carton… sauf s'il est sur les nerfs.
       const caution = (id: number): number => (t.hot.includes(id) ? 8 : t.yellowed.includes(id) ? 0.35 : 1);
@@ -750,7 +772,7 @@ export function stepMinute(m: MatchState, pm: PlayerMap): MatchEvent[] {
     for (let i = 0; i < t.on.length; i++) {
       const p = pm.get(t.on[i]);
       if (!p) continue;
-      const d = TUNE.drain * (1.3 - p.phy / 160) * (i === 0 ? 0.25 : 1) * (t.drain ?? 1);
+      const d = TUNE.drain * (1.3 - p.phy / 160) * (i === 0 ? 0.25 : 1) * (t.drain ?? 1) * pressDrain(ordersOf(t.tactic));
       t.energy[p.id] = Math.max(0, (t.energy[p.id] ?? 100) - d);
     }
   }

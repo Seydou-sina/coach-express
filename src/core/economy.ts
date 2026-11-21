@@ -3,7 +3,7 @@
 
 import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from './rng';
 import { ovr } from './ratings';
-import type { BuildingKey, Fixture, Game, Player, Pos, StaffKey, StatKey } from './types';
+import type { BuildingKey, Difficulty, Fixture, Game, Player, Pos, StaffKey, StatKey } from './types';
 import { DIV_BASE, makePlayer } from './world';
 import { initScouting } from './scout';
 import { initContracts, signOn } from './contracts';
@@ -171,15 +171,27 @@ export const upkeep = (g: Game): number =>
   round1(UPKEEP_PER_LEVEL * BUILDING_KEYS.reduce((s, k) => s + g.buildings[k] - 1, 0) + staffWages(g));
 
 /** Prime de fin de saison selon la place au classement. */
-export const seasonPrize = (g: Game, position: number): number => Math.round((11 - position) * 4 * scale(g));
+// ---------- Difficulté ----------
+
+export const DIFFICULTY_LABEL: Record<Difficulty, string> = { facile: 'Facile', normal: 'Normal', difficile: 'Difficile' };
+/** Ce que change chaque niveau : caisse de départ, recettes (sponsors, billetterie, primes), force des adversaires. */
+export const DIFFICULTY: Record<Difficulty, { cash: number; income: number; opponents: number; text: string }> = {
+  facile: { cash: 80, income: 1.2, opponents: 0.96, text: 'Caisse de départ 80 k€, recettes +20 %, adversaires −4 %.' },
+  normal: { cash: 50, income: 1, opponents: 1, text: 'Le jeu tel qu’il est pensé : caisse de départ 50 k€.' },
+  difficile: { cash: 35, income: 0.85, opponents: 1.04, text: 'Caisse de départ 35 k€, recettes −15 %, adversaires +4 %.' },
+};
+export const difficultyOf = (g: Game): Difficulty => g.difficulty ?? 'normal';
+const income = (g: Game): number => DIFFICULTY[difficultyOf(g)].income;
+
+export const seasonPrize = (g: Game, position: number): number => Math.round((11 - position) * 4 * scale(g) * income(g));
 
 /** Sponsors : versés à chaque journée, quel que soit le résultat. */
-export const sponsorIncome = (g: Game): number => Math.round(7 * scale(g));
+export const sponsorIncome = (g: Game): number => Math.round(7 * scale(g) * income(g));
 /** Recette d'un match à domicile, selon le stade et l'humeur des supporters. */
-export const homeGate = (g: Game): number => Math.round(ticketIncome(g, g.buildings.stade) * fanFactor(g));
+export const homeGate = (g: Game): number => Math.round(ticketIncome(g, g.buildings.stade) * fanFactor(g) * income(g));
 /** Prime de résultat (doublée dans un derby). */
 export const resultBonus = (g: Game, result: 'win' | 'draw' | 'loss'): number =>
-  round1(result === 'win' ? 4 * scale(g) : result === 'draw' ? 1.5 * scale(g) : 0);
+  round1((result === 'win' ? 4 * scale(g) : result === 'draw' ? 1.5 * scale(g) : 0) * income(g));
 
 // ---------- Progression des joueurs ----------
 
@@ -293,7 +305,7 @@ export function removePlayer(g: Game, playerId: number): void {
 /** Lance la carrière : le joueur prend un club, avec une caisse de départ, un marché et trois jeunes. */
 export function initCareer(g: Game, clubId: number): void {
   g.userClubId = clubId;
-  g.cash = START_CASH;
+  g.cash = DIFFICULTY[difficultyOf(g)].cash;
   g.buildings = { stade: 1, entrainement: 1, formation: 1, medical: 1 };
   g.careUsed = 0;
   g.staff = { adjoint: 0, recruteur: 0, kine: 0, scout: 0 };

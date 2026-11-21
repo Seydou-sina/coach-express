@@ -1,21 +1,23 @@
 // La saison : préparer les équipes, jouer une journée, tenir le classement, passer à la saison suivante.
 
 import { advanceCup, cupDue, drawCup, tieWinner, userCupTie } from './cup';
-import { adjointBoost, afterRound, careInMatch, valueOf, initCareer, kineDrain, seasonIntake, seasonMoney } from './economy';
+import { adjointBoost, afterRound, careInMatch, DIFFICULTY, difficultyOf, valueOf, initCareer, kineDrain, seasonIntake, seasonMoney } from './economy';
 import { advanceEuro, drawEuro, emptyEuro, EURO_BASE, EURO_SPOTS, euroDue, euroTieWinner, foreignize, FOREIGN, userEuroTie } from './euro';
 import { hooksAfterRound, hooksSeasonEnd, initHooks, WINTER_ROUND } from './hooks';
-import { jobOffers, switchClub } from './jobs';
+import { firedOffer, jobOffers, switchClub } from './jobs';
 import { makeObjectives, settleObjectives } from './objectives';
 import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMap, type TeamInit } from './match';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, type Rng } from './rng';
 import { autoBench, autoLineup, available, BENCH_SIZE, levelAt, ovr, repairLineup, slotsOf, STYLES } from './ratings';
-import type { Club, Fixture, Game, Player, SeasonSummary, Tactic } from './types';
+import type { Club, Difficulty, Fixture, Game, Player, SeasonSummary, Tactic } from './types';
 import { DIV_BASE, DIVISIONS, makeFixtures, makePlayer, MOVES, ROUNDS } from './world';
 import { scoutAfterRound } from './scout';
 import { endContracts, fillContracts } from './contracts';
 import { ABROAD, logMove, mercatoAfterRound, mercatoSeasonEnd } from './mercato';
 import { developmentAfterRound } from './development';
 import { tell } from './inbox';
+import { boardAfterMatch, boardVerdict, nextSeasonTrust, winterWarning } from './board';
+import { checkPromises, moraleAfterMatch } from './morale';
 
 export const playerMap = (g: Game): PlayerMap => new Map(g.players.map((p) => [p.id, p]));
 export const squadOf = (g: Game, clubId: number): Player[] => g.players.filter((p) => p.clubId === clubId);
@@ -86,7 +88,8 @@ export function teamInit(g: Game, clubId: number, ai: boolean, rng?: Rng): TeamI
 }
 
 /** Lance la carrière du joueur à la tête d'un club : caisse, marché, jeunes, rival. */
-export function startCareer(g: Game, clubId: number): void {
+export function startCareer(g: Game, clubId: number, difficulty: Difficulty = 'normal'): void {
+  g.difficulty = difficulty;
   initCareer(g, clubId);
   initHooks(g);
   drawCup(g);
@@ -134,8 +137,8 @@ function userMods(g: Game, m: MatchState, f: { home: number; away: number }, lea
   const side: 0 | 1 | -1 = f.home === g.userClubId ? 0 : f.away === g.userClubId ? 1 : -1;
   if (side === -1) return;
   const t = m.teams[side];
-  const target = league ? targetBoost(g) : 1;
-  if (target > 1) m.teams[side === 0 ? 1 : 0].boosts.push({ att: target, def: target, ctl: target, until: 120 });
+  const target = Math.round((league ? targetBoost(g) : 1) * DIFFICULTY[difficultyOf(g)].opponents * 1000) / 1000;
+  if (target !== 1) m.teams[side === 0 ? 1 : 0].boosts.push({ att: target, def: target, ctl: target, until: 120 });
   if (g.nextBoost) {
     const { att, def, ctl } = g.nextBoost;
     t.boosts.push({ att, def, ctl, until: 90 });
@@ -405,9 +408,21 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   notes.push(...scoutAfterRound(g));
   notes.push(...mercatoAfterRound(g));
   notes.push(...developmentAfterRound(g));
-  if (mine && mineResult) hooksAfterRound(g, mine, mineResult);
+  // mineResult est rempli dans la boucle : TypeScript ne le voit pas.
+  const mr = mineResult as MatchResult | null;
+  if (mine && mr) {
+    hooksAfterRound(g, mine, mr);
+    const home = mine.home === g.userClubId;
+    const [gf, ga] = home ? [mr.hg, mr.ag] : [mr.ag, mr.hg];
+    const res = gf > ga ? 'win' : gf < ga ? 'loss' : 'draw';
+    const div = g.clubs[g.userClubId].division;
+    const position = standings(g, div).findIndex((r) => r.clubId === g.userClubId) + 1;
+    notes.push(...boardAfterMatch(g, res, mine.home === g.rivalId || mine.away === g.rivalId, position));
+    moraleAfterMatch(g, res, new Set(mr.played), mr.motm ?? null);
+  }
   addNotes(g, notes);
   g.round++;
+  if (g.round === WINTER_ROUND && g.userClubId >= 0) addNotes(g, [winterWarning(g)].filter((x): x is string => !!x));
   if (g.round === WINTER_ROUND && g.userClubId >= 0 && g.clubs[g.userClubId].division === 0 && standings(g, 0)[0].clubId === g.userClubId) {
     const winter = topClubsRecruit(g, true);
     if (winter.length > 0) addNotes(g, [`Mercato d'hiver : pour te rattraper, ${winter.join(' et ')} recrutent une star.`]);
@@ -580,7 +595,14 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   // Les 2 premiers de Division 1 jouent la Coupe d'Europe : y compris le nouveau club du joueur s'il en change.
   const euroClubs = new Set(tables[0].slice(0, EURO_SPOTS).map((r) => r.clubId));
   let qualified = !!outcome && euroClubs.has(g.userClubId);
-  const accepted = outcome && opts.newClubId !== undefined ? jobOffers(g).find((o) => o.clubId === opts.newClubId) : undefined;
+  let accepted = outcome && opts.newClubId !== undefined ? [...jobOffers(g), firedOffer(g)].find((o) => o?.clubId === opts.newClubId) : undefined;
+  const verdict = outcome ? boardVerdict(g, outcome.outcome) : null;
+  if (outcome) tell(g, ...checkPromises(g));
+  if (verdict?.fired) {
+    // Licencié : impossible de rester, ni de partir vers un club plus ambitieux.
+    if (!accepted || accepted.kind === 'ambition') accepted = firedOffer(g);
+    tell(g, `La direction te remercie (confiance ${verdict.trust}/100).${accepted ? ` Tu rebondis à ${g.clubs[accepted.clubId].name}.` : ''}`);
+  } else if (verdict) g.board = { ...(g.board ?? {}), trust: nextSeasonTrust(verdict.trust) };
   let objectives = { met: 0, total: 0, text: '' };
   if (outcome) {
     g.history.push(outcome);

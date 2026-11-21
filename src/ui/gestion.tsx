@@ -3,6 +3,7 @@
 // Centre médical (blessés, soins, kiné), Centre de formation (jeunes, recruteur) et Sauvegarde.
 
 import {
+  DIFFICULTY, DIFFICULTY_LABEL, difficultyOf,
   BUILDING_LABEL, buildingEffect, careCost, careLeft, careSlots, fmtMoney, homeGate, MAX_LEVEL, resultBonus, REVEAL_APPS, seasonPrize, sponsorIncome, SQUAD_MAX,
   STAFF_LABEL, STAFF_MAX, staffCost, staffEffect, staffWage, staffWages, upgradeCost, upkeep, wageBill, wageOf,
 } from '../core/economy';
@@ -15,15 +16,19 @@ import { FansMeter } from './hooksUi';
 import { PlayerLine, Potential, ReportCard } from './manage';
 import { SaveCard } from './SaveCard';
 import { InstallCard } from './InstallCard';
+import { CareersCard } from './Careers';
 import { TipsCard } from './tips';
+import { BoardPage } from './board';
+import { trustOf, ULTIMATUM } from '../core/board';
 
-type Tab = 'finances' | 'stade' | 'entrainement' | 'medical' | 'formation' | 'sauvegarde';
+type Tab = 'direction' | 'finances' | 'stade' | 'entrainement' | 'medical' | 'formation' | 'sauvegarde';
 
 export function ManageScreen() {
   const game = useStore((s) => s.game)!;
   const tab = (useStore((s) => s.sub.manage) as Tab | undefined) ?? 'finances';
   const goSub = useStore((s) => s.goSub);
   const items: { id: Tab; label: string; dot?: boolean }[] = [
+    { id: 'direction', label: 'Direction', dot: trustOf(game) < ULTIMATUM },
     { id: 'finances', label: 'Finances' },
     { id: 'stade', label: 'Stade' },
     { id: 'entrainement', label: 'Entraînement' },
@@ -34,6 +39,7 @@ export function ManageScreen() {
   return (
     <div className="subpage">
       <SubTabs items={items} value={tab} onChange={(id) => goSub('manage', id)} label="Gestion du club" />
+      {tab === 'direction' && <BoardPage game={game} />}
       {tab === 'finances' && <Finances game={game} />}
       {tab === 'stade' && <Stadium game={game} />}
       {tab === 'entrainement' && <Training game={game} />}
@@ -43,8 +49,16 @@ export function ManageScreen() {
         <div className="screen screen-save">
           <div className="col">
             <SaveCard />
+            <CareersCard />
           </div>
           <div className="col">
+            <section className="card">
+              <h2>Ta partie</h2>
+              <p>
+                Difficulté : <strong>{DIFFICULTY_LABEL[difficultyOf(game)]}</strong>
+              </p>
+              <p className="muted small">{DIFFICULTY[difficultyOf(game)].text} Elle se choisit au début d'une carrière.</p>
+            </section>
             <InstallCard />
             <TipsCard />
           </div>

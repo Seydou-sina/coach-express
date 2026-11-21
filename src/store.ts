@@ -5,13 +5,17 @@ import { completeCupRound, completeEuroRound, completeRound, endSeason, squadOf,
 import { answerStory, applyReward, refreshBadges } from './core/hooks';
 import type { MatchResult } from './core/match';
 import { autoLineup } from './core/ratings';
-import { migrate, readSaveFile, SAVE_VERSION, saveFileName, toSaveFile } from './core/saveFile';
-import type { BuildingKey, Game, Pos, ScoutBand, StaffKey, StatKey, Tactic } from './core/types';
+import { migrate, readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './core/saveFile';
+import type { BuildingKey, Difficulty, Game, Pos, ScoutBand, StaffKey, StatKey, Tactic } from './core/types';
 import { setFocus, startRetrain, stopRetrain } from './core/development';
 import { dropFind, signFind, startMission } from './core/scout';
 import { contractEnd, renew } from './core/contracts';
 import { signFree } from './core/mercato';
 import { markAllRead, tell } from './core/inbox';
+import { ordersOf } from './core/orders';
+import { askBoard, type BoardRequest } from './core/board';
+import { talkTo } from './core/morale';
+import { isStarted, listCareers, newCareerId, removeCareer, storeCareer, takeCareer, type CareerMeta } from './careers';
 import { createWorld, ROUNDS } from './core/world';
 
 export type Screen = 'club' | 'squad' | 'market' | 'manage' | 'table' | 'fixtures' | 'trophy' | 'match' | 'season';
@@ -34,7 +38,7 @@ interface Store {
   goSub: (screen: Screen, sub: string) => void;
   /** Crée un nouveau monde ; le joueur choisit ensuite son club. */
   startCareer: () => void;
-  chooseClub: (clubId: number) => void;
+  chooseClub: (clubId: number, difficulty?: Difficulty) => void;
   setTactic: (t: Tactic) => void;
   setLineup: (ids: number[]) => void;
   /** Titulaires et remplaçants en une fois (les autres joueurs passent en réserve). */
@@ -56,7 +60,11 @@ interface Store {
   /** Soigne un blessé au centre médical : un match d'absence en moins. */
   treat: (playerId: number) => void;
   /** Prolonge un joueur : au salaire demandé, ou en proposant 15 % de moins. */
-  renew: (playerId: number, years: number, mode: 'accept' | 'haggle') => void;
+  renew: (playerId: number, years: number, mode: 'accept' | 'haggle', promise?: boolean) => void;
+  /** Entretien individuel avec un joueur. */
+  talk: (playerId: number) => void;
+  /** Une demande à la direction (une par saison). */
+  askBoard: (what: BoardRequest) => void;
   /** Choisit la note travaillée en priorité par un joueur (null = selon son poste). */
   setFocus: (playerId: number, focus: StatKey | null) => void;
   /** Lance (ou arrête, avec null) la reconversion d'un joueur à un autre poste. */
@@ -81,11 +89,33 @@ interface Store {
   /** Remplace la partie en cours par celle du fichier. Lève une SaveError si le fichier est illisible. */
   importSave: (text: string) => void;
   quit: () => void;
+  /** Identifiant de la carrière en cours (pour la ranger dans Mes carrières). */
+  careerId: string | null;
+  /** Les carrières mises de côté (lues dans le navigateur). */
+  careers: CareerMeta[];
+  /** Range la carrière en cours et revient à l'accueil. Renvoie un message d'erreur si c'est impossible. */
+  newCareer: () => string | null;
+  /** Range la carrière en cours et reprend celle-ci. */
+  switchCareer: (id: string) => string | null;
+  /** Supprime définitivement une carrière mise de côté. */
+  deleteCareer: (id: string) => void;
 }
 
 export const useStore = create<Store>()(
   persist(
     (set, get) => {
+      /** Range la carrière en cours dans Mes carrières (si elle a commencé). Renvoie un message d'erreur, ou null. */
+      const shelve = (): string | null => {
+        const { game, sound, careerId } = get();
+        if (!isStarted(game)) return null;
+        try {
+          storeCareer(careerId ?? newCareerId(), game, sound);
+          return null;
+        } catch (e) {
+          return e instanceof Error ? e.message : 'Impossible de ranger la carrière en cours.';
+        }
+      };
+
       const update = (fn: (g: Game) => void, screen?: (g: Game) => Screen): void => {
         const cur = get().game;
         if (!cur) return;
@@ -108,11 +138,13 @@ export const useStore = create<Store>()(
         sub: {},
         goSub: (screen, sub) => set({ screen, sub: { ...get().sub, [screen]: sub } }),
         startCareer: () => set({ game: createWorld(Date.now() & 0x7fffffff), screen: 'club' }),
-        chooseClub: (clubId) =>
+        chooseClub: (clubId, difficulty = 'normal') => {
+          set({ careerId: newCareerId() });
           update((g) => {
-            startCareer(g, clubId);
+            startCareer(g, clubId, difficulty);
             g.clubs[clubId].lineup = validLineup(g, g.clubs[clubId]);
-          }),
+          });
+        },
         setTactic: (t) =>
           update((g) => {
             const club = g.clubs[g.userClubId];
@@ -121,7 +153,8 @@ export const useStore = create<Store>()(
               const ids = new Set(validLineup(g, club));
               club.lineup = autoLineup(squadOf(g, club.id).filter((p) => ids.has(p.id)), t.formation);
             }
-            club.tactic = { ...t };
+            // Les consignes restent celles affichées, même si le style change ensuite.
+            club.tactic = { ...t, orders: t.orders ?? ordersOf(club.tactic) };
           }),
         setLineup: (ids) => update((g) => void (g.clubs[g.userClubId].lineup = [...ids])),
         setMatchSquad: (on, subs) =>
@@ -179,10 +212,12 @@ export const useStore = create<Store>()(
             refreshBadges(g);
           }),
         treat: (playerId) => update((g) => void treatPlayer(g, playerId)),
-        renew: (playerId, years, mode) =>
+        talk: (playerId) => update((g) => void tell(g, talkTo(g, playerId))),
+        askBoard: (what) => update((g) => void askBoard(g, what)),
+        renew: (playerId, years, mode, promise = false) =>
           update((g) => {
             const p = g.players.find((x) => x.id === playerId);
-            const res = renew(g, playerId, years, mode);
+            const res = renew(g, playerId, years, mode, promise);
             if (!p || res === 'impossible') return;
             tell(
               g,
@@ -223,17 +258,45 @@ export const useStore = create<Store>()(
         },
         importSave: (text) => {
           const { game, sound } = readSaveFile(text);
+          // La carrière en cours n'est pas perdue : elle part dans Mes carrières.
+          const err = shelve();
+          if (err) throw new SaveError(err);
           // Le jeu revient sur l'écran du club : le message de réussite s'y affiche.
           if (game.userClubId >= 0) {
             game.notice = 'Partie reprise depuis ton fichier de sauvegarde.';
             // Un trophée oublié par une ancienne version du jeu se débloque à la reprise.
             refreshBadges(game);
           }
-          set({ game, sound, screen: 'club' });
+          set({ game, sound, screen: 'club', careerId: newCareerId(), careers: listCareers() });
         },
         quit: () => set({ game: null, screen: 'club' }),
+        careerId: null,
+        careers: listCareers(),
+        newCareer: () => {
+          const err = shelve();
+          if (err) return err;
+          set({ game: null, screen: 'club', careerId: null, careers: listCareers() });
+          return null;
+        },
+        switchCareer: (id) => {
+          const err = shelve();
+          if (err) return err;
+          try {
+            const game = takeCareer(id);
+            game.notice = null;
+            set({ game, screen: 'club', careerId: id, careers: listCareers(), sub: {} });
+            return null;
+          } catch (e) {
+            set({ careers: listCareers() });
+            return e instanceof Error ? e.message : 'Impossible de reprendre cette carrière.';
+          }
+        },
+        deleteCareer: (id) => {
+          removeCareer(id);
+          set({ careers: listCareers() });
+        },
       };
     },
-    { name: 'coach-express-sauvegarde', version: SAVE_VERSION, migrate, partialize: (s) => ({ game: s.game, sound: s.sound, seenTips: s.seenTips, tipsOff: s.tipsOff }) },
+    { name: 'coach-express-sauvegarde', version: SAVE_VERSION, migrate, partialize: (s) => ({ game: s.game, sound: s.sound, seenTips: s.seenTips, tipsOff: s.tipsOff, careerId: s.careerId }) },
   ),
 );

@@ -869,3 +869,56 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
   .inbox-item { grid-template-columns: 1fr; gap: 2px; }
   .toast-actions { flex-direction: row; align-items: center; justify-content: space-between; }
 }
+
+/* Mes carrières */
+.careers { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
+.careers li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); }
+.career-text { display: grid; min-width: 0; }
+.career-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.career-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.start-careers { width: min(720px, 100%); margin: 16px auto 0; }
+@media (max-width: 700px) {
+  .careers li { grid-template-columns: auto minmax(0, 1fr); }
+  .career-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
+/* Consignes d'équipe */
+.orders { display: grid; gap: 4px; }
+.orders .seg { margin-bottom: 2px; }
+.order-help { margin: 2px 0 6px; min-height: 2.6em; }
+.orders-compact { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 14px; }
+.orders-compact .seg-btn { min-height: 26px; padding: 2px 9px; font-size: 0.82rem; }
+.check { display: flex; gap: 8px; align-items: center; font-weight: 600; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.field { display: grid; gap: 4px; margin: 6px 0 2px; font-weight: 600; }
+.field select { font: inherit; font-weight: 400; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 36px; }
+.opp-line { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; flex-wrap: wrap; }
+.advice { display: grid; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; font-size: 0.9rem; }
+.advice li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 8px; border-radius: 8px; background: var(--panel-2); }
+.advice .tag { margin-left: 0; flex: none; }
+.advice .btn { flex: none; }
+.match-orders summary { font-weight: 600; }
+@media (min-width: 1100px) and (min-height: 560px) {
+  .screen-orders { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 1.1fr); }
+}
+@media (min-width: 1100px) and (min-height: 560px) and (max-height: 820px) {
+  .order-help { min-height: 0; font-size: 0.76rem; margin-bottom: 4px; }
+  .orders .seg legend { margin-bottom: 2px; }
+}
+/* Panneau tactique du match : les onglets Joueurs / Consignes ne prennent pas de hauteur en plus. */
+.match-tactic .card-head { margin-bottom: 0; }
+.match-tactic .card-head .tabs { margin: 0; }
+.match-tactic .card-head .seg-btn { min-height: 26px; padding: 2px 10px; font-size: 0.82rem; }
+
+/* Direction : la jauge de confiance */
+.trust-bar { position: relative; height: 12px; border-radius: 6px; background: var(--panel-2); overflow: hidden; margin: 6px 0 4px; }
+.trust-fill { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--bad), var(--warn) 40%, var(--good)); }
+.trust-mark { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); opacity: 0.7; }
+.rules { margin: 4px 0 0; padding-left: 1.2em; display: grid; gap: 3px; font-size: 0.86rem; }
+.requests { display: grid; gap: 6px; margin: 6px 0; padding: 0; list-style: none; }
+.requests li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 8px; border-radius: 8px; background: var(--panel-2); }
+.requests .btn { flex: none; }
+.board-verdict { margin: 4px 0; }
+@media (min-width: 1100px) and (min-height: 560px) {
+  .screen-board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+}

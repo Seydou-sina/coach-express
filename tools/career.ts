@@ -12,15 +12,18 @@ import {
   clubLevel, completeCupRound, completeEuroRound, completeRound, createUserMatch, endSeason, squadOf, standings, startCareer, validLineup,
 } from '../src/core/game';
 import { answerStory, applyReward } from '../src/core/hooks';
+import { trustOf } from '../src/core/board';
 import { simulate } from '../src/core/match';
 import { objectiveStatus } from '../src/core/objectives';
 import { levelAt, ovr, slotsOf } from '../src/core/ratings';
 import { COUNTRIES, knowledgeOf, missionCost, missionRefusal, signFind, startMission } from '../src/core/scout';
-import type { BuildingKey, Game, Player, Pos, StaffKey } from '../src/core/types';
+import type { BuildingKey, Difficulty, Game, Player, Pos, StaffKey } from '../src/core/types';
 import { createWorld, DIV_NAMES, DIVISIONS, ROUNDS } from '../src/core/world';
 
 /** Nombre de saisons par carrière (SEASONS=15 npm run career pour voir plus loin). */
 const SEASONS = Number(process.env.SEASONS ?? 10);
+/** Niveau de difficulté (DIFFICULTY=facile|normal|difficile npm run career). */
+const LEVEL = (process.env.DIFFICULTY ?? 'normal') as Difficulty;
 const CAREERS = [
   { seed: 101, pick: 4 },
   { seed: 202, pick: 5 },
@@ -124,9 +127,9 @@ function playNext(g: Game): void {
 for (const c of CAREERS) {
   const g = createWorld(c.seed);
   const d4 = standings(g, DIVISIONS - 1).map((r) => r.clubId).sort((a, b) => clubLevel(g, b) - clubLevel(g, a));
-  startCareer(g, d4[c.pick]);
-  console.log(`\n=== Carrière ${c.seed} : ${g.clubs[g.userClubId].name} (Division 4, ${c.pick + 1}e club le plus fort sur 10)`);
-  console.log(' saison  division   place  pts | caisse début → fin | salaires/j  entretien/j | effectif  onze  div.moy  meilleur | objectifs | ventes forcées div. | caisse des 3 premiers rivaux | ventes / achats du joueur');
+  startCareer(g, d4[c.pick], LEVEL);
+  console.log(`\n=== [${LEVEL}] Carrière ${c.seed} : ${g.clubs[g.userClubId].name} (Division 4, ${c.pick + 1}e club le plus fort sur 10)`);
+  console.log(' saison  division   place  pts | caisse début → fin | salaires/j  entretien/j | effectif  onze  div.moy  meilleur | objectifs | ventes forcées div. | caisse des 3 premiers rivaux | ventes / achats du joueur | confiance');
   for (let s = 0; s < SEASONS; s++) {
     const div = g.clubs[g.userClubId].division;
     const cash0 = g.cash;
@@ -149,9 +152,12 @@ for (const c of CAREERS) {
       String(g.mercato.filter((m) => m.season === g.season && m.forced && g.clubs[m.from]?.division === div).length).padStart(3),
       table.filter((r) => r.clubId !== g.userClubId).slice(0, 3).map((r) => Math.round(g.clubs[r.clubId].cash ?? 0)).join(' / '),
       `${Math.round(g.mercato.filter((m) => m.season === g.season && m.from === g.userClubId).reduce((s, m) => s + m.fee, 0))} / ${Math.round(g.mercato.filter((m) => m.season === g.season && m.to === g.userClubId).reduce((s, m) => s + m.fee, 0))}`,
+      String(trustOf(g)),
     ];
     console.log(line.join(' | '));
+    const before = g.userClubId;
     endSeason(g);
+    if (g.userClubId !== before) console.log(`   → licencié : nouveau club ${g.clubs[g.userClubId].name} (${DIV_NAMES[g.clubs[g.userClubId].division]})`);
     g.clubs[g.userClubId].lineup = validLineup(g, g.clubs[g.userClubId]);
   }
   const b = g.buildings;

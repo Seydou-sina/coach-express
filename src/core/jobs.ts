@@ -8,6 +8,7 @@ import type { Game } from './types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from './world';
 import { initScouting } from './scout';
 import { initContracts } from './contracts';
+import { resetBoard } from './board';
 
 export interface JobOffer {
   clubId: number;
@@ -21,6 +22,28 @@ export interface JobOffer {
 }
 
 /** Division de chaque club la saison prochaine, d'après le classement final (montées et descentes). */
+/** Après un licenciement : un club en difficulté dans la division où l'entraîneur aurait joué la saison prochaine. */
+export function firedOffer(g: Game): JobOffer | undefined {
+  const next = nextDivisions(g);
+  const me = g.userClubId;
+  const myNext = next.get(me) ?? g.clubs[me].division;
+  const pool = [...next.entries()]
+    .filter(([id, div]) => id !== me && div === myNext)
+    .map(([id, div]) => ({ id, div, level: clubLevel(g, id) }))
+    .sort((a, b) => a.level - b.level);
+  // Pas le plus faible de tous : un des trois plus faibles, pour un vrai défi sans être hors de portée.
+  const pick = pool[Math.min(2, pool.length - 1)];
+  if (!pick) return undefined;
+  return {
+    clubId: pick.id,
+    kind: 'defi',
+    title: 'Un nouveau départ',
+    text: `${g.clubs[pick.id].name} cherche un entraîneur pour se relever en ${DIV_NAMES[pick.div]}.`,
+    nextDivision: pick.div,
+    level: pick.level,
+  };
+}
+
 export function nextDivisions(g: Game): Map<number, number> {
   const out = new Map<number, number>();
   for (let d = 0; d < DIVISIONS; d++) {
@@ -100,6 +123,8 @@ export function switchClub(g: Game, clubId: number): string {
   // Le scout du nouveau club a ses propres pays de prédilection ; les rapports de l'ancien club restent là-bas.
   initScouting(g);
   initContracts(g);
+  // Nouveau club, nouvelle direction.
+  resetBoard(g);
   g.cash = Math.round(30 * scale(g));
   g.fans = 50;
   g.legends = [];

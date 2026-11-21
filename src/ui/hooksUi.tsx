@@ -10,6 +10,7 @@ import type { Game } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
 import { Crest, ordinal, SubTabs } from './bits';
+import { boardMood, trustOf } from '../core/board';
 
 const points = (n: number): string => (n <= 1 ? `${n} point` : `${n} points`);
 const matches = (n: number): string => (n <= 1 ? `${n} match` : `${n} matchs`);
@@ -268,12 +269,21 @@ export function EuroCard() {
 const STATE_MARK = { ok: '✓', ko: '✗', pending: '•' } as const;
 const STATE_WORD = { ok: 'atteint', ko: 'manqué', pending: 'en cours' } as const;
 
-export function ObjectivesCard({ title = 'Objectifs de la direction' }: { title?: string }) {
+export function ObjectivesCard({ title = 'Objectifs de la direction', trust = false }: { title?: string; trust?: boolean }) {
   const game = useStore((s) => s.game)!;
+  const goSub = useStore((s) => s.goSub);
   if (game.objectives.length === 0) return null;
+  const t = trustOf(game);
   return (
     <section className="card">
-      <h2>{title}</h2>
+      <div className="card-head">
+        <h2>{title}</h2>
+        {trust && (
+          <button type="button" className="linklike small" onClick={() => goSub('manage', 'direction')} title="Confiance de la direction : voir Gestion › Direction">
+            Confiance <strong className={boardMood(t).cls}>{t}/100</strong>
+          </button>
+        )}
+      </div>
       <ul className="objectives">
         {game.objectives.map((o) => {
           const st = objectiveStatus(game, o);

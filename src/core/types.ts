@@ -3,10 +3,26 @@ export type Style = 'possession' | 'contre' | 'pressing';
 export type Mentality = 'defensif' | 'equilibre' | 'offensif';
 export type FormationId = '4-4-2' | '4-3-3' | '3-5-2' | '5-3-2' | '4-5-1';
 
+/** Les consignes d'équipe (voir orders.ts). */
+export interface Instructions {
+  press: 'bas' | 'normal' | 'haut';
+  line: 'basse' | 'normale' | 'haute';
+  width: 'etroit' | 'normal' | 'large';
+  passing: 'court' | 'mixte' | 'long';
+  /** Piège du hors-jeu. */
+  trap: boolean;
+}
+
 export interface Tactic {
   formation: FormationId;
   style: Style;
   mentality: Mentality;
+  /** Consignes d'équipe ; absentes = celles qui vont avec le style. */
+  orders?: Instructions;
+  /** Capitaine choisi ; absent = le joueur au meilleur mental. */
+  captain?: number;
+  /** Tireur des penaltys et des coups francs ; absent = le meilleur. */
+  taker?: number;
 }
 
 export interface Player {
@@ -31,6 +47,12 @@ export interface Player {
   rn?: number;
   /** Fois homme du match cette saison. */
   motm?: number;
+  /** Joueur du club : moral de 0 à 100 (absent = 60). */
+  morale?: number;
+  /** Joueur du club : dernier entretien individuel (saison × 100 + journée). */
+  talked?: number;
+  /** Joueur du club : promesse de temps de jeu (matchs à atteindre avant la fin de la saison indiquée). */
+  promise?: { season: number; apps: number };
   age: number;
   pos: Pos;
   /** Les 4 notes, de 1 à 99. */
@@ -141,6 +163,9 @@ export interface ScoutFind {
   left: number;
   country: string;
 }
+
+/** Niveau de difficulté, choisi au début de la carrière. */
+export type Difficulty = 'facile' | 'normal' | 'difficile';
 
 /** Un message du club, gardé dans la boîte de réception. */
 export interface InboxItem {
@@ -340,6 +365,10 @@ export interface Game {
   mercato: MercatoMove[];
   /** La boîte de réception : tous les messages du club (absente des vieilles sauvegardes). */
   inbox?: InboxItem[];
+  /** Niveau de difficulté (normal pour les vieilles sauvegardes). */
+  difficulty?: Difficulty;
+  /** La direction : sa confiance (0 à 100) et la saison de la dernière demande. */
+  board?: { trust: number; asked?: number };
   /** La Coupe d'Europe de la saison : vide si le club ne s'est pas qualifié. */
   euro: Cup;
   /** Saisons où le joueur a remporté la Coupe d'Europe. */

@@ -12,7 +12,7 @@ Jeu de manager de football, solo, dans le navigateur. Les 5 étapes du plan sont
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
 | `npm run preview` | Sert la version construite (dans `dist/`) sur http://localhost:4173, avec l'installation et le hors-connexion |
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
-| `npm run career` | Fait jouer 3 carrières de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux (quelques minutes) |
+| `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`) 3 carrières de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux (quelques minutes) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
 
 ## Sauvegardes
@@ -21,6 +21,10 @@ La partie est enregistrée automatiquement dans le navigateur où l'on joue. L'o
 d'**exporter la sauvegarde** dans un fichier `.json`, et de **reprendre une sauvegarde** depuis un fichier
 (aussi possible depuis l'écran d'accueil). Un fichier déposé dans `sauvegardes/` peut être lu avec `npm run save`.
 Ces fichiers ne sont pas enregistrés dans git.
+
+**Plusieurs carrières** : « Nouvelle carrière » (en-tête) range la carrière en cours dans « Mes carrières » au lieu de
+l'effacer. On les reprend depuis l'écran d'accueil ou Gestion › Sauvegarde (8 carrières de côté au plus, chacune dans
+son propre emplacement du navigateur ; reprendre une sauvegarde depuis un fichier range aussi la carrière en cours).
 
 ## Installer le jeu (téléphone, ordinateur)
 
@@ -45,15 +49,19 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
 - `src/core/mercato.ts` — le marché vivant : transferts entre clubs, joueurs libres, journal.
 - `src/core/development.ts` — le plan de progression : axe de travail, reconversion de poste.
 - `src/core/inbox.ts` — la boîte de réception : tous les messages du club passent par `tell()`.
+- `src/core/orders.ts` — les consignes d'équipe, leurs effets et les conseils face à l'adversaire.
+- `src/core/board.ts` et `src/core/morale.ts` — la confiance de la direction et le moral des joueurs.
 - `src/core/scout.ts` — le scout : les 12 pays, les missions, les rapports.
 - `src/core/jobs.ts` — les offres d'emploi de fin de saison et le changement de club.
 - `src/core/hooks.ts` — le rival, les supporters, les cartes de récompense, les petites histoires, les records et les trophées.
 - `src/ui/` — les écrans React. `tips.tsx` contient les conseils du guide des premiers pas. `Pitch2D.tsx` dessine le terrain animé, `sfx.ts` fabrique les sons.
-- `src/store.ts` — l'état du jeu et sa sauvegarde dans le navigateur.
+- `src/store.ts` — l'état du jeu et sa sauvegarde dans le navigateur. `src/careers.ts` range les autres carrières.
 - `tools/balance.ts` — l'outil d'équilibrage. Les réglages du moteur sont dans `TUNE` (`src/core/match.ts`).
 
 ## Ce que contient le jeu
 
+- 3 niveaux de difficulté, choisis au début de la carrière : facile (caisse 80 k€, recettes +20 %, adversaires −4 %),
+  normal, difficile (caisse 35 k€, recettes −15 %, adversaires +4 %). Rappelés dans Gestion › Sauvegarde.
 - 4 divisions de 10 clubs inventés, 18 joueurs par club au départ, 4 notes par joueur. Ton effectif peut monter à 30.
 - Feuille de match : 11 titulaires et 7 remplaçants au plus ; les autres joueurs sont en réserve.
 - Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre médical, Centre de formation, Sauvegarde), Marché (Acheter, Libres,
@@ -77,6 +85,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   rouge direct = 2. Les blessés et suspendus ne peuvent pas être alignés ; le kiné réduit blessures et absences.
 - Sons fabriqués par le navigateur (sifflet, frappe, foule), avec un bouton pour les couper.
 - 5 formations, 3 styles qui se battent comme pierre-feuille-ciseaux, 3 états d'esprit.
+- Consignes d'équipe (Équipe › Consignes, et pendant le match) : pressing, hauteur de la défense, largeur, jeu court ou
+  long, piège du hors-jeu. Chaque consigne a un prix et un contre (jeu long contre un pressing haut, jeu large contre un
+  bloc bas, prudence face à des attaquants plus rapides). Capitaine (maîtrise, moins de cartons) et tireur désigné.
+  Rapport sur le prochain adversaire avec les conseils de l'adjoint, à appliquer d'un clic. Les clubs de l'ordinateur
+  ont des consignes qui suivent leur style.
 - 5 changements par match ; les joueurs se fatiguent.
 - Saison de 18 journées, 2 montées et 2 descentes, vieillissement des joueurs entre deux saisons.
 - Progression après chaque match : les joueurs qui ont une marge gagnent des points, affichés dans le bilan de la journée.
@@ -121,6 +134,13 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   potentiel est juste (sinon, gare aux fausses pépites). Chaque mission lui apprend le pays. Un joueur du rapport
   signe ailleurs au bout de 3 journées.
 - Coupe d'Europe : les 2 premiers de Division 1 affrontent la saison suivante 15 grands clubs étrangers (4 tours, grosses primes).
+- Direction (Gestion › Direction) : sa confiance (0 à 100) bouge à chaque match et avec le bilan de fin de saison
+  (objectifs, titre, montée, descente). Ultimatum à la trêve sous 35 ; sous 25 après le bilan, l'entraîneur est remercié
+  et repart dans un club en difficulté de la même division. Une demande par saison : budget de transferts ou
+  agrandissement du stade, acceptée si la confiance est assez haute.
+- Moral des joueurs (0 à 100) : victoires, temps de jeu et homme du match le font monter, la tribune pour un bon joueur
+  le fait baisser. En match, il vaut jusqu'à +2 ou −3 points de niveau. Entretien individuel depuis la fiche joueur
+  (toutes les 3 journées) ; promesse de temps de jeu lors d'une prolongation (−10 % sur la demande), à tenir.
 - Objectifs de la direction : 3 ou 4 par saison (place visée, parcours en coupe, défi du club), chacun récompensé.
 - Riposte des grands clubs : dès que tu es au niveau du meilleur rival de Division 1, les 3 meilleurs clubs recrutent
   des stars de ton niveau (3, 2 et 2), payées par de nouveaux investisseurs ; à la trêve, si tu mènes, les deux premiers

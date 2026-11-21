@@ -54,7 +54,8 @@ function freeKick(m: MatchState, side: 0 | 1, pm: PlayerMap): FreeKick {
   const field = t.on.map((id, i) => ({ p: pm.get(id)!, slot: slots[i] })).filter((x) => x.p && x.slot !== 'G');
   const keeper = powers(m, side === 0 ? 1 : 0, pm).gk;
 
-  const striker = [...field].sort((a, b) => b.p.att - a.p.att)[0].p;
+  const chosen = field.find((x) => x.p.id === t.tactic.taker);
+  const striker = chosen ? chosen.p : [...field].sort((a, b) => b.p.att - a.p.att)[0].p;
   const others = field.filter((x) => x.p.id !== striker.id);
   const target = [...others].sort((a, b) => b.p.phy - a.p.phy)[0].p;
   const crosser =
