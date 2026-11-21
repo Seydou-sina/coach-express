@@ -385,10 +385,29 @@ code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-si
 
 /* Message du club : une bulle en bas de l'écran. */
 .toast {
-  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 20;
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 20; overflow: hidden;
   width: min(680px, calc(100% - 32px)); display: flex; gap: 12px; align-items: center; justify-content: space-between;
-  background: #2a2410; border: 1px solid var(--warn); border-radius: 12px; padding: 10px 14px; box-shadow: 0 8px 30px #000a;
-  animation: pop 220ms ease-out;
+  background: #2a2410; border: 1px solid var(--warn); border-radius: 12px; padding: 10px 14px 12px; box-shadow: 0 8px 30px #000a;
+  animation: toast-in 220ms ease-out;
+}
+.toast p { margin: 0; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* La barre du temps qui reste : elle se vide, puis la bulle disparaît. */
+.toast-timer {
+  position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--warn); opacity: 0.7;
+  transform-origin: left; animation-name: toast-timer; animation-timing-function: linear; animation-fill-mode: forwards;
+}
+.toast.is-paused .toast-timer { animation-play-state: paused; opacity: 0.35; }
+@keyframes toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.toast-close {
+  width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; border: 1px solid #ffffff22;
+  background: transparent; color: var(--text); font-size: 1.2rem; line-height: 1; cursor: pointer;
+}
+.toast-close:hover { border-color: var(--warn); color: var(--warn); }
+.toast-close:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: none; }
+  .toast-timer { animation-name: none; }
 }
 
 .verdict { font-size: 1.8rem; margin: 0; }
@@ -864,7 +883,7 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 .kind-transferts { color: #7cc4ff; }
 .kind-argent { color: var(--warn); }
 .kind-competitions { color: var(--accent); }
-.toast-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.toast-actions { display: flex; flex-direction: row; align-items: center; gap: 10px; flex: none; }
 @media (max-width: 700px) {
   .inbox-item { grid-template-columns: 1fr; gap: 2px; }
   .toast-actions { flex-direction: row; align-items: center; justify-content: space-between; }

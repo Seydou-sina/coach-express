@@ -78,6 +78,9 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   ceux des bases seulement pendant la première saison). On peut les masquer ou les revoir dans Gestion › Sauvegarde.
 - Boîte de réception (bouton Messages de l'en-tête, avec le nombre de messages non lus) : chaque message du club
   (transferts, blessures, contrats, primes, coupes, trophées) y est gardé, rangé par journée et filtrable par sujet.
+- Bulle de message : elle disparaît toute seule après 4 à 10 secondes selon la longueur du texte (une barre montre le
+  temps qui reste), attend tant que la souris est dessus ou qu'un de ses boutons a le focus, et se ferme aussi par la
+  croix. Le message reste dans la boîte de réception.
 - Informations à la demande : fiche joueur complète au clic sur un nom, détails repliables (recettes, règles),
   tableaux filtrés (feuille de match, réserve, tous).
 - Analyse : buts attendus (xG) de chaque tir, étalonnés sur les vrais buts (affichés en direct pendant le match) ;
