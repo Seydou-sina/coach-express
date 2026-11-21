@@ -363,3 +363,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .cup-all summary:hover { color: var(--text); }
 @media (min-width: 720px) { .staff { grid-template-columns: repeat(3, 1fr); } .staff .building { border-bottom: 0; padding-bottom: 0; } }
 @media (max-width: 480px) { .fx-cup { width: 6.5em; } }
+
+/* Sauvegarde */
+.save-msg { margin-top: 12px; font-weight: 600; }
+code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-size: 0.9em; }

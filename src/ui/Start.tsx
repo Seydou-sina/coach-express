@@ -3,7 +3,9 @@ import { autoLineup, levelAt, slotsOf, STYLE_LABEL } from '../core/ratings';
 import type { Game } from '../core/types';
 import { DIVISIONS } from '../core/world';
 import { useStore } from '../store';
+import { useState } from 'react';
 import { Crest } from './bits';
+import { ImportButton } from './SaveCard';
 
 /** Niveau moyen du meilleur onze d'un club. */
 function clubLevel(g: Game, clubId: number): number {
@@ -19,6 +21,7 @@ export function Start() {
   const game = useStore((s) => s.game);
   const startCareer = useStore((s) => s.startCareer);
   const chooseClub = useStore((s) => s.chooseClub);
+  const [importMsg, setImportMsg] = useState<string | null>(null);
 
   if (!game) {
     return (
@@ -30,9 +33,17 @@ export function Start() {
             Prends un petit club de Division 4 et mène-le jusqu'au sommet. Un match dure deux minutes, une saison une
             petite heure.
           </p>
-          <button type="button" className="btn btn-primary btn-big" onClick={startCareer}>
-            Commencer une carrière
-          </button>
+          <div className="actions">
+            <button type="button" className="btn btn-primary btn-big" onClick={startCareer}>
+              Commencer une carrière
+            </button>
+            <ImportButton label="Reprendre une sauvegarde" onDone={(text, ok) => setImportMsg(ok ? null : text)} />
+          </div>
+          {importMsg && (
+            <p className="save-msg money-bad" role="alert">
+              {importMsg}
+            </p>
+          )}
         </div>
       </main>
     );

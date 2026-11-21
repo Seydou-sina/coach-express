@@ -1,0 +1,118 @@
+// Fichier de sauvegarde : le format partagé par le jeu (export, import) et par tools/save-report.ts.
+// Aucun accès au navigateur ici : on ne fait que fabriquer et relire le contenu du fichier.
+
+import { emptyCup } from './cup';
+import { initCareer } from './economy';
+import { initHooks } from './hooks';
+import type { Game } from './types';
+
+/** Version actuelle de la sauvegarde. À augmenter, avec une étape dans migrate(), dès que Game change. */
+export const SAVE_VERSION = 4;
+export const SAVE_APP = 'coach-express';
+
+export interface SaveState {
+  game: Game | null;
+  sound?: boolean;
+}
+
+export interface SaveFile {
+  app: typeof SAVE_APP;
+  version: number;
+  exportedAt: string;
+  state: SaveState;
+}
+
+/** Un fichier qui n'est pas une sauvegarde lisible. Le message s'adresse au joueur. */
+export class SaveError extends Error {}
+
+/** Complète une sauvegarde faite avec une ancienne version du jeu. */
+export function migrate(state: unknown, version: number): unknown {
+  const s = state as { game?: Game | null };
+  if (version < 2 && s?.game) {
+    // Sauvegarde d'avant la caisse, le marché et les bâtiments.
+    const g = s.game;
+    g.market = [];
+    g.youth = [];
+    g.offer = null;
+    g.report = null;
+    g.notice = null;
+    g.cash = 0;
+    g.buildings = { stade: 1, entrainement: 1, formation: 1 };
+    if (g.userClubId >= 0) initCareer(g, g.userClubId);
+  }
+  if (version < 3 && s?.game) {
+    // Sauvegarde d'avant le rival, les supporters, les récompenses et les trophées.
+    initHooks(s.game);
+  }
+  if (version < 4 && s?.game) {
+    // Sauvegarde d'avant la coupe et le staff : la coupe commencera à la saison suivante.
+    const g = s.game;
+    g.version = 4;
+    g.cup = emptyCup();
+    g.cupWins = [];
+    g.staff = { adjoint: 0, recruteur: 0, kine: 0 };
+  }
+  return s;
+}
+
+export function toSaveFile(state: SaveState, now = new Date()): SaveFile {
+  return { app: SAVE_APP, version: SAVE_VERSION, exportedAt: now.toISOString(), state };
+}
+
+/** Nom de fichier lisible : club, saison et journée. */
+export function saveFileName(game: Game | null): string {
+  if (!game || game.userClubId < 0) return `${SAVE_APP}.json`;
+  const club = game.clubs[game.userClubId].name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .toLowerCase();
+  return `${SAVE_APP}-${club}-saison${game.season}-journee${Math.min(game.round + 1, 18)}.json`;
+}
+
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+function looksLikeGame(g: unknown): g is Game {
+  return (
+    isObject(g) &&
+    Array.isArray(g.clubs) &&
+    g.clubs.length > 0 &&
+    Array.isArray(g.players) &&
+    Array.isArray(g.fixtures) &&
+    typeof g.season === 'number' &&
+    typeof g.round === 'number' &&
+    typeof g.userClubId === 'number'
+  );
+}
+
+/**
+ * Relit un fichier de sauvegarde et le met à niveau.
+ * Accepte aussi le contenu brut du stockage du navigateur ({ state, version }), au même format.
+ */
+export function readSaveFile(text: string): { game: Game; sound: boolean; version: number } {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new SaveError("Ce fichier n'est pas une sauvegarde de Coach Express. Choisis le fichier .json créé par le bouton « Exporter la sauvegarde ».");
+  }
+  if (!isObject(data) || !isObject(data.state) || (data.app !== undefined && data.app !== SAVE_APP)) {
+    throw new SaveError("Ce fichier n'est pas une sauvegarde de Coach Express. Choisis le fichier .json créé par le bouton « Exporter la sauvegarde ».");
+  }
+  const version = typeof data.version === 'number' ? data.version : 1;
+  if (version > SAVE_VERSION) {
+    throw new SaveError('Cette sauvegarde vient d’une version plus récente du jeu. Mets le jeu à jour, puis réessaie.');
+  }
+  if (data.state.game === null || data.state.game === undefined) {
+    throw new SaveError('Cette sauvegarde ne contient pas de carrière en cours. Exporte-la après avoir choisi ton club.');
+  }
+  if (!looksLikeGame(data.state.game)) {
+    throw new SaveError('Cette sauvegarde est incomplète ou abîmée : elle ne peut pas être reprise.');
+  }
+  const state = migrate(structuredClone(data.state), version) as SaveState;
+  if (!looksLikeGame(state.game)) {
+    throw new SaveError('Cette sauvegarde est incomplète ou abîmée : elle ne peut pas être reprise.');
+  }
+  return { game: state.game, sound: state.sound !== false, version };
+}

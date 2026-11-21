@@ -5,6 +5,7 @@ import {
 } from './economy';
 import { answerStory, applyReward, BADGES, hooksAfterRound, pickRival } from './hooks';
 import { CUP_AT, CUP_PRIZE, CUP_ROUNDS, cupDue, cupStatus, tieWinner, userCupTie } from './cup';
+import { readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './saveFile';
 import { completeCupRound, nextUserMatch, completeRound, createUserMatch, endSeason, playerMap, squadOf, standings, startCareer, teamInit, validLineup } from './game';
 import { createMatch, MAX_SUBS, powers, simulate, stepMinute, substitute } from './match';
 import { applyChoice, LATE_MINUTE, nextMoment } from './moments';
@@ -582,5 +583,57 @@ describe('staff', () => {
     expect(g.market.every((l) => l.player.hidden === undefined)).toBe(true);
     const sum = (x: typeof g) => x.market.reduce((s, l) => s + l.price, 0);
     expect(sum(g)).toBeLessThan(sum(without));
+  });
+});
+
+describe('fichier de sauvegarde', () => {
+  const played = () => {
+    const g = createWorld(31);
+    startCareer(g, 34);
+    completeRound(g);
+    completeRound(g);
+    return g;
+  };
+
+  it("se relit à l'identique après un export", () => {
+    const g = played();
+    const text = JSON.stringify(toSaveFile({ game: g, sound: false }));
+    const back = readSaveFile(text);
+    expect(back.game).toEqual(g);
+    expect(back.sound).toBe(false);
+    expect(back.version).toBe(SAVE_VERSION);
+  });
+
+  it('accepte le contenu brut du stockage du navigateur', () => {
+    const g = played();
+    expect(readSaveFile(JSON.stringify({ state: { game: g, sound: true }, version: SAVE_VERSION })).game).toEqual(g);
+  });
+
+  it('met à niveau une sauvegarde de la première version', () => {
+    const g = played() as unknown as Record<string, unknown>;
+    const later = ['cash', 'buildings', 'market', 'youth', 'offer', 'report', 'notice', 'rivalId', 'fans', 'rewards', 'story',
+      'nextBoost', 'legends', 'records', 'badges', 'cup', 'cupWins', 'staff'];
+    for (const k of later) delete g[k];
+    const back = readSaveFile(JSON.stringify({ state: { game: g }, version: 1 }));
+    expect(back.game.cash).toBe(START_CASH);
+    expect(back.game.staff).toEqual({ adjoint: 0, recruteur: 0, kine: 0 });
+    expect(back.game.cup.rounds).toEqual([]);
+    expect(back.game.clubs[back.game.rivalId].division).toBe(back.game.clubs[34].division);
+    // La partie reprise se joue normalement.
+    completeRound(back.game);
+    expect(back.game.round).toBe(3);
+  });
+
+  it("refuse proprement ce qui n'est pas une sauvegarde", () => {
+    const bad = ['pas du json', '[]', '{"state":{}}', '{"app":"autre","state":{"game":{}}}', '{"state":{"game":{"clubs":[]}}}',
+      '{"state":{"game":null},"version":4}'];
+    for (const text of bad) expect(() => readSaveFile(text)).toThrow(SaveError);
+    expect(() => readSaveFile(JSON.stringify({ state: { game: played() }, version: SAVE_VERSION + 1 }))).toThrow(/plus récente/);
+  });
+
+  it('donne un nom de fichier lisible', () => {
+    const g = played();
+    g.clubs[34].name = 'Étoile Saint-Aldric';
+    expect(saveFileName(g)).toBe('coach-express-etoile-saint-aldric-saison1-journee3.json');
   });
 });

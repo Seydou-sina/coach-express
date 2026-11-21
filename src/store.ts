@@ -1,11 +1,11 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { emptyCup } from './core/cup';
-import { answerOffer, buyListing, hireStaff, initCareer, sellNow, signYouth, upgradeBuilding } from './core/economy';
+import { answerOffer, buyListing, hireStaff, sellNow, signYouth, upgradeBuilding } from './core/economy';
 import { completeCupRound, completeRound, endSeason, squadOf, startCareer, validLineup, type UserFixture } from './core/game';
-import { answerStory, applyReward, initHooks, refreshBadges } from './core/hooks';
+import { answerStory, applyReward, refreshBadges } from './core/hooks';
 import type { MatchResult } from './core/match';
 import { autoLineup } from './core/ratings';
+import { migrate, readSaveFile, SAVE_VERSION, saveFileName, toSaveFile } from './core/saveFile';
 import type { BuildingKey, Game, StaffKey, Tactic } from './core/types';
 import { createWorld, ROUNDS } from './core/world';
 
@@ -35,37 +35,11 @@ interface Store {
   dismissNotice: () => void;
   pickReward: (index: number) => void;
   answerStory: (choice: 'a' | 'b') => void;
+  /** Le contenu du fichier à télécharger et son nom. */
+  exportSave: () => { name: string; text: string };
+  /** Remplace la partie en cours par celle du fichier. Lève une SaveError si le fichier est illisible. */
+  importSave: (text: string) => void;
   quit: () => void;
-}
-
-/** Complète une sauvegarde faite avant l'arrivée de la caisse, du marché et des bâtiments. */
-function migrate(state: unknown, version: number): unknown {
-  const s = state as { game?: Game | null };
-  if (version < 2 && s?.game) {
-    const g = s.game;
-    g.market = [];
-    g.youth = [];
-    g.offer = null;
-    g.report = null;
-    g.notice = null;
-    g.cash = 0;
-    g.buildings = { stade: 1, entrainement: 1, formation: 1 };
-    if (g.userClubId >= 0) initCareer(g, g.userClubId);
-  }
-  if (version < 3 && s?.game) {
-    // Sauvegarde d'avant le rival, les supporters, les récompenses et les trophées.
-    const g = s.game;
-    initHooks(g);
-  }
-  if (version < 4 && s?.game) {
-    // Sauvegarde d'avant la coupe et le staff : la coupe commencera à la saison suivante.
-    const g = s.game;
-    g.version = 4;
-    g.cup = emptyCup();
-    g.cupWins = [];
-    g.staff = { adjoint: 0, recruteur: 0, kine: 0 };
-  }
-  return s;
 }
 
 export const useStore = create<Store>()(
@@ -143,9 +117,19 @@ export const useStore = create<Store>()(
           }),
         hire: (key) => update((g) => void hireStaff(g, key)),
         dismissNotice: () => update((g) => void (g.notice = null)),
+        exportSave: () => {
+          const { game, sound } = get();
+          return { name: saveFileName(game), text: JSON.stringify(toSaveFile({ game, sound }), null, 1) };
+        },
+        importSave: (text) => {
+          const { game, sound } = readSaveFile(text);
+          // Le jeu revient sur l'écran du club : le message de réussite s'y affiche.
+          if (game.userClubId >= 0) game.notice = 'Partie reprise depuis ton fichier de sauvegarde.';
+          set({ game, sound, screen: 'club' });
+        },
         quit: () => set({ game: null, screen: 'club' }),
       };
     },
-    { name: 'coach-express-sauvegarde', version: 4, migrate, partialize: (s) => ({ game: s.game, sound: s.sound }) },
+    { name: 'coach-express-sauvegarde', version: SAVE_VERSION, migrate, partialize: (s) => ({ game: s.game, sound: s.sound }) },
   ),
 );

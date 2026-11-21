@@ -10,6 +10,14 @@ Jeu de manager de football, solo, dans le navigateur. Les 5 étapes du plan sont
 | `npm test` | Lance les tests du cœur du jeu |
 | `npm run balance` | Simule plus de 10 000 matchs et compare avec le vrai football (quelques minutes) |
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
+| `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
+
+## Sauvegardes
+
+La partie est enregistrée automatiquement dans le navigateur où l'on joue. L'onglet Gestion permet aussi
+d'**exporter la sauvegarde** dans un fichier `.json`, et de **reprendre une sauvegarde** depuis un fichier
+(aussi possible depuis l'écran d'accueil). Un fichier déposé dans `sauvegardes/` peut être lu avec `npm run save`.
+Ces fichiers ne sont pas enregistrés dans git.
 
 ## Organisation
 

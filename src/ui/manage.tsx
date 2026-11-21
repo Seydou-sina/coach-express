@@ -9,6 +9,7 @@ import { levelAt, ovr, POS_LABEL, slotsOf, stars } from '../core/ratings';
 import type { Game, Player, Pos, StatKey } from '../core/types';
 import { useStore } from '../store';
 import { Stars } from './bits';
+import { SaveCard } from './SaveCard';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
@@ -423,6 +424,7 @@ export function ManageScreen() {
           </ul>
         )}
       </section>
+      <SaveCard />
     </div>
   );
 }
