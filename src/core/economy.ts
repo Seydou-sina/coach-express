@@ -7,7 +7,7 @@ import type { BuildingKey, Difficulty, Fixture, Game, Player, Pos, StaffKey, Sta
 import { DIV_BASE, makePlayer } from './world';
 import { initScouting } from './scout';
 import { initContracts, signOn } from './contracts';
-import { buyerNear, initClubCash, initFreeAgents, sellToAi, spendable } from './mercato';
+import { buyerNear, initClubCash, initFreeAgents, SELL_ON_DISCOUNT, SELL_ON_PCT, sellToAi, spendable } from './mercato';
 import { pickStat } from './development';
 import { tell } from './inbox';
 import { gateFactor, loanPayment, seatUpkeep, startWorks, worksAfterRound } from './stadium';
@@ -352,6 +352,9 @@ export function signYouth(g: Game, index: number): boolean {
  * Vente immédiate : le joueur part tout de suite, mais à 60 % de sa valeur. Le marché sature : au-delà de 2 ventes immédiates
  * dans la même période de mercato, chaque vente fait baisser de 20 % le prix des suivantes (on ne brade pas dix joueurs au même prix).
  */
+/** Le prix d'une offre acceptée avec un pourcentage à la revente. */
+export const sellOnAmount = (amount: number): number => Math.round(amount * (1 - SELL_ON_DISCOUNT));
+
 export const QUICK_DECAY = 0.8;
 const saleWindow = (g: Game): string => `${g.season}-${g.round < 8 ? 'ete' : g.round <= 10 ? 'hiver' : 'fin'}`;
 /** Nombre de ventes immédiates déjà faites pendant cette période de mercato. */
@@ -377,7 +380,7 @@ export function sellNow(g: Game, playerId: number): boolean {
   return true;
 }
 
-export function answerOffer(g: Game, answer: 'accept' | 'refuse' | 'counter'): boolean {
+export function answerOffer(g: Game, answer: 'accept' | 'refuse' | 'counter', sellOn = false): boolean {
   const o = g.offer;
   if (!o) return false;
   const p = g.players.find((x) => x.id === o.playerId);
@@ -388,10 +391,13 @@ export function answerOffer(g: Game, answer: 'accept' | 'refuse' | 'counter'): b
   }
   if (answer === 'accept') {
     if (squad(g).length <= SQUAD_MIN) return false;
-    g.cash = round1(g.cash + o.amount);
-    tell(g, `${p.first} ${p.last} rejoint ${bidder} pour ${fmtMoney(o.amount)}.`);
+    // Garder 20 % de la prochaine revente : le club paie 10 % de moins.
+    const amount = sellOn ? sellOnAmount(o.amount) : o.amount;
+    g.cash = round1(g.cash + amount);
+    if (sellOn) p.sellOn = { clubId: g.userClubId, pct: SELL_ON_PCT };
+    tell(g, `${p.first} ${p.last} rejoint ${bidder} pour ${fmtMoney(amount)}${sellOn ? ` (tu gardes ${Math.round(SELL_ON_PCT * 100)} % de sa prochaine revente)` : ''}.`);
     removePlayer(g, p.id);
-    sellToAi(g, p, o.clubId, o.amount);
+    sellToAi(g, p, o.clubId, amount);
     g.offer = null;
     return true;
   }

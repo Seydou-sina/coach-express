@@ -18,6 +18,7 @@ import { talkTo } from './core/morale';
 import { borrowListing, exerciseOption, lendPlayer } from './core/transfers';
 import { borrow, repayLoan, startWorks, type WorksKind } from './core/stadium';
 import { acceptNational, playNations, setNationalPicks } from './core/coach';
+import { proposeSwap } from './core/swaps';
 import { isStarted, listCareers, newCareerId, removeCareer, storeCareer, takeCareer, type CareerMeta } from './careers';
 import { createWorld, ROUNDS } from './core/world';
 
@@ -63,7 +64,13 @@ interface Store {
   exerciseOption: (playerId: number) => void;
   signYouth: (index: number) => void;
   sell: (playerId: number) => void;
-  answerOffer: (answer: 'accept' | 'refuse' | 'counter') => void;
+  answerOffer: (answer: 'accept' | 'refuse' | 'counter', sellOn?: boolean) => void;
+  /** Échange un de tes joueurs contre celui d'un autre club, aux conditions du club. */
+  swap: (theirId: number, myId: number, sellOn: boolean) => void;
+  /** Le joueur visé par la fenêtre d'échange (null : fermée). */
+  swapTarget: number | null;
+  openSwap: (playerId: number) => void;
+  closeSwap: () => void;
   upgrade: (key: BuildingKey) => void;
   hire: (key: StaffKey) => void;
   /** Soigne un blessé au centre médical : un match d'absence en moins. */
@@ -229,7 +236,11 @@ export const useStore = create<Store>()(
             refreshBadges(g);
           }),
         sell: (playerId) => update((g) => void sellNow(g, playerId)),
-        answerOffer: (answer) => update((g) => void answerOffer(g, answer)),
+        answerOffer: (answer, sellOn) => update((g) => void answerOffer(g, answer, sellOn)),
+        swap: (theirId, myId, sellOn) => update((g) => void proposeSwap(g, theirId, myId, sellOn)),
+        swapTarget: null,
+        openSwap: (playerId) => set({ swapTarget: playerId, sheet: null }),
+        closeSwap: () => set({ swapTarget: null }),
         upgrade: (key) =>
           update((g) => {
             upgradeBuilding(g, key);

@@ -10,7 +10,7 @@ import { DIV_BASE, DIVISIONS, makePlayer } from './world';
 import { signOn } from './contracts';
 import { isWindowOpen } from './transfers';
 import { clauseRaids } from './perks';
-import { note } from './inbox';
+import { note, tell } from './inbox';
 
 /** Le club d'arrivée ou de départ dans le journal : un club, un joueur libre, ou l'étranger. */
 export const FREE = -1;
@@ -62,7 +62,7 @@ export const budgets = (g: Game, division: number): { clubId: number; cash: numb
     .sort((a, b) => b.cash - a.cash);
 
 /** Un joueur qui quitte un club n'emporte ni contrat, ni forme du moment, ni sanctions. */
-function strip(p: Player): Player {
+export function strip(p: Player): Player {
   const out = { ...p };
   for (const k of ['contract', 'wage', 'talks', 'fire', 'out', 'banned', 'yellows', 'focus', 'retrain', 'bonus', 'clause', 'promise', 'morale', 'talked'] as const) delete out[k];
   return out;
@@ -71,7 +71,40 @@ function strip(p: Player): Player {
 export function logMove(g: Game, p: Player, from: number, to: number, fee: number, extra: Partial<MercatoMove> = {}): void {
   g.mercato.push({ season: g.season, round: g.round, name: `${p.first} ${p.last}`, pos: p.pos, level: ovr(p), from, to, fee, ...extra });
   if (g.mercato.length > LOG_MAX) g.mercato.splice(0, g.mercato.length - LOG_MAX);
+  if (p.sellOn) paySellOn(g, p, from, to, fee);
 }
+
+// ---------- Pourcentage à la revente ----------
+
+/** En vendant, tu peux garder 20 % de la prochaine revente du joueur ; l'acheteur paie alors 10 % de moins. */
+export const SELL_ON_PCT = 0.2;
+export const SELL_ON_DISCOUNT = 0.1;
+
+/**
+ * Le joueur change de club : si un autre club le revend contre de l'argent, le bénéficiaire touche sa part (une seule fois).
+ * Le pourcentage disparaît aussi si le joueur revient chez le bénéficiaire ou part libre.
+ */
+function paySellOn(g: Game, p: Player, from: number, to: number, fee: number): void {
+  const s = p.sellOn!;
+  if (from === s.clubId) return;
+  if (to === s.clubId || to === FREE) {
+    delete p.sellOn;
+    return;
+  }
+  if (from < 0 || fee <= 0) return;
+  delete p.sellOn;
+  const share = round1(fee * s.pct);
+  if (s.clubId === g.userClubId) {
+    g.cash = round1(g.cash + share);
+    tell(g, `${g.clubs[from]?.name ?? 'Son club'} revend ${p.first} ${p.last} : ton pourcentage à la revente (${Math.round(s.pct * 100)} %) te rapporte ${Math.round(share)} k€.`);
+  } else {
+    const c = g.clubs[s.clubId];
+    if (c && c.cash !== undefined) c.cash = round1(c.cash + share);
+  }
+}
+
+/** Tes joueurs partis ailleurs, sur lesquels tu touches un pourcentage à la revente. */
+export const sellOnPlayers = (g: Game): Player[] => g.players.filter((p) => p.sellOn?.clubId === g.userClubId && p.clubId !== g.userClubId);
 
 /** Le titulaire le plus faible d'un club à un poste (sinon son plus faible joueur à ce poste). */
 function weakestAt(g: Game, clubId: number, pos: Player['pos'], except?: number): Player | null {

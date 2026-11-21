@@ -134,10 +134,11 @@ export function MercatoPage({ game }: { game: Game }) {
                       {m.scout && <span className="tag tag-mid">repéré par ton scout</span>}
                       {m.forced && <span className="tag tag-bad" title="Le club vendeur avait la caisse dans le rouge">vente forcée</span>}
                       {m.loan && <span className="tag tag-mid">prêt</span>}
+                      {m.swap && <span className="tag tag-mid">échange</span>}
                     </td>
                     <td>{place(m.from)}</td>
                     <td>{place(m.to)}</td>
-                    <td className="num">{m.fee > 0 ? fmtMoney(m.fee) : <span className="muted">libre</span>}</td>
+                    <td className="num">{m.fee > 0 ? fmtMoney(m.fee) : <span className="muted">{m.swap ? 'échange' : 'libre'}</span>}</td>
                   </tr>
                 ))}
               </tbody>

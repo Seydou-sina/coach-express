@@ -16,6 +16,7 @@ import { WINTER_ROUND } from './core/hooks';
 import { InstallButton } from './ui/InstallCard';
 import { InboxButton, InboxDialog } from './ui/Inbox';
 import { CoachTip } from './ui/tips';
+import { SwapDialog } from './ui/swaps';
 
 const TABS: { id: Screen; label: string }[] = [
   { id: 'club', label: 'Club' },
@@ -123,6 +124,7 @@ export default function App() {
       <CoachTip />
       <InboxDialog />
       <PlayerSheet />
+      <SwapDialog />
     </div>
   );
 }

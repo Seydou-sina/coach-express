@@ -14,6 +14,8 @@ import { freeBonus } from '../core/mercato';
 import { STAT_LABEL } from '../core/development';
 import { SeasonRating } from './bits';
 import { canTalk, moraleOf, moraleWord } from '../core/morale';
+import { isWindowOpen } from '../core/transfers';
+import { DIVISIONS } from '../core/world';
 
 type Found = { p: Player; where: 'mine' | 'market' | 'youth' | 'scout' | 'free' | 'other'; price?: number };
 
@@ -37,6 +39,7 @@ export function PlayerSheet() {
   const id = useStore((s) => s.sheet);
   const close = useStore((s) => s.closeSheet);
   const talk = useStore((s) => s.talk);
+  const openSwap = useStore((s) => s.openSwap);
   const ref = useRef<HTMLDialogElement>(null);
   const found = game && id !== null ? findPlayer(game, id) : null;
 
@@ -192,7 +195,15 @@ export function PlayerSheet() {
               </div>
             )}
           </dl>
+          {game && found.p.sellOn?.clubId === game.userClubId && found.p.clubId !== game.userClubId && (
+            <p className="small money-good">Tu touches {Math.round(found.p.sellOn.pct * 100)} % du prix si {game.clubs[found.p.clubId]?.name ?? 'son club'} le revend.</p>
+          )}
           <div className="actions">
+            {found.where === 'other' && game && game.userClubId >= 0 && game.clubs[found.p.clubId]?.division < DIVISIONS && !found.p.loanOut && !found.p.loanIn && (
+              <button type="button" className="btn" disabled={!isWindowOpen(game)} onClick={() => openSwap(found.p.id)} title={isWindowOpen(game) ? undefined : 'Les échanges se font pendant le mercato'}>
+                Proposer un échange
+              </button>
+            )}
             {found.where === 'mine' && game && (
               <button type="button" className="btn" disabled={!canTalk(game, found.p)} onClick={() => talk(found.p.id)} title={canTalk(game, found.p) ? undefined : 'Un entretien toutes les 3 journées au plus'}>
                 Parler avec lui

@@ -66,6 +66,8 @@ export interface Player {
   bonus?: { kind: 'but' | 'cleansheet' | 'victoire'; amount: number };
   /** Joueur du club : clause libératoire. Un club qui la paie emmène le joueur, même contre ton avis. */
   clause?: number;
+  /** Pourcentage à la revente : le club bénéficiaire touche cette part du prix quand le joueur est revendu. */
+  sellOn?: { clubId: number; pct: number };
   age: number;
   pos: Pos;
   /** Les 4 notes, de 1 à 99. */
@@ -219,6 +221,8 @@ export interface MercatoMove {
   forced?: boolean;
   /** Un prêt (et non un transfert). */
   loan?: boolean;
+  /** Un échange de joueurs. */
+  swap?: boolean;
 }
 
 export interface Scouting {

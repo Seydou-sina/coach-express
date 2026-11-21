@@ -39,8 +39,9 @@ import { bonusAmount } from './contracts';
 import type { MatchResult } from './match';
 import { borrowListing, debtPayments, endLoans, exerciseOption, isWindowOpen, lendPlayer, loanDestination, loanedIn, loanedOut, splitPlan, windowText } from './transfers';
 import { seasonOutcome } from './game';
-import { ABROAD, budgets, cashOf, FREE, freeBonus, freeWage, mercatoAfterRound, signFree, spendable } from './mercato';
-import { QUICK_DECAY, quickSaleBuyer, quickSalesDone } from './economy';
+import { ABROAD, budgets, cashOf, FREE, freeBonus, freeWage, logMove, mercatoAfterRound, SELL_ON_DISCOUNT, SELL_ON_PCT, sellOnPlayers, signFree, spendable } from './mercato';
+import { askValue, BENCH_FACTOR, isKeyPlayer, KEY_PREMIUM, offerValue, proposeSwap, SURPLUS_SHARE, SWAP_MARGIN, swapTargets, swapTerms, wouldPlay } from './swaps';
+import { QUICK_DECAY, quickSaleBuyer, quickSalesDone, sellOnAmount } from './economy';
 import { canRetrain, developmentAfterRound, levelIfRetrained, retrainRounds, setFocus, startRetrain, stopRetrain } from './development';
 import { COUNTRIES, knowledgeOf, maxMissions, missionCost, scoutPlayer, signFind, startMission } from './scout';
 
@@ -2168,5 +2169,109 @@ describe("la carrière de l'entraîneur", () => {
     note(g, 'Actualité : test.');
     expect(g.notice).toBeNull();
     expect(g.inbox!.at(-1)!.text).toBe('Actualité : test.');
+  });
+});
+
+describe('les échanges et le pourcentage à la revente', () => {
+  const club = () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    g.cash = 5000;
+    return g;
+  };
+  /** Un club de la même division que le joueur, et un de ses joueurs de champ moyens (pas un joueur clé). */
+  const target = (g: ReturnType<typeof club>) => {
+    const other = g.clubs.find((c) => c.id !== 33 && c.division === g.clubs[33].division)!;
+    const theirs = swapTargets(g, other.id).filter((p) => p.pos !== 'G')[6];
+    return { other, theirs };
+  };
+
+  it('demande plus pour un joueur clé, et compte moins un joueur qui ne jouerait pas', () => {
+    const g = club();
+    const { other, theirs } = target(g);
+    const star = swapTargets(g, other.id)[0];
+    expect(isKeyPlayer(g, star)).toBe(true);
+    expect(askValue(g, star)).toBe(Math.round(valueOf(star) * (SWAP_MARGIN + KEY_PREMIUM)));
+    expect(askValue(g, theirs)).toBe(Math.round(valueOf(theirs) * SWAP_MARGIN));
+    const mine = squadOf(g, 33).filter((p) => p.age < 31).sort((a, b) => ovr(a) - ovr(b));
+    const weak = mine.find((p) => !wouldPlay(g, p, theirs));
+    if (weak) expect(offerValue(g, weak, theirs)).toBe(Math.round(valueOf(weak) * BENCH_FACTOR));
+    const good = mine.at(-1)!;
+    expect(offerValue(g, good, theirs, true)).toBe(Math.round(valueOf(good) * (wouldPlay(g, good, theirs) ? 1 : BENCH_FACTOR) * (1 - SELL_ON_DISCOUNT)));
+  });
+
+  it("conclut l'échange aux conditions du club, seulement pendant le mercato", () => {
+    const g = club();
+    const { other, theirs } = target(g);
+    const mine = squadOf(g, 33).filter((p) => p.pos === theirs.pos).sort((a, b) => ovr(a) - ovr(b))[0];
+    g.round = 5;
+    expect(swapTerms(g, theirs.id, mine.id).refusal).toMatch(/mercato/);
+    expect(proposeSwap(g, theirs.id, mine.id)).toBe(false);
+    g.round = 0;
+    const terms = swapTerms(g, theirs.id, mine.id);
+    expect(terms.refusal).toBeNull();
+    const cash = g.cash;
+    const size = squadOf(g, 33).length;
+    const theirSize = squadOf(g, other.id).length;
+    expect(proposeSwap(g, theirs.id, mine.id)).toBe(true);
+    expect(g.cash).toBeCloseTo(cash - terms.cash, 5);
+    expect(squadOf(g, 33)).toHaveLength(size);
+    expect(squadOf(g, other.id)).toHaveLength(theirSize);
+    const arrived = g.players.find((p) => p.id === theirs.id)!;
+    expect(arrived.clubId).toBe(33);
+    expect(arrived.contract).toBeGreaterThan(0);
+    expect(g.players.find((p) => p.id === mine.id)!.clubId).toBe(other.id);
+    expect(g.mercato.filter((m) => m.swap)).toHaveLength(2);
+  });
+
+  it("fait payer au club une partie de la différence quand ton joueur vaut plus, dans la limite de sa caisse", () => {
+    const g = club();
+    const { other, theirs } = target(g);
+    const best = [...squadOf(g, 33)].filter((p) => p.age < 31).sort((a, b) => valueOf(b) - valueOf(a))[0];
+    const surplus = offerValue(g, best, theirs) - askValue(g, theirs);
+    if (surplus <= 0) return;
+    other.cash = 100000;
+    expect(swapTerms(g, theirs.id, best.id).cash).toBe(-Math.floor(surplus * SURPLUS_SHARE));
+    other.cash = 0;
+    expect(swapTerms(g, theirs.id, best.id).cash).toBe(0);
+  });
+
+  it("refuse l'échange si ta caisse ne couvre pas le complément", () => {
+    const g = club();
+    const { theirs } = target(g);
+    const weakest = [...squadOf(g, 33)].sort((a, b) => valueOf(a) - valueOf(b))[0];
+    g.cash = 0;
+    const terms = swapTerms(g, theirs.id, weakest.id);
+    expect(terms.cash).toBeGreaterThan(0);
+    expect(terms.refusal).toMatch(/caisse/);
+  });
+
+  it('verse le pourcentage à la revente une seule fois, quand le club revend le joueur', () => {
+    const g = club();
+    const p = squadOf(g, 33)[8];
+    const buyer = g.clubs.find((c) => c.id !== 33 && c.division === g.clubs[33].division)!;
+    buyer.cash = 100000;
+    g.offer = { playerId: p.id, clubId: buyer.id, amount: 200, countered: false };
+    const cash = g.cash;
+    expect(answerOffer(g, 'accept', true)).toBe(true);
+    expect(g.cash).toBeCloseTo(cash + sellOnAmount(200), 5);
+    const sold = g.players.find((x) => x.id === p.id)!;
+    expect(sold.sellOn).toEqual({ clubId: 33, pct: SELL_ON_PCT });
+    expect(sellOnPlayers(g).map((x) => x.id)).toContain(p.id);
+    // Le club le revend 500 k€ : 20 % pour toi.
+    const third = g.clubs.find((c) => c.id !== 33 && c.id !== buyer.id && c.division < DIVISIONS)!;
+    const before = g.cash;
+    logMove(g, sold, buyer.id, third.id, 500);
+    expect(g.cash).toBeCloseTo(before + 500 * SELL_ON_PCT, 5);
+    expect(sold.sellOn).toBeUndefined();
+    logMove(g, sold, third.id, buyer.id, 500);
+    expect(g.cash).toBeCloseTo(before + 500 * SELL_ON_PCT, 5);
+  });
+
+  it('perd le pourcentage si le joueur part libre', () => {
+    const g = club();
+    const p = { ...squadOf(g, 33)[8], sellOn: { clubId: 33, pct: SELL_ON_PCT }, clubId: 40 };
+    logMove(g, p, 40, FREE, 0);
+    expect(p.sellOn).toBeUndefined();
   });
 });

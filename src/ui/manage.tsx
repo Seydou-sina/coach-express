@@ -1,6 +1,6 @@
 // Marché des transferts (acheter, vendre), offres reçues, bilan de la journée, et petites pièces partagées.
 
-import { fmtMoney, quickSalePrice, quickSaleBuyer, quickSalesDone, REVEAL_APPS, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/economy';
+import { fmtMoney, quickSalePrice, quickSaleBuyer, quickSalesDone, REVEAL_APPS, sellOnAmount, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/economy';
 import { useState } from 'react';
 import { squadOf, validBench, validLineup } from '../core/game';
 import { levelAt, ovr, POS_LABEL, slotsOf, stars } from '../core/ratings';
@@ -11,11 +11,13 @@ import { ScoutPage } from './scout';
 import { FreeAgentsPage, MercatoPage } from './mercato';
 import { LoansPage } from './loans';
 import { borrowRefusal, CLOSED, isWindowOpen, lendRefusal, loanedIn, loanedOut, splitPlan, windowText } from '../core/transfers';
+import { SwapsPage } from './swaps';
+import { SELL_ON_DISCOUNT, SELL_ON_PCT } from '../core/mercato';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 type SellView = 'reserve' | 'bench' | 'on' | 'all';
-type MarketTab = 'acheter' | 'libres' | 'vendre' | 'prets' | 'scout' | 'mercato' | 'offre';
+type MarketTab = 'acheter' | 'libres' | 'vendre' | 'echanges' | 'prets' | 'scout' | 'mercato' | 'offre';
 
 /** Potentiel d'un joueur : des étoiles sûres, ou une fourchette tant qu'il n'a pas assez joué. */
 export function Potential({ p }: { p: Player }) {
@@ -143,6 +145,9 @@ export function OfferCard({ short }: { short?: boolean }) {
         <button type="button" className="btn btn-primary" disabled={tooFew} onClick={() => answer('accept')}>
           Accepter {fmtMoney(o.amount)}
         </button>
+        <button type="button" className="btn" disabled={tooFew} onClick={() => answer('accept', true)} title={`Le club paie ${Math.round(SELL_ON_DISCOUNT * 100)} % de moins, mais tu touches ${Math.round(SELL_ON_PCT * 100)} % du prix s'il le revend`}>
+          {fmtMoney(sellOnAmount(o.amount))} + {Math.round(SELL_ON_PCT * 100)} % à la revente
+        </button>
         {!o.countered && (
           <button type="button" className="btn" onClick={() => answer('counter')}>
             Demander 20 % de plus
@@ -256,6 +261,7 @@ export function MarketScreen() {
     { id: 'acheter', label: `Acheter (${game.market.length})` },
     { id: 'libres', label: `Libres (${game.free.length})` },
     { id: 'vendre', label: 'Vendre' },
+    { id: 'echanges', label: 'Échanges' },
     { id: 'prets', label: loanedOut(game).length + loanedIn(game).length ? `Prêts (${loanedOut(game).length + loanedIn(game).length})` : 'Prêts' },
     { id: 'scout', label: game.scouting.finds.length ? `Scout (${game.scouting.finds.length})` : 'Scout', dot: game.scouting.finds.length > 0 },
   ];
@@ -291,6 +297,7 @@ export function MarketScreen() {
       {shown === 'libres' && <FreeAgentsPage game={game} />}
       {shown === 'mercato' && <MercatoPage game={game} />}
       {shown === 'prets' && <LoansPage game={game} />}
+      {shown === 'echanges' && <SwapsPage game={game} />}
       {shown === 'acheter' && (
       <div className="screen screen-buy">
       <section className="card">

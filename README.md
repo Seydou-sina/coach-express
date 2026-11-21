@@ -53,6 +53,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
 - `src/core/board.ts` et `src/core/morale.ts` — la confiance de la direction et le moral des joueurs.
 - `src/core/stadium.ts` — les chantiers du stade, les places VIP et les loges, l'emprunt.
 - `src/core/transfers.ts` — périodes de mercato, prêts et achats en plusieurs fois.
+- `src/core/swaps.ts` — échanges de joueurs (le pourcentage à la revente est dans `mercato.ts`).
 - `src/core/stats.ts` — buts attendus et statistiques des joueurs et de l'équipe.
 - `src/core/perks.ts` — les primes de contrat et les clauses libératoires.
 - `src/core/coach.ts` — la réputation de l'entraîneur et l'équipe nationale.
@@ -122,6 +123,13 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   l'autre club paie son salaire) ; emprunter un joueur du marché « prêt possible » (indemnité de 15 % de sa valeur),
   avec une option d'achat à 90 % à lever quand on veut, sinon il repart.
 - Achat en plusieurs fois : 40 % tout de suite, le reste (+5 %) sur 9 journées.
+- Échanges (Marché › Échanges, ou « Proposer un échange » sur la fiche d'un joueur d'un autre club) : un de tes
+  joueurs contre celui d'un club du pays, pendant le mercato. Le club demande 10 % de plus que la valeur de son joueur
+  (35 % pour l'un de ses 3 meilleurs) ; ton joueur compte à 60 % s'il ne jouerait pas chez lui, à 70 % à 31 ans ou plus.
+  Il manque de la valeur : tu ajoutes de l'argent ; il y en a trop : le club ajoute 80 % de la différence, dans la
+  limite de sa caisse.
+- Pourcentage à la revente : en acceptant une offre ou en échangeant, tu peux garder 20 % de la prochaine revente du
+  joueur (le club paie ou l'estime 10 % de moins). Ta part arrive dans la caisse quand il est revendu.
 - Marché vivant : à chaque journée, les clubs de l'ordinateur se transfèrent des joueurs (le plus faible titulaire
   de l'acheteur part en échange) et signent des joueurs libres. Tes joueurs vendus rejoignent un club, tes fins de
   contrat deviennent joueurs libres (ton rival saute dessus), et un club peut souffler une cible à ton scout.
