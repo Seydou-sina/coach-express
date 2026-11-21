@@ -31,6 +31,13 @@ const aiClubs = (g: Game) => g.clubs.filter((c) => c.division < DIVISIONS && c.i
 /** Caisse d'un club de l'ordinateur (sans caisse connue : il peut tout payer). */
 export const cashOf = (g: Game, clubId: number): number => (clubId === g.userClubId ? g.cash : (g.clubs[clubId]?.cash ?? Infinity));
 const canPay = (g: Game, clubId: number, fee: number): boolean => cashOf(g, clubId) >= fee;
+/**
+ * Pour acheter un joueur du club du joueur, un club de l'ordinateur garde la moitié de sa caisse en réserve :
+ * sinon, à force de racheter les joueurs du champion, les grands clubs se ruinent et ne peuvent plus lui résister.
+ */
+export const BUY_RESERVE = 0.5;
+export const spendable = (g: Game, clubId: number): number =>
+  clubId === g.userClubId ? g.cash : Math.max(0, cashOf(g, clubId) * (1 - BUY_RESERVE));
 /** Un club de l'ordinateur paie (le club du joueur, lui, paie par sa propre caisse ailleurs). */
 function pay(g: Game, from: number, to: number, fee: number): void {
   const a = g.clubs[from];
@@ -105,7 +112,7 @@ export function joinAiClub(g: Game, p: Player, clubId: number): void {
 export function buyerNear(g: Game, division: number, rng: Rng, fee = 0): number {
   const near = aiClubs(g).filter((c) => Math.abs(c.division - division) <= 1);
   const pool = near.length ? near : aiClubs(g);
-  const able = pool.filter((c) => canPay(g, c.id, fee));
+  const able = pool.filter((c) => spendable(g, c.id) >= fee);
   return able.length ? pick(rng, able).id : ABROAD;
 }
 

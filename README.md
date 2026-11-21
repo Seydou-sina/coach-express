@@ -12,7 +12,7 @@ Jeu de manager de football, solo, dans le navigateur. Les 5 étapes du plan sont
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
 | `npm run preview` | Sert la version construite (dans `dist/`) sur http://localhost:4173, avec l'installation et le hors-connexion |
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
-| `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`) 3 carrières de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux (quelques minutes) |
+| `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=3`, `DETAIL=1` pour le détail des recettes) 6 carrières de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
 
 ## Sauvegardes
@@ -177,7 +177,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   des stars de ton niveau (3, 2 et 2), payées par de nouveaux investisseurs ; à la trêve, si tu mènes, les deux premiers
   recrutent encore. Tout le monde veut battre le champion : en championnat, l'adversaire joue à +4 % contre le champion
   en titre (+2 % par titre de plus d'affilée, jusqu'à +8 %) et +2 % contre le leader.
-- La vente immédiate exige un club capable de payer : l'argent des transferts vient des caisses des clubs.
+- La vente immédiate exige un club capable de payer : l'argent des transferts vient des caisses des clubs. Un club de l'ordinateur garde la moitié de sa caisse quand il t'achète un joueur, et au-delà de 2 ventes immédiates par mercato, chaque vente fait baisser de 20 % le prix des suivantes (sinon, en Division 1, revendre ses jeunes en série ruinait les rivaux et faisait exploser la caisse).
 
 ## Pas encore fait
 

@@ -408,6 +408,8 @@ export interface Game {
   debts?: { label: string; due: number; perRound: number; left: number }[];
   /** Emprunt en cours : montant prêté, reste à rembourser, échéance par journée, journées restantes. */
   loan?: { amount: number; total: number; perRound: number; left: number };
+  /** Ventes immédiates de la période de mercato en cours (le prix baisse à chacune). */
+  quickSold?: { window: string; count: number };
   /** La Coupe d'Europe de la saison : vide si le club ne s'est pas qualifié. */
   euro: Cup;
   /** Saisons où le joueur a remporté la Coupe d'Europe. */

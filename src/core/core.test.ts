@@ -39,7 +39,8 @@ import { bonusAmount } from './contracts';
 import type { MatchResult } from './match';
 import { borrowListing, debtPayments, endLoans, exerciseOption, isWindowOpen, lendPlayer, loanDestination, loanedIn, loanedOut, splitPlan, windowText } from './transfers';
 import { seasonOutcome } from './game';
-import { budgets, cashOf, FREE, freeBonus, freeWage, mercatoAfterRound, signFree } from './mercato';
+import { ABROAD, budgets, cashOf, FREE, freeBonus, freeWage, mercatoAfterRound, signFree, spendable } from './mercato';
+import { QUICK_DECAY, quickSaleBuyer, quickSalesDone } from './economy';
 import { canRetrain, developmentAfterRound, levelIfRetrained, retrainRounds, setFocus, startRetrain, stopRetrain } from './development';
 import { COUNTRIES, knowledgeOf, maxMissions, missionCost, scoutPlayer, signFind, startMission } from './scout';
 
@@ -323,6 +324,40 @@ describe('économie du club', () => {
     expect(price).toBe(Math.max(1, Math.round(valueOf(p) * 0.6)));
     sellNow(g, p.id);
     expect(g.cash).toBe(START_CASH + price);
+  });
+
+  it('fait baisser le prix des ventes immédiates en série, pendant un même mercato', () => {
+    const g = fresh();
+    for (const c of g.clubs) if (c.id !== 33) c.cash = 100000;
+    const [a, b, c, d] = squadOf(g, 33).slice(10, 14);
+    const at = (p: typeof a, f: number) => Math.max(1, Math.round(valueOf(p) * 0.6 * f));
+    // Les deux premières au prix normal, puis −20 % à chaque nouvelle vente.
+    expect(quickSalePrice(a, g)).toBe(at(a, 1));
+    expect(sellNow(g, a.id)).toBe(true);
+    expect(quickSalePrice(b, g)).toBe(at(b, 1));
+    expect(sellNow(g, b.id)).toBe(true);
+    expect(quickSalePrice(c, g)).toBe(at(c, QUICK_DECAY));
+    const cash = g.cash;
+    expect(sellNow(g, c.id)).toBe(true);
+    expect(g.cash).toBeCloseTo(cash + at(c, QUICK_DECAY), 5);
+    expect(quickSalePrice(d, g)).toBe(at(d, QUICK_DECAY ** 2));
+    expect(quickSalesDone(g)).toBe(3);
+    // Au mercato suivant, le marché a de nouveau faim.
+    g.round = 8;
+    expect(quickSalesDone(g)).toBe(0);
+    expect(quickSalePrice(d, g)).toBe(at(d, 1));
+  });
+
+  it("un club de l'ordinateur garde la moitié de sa caisse pour t'acheter un joueur", () => {
+    const g = fresh();
+    const p = squadOf(g, 33)[5];
+    const price = quickSalePrice(p, g);
+    for (const c of g.clubs) if (c.id !== 33) c.cash = price * 1.5;
+    expect(spendable(g, g.clubs.find((c) => c.id !== 33)!.id)).toBeCloseTo(price * 0.75, 5);
+    expect(quickSaleBuyer(g, p)).toBe(ABROAD);
+    expect(sellNow(g, p.id)).toBe(false);
+    for (const c of g.clubs) if (c.id !== 33) c.cash = price * 2;
+    expect(sellNow(g, p.id)).toBe(true);
   });
 
   it('améliore un bâtiment contre de l’argent', () => {

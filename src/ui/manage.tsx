@@ -1,6 +1,6 @@
 // Marché des transferts (acheter, vendre), offres reçues, bilan de la journée, et petites pièces partagées.
 
-import { fmtMoney, quickSalePrice, quickSaleBuyer, REVEAL_APPS, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/economy';
+import { fmtMoney, quickSalePrice, quickSaleBuyer, quickSalesDone, REVEAL_APPS, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/economy';
 import { useState } from 'react';
 import { squadOf, validBench, validLineup } from '../core/game';
 import { levelAt, ovr, POS_LABEL, slotsOf, stars } from '../core/ratings';
@@ -266,7 +266,9 @@ export function MarketScreen() {
   const lend = useStore((s) => s.lend);
   const borrowPlayer = useStore((s) => s.borrowPlayer);
   const confirmSale = (p: Player): void => {
-    if (window.confirm(`Vendre ${p.first} ${p.last} tout de suite pour ${fmtMoney(quickSalePrice(p))} ? Il quittera le club définitivement.`)) sell(p.id);
+    const done = quickSalesDone(game);
+    const glut = done >= 2 ? ` Le marché sature : ${done} ventes immédiates déjà pendant ce mercato, le prix baisse de 20 % à chaque nouvelle vente.` : '';
+    if (window.confirm(`Vendre ${p.first} ${p.last} tout de suite pour ${fmtMoney(quickSalePrice(p, game))} ? Il quittera le club définitivement.${glut}`)) sell(p.id);
   };
 
   return (
@@ -370,7 +372,7 @@ export function MarketScreen() {
           ))}
         </div>
         <p className="muted small">
-          Vente immédiate à 60 % de la valeur, à un club qui peut payer (bouton grisé sinon). Les offres des autres clubs paient mieux. Minimum {SQUAD_MIN} joueurs.
+          Vente immédiate à 60 % de la valeur, à un club qui peut payer (bouton grisé sinon) ; au-delà de 2 par mercato, le prix baisse de 20 % à chaque vente. Les offres des autres clubs paient mieux. Minimum {SQUAD_MIN} joueurs.
         </p>
         <div className="table-wrap">
           <table className="table">
@@ -404,8 +406,8 @@ export function MarketScreen() {
                   <td className="num">{fmtMoney(valueOf(p))}</td>
                   <td className="num">{fmtMoney(wageOf(p))}</td>
                   <td>
-                    <button type="button" className="btn btn-small btn-row" disabled={!open || squad.length <= SQUAD_MIN || quickSaleBuyer(game, p) < 0} title={quickSaleBuyer(game, p) < 0 ? "Aucun club ne peut payer ce joueur pour l'instant" : undefined} onClick={() => confirmSale(p)} aria-label={`Vendre ${p.first} ${p.last} pour ${fmtMoney(quickSalePrice(p))}`}>
-                      {fmtMoney(quickSalePrice(p))}
+                    <button type="button" className="btn btn-small btn-row" disabled={!open || squad.length <= SQUAD_MIN || quickSaleBuyer(game, p) < 0} title={quickSaleBuyer(game, p) < 0 ? "Aucun club ne peut payer ce joueur pour l'instant" : undefined} onClick={() => confirmSale(p)} aria-label={`Vendre ${p.first} ${p.last} pour ${fmtMoney(quickSalePrice(p, game))}`}>
+                      {fmtMoney(quickSalePrice(p, game))}
                     </button>
                   </td>
                   <td>

@@ -7,7 +7,7 @@ import type { BuildingKey, Difficulty, Fixture, Game, Player, Pos, StaffKey, Sta
 import { DIV_BASE, makePlayer } from './world';
 import { initScouting } from './scout';
 import { initContracts, signOn } from './contracts';
-import { buyerNear, initClubCash, initFreeAgents, sellToAi } from './mercato';
+import { buyerNear, initClubCash, initFreeAgents, sellToAi, spendable } from './mercato';
 import { pickStat } from './development';
 import { tell } from './inbox';
 import { gateFactor, loanPayment, seatUpkeep, startWorks, worksAfterRound } from './stadium';
@@ -287,14 +287,14 @@ function maybeOffer(g: Game, rng: Rng): void {
   const div = g.clubs[g.userClubId].division;
   const value = valueOf(target);
   const bidders = g.clubs.filter(
-    (c) => c.id !== g.userClubId && c.division <= div && c.division >= div - 1 && (c.cash ?? Infinity) >= value * 0.9,
+    (c) => c.id !== g.userClubId && c.division <= div && c.division >= div - 1 && spendable(g, c.id) >= value * 0.9,
   );
   if (bidders.length === 0) return;
   const bidder = pick(rng, bidders);
   // Un club très riche (plus de 4 fois la valeur du joueur en caisse) n'hésite pas à surpayer.
   const rich = (bidder.cash ?? 0) >= value * 4 ? 0.2 : 0;
   const amount = Math.round(value * (0.85 + rich + rnd(rng) * 0.5));
-  g.offer = { playerId: target.id, clubId: bidder.id, amount: Math.min(amount, Math.round(bidder.cash ?? amount)), countered: false };
+  g.offer = { playerId: target.id, clubId: bidder.id, amount: Math.min(amount, Math.round(spendable(g, bidder.id))), countered: false };
 }
 
 export function removePlayer(g: Game, playerId: number): void {
@@ -348,12 +348,20 @@ export function signYouth(g: Game, index: number): boolean {
   return true;
 }
 
-/** Vente immédiate : le joueur part tout de suite, mais à 60 % de sa valeur. */
-export const quickSalePrice = (p: Player): number => Math.max(1, Math.round(valueOf(p) * 0.6));
+/**
+ * Vente immédiate : le joueur part tout de suite, mais à 60 % de sa valeur. Le marché sature : au-delà de 2 ventes immédiates
+ * dans la même période de mercato, chaque vente fait baisser de 20 % le prix des suivantes (on ne brade pas dix joueurs au même prix).
+ */
+export const QUICK_DECAY = 0.8;
+const saleWindow = (g: Game): string => `${g.season}-${g.round < 8 ? 'ete' : g.round <= 10 ? 'hiver' : 'fin'}`;
+/** Nombre de ventes immédiates déjà faites pendant cette période de mercato. */
+export const quickSalesDone = (g: Game): number => (g.quickSold?.window === saleWindow(g) ? g.quickSold.count : 0);
+export const quickSalePrice = (p: Player, g?: Game): number =>
+  Math.max(1, Math.round(valueOf(p) * 0.6 * (g ? QUICK_DECAY ** Math.max(0, quickSalesDone(g) - 1) : 1)));
 
 /** Le club qui achèterait tout de suite ce joueur, ou -2 (ABROAD) si aucun club ne peut payer : la vente est alors impossible. */
 export const quickSaleBuyer = (g: Game, p: Player): number =>
-  buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6363)), quickSalePrice(p));
+  buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6363)), quickSalePrice(p, g));
 
 export function sellNow(g: Game, playerId: number): boolean {
   const p = g.players.find((x) => x.id === playerId && x.clubId === g.userClubId);
@@ -361,7 +369,8 @@ export function sellNow(g: Game, playerId: number): boolean {
   // Une vente immédiate doit trouver un club capable de payer : l'argent ne tombe pas du ciel.
   const buyer = quickSaleBuyer(g, p);
   if (buyer < 0) return false;
-  const price = quickSalePrice(p);
+  const price = quickSalePrice(p, g);
+  g.quickSold = { window: saleWindow(g), count: quickSalesDone(g) + 1 };
   g.cash = round1(g.cash + price);
   removePlayer(g, playerId);
   sellToAi(g, p, buyer, price);
@@ -390,7 +399,7 @@ export function answerOffer(g: Game, answer: 'accept' | 'refuse' | 'counter'): b
   // Demander plus : une fois sur deux le club monte de 20 %, sinon il retire son offre.
   const rng = makeRng(hashSeed(g.seed, g.season, g.round, p.id, 606));
   if (rnd(rng) < 0.5) {
-    g.offer = { ...o, amount: Math.round(o.amount * 1.2), countered: true };
+    g.offer = { ...o, amount: Math.round(Math.min(o.amount * 1.2, Math.max(o.amount, spendable(g, o.clubId)))), countered: true };
   } else {
     g.offer = null;
     tell(g, `${bidder} refuse de monter et retire son offre pour ${p.first} ${p.last}.`);

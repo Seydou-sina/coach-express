@@ -9,7 +9,7 @@ import {
   STAFF_MAX, treatPlayer, upgradeBuilding, upgradeCost, valueOf, wageBill, upkeep,
 } from '../src/core/economy';
 import {
-  clubLevel, completeCupRound, completeEuroRound, completeRound, createUserMatch, endSeason, squadOf, standings, startCareer, validLineup,
+  clubLevel, completeCupRound, completeEuroRound, completeRound, createUserMatch, endSeason, playerMap, squadOf, standings, startCareer, validLineup,
 } from '../src/core/game';
 import { answerStory, applyReward } from '../src/core/hooks';
 import { trustOf } from '../src/core/board';
@@ -19,6 +19,8 @@ import { levelAt, ovr, slotsOf } from '../src/core/ratings';
 import { COUNTRIES, knowledgeOf, missionCost, missionRefusal, signFind, startMission } from '../src/core/scout';
 import type { BuildingKey, Difficulty, Game, Player, Pos, StaffKey } from '../src/core/types';
 import { createWorld, DIV_NAMES, DIVISIONS, ROUNDS } from '../src/core/world';
+import { SEAT_MAX, startWorks, worksCost } from '../src/core/stadium';
+import { acceptNational, nationalOffer, playNations, reputation } from '../src/core/coach';
 
 /** Nombre de saisons par carrière (SEASONS=15 npm run career pour voir plus loin). */
 const SEASONS = Number(process.env.SEASONS ?? 10);
@@ -28,7 +30,28 @@ const CAREERS = [
   { seed: 101, pick: 4 },
   { seed: 202, pick: 5 },
   { seed: 303, pick: 6 },
-];
+  { seed: 404, pick: 3 },
+  { seed: 505, pick: 5 },
+  { seed: 606, pick: 7 },
+].slice(0, Number(process.env.CAREERS ?? 6));
+
+/** Ce que le joueur a dépensé en achats sur le marché cette saison (buyListing ne passe pas par le journal du mercato). */
+let spent = 0;
+let quick = 0;
+/** DETAIL=1 npm run career : le détail des recettes et dépenses de chaque saison. */
+const DETAIL = !!process.env.DETAIL;
+const money = { tickets: 0, sponsor: 0, bonus: 0, wages: 0, upkeep: 0, primes: 0 };
+function track(g: Game): void {
+  const r = g.report;
+  if (!r || r.season !== g.season || (r as { counted?: boolean }).counted) return;
+  (r as { counted?: boolean }).counted = true;
+  money.tickets += r.tickets;
+  money.sponsor += r.sponsor;
+  money.bonus += r.bonus;
+  money.wages += r.wages;
+  money.upkeep += r.upkeep;
+  money.primes += r.primes ?? 0;
+}
 
 const k = (x: number): string => `${Math.round(x)}`.padStart(5);
 const mine = (g: Game): Player[] => squadOf(g, g.userClubId);
@@ -81,12 +104,19 @@ function manage(g: Game): void {
   const weak = weakest(g);
   for (let i = g.market.length - 1; i >= 0; i--) {
     const l = g.market[i];
-    if (mine(g).length < 28 && ovr(l.player) >= weak[l.player.pos] + 3 && l.price <= g.cash * 0.5) buyListing(g, i);
+    if (mine(g).length < 28 && ovr(l.player) >= weak[l.player.pos] + 3 && l.price <= g.cash * 0.5 && buyListing(g, i)) spent += l.price;
   }
 
   // Bâtiments et staff, quand la caisse est confortable.
   for (const b of ['entrainement', 'stade', 'medical', 'formation'] as BuildingKey[]) {
     if (g.buildings[b] < MAX_LEVEL && g.cash >= upgradeCost(g.buildings[b]) * 3) upgradeBuilding(g, b);
+  }
+  // Places VIP et loges, quand le stade est déjà grand et la caisse pleine.
+  if (!g.works && g.buildings.stade >= 3) {
+    for (const kind of ['vip', 'loges'] as const) {
+      const lvl = g.seats?.[kind] ?? 0;
+      if (!g.works && lvl < SEAT_MAX && g.cash >= worksCost(g, kind) * 4) startWorks(g, kind);
+    }
   }
   for (const s of ['adjoint', 'kine', 'scout', 'recruteur'] as StaffKey[]) {
     if (g.staff[s] < STAFF_MAX && g.cash >= staffCost(g.staff[s]) * 4) hireStaff(g, s);
@@ -106,7 +136,10 @@ function manage(g: Game): void {
   while (mine(g).length > 27) {
     const on = new Set(validLineup(g, g.clubs[g.userClubId]));
     const out = [...mine(g)].filter((p) => !on.has(p.id)).sort((a, b) => ovr(a) - ovr(b))[0];
-    if (!out || !sellNow(g, out.id)) break;
+    if (!out) break;
+    const price = quickSalePrice(out, g);
+    if (!sellNow(g, out.id)) break;
+    quick += price;
   }
 }
 
@@ -129,13 +162,17 @@ for (const c of CAREERS) {
   const d4 = standings(g, DIVISIONS - 1).map((r) => r.clubId).sort((a, b) => clubLevel(g, b) - clubLevel(g, a));
   startCareer(g, d4[c.pick], LEVEL);
   console.log(`\n=== [${LEVEL}] Carrière ${c.seed} : ${g.clubs[g.userClubId].name} (Division 4, ${c.pick + 1}e club le plus fort sur 10)`);
-  console.log(' saison  division   place  pts | caisse début → fin | salaires/j  entretien/j | effectif  onze  div.moy  meilleur | objectifs | ventes forcées div. | caisse des 3 premiers rivaux | ventes / achats du joueur | confiance');
+  console.log(' saison  division   place  pts | caisse début → fin | salaires/j  entretien/j | effectif  onze  div.moy  meilleur | objectifs | ventes forcées div. | caisse des 3 premiers rivaux | ventes / achats du joueur | confiance | réput.');
   for (let s = 0; s < SEASONS; s++) {
+    spent = 0;
+    quick = 0;
     const div = g.clubs[g.userClubId].division;
     const cash0 = g.cash;
+    for (const key of Object.keys(money) as (keyof typeof money)[]) money[key] = 0;
     while (g.round < ROUNDS) {
       manage(g);
       playNext(g);
+      track(g);
     }
     manage(g);
     const table = standings(g, div);
@@ -151,10 +188,23 @@ for (const c of CAREERS) {
       `${objs.filter((x) => x === 'ok').length}/${objs.length}`,
       String(g.mercato.filter((m) => m.season === g.season && m.forced && g.clubs[m.from]?.division === div).length).padStart(3),
       table.filter((r) => r.clubId !== g.userClubId).slice(0, 3).map((r) => Math.round(g.clubs[r.clubId].cash ?? 0)).join(' / '),
-      `${Math.round(g.mercato.filter((m) => m.season === g.season && m.from === g.userClubId).reduce((s, m) => s + m.fee, 0))} / ${Math.round(g.mercato.filter((m) => m.season === g.season && m.to === g.userClubId).reduce((s, m) => s + m.fee, 0))}`,
+      `${Math.round(g.mercato.filter((m) => m.season === g.season && m.from === g.userClubId).reduce((s, m) => s + m.fee, 0))} / ${Math.round(spent)}`,
       String(trustOf(g)),
+      String(reputation(g)),
     ];
+    if (nationalOffer(g)) acceptNational(g);
+    if (g.national && playNations(g, playerMap(g))) line.push(g.national.last?.champion ? 'France championne' : `France : ${g.national.last?.games.length} tour(s)`);
     console.log(line.join(' | '));
+    if (DETAIL) {
+      const sales = g.mercato.filter((m) => m.season === g.season && m.from === g.userClubId);
+      const abroad = sales.filter((m) => m.to < 0).reduce((t, m) => t + m.fee, 0);
+      const toAi = sales.filter((m) => m.to >= 0).reduce((t, m) => t + m.fee, 0);
+      const known = money.tickets + money.sponsor + money.bonus - money.wages - money.upkeep - money.primes + abroad + toAi - spent;
+      console.log(
+        `        billets ${Math.round(money.tickets)}, sponsor ${Math.round(money.sponsor)}, primes de match ${Math.round(money.bonus)}, salaires −${Math.round(money.wages)}, entretien −${Math.round(money.upkeep)}, primes contrat −${Math.round(money.primes)}` +
+          ` | ventes : clubs ${Math.round(toAi)} (${sales.filter((m) => m.to >= 0).length}), étranger ${Math.round(abroad)} (${sales.filter((m) => m.to < 0).length}) (dont ventes rapides ${Math.round(quick)}) | autres ${Math.round(g.cash - cash0 - known)}`,
+      );
+    }
     const before = g.userClubId;
     endSeason(g);
     if (g.userClubId !== before) console.log(`   → licencié : nouveau club ${g.clubs[g.userClubId].name} (${DIV_NAMES[g.clubs[g.userClubId].division]})`);
@@ -163,6 +213,6 @@ for (const c of CAREERS) {
   const b = g.buildings;
   console.log(
     `  Fin : caisse ${Math.round(g.cash)} k€, bâtiments ${b.stade}/${b.entrainement}/${b.formation}/${b.medical}, staff ${g.staff.adjoint}/${g.staff.recruteur}/${g.staff.kine}/${g.staff.scout}, ` +
-      `trophées ${g.badges.length}, coupes ${g.cupWins.length}, Europe ${g.euroWins.length}, valeur de l'effectif ${Math.round(mine(g).reduce((s, p) => s + valueOf(p), 0))} k€ (vente rapide ${Math.round(mine(g).reduce((s, p) => s + quickSalePrice(p), 0))})`,
+      `seats ${g.seats?.vip ?? 0}/${g.seats?.loges ?? 0}, trophées ${g.badges.length}, nations ${g.national?.wins.length ?? '-'}, coupes ${g.cupWins.length}, Europe ${g.euroWins.length}, valeur de l'effectif ${Math.round(mine(g).reduce((s, p) => s + valueOf(p), 0))} k€ (vente rapide ${Math.round(mine(g).reduce((s, p) => s + quickSalePrice(p), 0))})`,
   );
 }
