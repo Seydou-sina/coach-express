@@ -12,6 +12,7 @@ import { makePlayer, ROUNDS } from './world';
 import { signOn } from './contracts';
 import { ABROAD, buyerNear, logMove, sellToAi } from './mercato';
 import { tell } from './inbox';
+import { gateFactor } from './stadium';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const MAIN_STAT: Record<Pos, StatKey> = { G: 'def', D: 'def', M: 'att', A: 'att' };
@@ -628,7 +629,7 @@ export function hooksAfterRound(
   // Coupe d'Europe : grosses primes, et chaque qualification enflamme les supporters.
   if (cup?.kind === 'euro') {
     const opp = g.clubs[oppId];
-    const tickets = side === 0 ? Math.round(ticketIncome(g, g.buildings.stade) * fanFactor(g) * 1.5) : 0;
+    const tickets = side === 0 ? Math.round(ticketIncome(g, g.buildings.stade) * fanFactor(g) * gateFactor(g) * 1.5) : 0;
     if (cup.qualified) {
       const prize = EURO_PRIZE[cup.round];
       g.cash = round1(g.cash + prize + tickets);
@@ -649,7 +650,7 @@ export function hooksAfterRound(
   // Coupe : recette du match, prime de qualification, et un exploit qui enflamme les supporters.
   if (cup?.kind === 'cup') {
     const opp = g.clubs[oppId];
-    const tickets = side === 0 ? Math.round(ticketIncome(g, g.buildings.stade) * fanFactor(g)) : 0;
+    const tickets = side === 0 ? Math.round(ticketIncome(g, g.buildings.stade) * fanFactor(g) * gateFactor(g)) : 0;
     if (cup.qualified) {
       const prize = CUP_PRIZE[cup.round];
       const giant = opp.division < g.clubs[g.userClubId].division;

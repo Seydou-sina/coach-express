@@ -6,6 +6,7 @@ import { MAX_LEVEL, round1, scale, upgradeCost } from './economy';
 import { tell } from './inbox';
 import { objectiveStatus } from './objectives';
 import type { Game, SeasonSummary } from './types';
+import { startWorks } from './stadium';
 
 export const TRUST_START = 60;
 /** Sous ce seuil en fin de saison, l'entraîneur est licencié. */
@@ -91,7 +92,7 @@ export const REQUEST_TRUST: Record<BoardRequest, number> = { budget: 60, stade: 
 /** Une demande : acceptée si la confiance est assez haute (elle en coûte un peu), sinon refusée (et ça agace). */
 export function askBoard(g: Game, what: BoardRequest): 'ok' | 'refused' | 'impossible' {
   if (g.userClubId < 0 || !canAsk(g)) return 'impossible';
-  if (what === 'stade' && g.buildings.stade >= MAX_LEVEL) return 'impossible';
+  if (what === 'stade' && (g.buildings.stade >= MAX_LEVEL || g.works)) return 'impossible';
   const b = board(g);
   b.asked = g.season;
   if (b.trust < REQUEST_TRUST[what]) {
@@ -106,9 +107,9 @@ export function askBoard(g: Game, what: BoardRequest): 'ok' | 'refused' | 'impos
     tell(g, `La direction débloque un budget de ${gift} k€ pour les transferts. Elle attend des résultats en retour.`);
   } else {
     const cost = upgradeCost(g.buildings.stade);
-    g.buildings.stade++;
+    startWorks(g, 'stade', true);
     b.trust = clamp(b.trust - 8);
-    tell(g, `La direction finance l'agrandissement du stade (${cost} k€) : il passe au niveau ${g.buildings.stade}.`);
+    tell(g, `La direction finance l'agrandissement du stade (${cost} k€) : les travaux commencent, pour ${g.works?.total ?? 0} journées.`);
   }
   return 'ok';
 }

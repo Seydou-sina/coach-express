@@ -9,6 +9,7 @@ import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from './world';
 import { initScouting } from './scout';
 import { initContracts } from './contracts';
 import { resetBoard } from './board';
+import { reputation } from './coach';
 
 export interface JobOffer {
   clubId: number;
@@ -70,8 +71,8 @@ export function jobOffers(g: Game): JobOffer[] {
   const others = [...next.entries()].filter(([id]) => id !== me).map(([id, div]) => ({ id, div, level: clubLevel(g, id) }));
   const offers: JobOffer[] = [];
 
-  // Un club plus ambitieux, si la saison a été bonne.
-  if (position <= 3) {
+  // Un club plus ambitieux, si la saison a été bonne… ou si la réputation de l'entraîneur le précède.
+  if (position <= 3 || reputation(g) >= 50) {
     const bigger = myNext > 0 ? others.filter((c) => c.div < myNext) : others.filter((c) => c.div === 0 && c.level > myLevel + 1);
     const best = bigger.sort((a, b) => b.level - a.level)[0];
     if (best) {
@@ -123,8 +124,11 @@ export function switchClub(g: Game, clubId: number): string {
   // Le scout du nouveau club a ses propres pays de prédilection ; les rapports de l'ancien club restent là-bas.
   initScouting(g);
   initContracts(g);
-  // Nouveau club, nouvelle direction.
+  // Nouveau club, nouvelle direction ; chantier, places et emprunt restent à l'ancien club.
   resetBoard(g);
+  delete g.works;
+  delete g.seats;
+  delete g.loan;
   g.cash = Math.round(30 * scale(g));
   g.fans = 50;
   g.legends = [];

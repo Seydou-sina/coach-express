@@ -1,3 +1,4 @@
+import type React from 'react';
 import type { FormLetter } from '../core/game';
 import { BEATS, FORMATION_IDS, FORMATIONS, MENTALITIES, MENTALITY_LABEL, STYLE_LABEL, STYLES } from '../core/ratings';
 import type { Club, FormationId, Player, Style, Tactic } from '../core/types';
@@ -152,11 +153,14 @@ export function SubTabs<T extends string>({
   value,
   onChange,
   label,
+  extra,
 }: {
   items: { id: T; label: string; dot?: boolean }[];
   value: T;
   onChange: (id: T) => void;
   label: string;
+  /** Un élément affiché au bout de la barre (un état, une info). */
+  extra?: React.ReactNode;
 }) {
   return (
     <nav className="subtabs" aria-label={label}>
@@ -172,6 +176,7 @@ export function SubTabs<T extends string>({
           {t.dot && <span className="nav-dot" role="img" aria-label="à voir" />}
         </button>
       ))}
+      {extra && <span className="subtabs-extra">{extra}</span>}
     </nav>
   );
 }

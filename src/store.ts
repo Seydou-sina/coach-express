@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { answerOffer, buyListing, fmtMoney, hireStaff, sellNow, signYouth, treatPlayer, upgradeBuilding } from './core/economy';
-import { completeCupRound, completeEuroRound, completeRound, endSeason, squadOf, startCareer, validLineup, type UserFixture } from './core/game';
+import { completeCupRound, completeEuroRound, completeRound, endSeason, squadOf, startCareer, validLineup, type UserFixture , playerMap } from './core/game';
 import { answerStory, applyReward, refreshBadges } from './core/hooks';
 import type { MatchResult } from './core/match';
 import { autoLineup } from './core/ratings';
@@ -9,12 +9,15 @@ import { migrate, readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFil
 import type { BuildingKey, Difficulty, Game, Pos, ScoutBand, StaffKey, StatKey, Tactic } from './core/types';
 import { setFocus, startRetrain, stopRetrain } from './core/development';
 import { dropFind, signFind, startMission } from './core/scout';
-import { contractEnd, renew } from './core/contracts';
+import { contractEnd, renew, type RenewOptions } from './core/contracts';
 import { signFree } from './core/mercato';
 import { markAllRead, tell } from './core/inbox';
 import { ordersOf } from './core/orders';
 import { askBoard, type BoardRequest } from './core/board';
 import { talkTo } from './core/morale';
+import { borrowListing, exerciseOption, lendPlayer } from './core/transfers';
+import { borrow, repayLoan, startWorks, type WorksKind } from './core/stadium';
+import { acceptNational, playNations } from './core/coach';
 import { isStarted, listCareers, newCareerId, removeCareer, storeCareer, takeCareer, type CareerMeta } from './careers';
 import { createWorld, ROUNDS } from './core/world';
 
@@ -51,7 +54,13 @@ interface Store {
   commitRound: (uf: UserFixture, result: MatchResult) => void;
   /** Lance la saison suivante ; avec un club, le joueur accepte son offre d'emploi. */
   nextSeason: (newClubId?: number) => void;
-  buy: (index: number) => void;
+  buy: (index: number, split?: boolean) => void;
+  /** Prête un joueur jusqu'à la fin de la saison. */
+  lend: (playerId: number) => void;
+  /** Emprunte un joueur du marché, avec option d'achat. */
+  borrowPlayer: (index: number) => void;
+  /** Lève l'option d'achat d'un joueur emprunté. */
+  exerciseOption: (playerId: number) => void;
   signYouth: (index: number) => void;
   sell: (playerId: number) => void;
   answerOffer: (answer: 'accept' | 'refuse' | 'counter') => void;
@@ -60,9 +69,19 @@ interface Store {
   /** Soigne un blessé au centre médical : un match d'absence en moins. */
   treat: (playerId: number) => void;
   /** Prolonge un joueur : au salaire demandé, ou en proposant 15 % de moins. */
-  renew: (playerId: number, years: number, mode: 'accept' | 'haggle', promise?: boolean) => void;
+  renew: (playerId: number, years: number, mode: 'accept' | 'haggle', options?: RenewOptions) => void;
   /** Entretien individuel avec un joueur. */
   talk: (playerId: number) => void;
+  /** Accepte de devenir sélectionneur national. */
+  acceptNational: () => void;
+  /** Joue la Coupe des nations de fin de saison. */
+  playNations: () => void;
+  /** Lance un chantier au stade. */
+  build: (kind: WorksKind) => void;
+  /** Emprunte à la banque. */
+  borrow: (amount: number, plan: number) => void;
+  /** Rembourse l'emprunt en avance. */
+  repayLoan: () => void;
   /** Une demande à la direction (une par saison). */
   askBoard: (what: BoardRequest) => void;
   /** Choisit la note travaillée en priorité par un joueur (null = selon son poste). */
@@ -184,9 +203,12 @@ export const useStore = create<Store>()(
             },
             () => 'club',
           ),
-        buy: (index) =>
+        lend: (playerId) => update((g) => void lendPlayer(g, playerId)),
+        borrowPlayer: (index) => update((g) => void borrowListing(g, index)),
+        exerciseOption: (playerId) => update((g) => void exerciseOption(g, playerId)),
+        buy: (index, split = false) =>
           update((g) => {
-            buyListing(g, index);
+            buyListing(g, index, split);
             refreshBadges(g);
           }),
         pickReward: (index) =>
@@ -214,10 +236,19 @@ export const useStore = create<Store>()(
         treat: (playerId) => update((g) => void treatPlayer(g, playerId)),
         talk: (playerId) => update((g) => void tell(g, talkTo(g, playerId))),
         askBoard: (what) => update((g) => void askBoard(g, what)),
-        renew: (playerId, years, mode, promise = false) =>
+        acceptNational: () => update((g) => void acceptNational(g)),
+        playNations: () => update((g) => void playNations(g, playerMap(g))),
+        build: (kind) =>
+          update((g) => {
+            startWorks(g, kind);
+            refreshBadges(g);
+          }),
+        borrow: (amount, plan) => update((g) => void borrow(g, amount, plan)),
+        repayLoan: () => update((g) => void repayLoan(g)),
+        renew: (playerId, years, mode, options = {}) =>
           update((g) => {
             const p = g.players.find((x) => x.id === playerId);
-            const res = renew(g, playerId, years, mode, promise);
+            const res = renew(g, playerId, years, mode, options);
             if (!p || res === 'impossible') return;
             tell(
               g,

@@ -8,10 +8,17 @@ import { autoLineup, BEATS, FORMATIONS, levelAt, slotsOf, STYLE_LABEL, STYLES } 
 import type { Mentality, Player, Pos, Style, Tactic } from './types';
 import { FAST_GAP, orderMods, ordersOf, pressDrain, pressFouls, speedGap } from './orders';
 import { moraleBonus } from './morale';
+import { playerLines, xgOf, type PlayerLine } from './stats';
 
 export type PlayerMap = Map<number, Player>;
 
 /** Réglages du moteur, ajustés avec l'outil d'équilibrage (npm run balance). */
+/**
+ * Les buts attendus sont étalonnés sur la moyenne du jeu : les occasions de base, multipliées par ce facteur,
+ * donnent en moyenne autant de buts attendus que de vrais buts.
+ */
+const XG_SCALE = 1.1;
+
 export const TUNE = {
   /** Probabilité de tir par minute et par équipe, à forces égales. */
   shotRate: 0.126,
@@ -113,6 +120,8 @@ export interface MatchEvent {
   playerId?: number;
   assistId?: number;
   kind?: ShotKind;
+  /** Buts attendus de ce tir : la chance de but d'une telle occasion, pour un tireur et un gardien moyens. */
+  xg?: number;
 }
 
 export interface MatchState {
@@ -164,6 +173,10 @@ export interface MatchResult {
   aet?: boolean;
   /** Note de chaque joueur entré en jeu, de 3 à 10. */
   ratings?: { playerId: number; rating: number }[];
+  /** Buts attendus de chaque équipe. */
+  xg?: [number, number];
+  /** Les chiffres de chaque joueur : tirs, xG, passes décisives, arrêts. */
+  lines?: PlayerLine[];
   /** L'homme du match. */
   motm?: number | null;
   /** Joueurs avertis (sans compter ceux expulsés ensuite). */
@@ -362,7 +375,7 @@ function shot(m: MatchState, side: 0 | 1, ratio: number, gkLevel: number, pm: Pl
     m.pendingPenalty = side;
     return null;
   }
-  return { ...shotCore(m, side, ratio, gkLevel, pm, kind), kind };
+  return { ...shotCore(m, side, ratio, gkLevel, pm, kind), kind, xg: Math.round(TUNE.shotGoal[kind] * XG_SCALE * 1000) / 1000 };
 }
 
 /** Les meilleurs tireurs de penalty sur le terrain, avec leur chance de marquer. */
@@ -502,7 +515,7 @@ export function setPiece(
   o: { kind: ShotKind; assistId?: number; goal: string; saved: string; missed: string },
 ): MatchEvent {
   const t = m.teams[side];
-  const base = { minute: Math.max(1, m.minute), side, weight: 2 as const, playerId: shooterId, kind: o.kind };
+  const base = { minute: Math.max(1, m.minute), side, weight: 2 as const, playerId: shooterId, kind: o.kind, xg: Math.round(chance * 1000) / 1000 };
   t.shots++;
   let ev: MatchEvent;
   if (rnd(m.rng) < chance) {
@@ -860,6 +873,8 @@ export function resultOf(m: MatchState, pm?: PlayerMap): MatchResult {
     aet: m.aet,
     ratings: rated?.ratings,
     motm: rated?.motm,
+    xg: [xgOf(m.events, 0), xgOf(m.events, 1)],
+    lines: playerLines(m.events, [h.on[0], a.on[0]]),
     yellows: m.events
       .filter((e) => e.type === 'yellow' && !m.reds.some((r) => r.playerId === e.playerId))
       .map((e) => e.playerId!),

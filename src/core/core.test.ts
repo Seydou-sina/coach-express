@@ -29,6 +29,15 @@ import { canRenew, demandOf, endContracts, expiring, maxYears, PROMISE_DISCOUNT,
 import { askBoard, boardAfterMatch, boardVerdict, nextSeasonTrust, trustOf } from './board';
 import { checkPromises, moraleAfterMatch, moraleBonus, moraleOf, talkTo } from './morale';
 import { firedOffer } from './jobs';
+import { borrow, earlyRepayment, gateFactor, LOAN_PLANS, loanMax, loanRemaining, repayLoan, startWorks, worksAfterRound, worksRefusal } from './stadium';
+import { homeGate } from './economy';
+import { finishingWord } from './stats';
+import { acceptNational, nationalOffer, nationalSquad, playNations, reputation, reputationWord } from './coach';
+import { note } from './inbox';
+import { clauseRaids, payBonuses } from './perks';
+import { bonusAmount } from './contracts';
+import type { MatchResult } from './match';
+import { borrowListing, debtPayments, endLoans, exerciseOption, isWindowOpen, lendPlayer, loanDestination, loanedIn, loanedOut, splitPlan, windowText } from './transfers';
 import { seasonOutcome } from './game';
 import { budgets, cashOf, FREE, freeBonus, freeWage, mercatoAfterRound, signFree } from './mercato';
 import { canRetrain, developmentAfterRound, levelIfRetrained, retrainRounds, setFocus, startRetrain, stopRetrain } from './development';
@@ -318,11 +327,11 @@ describe('économie du club', () => {
 
   it('améliore un bâtiment contre de l’argent', () => {
     const g = fresh();
-    expect(upgradeBuilding(g, 'stade')).toBe(true);
-    expect(g.buildings.stade).toBe(2);
+    expect(upgradeBuilding(g, 'entrainement')).toBe(true);
+    expect(g.buildings.entrainement).toBe(2);
     expect(g.cash).toBe(START_CASH - upgradeCost(1));
-    expect(upgradeBuilding(g, 'stade')).toBe(false);
-    expect(g.buildings.stade).toBe(2);
+    expect(upgradeBuilding(g, 'entrainement')).toBe(false);
+    expect(g.buildings.entrainement).toBe(2);
   });
 
   it('soigne les blessés au centre médical, selon son niveau', () => {
@@ -1829,5 +1838,253 @@ describe('le moral des joueurs', () => {
     expect(notes.join(' ')).toMatch(/non tenue/);
     expect(moraleOf(p)).toBe(before - 30);
     expect(p.promise).toBeUndefined();
+  });
+});
+
+describe('le stade et la banque', () => {
+  const club = () => {
+    const g = createWorld(9191);
+    startCareer(g, 35);
+    g.cash = 1000;
+    return g;
+  };
+
+  it('agrandit le stade par un chantier qui ferme une partie des tribunes', () => {
+    const g = club();
+    const gate = homeGate(g);
+    expect(upgradeBuilding(g, 'stade')).toBe(true);
+    expect(g.buildings.stade).toBe(1);
+    expect(g.works).toMatchObject({ kind: 'stade', left: 3, total: 3 });
+    expect(homeGate(g)).toBeLessThan(gate);
+    expect(worksRefusal(g, 'vip')).toBe('busy');
+    for (let i = 0; i < 3; i++) worksAfterRound(g);
+    expect(g.works).toBeUndefined();
+    expect(g.buildings.stade).toBe(2);
+    expect(homeGate(g)).toBeGreaterThan(gate);
+  });
+
+  it('fait rapporter plus les places VIP et les loges', () => {
+    const g = club();
+    const before = gateFactor(g);
+    expect(startWorks(g, 'loges')).toBe(true);
+    for (let i = 0; i < 2; i++) worksAfterRound(g);
+    expect(g.seats).toEqual({ vip: 0, loges: 1 });
+    expect(gateFactor(g)).toBeCloseTo(before * 1.1, 5);
+  });
+
+  it('prête de l’argent, se rembourse à chaque journée, ou en avance', () => {
+    const g = club();
+    const cash = g.cash;
+    const amount = loanMax(g);
+    expect(borrow(g, amount + 1, 0)).toBe(false);
+    expect(borrow(g, amount, 0)).toBe(true);
+    expect(g.cash).toBe(cash + amount);
+    expect(g.loan!.total).toBeCloseTo(amount * 1.1, 5);
+    expect(g.loan!.perRound * LOAN_PLANS[0].rounds).toBeCloseTo(amount * 1.1, -1);
+    expect(borrow(g, 10, 0)).toBe(false);
+    const left = loanRemaining(g);
+    completeRound(g);
+    expect(loanRemaining(g)).toBeCloseTo(left - g.loan!.perRound, 1);
+    expect(g.report!.loan).toBe(g.loan!.perRound);
+    // Le dernier versement solde exactement le reste.
+    const h = club();
+    borrow(h, 60, 0);
+    let paid = 0;
+    for (let i = 0; i < 18; i++) paid += (h.loan ? (completeRound(h), h.report!.loan ?? 0) : 0);
+    expect(h.loan).toBeUndefined();
+    expect(paid).toBeCloseTo(66, 5);
+    const pay = earlyRepayment(g);
+    const c = g.cash;
+    expect(repayLoan(g)).toBe(true);
+    expect(g.loan).toBeUndefined();
+    expect(g.cash).toBeCloseTo(c - pay, 1);
+    // Sans la confiance de la direction, la banque refuse.
+    g.board = { trust: 10 };
+    expect(borrow(g, 10, 0)).toBe(false);
+  });
+});
+
+describe('les transferts', () => {
+  const club = () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    g.cash = 5000;
+    return g;
+  };
+
+  it("n'ouvre le mercato qu'en été et en hiver", () => {
+    const g = club();
+    expect(isWindowOpen(g)).toBe(true);
+    expect(windowText(g)).toMatch(/été.*journée 4/);
+    g.round = 5;
+    expect(isWindowOpen(g)).toBe(false);
+    expect(windowText(g)).toMatch(/journée 9/);
+    expect(buyListing(g, 0)).toBe(false);
+    expect(sellNow(g, squadOf(g, 33)[3].id)).toBe(false);
+    g.round = 9;
+    expect(isWindowOpen(g)).toBe(true);
+  });
+
+  it('achète en plusieurs fois : 40 % tout de suite, le reste sur 9 journées', () => {
+    const g = club();
+    const price = g.market[0].price;
+    const plan = splitPlan(price);
+    expect(buyListing(g, 0, true)).toBe(true);
+    expect(g.cash).toBeCloseTo(5000 - plan.now, 5);
+    expect(g.debts).toHaveLength(1);
+    let paid = 0;
+    for (let i = 0; i < 9; i++) paid += debtPayments(g);
+    expect(paid).toBeCloseTo(plan.total - plan.now, 5);
+    expect(g.debts).toBeUndefined();
+  });
+
+  it('prête un joueur jusqu’à la fin de la saison, puis le récupère', () => {
+    const g = club();
+    const p = [...squadOf(g, 33)].filter((x) => x.age <= 30).sort((a, b) => ovr(b) - ovr(a))[0];
+    const host = loanDestination(g, p);
+    expect(host).not.toBeNull();
+    const n = squadOf(g, 33).length;
+    expect(lendPlayer(g, p.id)).toBe(true);
+    expect(squadOf(g, 33)).toHaveLength(n - 1);
+    expect(p.clubId).toBe(host);
+    expect(squadOf(g, host!)).toHaveLength(18);
+    expect(loanedOut(g)).toHaveLength(1);
+    const notes = endLoans(g);
+    expect(notes.join(' ')).toMatch(/revient/);
+    expect(p.clubId).toBe(33);
+    expect(p.loanOut).toBeUndefined();
+    expect(squadOf(g, host!)).toHaveLength(18);
+  });
+
+  it('emprunte un joueur, puis lève l’option ou le laisse repartir', () => {
+    const g = club();
+    g.market = g.market.map((l) => ({ ...l, loan: { fee: 5, option: 50 } }));
+    const a = g.market[0].player.id;
+    const b = g.market[1].player.id;
+    expect(borrowListing(g, 0)).toBe(true);
+    expect(borrowListing(g, 0)).toBe(true);
+    expect(loanedIn(g).map((p) => p.id)).toEqual([a, b]);
+    expect(expiring(g).some((p) => p.id === a)).toBe(false);
+    expect(exerciseOption(g, a)).toBe(true);
+    const kept = g.players.find((p) => p.id === a)!;
+    expect(kept.loanIn).toBeUndefined();
+    expect(kept.contract).toBe(3);
+    endLoans(g);
+    expect(g.players.some((p) => p.id === b)).toBe(false);
+    expect(g.players.find((p) => p.id === a)!.clubId).toBe(33);
+  });
+});
+
+describe('les statistiques', () => {
+  it('compte les buts attendus de chaque tir, et les chiffres des joueurs et de l’équipe', () => {
+    const g = createWorld(4646);
+    startCareer(g, 33);
+    for (let i = 0; i < 6; i++) completeRound(g);
+    const t = g.teamStats!;
+    expect(t.played).toBeGreaterThanOrEqual(6);
+    expect(t.xgf).toBeGreaterThan(0);
+    expect(t.shots).toBeGreaterThan(t.played * 3);
+    const squad = squadOf(g, 33);
+    // Les tirs comptés par joueur couvrent ceux de l'équipe (championnat et coupes).
+    expect(squad.reduce((s, p) => s + (p.shots ?? 0), 0)).toBeGreaterThanOrEqual(t.shots);
+    expect(squad.reduce((s, p) => s + p.goals, 0)).toBeGreaterThanOrEqual(t.gf - 1);
+    const keeper = squad.find((p) => p.pos === 'G' && p.apps > 0)!;
+    expect(keeper.saves ?? 0).toBeGreaterThan(0);
+    // Un match : les xG des deux camps égalent la somme des xG des tirs.
+    const pm = playerMap(g);
+    const r = simulate(createMatch(5, teamInit(g, 0, true), teamInit(g, 1, true)), pm);
+    const sum = r.lines!.reduce((s, l) => s + l.xg, 0);
+    expect(sum).toBeCloseTo(r.xg![0] + r.xg![1], 1);
+    expect(finishingWord(20, 12)).toMatch(/plus que/);
+  });
+});
+
+describe('primes et clauses libératoires', () => {
+  const club = () => {
+    const g = createWorld(3737);
+    startCareer(g, 33);
+    g.cash = 2000;
+    return g;
+  };
+
+  it('fait baisser le salaire fixe avec une prime ou une clause', () => {
+    const g = club();
+    const [a, b] = squadOf(g, 33).filter((p) => p.pos === 'A' || p.pos === 'M');
+    a.contract = 1;
+    b.contract = 1;
+    const base = demandOf(g, a).wage;
+    expect(renew(g, a.id, 1, 'accept', { bonus: 'but' })).toBe('signed');
+    expect(a.wage).toBeCloseTo(base * 0.85, 1);
+    expect(a.bonus).toEqual({ kind: 'but', amount: bonusAmount(a.wage!, 'but') });
+    expect(renew(g, b.id, 1, 'accept', { clause: 1 })).toBe('signed');
+    expect(b.clause).toBeGreaterThan(0);
+    expect(b.bonus).toBeUndefined();
+  });
+
+  it('paie les primes après le match', () => {
+    const g = club();
+    const p = squadOf(g, 33)[5];
+    p.bonus = { kind: 'but', amount: 2 };
+    const cash = g.cash;
+    const r = { hg: 2, ag: 0, scorers: [{ playerId: p.id, minute: 10, side: 0 }, { playerId: p.id, minute: 50, side: 0 }], played: [p.id], shots: [5, 2], onTarget: [3, 1], possession: 0.5, pens: null } as MatchResult;
+    expect(payBonuses(g, r, 0)).toBe(4);
+    expect(g.cash).toBe(cash - 4);
+  });
+
+  it('laisse partir un joueur dont un club paie la clause', () => {
+    const g = club();
+    for (const c of g.clubs) if (c.id !== 33) c.cash = 100000;
+    for (const p of squadOf(g, 33)) p.clause = 1;
+    const n = squadOf(g, 33).length;
+    const cash = g.cash;
+    let notes: string[] = [];
+    for (let r = 0; r < 4 && notes.length === 0; r++) {
+      g.round = r;
+      notes = clauseRaids(g);
+    }
+    expect(notes.join(' ')).toMatch(/clause libératoire/);
+    expect(squadOf(g, 33).length).toBeLessThan(n);
+    expect(g.cash).toBeGreaterThan(cash);
+  });
+});
+
+describe("la carrière de l'entraîneur", () => {
+  it('construit une réputation à partir du palmarès', () => {
+    const g = createWorld(1111);
+    startCareer(g, 33);
+    expect(reputation(g)).toBe(5);
+    g.history.push({ season: 1, division: 3, position: 1, points: 40, outcome: 'champion' });
+    g.history.push({ season: 2, division: 2, position: 2, points: 35, outcome: 'promu' });
+    g.cupWins.push(2);
+    expect(reputation(g)).toBe(5 + 5 + 6 + 8);
+    g.history.push({ season: 3, division: 1, position: 10, points: 10, outcome: 'relegue', fired: true });
+    expect(reputation(g)).toBe(5 + 5 + 6 + 8 - 8 - 10);
+    expect(reputationWord(80)).toBe('une légende');
+  });
+
+  it('propose la sélection à un entraîneur réputé, qui joue la Coupe des nations une fois par saison', () => {
+    const g = createWorld(2222);
+    startCareer(g, 33);
+    expect(nationalOffer(g)).toBe(false);
+    for (let s = 1; s <= 3; s++) g.history.push({ season: s, division: 0, position: 1, points: 45, outcome: 'champion' });
+    expect(reputation(g)).toBeGreaterThanOrEqual(60);
+    expect(acceptNational(g)).toBe(true);
+    expect(nationalOffer(g)).toBe(false);
+    expect(nationalSquad(g)).toHaveLength(18);
+    expect(nationalSquad(g).every((p) => !p.nation)).toBe(true);
+    expect(playNations(g, playerMap(g))).toBe(true);
+    const last = g.national!.last!;
+    expect(last.games.length).toBeGreaterThanOrEqual(1);
+    expect(last.games.length).toBeLessThanOrEqual(3);
+    expect(playNations(g, playerMap(g))).toBe(false);
+  });
+
+  it('range les actualités dans la boîte de réception, sans bulle', () => {
+    const g = createWorld(3333);
+    startCareer(g, 33);
+    g.notice = null;
+    note(g, 'Actualité : test.');
+    expect(g.notice).toBeNull();
+    expect(g.inbox!.at(-1)!.text).toBe('Actualité : test.');
   });
 });

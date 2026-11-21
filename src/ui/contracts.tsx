@@ -1,7 +1,10 @@
 // Équipe › Contrats : qui arrive en fin de contrat, ce qu'il demande pour rester, et la négociation.
 
 import { useState } from 'react';
-import { canHaggle, canRenew, contractEnd, demandOf, maxYears, PROMISE_DISCOUNT, RENEW_FROM } from '../core/contracts';
+import {
+  BONUS_LABEL, bonusAmount, bonusKinds, canHaggle, canRenew, CLAUSES, contractEnd, demandOf, maxYears, RENEW_FROM, wageWith,
+  type BonusKind, type RenewOptions,
+} from '../core/contracts';
 import { fmtMoney, round1, wageBill, wageOf } from '../core/economy';
 import { squadOf } from '../core/game';
 import { ovr, POS_LABEL } from '../core/ratings';
@@ -83,9 +86,12 @@ function Negotiation({ game, p }: { game: Game; p: Player }) {
   const max = maxYears(p);
   const [years, setYears] = useState(Math.min(2, max));
   const [promise, setPromise] = useState(false);
+  const [bonus, setBonus] = useState<BonusKind | ''>('');
+  const [clause, setClause] = useState<number | ''>('');
+  const opts: RenewOptions = { promise, bonus: bonus || undefined, clause: clause === '' ? undefined : clause };
   const y = Math.min(years, max);
   const base = demandOf(game, p);
-  const d = { ...base, wage: promise ? round1(base.wage * PROMISE_DISCOUNT) : base.wage };
+  const d = { ...base, wage: wageWith(base.wage, opts) };
   const lower = round1(d.wage * 0.85);
   const now = wageOf(p);
   const rise = now > 0 ? Math.round((100 * (d.wage - now)) / now) : 0;
@@ -150,18 +156,45 @@ function Negotiation({ game, p }: { game: Game; p: Player }) {
           <p className="muted small">
             Nouveau contrat jusqu'à la fin de la saison {contractEnd(game, p) + y}.{max < 4 ? ` À ${p.age} ans, ${seasons(max)} au plus.` : ''}
           </p>
+          <div className="perks">
+            <label className="field">
+              <span>Prime (−15 % sur le fixe)</span>
+              <select value={bonus} onChange={(e) => setBonus(e.target.value as BonusKind | '')}>
+                <option value="">Aucune</option>
+                {bonusKinds(p).map((k) => (
+                  <option key={k} value={k}>
+                    {fmtMoney(bonusAmount(d.wage, k))} {BONUS_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Clause libératoire</span>
+              <select value={clause} onChange={(e) => setClause(e.target.value === '' ? '' : Number(e.target.value))}>
+                <option value="">Aucune</option>
+                {CLAUSES.map((c, i) => (
+                  <option key={c.factor} value={i}>
+                    {c.label} (−{Math.round((1 - c.discount) * 100)} %)
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           <label className="check">
             <input type="checkbox" checked={promise} onChange={(e) => setPromise(e.target.checked)} />
-            Lui promettre du temps de jeu (−10 % sur sa demande)
+            Lui promettre du temps de jeu (−10 %)
           </label>
-          {promise && (
-            <p className="muted small">Il devra jouer au moins la moitié des matchs de championnat restants (ou de la saison prochaine). Sinon, son moral chutera.</p>
+          {(promise || clause !== '') && (
+            <p className="muted small">
+              {promise ? 'Il devra jouer au moins la moitié des matchs restants, sinon son moral chutera. ' : ''}
+              {clause !== '' ? 'Pendant le mercato, un club qui paie la clause pourra l’emmener, même contre ton avis.' : ''}
+            </p>
           )}
           <div className="actions">
-            <button type="button" className="btn btn-primary" onClick={() => renew(p.id, y, 'accept', promise)}>
+            <button type="button" className="btn btn-primary" onClick={() => renew(p.id, y, 'accept', opts)}>
               Accepter · {fmtMoney(d.wage)}
             </button>
-            <button type="button" className="btn" disabled={!haggle} onClick={() => renew(p.id, y, 'haggle', promise)}>
+            <button type="button" className="btn" disabled={!haggle} onClick={() => renew(p.id, y, 'haggle', opts)}>
               Proposer {fmtMoney(lower)}
             </button>
           </div>

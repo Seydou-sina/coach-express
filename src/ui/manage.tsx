@@ -9,11 +9,13 @@ import { useStore } from '../store';
 import { Stars, SubTabs } from './bits';
 import { ScoutPage } from './scout';
 import { FreeAgentsPage, MercatoPage } from './mercato';
+import { LoansPage } from './loans';
+import { borrowRefusal, CLOSED, isWindowOpen, lendRefusal, loanedIn, loanedOut, splitPlan, windowText } from '../core/transfers';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 type SellView = 'reserve' | 'bench' | 'on' | 'all';
-type MarketTab = 'acheter' | 'libres' | 'vendre' | 'scout' | 'mercato' | 'offre';
+type MarketTab = 'acheter' | 'libres' | 'vendre' | 'prets' | 'scout' | 'mercato' | 'offre';
 
 /** Potentiel d'un joueur : des étoiles sûres, ou une fourchette tant qu'il n'a pas assez joué. */
 export function Potential({ p }: { p: Player }) {
@@ -170,7 +172,7 @@ export function ReportCard() {
   const game = useStore((s) => s.game)!;
   const r = game.report;
   if (!r || r.season !== game.season) return null;
-  const net = r.tickets + r.sponsor + r.bonus - r.wages - r.upkeep;
+  const net = r.tickets + r.sponsor + r.bonus - r.wages - r.upkeep - (r.loan ?? 0) - (r.primes ?? 0);
   const name = (id: number): string => {
     const p = game.players.find((x) => x.id === id);
     return p ? `${p.first[0]}. ${p.last}` : 'Joueur parti';
@@ -193,6 +195,8 @@ export function ReportCard() {
           Sponsors +{fmtMoney(r.sponsor)}
           {r.bonus > 0 ? ` · Prime de résultat +${fmtMoney(r.bonus)}` : ''} · Salaires −{fmtMoney(r.wages)}
           {r.upkeep > 0 ? ` · Bâtiments et staff −${fmtMoney(r.upkeep)}` : ''}
+          {r.loan ? ` · Emprunt −${fmtMoney(r.loan)}` : ''}
+          {r.primes ? ` · Primes des joueurs −${fmtMoney(r.primes)}` : ''}
         </p>
         {r.gains.length === 0 ? (
           <p>Aucun joueur n'a progressé cette journée.</p>
@@ -252,18 +256,28 @@ export function MarketScreen() {
     { id: 'acheter', label: `Acheter (${game.market.length})` },
     { id: 'libres', label: `Libres (${game.free.length})` },
     { id: 'vendre', label: 'Vendre' },
+    { id: 'prets', label: loanedOut(game).length + loanedIn(game).length ? `Prêts (${loanedOut(game).length + loanedIn(game).length})` : 'Prêts' },
     { id: 'scout', label: game.scouting.finds.length ? `Scout (${game.scouting.finds.length})` : 'Scout', dot: game.scouting.finds.length > 0 },
   ];
   items.push({ id: 'mercato', label: 'Mercato' });
   if (game.offer) items.push({ id: 'offre', label: 'Offre reçue', dot: true });
 
+  const open = isWindowOpen(game);
+  const lend = useStore((s) => s.lend);
+  const borrowPlayer = useStore((s) => s.borrowPlayer);
   const confirmSale = (p: Player): void => {
     if (window.confirm(`Vendre ${p.first} ${p.last} tout de suite pour ${fmtMoney(quickSalePrice(p))} ? Il quittera le club définitivement.`)) sell(p.id);
   };
 
   return (
     <div className="subpage">
-      <SubTabs items={items} value={shown} onChange={(id) => goSub('market', id)} label="Marché des transferts" />
+      <SubTabs
+        items={items}
+        value={shown}
+        onChange={(id) => goSub('market', id)}
+        label="Marché des transferts"
+        extra={<span className={open ? 'tag tag-good' : 'tag tag-mid'}>{windowText(game)}</span>}
+      />
       {shown === 'offre' && (
         <div className="screen screen-offer">
           <div className="col">
@@ -274,6 +288,7 @@ export function MarketScreen() {
       {shown === 'scout' && <ScoutPage game={game} />}
       {shown === 'libres' && <FreeAgentsPage game={game} />}
       {shown === 'mercato' && <MercatoPage game={game} />}
+      {shown === 'prets' && <LoansPage game={game} />}
       {shown === 'acheter' && (
       <div className="screen screen-buy">
       <section className="card">
@@ -283,7 +298,11 @@ export function MarketScreen() {
             Caisse : <strong className="cash">{fmtMoney(game.cash)}</strong> · Effectif : {squad.length}/{SQUAD_MAX}
           </p>
         </div>
-        <p className="muted small">Le marché change après chaque match : un joueur qui te plaît ne sera plus là à la prochaine journée.</p>
+        <p className="muted small">
+          {open
+            ? 'Le marché change après chaque match : un joueur qui te plaît ne sera plus là à la prochaine journée.'
+            : `${CLOSED} Tu peux déjà repérer les joueurs qui te plaisent.`}
+        </p>
         {game.market.length === 0 ? (
           <p className="muted">Tu as acheté tous les joueurs proposés. De nouveaux arrivent après le prochain match.</p>
         ) : (
@@ -299,9 +318,31 @@ export function MarketScreen() {
                       Renfort pour ton onze
                     </p>
                   )}
-                  <button type="button" className="btn btn-primary" disabled={tooDear || full} onClick={() => buy(i)} aria-label={`Acheter ${l.player.first} ${l.player.last} pour ${fmtMoney(l.price)}`}>
+                  <button type="button" className="btn btn-primary" disabled={tooDear || full || !open} onClick={() => buy(i)} aria-label={`Acheter ${l.player.first} ${l.player.last} pour ${fmtMoney(l.price)}`}>
                     Acheter · {fmtMoney(l.price)}
                   </button>
+                  <div className="buy-more">
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      disabled={full || !open || game.cash < splitPlan(l.price).now}
+                      onClick={() => buy(i, true)}
+                      title={`${fmtMoney(splitPlan(l.price).now)} tout de suite, puis ${fmtMoney(splitPlan(l.price).perRound)} par journée pendant 9 journées (${fmtMoney(splitPlan(l.price).total)} au total)`}
+                    >
+                      En plusieurs fois
+                    </button>
+                    {l.loan && (
+                      <button
+                        type="button"
+                        className="btn btn-small"
+                        disabled={borrowRefusal(game, i) !== null}
+                        onClick={() => borrowPlayer(i)}
+                        title={`Prêt jusqu'à la fin de la saison (${fmtMoney(l.loan.fee)}), option d'achat ${fmtMoney(l.loan.option)}`}
+                      >
+                        Prêt · {fmtMoney(l.loan.fee)}
+                      </button>
+                    )}
+                  </div>
                   {(tooDear || full) && <p className="muted small">{full ? 'Effectif complet : vends un joueur avant.' : `Il te manque ${fmtMoney(Math.round((l.price - game.cash) * 10) / 10)}.`}</p>}
                 </li>
               );
@@ -342,6 +383,7 @@ export function MarketScreen() {
                 <th scope="col" className="num">Valeur</th>
                 <th scope="col" className="num">Salaire</th>
                 <th scope="col">Vendre</th>
+                <th scope="col">Prêter</th>
               </tr>
             </thead>
             <tbody>
@@ -362,9 +404,27 @@ export function MarketScreen() {
                   <td className="num">{fmtMoney(valueOf(p))}</td>
                   <td className="num">{fmtMoney(wageOf(p))}</td>
                   <td>
-                    <button type="button" className="btn btn-small btn-row" disabled={squad.length <= SQUAD_MIN || quickSaleBuyer(game, p) < 0} title={quickSaleBuyer(game, p) < 0 ? "Aucun club ne peut payer ce joueur pour l'instant" : undefined} onClick={() => confirmSale(p)} aria-label={`Vendre ${p.first} ${p.last} pour ${fmtMoney(quickSalePrice(p))}`}>
+                    <button type="button" className="btn btn-small btn-row" disabled={!open || squad.length <= SQUAD_MIN || quickSaleBuyer(game, p) < 0} title={quickSaleBuyer(game, p) < 0 ? "Aucun club ne peut payer ce joueur pour l'instant" : undefined} onClick={() => confirmSale(p)} aria-label={`Vendre ${p.first} ${p.last} pour ${fmtMoney(quickSalePrice(p))}`}>
                       {fmtMoney(quickSalePrice(p))}
                     </button>
+                  </td>
+                  <td>
+                    {(() => {
+                      const why = lendRefusal(game, p);
+                      return (
+                        <button
+                          type="button"
+                          className="btn btn-small btn-row"
+                          disabled={why !== null}
+                          title={why === 'nobody' ? 'Aucun club ne le ferait jouer' : why === 'age' ? 'Plus de 30 ans ou déjà emprunté' : why === 'closed' ? 'Mercato fermé' : undefined}
+                          onClick={() => {
+                            if (window.confirm(`Prêter ${p.first} ${p.last} jusqu'à la fin de la saison ? Il jouera dans un autre club, qui paiera son salaire.`)) lend(p.id);
+                          }}
+                        >
+                          Prêter
+                        </button>
+                      );
+                    })()}
                   </td>
                 </tr>
               ))}

@@ -13,6 +13,7 @@ import { useStore } from '../store';
 import { Crest, EventIcon, fmtRating, ratingClass, StyleDuel, TacticControls, TeamTag } from './bits';
 import { LineupBoard } from './LineupBoard';
 import { OrdersControls } from './orders';
+import { xgOf } from '../core/stats';
 import { ordersOf } from '../core/orders';
 import { Pitch2D, type Scene } from './Pitch2D';
 import { sfx } from './sfx';
@@ -425,6 +426,12 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
           <Stat label="Possession" a={`${poss} %`} b={`${100 - poss} %`} ratio={poss / 100} />
           <Stat label="Tirs" a={shots(0)} b={shots(1)} ratio={shots(0) / Math.max(1, shots(0) + shots(1))} />
           <Stat label="Tirs cadrés" a={shots(0, true)} b={shots(1, true)} ratio={shots(0, true) / Math.max(1, shots(0, true) + shots(1, true))} />
+          <Stat
+            label="Buts attendus (xG)"
+            a={xgOf(seen, 0).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+            b={xgOf(seen, 1).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+            ratio={xgOf(seen, 0) / Math.max(0.01, xgOf(seen, 0) + xgOf(seen, 1))}
+          />
           <p className="muted small">
             {clubs[0].short} : {home.tactic.formation} · {STYLE_LABEL[home.tactic.style]} — {clubs[1].short} : {away.tactic.formation} ·{' '}
             {STYLE_LABEL[away.tactic.style]}

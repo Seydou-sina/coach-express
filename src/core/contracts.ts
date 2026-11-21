@@ -1,12 +1,13 @@
 // Les contrats des joueurs du club : une durée en saisons et un salaire fixé à la signature.
 // En dernière année, il faut prolonger le joueur (il dit ce qu'il demande et pourquoi), sinon il part libre en fin de saison.
 
-import { marketWage, removePlayer, round1, SQUAD_MIN } from './economy';
+import { marketWage, removePlayer, round1, SQUAD_MIN, valueOf } from './economy';
 import { ovr } from './ratings';
 import { hashSeed, makeRng, rint, rnd } from './rng';
 import type { Game, Player } from './types';
 import { FREE, logMove, releaseToFree } from './mercato';
 import { makePromise } from './morale';
+import { FAMOUS_REP, reputation, reputationWord } from './coach';
 
 /** Durée d'un contrat signé avec un joueur acheté, un jeune du centre, une recrue du scout. */
 export const NEW_CONTRACT = 3;
@@ -49,9 +50,9 @@ export function fillContracts(g: Game): void {
 
 /** La saison à la fin de laquelle le contrat se termine. */
 export const contractEnd = (g: Game, p: Player): number => g.season + Math.max(1, p.contract ?? 1) - 1;
-export const canRenew = (p: Player): boolean => (p.contract ?? 0) >= 1 && (p.contract ?? 0) <= RENEW_FROM;
+export const canRenew = (p: Player): boolean => !p.loanIn && (p.contract ?? 0) >= 1 && (p.contract ?? 0) <= RENEW_FROM;
 /** Joueurs du club en dernière année de contrat. */
-export const expiring = (g: Game): Player[] => mine(g).filter((p) => (p.contract ?? 0) === 1);
+export const expiring = (g: Game): Player[] => mine(g).filter((p) => (p.contract ?? 0) === 1 && !p.loanIn);
 /** Durée maximale d'une prolongation, selon l'âge. */
 export const maxYears = (p: Player): number => (p.age >= 31 ? 1 : p.age >= 29 ? 2 : 4);
 
@@ -106,6 +107,11 @@ export function demandOf(g: Game, p: Player): Demand {
     haggle += 0.1;
     reasons.push({ text: 'En fin de carrière, il veut surtout rester', up: false });
   }
+  if (reputation(g) >= FAMOUS_REP) {
+    f -= 0.05;
+    haggle += 0.1;
+    reasons.push({ text: `Il rêve de jouer pour un entraîneur ${reputationWord(reputation(g))}`, up: false });
+  }
   if (g.fans >= 70) {
     f -= 0.05;
     reasons.push({ text: "Il aime l'ambiance du stade", up: false });
@@ -123,17 +129,56 @@ export function demandOf(g: Game, p: Player): Demand {
 
 export type RenewResult = 'signed' | 'refused' | 'impossible';
 
+// ---------- Primes et clause libératoire ----------
+
+export type BonusKind = 'but' | 'cleansheet' | 'victoire';
+export const BONUS_LABEL: Record<BonusKind, string> = {
+  but: 'par but marqué',
+  cleansheet: 'par match sans but encaissé',
+  victoire: 'par victoire',
+};
+/** Une prime fait baisser le salaire fixe de 15 % ; elle vaut 40 % du salaire par but ou match sans but encaissé, 30 % par victoire. */
+export const BONUS_DISCOUNT = 0.85;
+export const bonusAmount = (wage: number, kind: BonusKind): number => round1(wage * (kind === 'victoire' ? 0.3 : 0.4));
+/** Les primes qui ont un sens à chaque poste. */
+export const bonusKinds = (p: Player): BonusKind[] => (p.pos === 'G' || p.pos === 'D' ? ['cleansheet', 'victoire'] : ['but', 'victoire']);
+/** Une clause libératoire : à 2 fois la valeur, il demande 4 % de moins ; à 1,5 fois, 8 % de moins. */
+export const CLAUSES = [
+  { factor: 2, discount: 0.96, label: '2 fois sa valeur' },
+  { factor: 1.5, discount: 0.92, label: '1,5 fois sa valeur' },
+] as const;
+
+export interface RenewOptions {
+  /** Promettre du temps de jeu (−10 % sur la demande). */
+  promise?: boolean;
+  /** Une prime au contrat (−15 % sur le salaire fixe). */
+  bonus?: BonusKind;
+  /** Une clause libératoire (indice dans CLAUSES). */
+  clause?: number;
+}
+
+/** Le salaire fixe demandé avec ces options. */
+export function wageWith(base: number, o: RenewOptions): number {
+  let w = base;
+  if (o.promise) w *= PROMISE_DISCOUNT;
+  if (o.bonus) w *= BONUS_DISCOUNT;
+  if (o.clause !== undefined && CLAUSES[o.clause]) w *= CLAUSES[o.clause].discount;
+  return round1(w);
+}
+
 /**
  * Prolonge un joueur de `years` saisons après celle-ci. `accept` : au salaire demandé ;
  * `haggle` : 15 % de moins, qu'il peut refuser (il est alors vexé et demande plus).
  */
-export function renew(g: Game, playerId: number, years: number, mode: 'accept' | 'haggle', promise = false): RenewResult {
+export function renew(g: Game, playerId: number, years: number, mode: 'accept' | 'haggle', options: RenewOptions | boolean = {}): RenewResult {
+  const o: RenewOptions = typeof options === 'boolean' ? { promise: options } : options;
+  const promise = !!o.promise;
   const p = mine(g).find((x) => x.id === playerId);
   if (!p || !canRenew(p) || years < 1 || years > maxYears(p)) return 'impossible';
   if (mode === 'haggle' && !canHaggle(g, p)) return 'impossible';
   const d = demandOf(g, p);
-  // Promettre du temps de jeu : il demande 10 % de moins.
-  if (promise) d.wage = round1(d.wage * PROMISE_DISCOUNT);
+  // Promesse, prime et clause font baisser le salaire fixe demandé.
+  d.wage = wageWith(d.wage, o);
   if (mode === 'haggle') {
     const rng = makeRng(hashSeed(g.seed, g.season, g.round, p.id, 777));
     if (rnd(rng) >= d.haggle) {
@@ -146,6 +191,10 @@ export function renew(g: Game, playerId: number, years: number, mode: 'accept' |
   p.contract = p.contract! + years;
   delete p.talks;
   if (promise) makePromise(g, p);
+  if (o.bonus && bonusKinds(p).includes(o.bonus)) p.bonus = { kind: o.bonus, amount: bonusAmount(p.wage, o.bonus) };
+  else delete p.bonus;
+  if (o.clause !== undefined && CLAUSES[o.clause]) p.clause = Math.round(valueOf({ ...p, contract: 3 }) * CLAUSES[o.clause].factor);
+  else delete p.clause;
   return 'signed';
 }
 
@@ -156,7 +205,7 @@ export function renew(g: Game, playerId: number, years: number, mode: 'accept' |
 export function endContracts(g: Game): string[] {
   if (g.userClubId < 0) return [];
   const leaving = mine(g)
-    .filter((p) => (p.contract ?? 1) <= 1)
+    .filter((p) => (p.contract ?? 1) <= 1 && !p.loanIn)
     .sort((a, b) => ovr(b) - ovr(a));
   const keep = Math.max(0, SQUAD_MIN - (mine(g).length - leaving.length));
   const kept = leaving.slice(0, keep);

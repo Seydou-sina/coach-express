@@ -53,6 +53,19 @@ export interface Player {
   talked?: number;
   /** Joueur du club : promesse de temps de jeu (matchs à atteindre avant la fin de la saison indiquée). */
   promise?: { season: number; apps: number };
+  /** Prêté par le club du joueur à un autre club, jusqu'à la fin de la saison. */
+  loanOut?: { owner: number; season: number };
+  /** Emprunté par le club du joueur : prix de l'option d'achat. */
+  loanIn?: { season: number; option: number };
+  /** Saison en cours : tirs, buts attendus (xG), passes décisives, arrêts (gardien). */
+  shots?: number;
+  xg?: number;
+  assists?: number;
+  saves?: number;
+  /** Joueur du club : prime prévue au contrat (par but, par match sans but encaissé, par victoire), en k€. */
+  bonus?: { kind: 'but' | 'cleansheet' | 'victoire'; amount: number };
+  /** Joueur du club : clause libératoire. Un club qui la paie emmène le joueur, même contre ton avis. */
+  clause?: number;
   age: number;
   pos: Pos;
   /** Les 4 notes, de 1 à 99. */
@@ -204,6 +217,8 @@ export interface MercatoMove {
   scout?: boolean;
   /** Vente forcée : le club vendeur avait la caisse dans le rouge. */
   forced?: boolean;
+  /** Un prêt (et non un transfert). */
+  loan?: boolean;
 }
 
 export interface Scouting {
@@ -239,6 +254,8 @@ export interface Cup {
 export interface Listing {
   player: Player;
   price: number;
+  /** Prêt possible : indemnité de prêt et prix de l'option d'achat. */
+  loan?: { fee: number; option: number };
 }
 
 /** Une offre d'un autre club pour l'un de tes joueurs. */
@@ -259,6 +276,10 @@ export interface Report {
   bonus: number;
   wages: number;
   upkeep: number;
+  /** Échéance de l'emprunt payée cette journée. */
+  loan?: number;
+  /** Primes de contrat payées cette journée. */
+  primes?: number;
   gains: { playerId: number; stat: StatKey }[];
   /** Joueurs dont le potentiel vient d'être révélé. */
   revealed: number[];
@@ -298,6 +319,8 @@ export interface SeasonSummary {
   position: number;
   points: number;
   outcome: 'champion' | 'promu' | 'maintenu' | 'relegue';
+  /** L'entraîneur a été licencié à la fin de cette saison. */
+  fired?: boolean;
 }
 
 export type ObjectiveId = 'league' | 'cup' | 'euro' | 'youth' | 'rival' | 'fans' | 'cash';
@@ -365,10 +388,26 @@ export interface Game {
   mercato: MercatoMove[];
   /** La boîte de réception : tous les messages du club (absente des vieilles sauvegardes). */
   inbox?: InboxItem[];
+  /** Les chiffres du club du joueur sur la saison (championnat et coupes). */
+  teamStats?: { season: number; played: number; gf: number; ga: number; xgf: number; xga: number; shots: number; shotsAgainst: number; possession: number };
+  /** L'entraîneur est aussi sélectionneur : depuis quand, ses titres, et sa dernière Coupe des nations. */
+  national?: {
+    since: number;
+    wins: number[];
+    last?: { season: number; champion: boolean; games: { opp: string; hg: number; ag: number; pens: [number, number] | null; aet: boolean }[] };
+  };
   /** Niveau de difficulté (normal pour les vieilles sauvegardes). */
   difficulty?: Difficulty;
   /** La direction : sa confiance (0 à 100) et la saison de la dernière demande. */
   board?: { trust: number; asked?: number };
+  /** Chantier en cours au stade (un seul à la fois). */
+  works?: { kind: 'stade' | 'vip' | 'loges'; left: number; total: number };
+  /** Niveaux des places VIP et des loges (0 à 3). */
+  seats?: { vip: number; loges: number };
+  /** Achats payés en plusieurs fois : reste dû, échéance par journée, journées restantes. */
+  debts?: { label: string; due: number; perRound: number; left: number }[];
+  /** Emprunt en cours : montant prêté, reste à rembourser, échéance par journée, journées restantes. */
+  loan?: { amount: number; total: number; perRound: number; left: number };
   /** La Coupe d'Europe de la saison : vide si le club ne s'est pas qualifié. */
   euro: Cup;
   /** Saisons où le joueur a remporté la Coupe d'Europe. */

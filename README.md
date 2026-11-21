@@ -51,6 +51,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
 - `src/core/inbox.ts` — la boîte de réception : tous les messages du club passent par `tell()`.
 - `src/core/orders.ts` — les consignes d'équipe, leurs effets et les conseils face à l'adversaire.
 - `src/core/board.ts` et `src/core/morale.ts` — la confiance de la direction et le moral des joueurs.
+- `src/core/stadium.ts` — les chantiers du stade, les places VIP et les loges, l'emprunt.
+- `src/core/transfers.ts` — périodes de mercato, prêts et achats en plusieurs fois.
+- `src/core/stats.ts` — buts attendus et statistiques des joueurs et de l'équipe.
+- `src/core/perks.ts` — les primes de contrat et les clauses libératoires.
+- `src/core/coach.ts` — la réputation de l'entraîneur et l'équipe nationale.
 - `src/core/scout.ts` — le scout : les 12 pays, les missions, les rapports.
 - `src/core/jobs.ts` — les offres d'emploi de fin de saison et le changement de club.
 - `src/core/hooks.ts` — le rival, les supporters, les cartes de récompense, les petites histoires, les records et les trophées.
@@ -73,6 +78,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   (transferts, blessures, contrats, primes, coupes, trophées) y est gardé, rangé par journée et filtrable par sujet.
 - Informations à la demande : fiche joueur complète au clic sur un nom, détails repliables (recettes, règles),
   tableaux filtrés (feuille de match, réserve, tous).
+- Analyse : buts attendus (xG) de chaque tir, étalonnés sur les vrais buts (affichés en direct pendant le match) ;
+  Classements › Statistiques avec les chiffres de l'équipe sur la saison (buts et xG pour et contre, tirs, possession,
+  avec ce que dit l'écart), ceux des joueurs (buts, passes décisives, tirs, xG, arrêts, note) et les meilleurs passeurs.
+  Le rapport sur l'adversaire montre aussi sa forme et ses buteurs.
 - Notes de match de 3 à 10 pour chaque joueur et homme du match (résultat, buts, passes, buts encaissés, arrêts,
   cartons) : affichées en fin de match, en moyenne de saison dans l'effectif et la fiche joueur, classées dans
   Classements › Buteurs et notes. Une excellente saison fait monter la demande de salaire, une saison ratée la baisse.
@@ -102,6 +111,17 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   manque de temps de jeu, vétéran…). On accepte, ou on propose 15 % de moins au risque de le vexer. Sans accord, il
   part libre en fin de saison ; un joueur en dernière année vaut 20 % de moins. L'écran de fin de saison offre une
   dernière chance de prolonger.
+- Primes et clauses (à la prolongation) : une prime par but, par match sans but encaissé ou par victoire fait baisser
+  le salaire fixe de 15 % (payée après chaque match de championnat) ; une clause libératoire (2 ou 1,5 fois la valeur)
+  le fait baisser de 4 ou 8 %, mais pendant le mercato un club riche qui ferait du joueur un titulaire peut la payer et
+  l'emmener.
+- Périodes de transfert : mercato d'été (journées 1 à 4) et d'hiver (journées 9 à 11). Hors de ces périodes, pas
+  d'achat, de vente, de prêt ni d'offre (les joueurs repérés par le scout attendent) ; joueurs libres, jeunes et
+  prolongations restent possibles toute l'année. L'état du mercato s'affiche dans la barre du Marché.
+- Prêts (Marché › Prêts) : prêter un joueur jusqu'à la fin de la saison à un club qui le fera jouer (il y progresse,
+  l'autre club paie son salaire) ; emprunter un joueur du marché « prêt possible » (indemnité de 15 % de sa valeur),
+  avec une option d'achat à 90 % à lever quand on veut, sinon il repart.
+- Achat en plusieurs fois : 40 % tout de suite, le reste (+5 %) sur 9 journées.
 - Marché vivant : à chaque journée, les clubs de l'ordinateur se transfèrent des joueurs (le plus faible titulaire
   de l'acheteur part en échange) et signent des joueurs libres. Tes joueurs vendus rejoignent un club, tes fins de
   contrat deviennent joueurs libres (ton rival saute dessus), et un club peut souffler une cible à ton scout.
@@ -111,6 +131,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   font varier sa caisse ; un club dans le rouge doit vendre son meilleur joueur. Budgets de ta division dans Marché › Mercato.
 - Marché de 6 joueurs renouvelé à chaque journée, offres des autres clubs, vente immédiate.
 - 3 jeunes par saison, au potentiel d'abord estimé puis révélé après 5 matchs.
+- Travaux au stade (Gestion › Stade) : agrandir le stade, des places VIP (+6 % de recette par niveau) et des loges
+  (+10 %), 3 niveaux chacune. Chaque chantier se paie au départ et dure de 2 à 6 journées, pendant lesquelles une partie
+  du stade est fermée (75 % ouvert pour un agrandissement, 90 % pour des places). Un chantier à la fois.
+- Banque (Gestion › Finances) : un emprunt jusqu'à 60 k€ × l'échelle de la division, remboursé à chaque journée sur
+  une saison (+10 %) ou deux (+18 %), ou en avance (5 % de réduction). Il faut l'aval de la direction (confiance 30).
 - 4 bâtiments à 5 niveaux : stade (recettes), centre d'entraînement (progression), centre de formation (jeunes),
   centre médical (moins de blessures, absences plus courtes, et jusqu'à 3 soins payants entre deux matchs :
   chaque soin retire un match d'absence à un blessé).
@@ -118,6 +143,12 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   prêt d'un club ami…), sans revoir les mêmes d'un match à l'autre.
 - 12 petites histoires à 2 choix (la star veut partir, clash dans le vestiaire, retour précipité…), qui pèsent sur le
   match suivant, et la trêve hivernale après la 9e journée (3 choix).
+- Carrière de l'entraîneur (Palmarès) : une réputation de 0 à 100 tirée du palmarès (titres, montées, coupes, Europe,
+  descentes, licenciements). Elle attire les grands clubs et fait baisser les demandes de salaire (à partir de 70). À 60,
+  la fédération propose la sélection nationale : chaque fin de saison, la Coupe des nations (8 sélections, élimination
+  directe), jouée avec les 18 meilleurs joueurs du pays et la tactique du club.
+- Actualités dans la boîte de réception, sans bulle : les transferts de ta division, les champions et le vainqueur de
+  la Coupe.
 - Offres d'emploi en fin de saison : un club plus ambitieux après une bonne saison, ou un défi plus bas ; la carrière
   (trophées, palmarès) suit l'entraîneur.
 - Un rival : contre lui, l'humeur des supporters et la prime de résultat comptent double.

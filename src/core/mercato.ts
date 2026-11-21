@@ -8,6 +8,9 @@ import { gauss, hashSeed, makeRng, pick, rint, rnd, shuffle, weighted, type Rng 
 import type { Game, MercatoMove, Player } from './types';
 import { DIV_BASE, DIVISIONS, makePlayer } from './world';
 import { signOn } from './contracts';
+import { isWindowOpen } from './transfers';
+import { clauseRaids } from './perks';
+import { note } from './inbox';
 
 /** Le club d'arrivée ou de départ dans le journal : un club, un joueur libre, ou l'étranger. */
 export const FREE = -1;
@@ -54,7 +57,7 @@ export const budgets = (g: Game, division: number): { clubId: number; cash: numb
 /** Un joueur qui quitte un club n'emporte ni contrat, ni forme du moment, ni sanctions. */
 function strip(p: Player): Player {
   const out = { ...p };
-  for (const k of ['contract', 'wage', 'talks', 'fire', 'out', 'banned', 'yellows', 'focus', 'retrain'] as const) delete out[k];
+  for (const k of ['contract', 'wage', 'talks', 'fire', 'out', 'banned', 'yellows', 'focus', 'retrain', 'bonus', 'clause', 'promise', 'morale', 'talked'] as const) delete out[k];
   return out;
 }
 
@@ -66,7 +69,7 @@ export function logMove(g: Game, p: Player, from: number, to: number, fee: numbe
 /** Le titulaire le plus faible d'un club à un poste (sinon son plus faible joueur à ce poste). */
 function weakestAt(g: Game, clubId: number, pos: Player['pos'], except?: number): Player | null {
   const club = g.clubs[clubId];
-  const squad = g.players.filter((p) => p.clubId === clubId && p.id !== except);
+  const squad = g.players.filter((p) => p.clubId === clubId && p.id !== except && !p.loanOut);
   const slots = slotsOf(club.tactic.formation);
   const byId = new Map(squad.map((p) => [p.id, p]));
   const starters = autoLineup(squad, club.tactic.formation)
@@ -181,7 +184,7 @@ function aiTransfer(g: Game, rng: Rng): void {
   if (!weak) return;
   const w = ovr(weak);
   const targets = g.players
-    .filter((p) => p.pos === pos && p.age <= 30 && ovr(p) > w + 1 && ovr(p) <= w + 8 && canPay(g, buyer.id, valueOf(p)))
+    .filter((p) => !p.loanOut && p.pos === pos && p.age <= 30 && ovr(p) > w + 1 && ovr(p) <= w + 8 && canPay(g, buyer.id, valueOf(p)))
     .filter((p) => {
       const c = g.clubs[p.clubId];
       return c && c.id !== buyer.id && c.id !== g.userClubId && c.division < DIVISIONS && c.division >= buyer.division;
@@ -192,6 +195,10 @@ function aiTransfer(g: Game, rng: Rng): void {
   const p = pick(rng, targets);
   const seller = p.clubId;
   logMove(g, p, seller, buyer.id, valueOf(p));
+  const div = g.clubs[g.userClubId].division;
+  if (buyer.division === div || g.clubs[seller].division === div) {
+    note(g, `Mercato : ${p.first} ${p.last} (niveau ${ovr(p)}) quitte ${g.clubs[seller].name} pour ${buyer.name} (${Math.round(valueOf(p))} k€).`);
+  }
   pay(g, buyer.id, seller, valueOf(p));
   // Le club vendeur reçoit le joueur que l'acheteur ne fait plus jouer : chacun garde 18 joueurs.
   g.players = g.players.map((x) => (x.id === p.id ? { ...strip(x), clubId: buyer.id } : x.id === weak.id ? { ...strip(x), clubId: seller } : x));
@@ -208,7 +215,7 @@ function forcedSale(g: Game, rng: Rng): string | null {
   if (broke.length === 0) return null;
   const seller = pick(rng, broke);
   const star = g.players
-    .filter((p) => p.clubId === seller.id && p.age <= 30 && p.pos !== 'G')
+    .filter((p) => p.clubId === seller.id && p.age <= 30 && p.pos !== 'G' && !p.loanOut)
     .sort((a, b) => valueOf(b) - valueOf(a))[0];
   if (!star) return null;
   const fee = valueOf(star);
@@ -288,14 +295,17 @@ export function mercatoAfterRound(g: Game): string[] {
   if (g.userClubId < 0) return [];
   const rng = makeRng(hashSeed(g.seed, g.season, g.round, 6060));
   const notes: string[] = [];
-  const forced = forcedSale(g, rng);
+  // Transferts et ventes forcées pendant les périodes de mercato ; les joueurs libres signent toute l'année.
+  const open = isWindowOpen(g);
+  const forced = open ? forcedSale(g, rng) : null;
   if (forced) notes.push(forced);
-  if (rnd(rng) < AI_TRANSFER) aiTransfer(g, rng);
+  if (open && rnd(rng) < AI_TRANSFER) aiTransfer(g, rng);
   if (rnd(rng) < FREE_SIGNING) {
     const note = aiSignsFree(g, rng);
     if (note) notes.push(note);
   }
-  notes.push(...stealFromScout(g, rng));
+  if (open) notes.push(...stealFromScout(g, rng));
+  if (open) notes.push(...clauseRaids(g));
   trimPool(g);
   return notes;
 }
@@ -328,7 +338,7 @@ export function mercatoSeasonEnd(g: Game, places?: Map<number, { division: numbe
     .filter((a) => a.player.age < 34);
   for (const c of shuffle(rng, aiClubs(g))) {
     if (rnd(rng) >= 0.3) continue;
-    const vet = g.players.filter((p) => p.clubId === c.id && p.age >= 30).sort((a, b) => b.age - a.age)[0];
+    const vet = g.players.filter((p) => p.clubId === c.id && p.age >= 30 && !p.loanOut).sort((a, b) => b.age - a.age)[0];
     if (!vet) continue;
     const squad = g.players.filter((p) => p.clubId === c.id && p.id !== vet.id);
     const level = squad.reduce((s, p) => s + ovr(p), 0) / Math.max(1, squad.length) - 3;

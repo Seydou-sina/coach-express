@@ -1,13 +1,13 @@
 // Équipe › Consignes : les consignes d'équipe, le capitaine et le tireur, et le rapport sur le prochain adversaire.
 
-import { nextUserMatch, squadOf, validBench, validLineup } from '../core/game';
+import { form, nextUserMatch, squadOf, validBench, validLineup } from '../core/game';
 import {
   adviceAgainst, FAST_GAP, LINE, ORDER_HELP, ORDER_LABEL, ordersOf, PASSING, PRESS, speedGap, WIDTH,
 } from '../core/orders';
 import { autoLineup, ovr, POS_LABEL, slotsOf, STYLE_LABEL } from '../core/ratings';
 import type { Game, Instructions, Player } from '../core/types';
 import { useStore } from '../store';
-import { Crest, StyleDuel } from './bits';
+import { Crest, FormDots, StyleDuel } from './bits';
 
 type Key = 'press' | 'line' | 'width' | 'passing';
 const ROWS: { key: Key; legend: string; options: readonly string[] }[] = [
@@ -79,6 +79,8 @@ export function OrdersPage({ game }: { game: Game }) {
     advice = adviceAgainst(ordersOf(opp.tactic), gapTheirs >= FAST_GAP, speedGap(ours, theirs) >= FAST_GAP);
   }
   const allAdvice = advice.reduce<Partial<Instructions>>((acc, a) => ({ ...acc, ...a.set }), {});
+  // Ses joueurs dangereux : ceux qui ont déjà marqué cette saison.
+  const danger = opp && !opp.country ? squadOf(game, opp.id).filter((p) => p.goals > 0).sort((a, b) => b.goals - a.goals).slice(0, 2) : [];
   const oppOrders = opp ? ordersOf(opp.tactic) : null;
 
   return (
@@ -143,6 +145,15 @@ export function OrdersPage({ game }: { game: Game }) {
                 </span>
               </p>
               <StyleDuel mine={tactic.style} theirs={opp.tactic.style} />
+              <p className="opp-form">
+                <span className="muted small">Forme :</span> <FormDots letters={form(game, opp.id)} />
+                {danger.length > 0 && (
+                  <span className="muted small">
+                    {' '}
+                    · À surveiller : {danger.map((p) => `${p.last} (${p.goals} but${p.goals > 1 ? 's' : ''})`).join(', ')}
+                  </span>
+                )}
+              </p>
               <dl className="ledger">
                 <div>
                   <dt>Son pressing</dt>

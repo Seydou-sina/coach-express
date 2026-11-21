@@ -10,6 +10,7 @@ import {
 import type { Game, Pos, ScoutBand } from '../core/types';
 import { useStore } from '../store';
 import { StaffCard } from './gestion';
+import { isWindowOpen } from '../core/transfers';
 import { PlayerLine } from './manage';
 
 const POS_CHOICES: (Pos | null)[] = [null, 'G', 'D', 'M', 'A'];
@@ -150,7 +151,8 @@ export function ScoutPage({ game }: { game: Game }) {
                     <button
                       type="button"
                       className="btn btn-primary btn-small"
-                      disabled={full || game.cash < f.price}
+                      disabled={full || game.cash < f.price || !isWindowOpen(game)}
+                      title={isWindowOpen(game) ? undefined : 'Mercato fermé : le joueur attend sa réouverture'}
                       onClick={() => sign(i)}
                       aria-label={`${f.kind === 'pepite' ? 'Signer' : 'Acheter'} ${f.player.first} ${f.player.last} pour ${fmtMoney(f.price)}`}
                     >

@@ -19,6 +19,7 @@ import { InstallCard } from './InstallCard';
 import { CareersCard } from './Careers';
 import { TipsCard } from './tips';
 import { BoardPage } from './board';
+import { LoanCard, WorksCard } from './stadium';
 import { trustOf, ULTIMATUM } from '../core/board';
 
 type Tab = 'direction' | 'finances' | 'stade' | 'entrainement' | 'medical' | 'formation' | 'sauvegarde';
@@ -171,9 +172,10 @@ function Finances({ game }: { game: Game }) {
   const wages = wageBill(game);
   const staff = staffWages(game);
   const buildings = Math.max(0, Math.round((upkeep(game) - staff) * 10) / 10);
-  const max = Math.max(sponsor, gate, win, wages, staff, buildings);
+  const loan = game.loan?.perRound ?? 0;
+  const max = Math.max(sponsor, gate, win, wages, staff, buildings, loan);
   // Une estimation simple : un match sur deux à domicile, une victoire sur deux.
-  const perRound = Math.round((sponsor + gate / 2 + win / 2 - wages - staff - buildings) * 10) / 10;
+  const perRound = Math.round((sponsor + gate / 2 + win / 2 - wages - staff - buildings - loan) * 10) / 10;
   const topWages = squadOf(game, me)
     .sort((a, b) => wageOf(b) - wageOf(a))
     .slice(0, 6);
@@ -222,8 +224,10 @@ function Finances({ game }: { game: Game }) {
             <Flow label="Salaires des joueurs" value={wages} max={max} sign="−" />
             <Flow label="Salaires du staff" value={staff} max={max} sign="−" />
             <Flow label="Entretien des bâtiments" value={buildings} max={max} sign="−" />
+            {loan > 0 && <Flow label="Emprunt" note={`encore ${game.loan!.left} j.`} value={loan} max={max} sign="−" />}
           </ul>
         </section>
+        <LoanCard game={game} />
       </div>
 
       <div className="col">
@@ -271,7 +275,9 @@ function StadiumView({ game }: { game: Game }) {
   return (
     <svg className="stadium" viewBox="0 0 200 130" role="img" aria-label={`Stade de niveau ${level} sur ${MAX_LEVEL}, supporters à ${game.fans} sur 100`}>
       {stands.map((s, i) =>
-        i < built ? (
+        i === built && game.works?.kind === 'stade' ? (
+          <rect key={i} x={s.x} y={s.y} width={s.w} height={s.h} rx="2" fill="#ffc85733" stroke="#ffc857" strokeDasharray="4 2" strokeWidth="1.2" />
+        ) : i < built ? (
           <g key={i}>
             <rect x={s.x} y={s.y} width={s.w} height={s.h} rx="2" fill={c1} stroke={c2} strokeWidth="1" />
             <rect x={s.x + 2} y={s.y + 2} width={s.w - 4} height={s.h - 4} rx="1" fill={c2} opacity={crowd * 0.55} />
@@ -295,11 +301,11 @@ function Stadium({ game }: { game: Game }) {
         <section className="card">
           <h2>{game.clubs[game.userClubId].name} : ton stade</h2>
           <StadiumView game={game} />
-          <p className="muted small">Les pointillés montrent les tribunes que tu peux encore construire.</p>
+          <p className="muted small">
+            Les pointillés montrent les tribunes que tu peux encore construire
+            {game.works?.kind === 'stade' ? ', la tribune orange est en travaux' : ''}.
+          </p>
         </section>
-      </div>
-      <div className="col">
-        <BuildingCard game={game} kind="stade" />
         <section className="card">
           <h2>Supporters</h2>
           <FansMeter game={game} />
@@ -316,6 +322,9 @@ function Stadium({ game }: { game: Game }) {
             )}
           </dl>
         </section>
+      </div>
+      <div className="col">
+        <WorksCard game={game} />
       </div>
     </div>
   );

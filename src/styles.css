@@ -413,7 +413,7 @@ code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-si
   .screen-squad { grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1.2fr); }
   .screen-table { grid-template-columns: minmax(0, 900px); justify-content: center; }
 
-  .screen-season { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .screen-season { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
   .screen-match { grid-template-columns: minmax(0, 1fr) 380px; }
 
   /* Densité : moins de marges pour que tout tienne. */
@@ -922,3 +922,49 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 @media (min-width: 1100px) and (min-height: 560px) {
   .screen-board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
 }
+
+/* Travaux du stade */
+.works { display: grid; gap: 6px; margin: 6px 0; padding: 0; list-style: none; }
+.works li { padding: 6px 8px; border-radius: 8px; background: var(--panel-2); display: grid; gap: 2px; }
+.works-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.works li p { margin: 0; }
+.works-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+.works-now p { margin: 0 0 4px; }
+@media (min-width: 1100px) and (min-height: 560px) {
+  .screen-fin .seg-row .seg-btn { min-height: 26px; padding: 2px 8px; font-size: 0.8rem; }
+}
+.loan-form { display: grid; grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr); gap: 8px; }
+.loan-form .field { margin: 2px 0; }
+@media (min-width: 1100px) and (min-height: 560px) {
+  .screen-stade .stadium { max-height: calc(100dvh - 430px); }
+}
+
+/* Transferts : état du mercato, achats en plusieurs fois et prêts */
+.subtabs { align-items: center; }
+.subtabs-extra { margin-left: auto; flex: none; }
+.subtabs-extra .tag { margin-left: 0; }
+.buy-more { display: flex; gap: 6px; flex-wrap: wrap; }
+.loans { display: grid; gap: 6px; margin: 4px 0; padding: 0; list-style: none; }
+.loans li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 8px; border-radius: 8px; background: var(--panel-2); flex-wrap: wrap; }
+.loan-text { min-width: 0; flex: 1; }
+.loans .tag { margin-left: 0; }
+@media (min-width: 1100px) and (min-height: 560px) {
+  .screen-buy .pcard .btn-small { min-height: 24px; padding: 1px 8px; font-size: 0.78rem; }
+}
+@media (max-width: 700px) {
+  .subtabs-extra { display: none; }
+}
+
+/* Statistiques */
+.opp-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 2px 0 4px; }
+@media (min-width: 1100px) and (min-height: 560px) {
+  .screen-stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 0.9fr); }
+  .screen-stats .card-head .seg-btn { min-height: 26px; padding: 2px 8px; font-size: 0.8rem; }
+}
+
+/* Négociation : prime et clause côte à côte */
+.perks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.perks .field { margin: 2px 0; font-size: 0.86rem; }
+/* Carrière de l'entraîneur */
+.rep-fill { background: linear-gradient(90deg, #7cc4ff, var(--accent)); }
+.selection { margin: 2px 0 6px; line-height: 1.5; }

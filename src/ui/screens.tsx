@@ -17,6 +17,8 @@ import { moraleOf, moraleWord } from '../core/morale';
 import { firedOffer } from '../core/jobs';
 import { DevelopmentPage } from './progression';
 import { OrdersPage } from './orders';
+import { StatsPage } from './stats';
+import { NationsCard } from './coach';
 import { expiring } from '../core/contracts';
 import { WINTER_ROUND } from '../core/hooks';
 import { OfferCard, Potential } from './manage';
@@ -99,7 +101,7 @@ function Legend({ div }: { div: number }) {
 
 export function TableScreen() {
   const game = useStore((s) => s.game)!;
-  const tab = (useStore((s) => s.sub.table) as 'classement' | 'buteurs' | undefined) ?? 'classement';
+  const tab = (useStore((s) => s.sub.table) as 'classement' | 'buteurs' | 'stats' | undefined) ?? 'classement';
   const goSub = useStore((s) => s.goSub);
   const [div, setDiv] = useState(game.clubs[game.userClubId].division);
   const me = game.userClubId;
@@ -127,6 +129,7 @@ export function TableScreen() {
         items={[
           { id: 'classement', label: 'Classement' },
           { id: 'buteurs', label: 'Buteurs et notes' },
+          { id: 'stats', label: 'Statistiques' },
         ]}
         value={tab}
         onChange={(id) => goSub('table', id)}
@@ -142,6 +145,7 @@ export function TableScreen() {
           </section>
         </div>
       )}
+      {tab === 'stats' && <StatsPage game={game} />}
       {tab === 'buteurs' && (
         <div className="screen screen-three">
           <div className="col">
@@ -224,7 +228,7 @@ function ClubPulse({ game }: { game: Game }) {
   const mine = squadOf(game, game.userClubId);
   const absent = mine.filter((p) => (p.out ?? 0) > 0 || (p.banned ?? 0) > 0).length;
   const r = game.report && game.report.season === game.season ? game.report : null;
-  const net = r ? Math.round((r.tickets + r.sponsor + r.bonus - r.wages - r.upkeep) * 10) / 10 : null;
+  const net = r ? Math.round((r.tickets + r.sponsor + r.bonus - r.wages - r.upkeep - (r.loan ?? 0) - (r.primes ?? 0)) * 10) / 10 : null;
   const mood = game.fans >= 70 ? 'en feu' : game.fans >= 45 ? 'confiants' : game.fans >= 25 ? 'inquiets' : 'en colère';
   const squadMorale = Math.round(mine.reduce((s, p) => s + moraleOf(p), 0) / Math.max(1, mine.length));
   const rows: { label: string; value: string; cls?: string; go: () => void; to: string }[] = [
@@ -787,7 +791,6 @@ export function SeasonEnd() {
               : `Lancer la saison ${game.season + 1}`}
         </button>
       </section>
-      <ObjectivesCard title="Bilan des objectifs" />
       <LastCallCard game={game} />
       </div>
       <div className="col">
@@ -796,6 +799,10 @@ export function SeasonEnd() {
         <Standings game={game} div={div} />
         <Legend div={div} />
       </section>
+      <ObjectivesCard title="Bilan des objectifs" />
+      </div>
+      <div className="col">
+      <NationsCard game={game} />
       {offers.length > 0 && (
         <section className="card offers">
           <h2>Propositions d'emploi</h2>

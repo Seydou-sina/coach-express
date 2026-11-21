@@ -8,6 +8,7 @@ import { gauss, hashSeed, makeRng, pick, rint, rnd, shuffle, weighted, type Rng 
 import type { Game, Player, Pos, ScoutBand, ScoutFind, Scouting, StatKey } from './types';
 import { makePlayer } from './world';
 import { NEW_CONTRACT, PROMISE_CONTRACT, signOn } from './contracts';
+import { isWindowOpen } from './transfers';
 
 export interface Country {
   id: string;
@@ -236,7 +237,7 @@ export function scoutAfterRound(g: Game): string[] {
   if (g.userClubId < 0) return [];
   const notes: string[] = [];
   let gone = 0;
-  for (const f of g.scouting.finds) f.left--;
+  if (isWindowOpen(g)) for (const f of g.scouting.finds) f.left--;
   g.scouting.finds = g.scouting.finds.filter((f) => {
     if (f.left > 0) return true;
     gone++;
@@ -253,7 +254,7 @@ export function scoutAfterRound(g: Game): string[] {
 export function signFind(g: Game, index: number): boolean {
   const f = g.scouting.finds[index];
   const squad = g.players.filter((p) => p.clubId === g.userClubId).length;
-  if (!f || g.cash < f.price || squad >= SQUAD_MAX) return false;
+  if (!f || g.cash < f.price || squad >= SQUAD_MAX || !isWindowOpen(g)) return false;
   g.cash = round1(g.cash - f.price);
   g.players.push(signOn({ ...f.player, clubId: g.userClubId }, f.kind === 'pepite' ? PROMISE_CONTRACT : NEW_CONTRACT));
   g.scouting.finds.splice(index, 1);

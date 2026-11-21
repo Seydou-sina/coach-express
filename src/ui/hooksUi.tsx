@@ -11,6 +11,7 @@ import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
 import { Crest, ordinal, SubTabs } from './bits';
 import { boardMood, trustOf } from '../core/board';
+import { CareerCard } from './coach';
 
 const points = (n: number): string => (n <= 1 ? `${n} point` : `${n} points`);
 const matches = (n: number): string => (n <= 1 ? `${n} match` : `${n} matchs`);
@@ -334,10 +335,16 @@ export function TrophyScreen() {
       <div className="col">
       <section className="card fill">
         <h2>La vitrine</h2>
-        {titles.length === 0 && game.cupWins.length === 0 && game.euroWins.length === 0 ? (
+        {titles.length === 0 && game.cupWins.length === 0 && game.euroWins.length === 0 && !(game.national?.wins.length) ? (
           <p className="muted">La vitrine est vide pour l'instant. Ta première montée ou ton premier titre viendra s'y ranger.</p>
         ) : (
           <ul className="cups">
+            {(game.national?.wins ?? []).map((season) => (
+              <li key={`nations-${season}`} className="cup cup-gold cup-euro">
+                <strong>Coupe des nations (France)</strong>
+                <span className="muted">Saison {season}</span>
+              </li>
+            ))}
             {game.euroWins.map((season) => (
               <li key={`europe-${season}`} className="cup cup-gold cup-euro">
                 <strong>Champion d'Europe</strong>
@@ -361,6 +368,7 @@ export function TrophyScreen() {
           </ul>
         )}
       </section>
+      <CareerCard game={game} />
       {rival && (
         <section className="card">
           <h2>Ton rival</h2>

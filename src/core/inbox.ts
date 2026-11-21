@@ -18,6 +18,15 @@ export function tell(g: Game, ...texts: (string | null | undefined)[]): void {
   if (inbox.length > INBOX_MAX) inbox.splice(0, inbox.length - INBOX_MAX);
 }
 
+/** Une actualité : rangée dans la boîte de réception, sans bulle à l'écran. */
+export function note(g: Game, ...texts: (string | null | undefined)[]): void {
+  if (g.userClubId < 0) return;
+  const inbox = (g.inbox ??= []);
+  let id = inbox.length ? inbox[inbox.length - 1].id : 0;
+  for (const t of texts) if (t?.trim()) inbox.push({ id: ++id, season: g.season, round: g.round, text: t.trim(), read: false });
+  if (inbox.length > INBOX_MAX) inbox.splice(0, inbox.length - INBOX_MAX);
+}
+
 export const unread = (g: Game): number => (g.inbox ?? []).filter((m) => !m.read).length;
 
 export function markAllRead(g: Game): void {
@@ -31,6 +40,7 @@ export function kindOf(m: InboxItem): InboxKind {
   const t = m.text;
   if (/Coupe|champion|Trophée|trophée|qualifié|élimin|rival|objectif|Objectifs/i.test(t) && !/signe|rejoint|recrut/i.test(t)) return 'competitions';
   if (/signe|rejoint|vend|offre|transfert|recrut|souffle|scout|quitte le club|libre|prête|Mercato/i.test(t)) return 'transferts';
+  if (/Actualité/i.test(t)) return 'competitions';
   if (/prime|caisse|k€|M€|sponsor/i.test(t)) return 'argent';
   return 'equipe';
 }

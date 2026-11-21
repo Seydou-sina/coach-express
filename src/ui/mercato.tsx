@@ -133,6 +133,7 @@ export function MercatoPage({ game }: { game: Game }) {
                       {m.name} <span className="muted small">· {m.level}</span>
                       {m.scout && <span className="tag tag-mid">repéré par ton scout</span>}
                       {m.forced && <span className="tag tag-bad" title="Le club vendeur avait la caisse dans le rouge">vente forcée</span>}
+                      {m.loan && <span className="tag tag-mid">prêt</span>}
                     </td>
                     <td>{place(m.from)}</td>
                     <td>{place(m.to)}</td>

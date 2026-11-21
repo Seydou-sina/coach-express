@@ -9,7 +9,7 @@ import type { Game, Player } from '../core/types';
 import { useStore } from '../store';
 import { Potential } from './manage';
 import { countryOf } from '../core/scout';
-import { contractEnd } from '../core/contracts';
+import { BONUS_LABEL, contractEnd } from '../core/contracts';
 import { freeBonus } from '../core/mercato';
 import { STAT_LABEL } from '../core/development';
 import { SeasonRating } from './bits';
@@ -142,6 +142,15 @@ export function PlayerSheet() {
                 </dd>
               </div>
             )}
+            {found.where === 'mine' && (found.p.bonus || found.p.clause) && (
+              <div>
+                <dt>Prime · clause</dt>
+                <dd className="wrap">
+                  {found.p.bonus ? `${fmtMoney(found.p.bonus.amount)} ${BONUS_LABEL[found.p.bonus.kind]}` : 'pas de prime'} ·{' '}
+                  {found.p.clause ? `clause ${fmtMoney(found.p.clause)}` : 'pas de clause'}
+                </dd>
+              </div>
+            )}
             {found.where === 'mine' && found.p.promise && (
               <div>
                 <dt>Promesse</dt>
@@ -154,6 +163,15 @@ export function PlayerSheet() {
               <div>
                 <dt>Contrat</dt>
                 <dd>{found.p.contract === 1 ? 'se termine cette saison' : `jusqu'à la fin de la saison ${contractEnd(game!, found.p)}`}</dd>
+              </div>
+            )}
+            {(found.p.shots ?? 0) + (found.p.assists ?? 0) + (found.p.saves ?? 0) > 0 && (
+              <div>
+                <dt>Tirs · xG · passes déc.{found.p.pos === 'G' ? ' · arrêts' : ''}</dt>
+                <dd>
+                  {found.p.shots ?? 0} · {(found.p.xg ?? 0).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} · {found.p.assists ?? 0}
+                  {found.p.pos === 'G' ? ` · ${found.p.saves ?? 0}` : ''}
+                </dd>
               </div>
             )}
             {found.p.rn ? (

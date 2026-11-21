@@ -10,14 +10,17 @@ import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMa
 import { gauss, hashSeed, makeRng, pick, rint, rnd, type Rng } from './rng';
 import { autoBench, autoLineup, available, BENCH_SIZE, levelAt, ovr, repairLineup, slotsOf, STYLES } from './ratings';
 import type { Club, Difficulty, Fixture, Game, Player, SeasonSummary, Tactic } from './types';
-import { DIV_BASE, DIVISIONS, makeFixtures, makePlayer, MOVES, ROUNDS } from './world';
+import { DIV_BASE, DIVISIONS, makeFixtures, makePlayer, MOVES, ROUNDS , DIV_NAMES } from './world';
 import { scoutAfterRound } from './scout';
 import { endContracts, fillContracts } from './contracts';
 import { ABROAD, logMove, mercatoAfterRound, mercatoSeasonEnd } from './mercato';
 import { developmentAfterRound } from './development';
-import { tell } from './inbox';
+import { note, tell } from './inbox';
 import { boardAfterMatch, boardVerdict, nextSeasonTrust, winterWarning } from './board';
 import { checkPromises, moraleAfterMatch } from './morale';
+import { endLoans } from './transfers';
+import { recordPlayerStats, recordTeamStats } from './stats';
+import { payBonuses } from './perks';
 
 export const playerMap = (g: Game): PlayerMap => new Map(g.players.map((p) => [p.id, p]));
 export const squadOf = (g: Game, clubId: number): Player[] => g.players.filter((p) => p.clubId === clubId);
@@ -296,10 +299,14 @@ export function completeCupRound(g: Game, user?: { idx: number; result: MatchRes
       if (p) p.apps++;
     }
     recordRatings(r, pm);
+    recordPlayerStats(r, pm);
     results.push(r);
     clubs.add(tie.home);
     clubs.add(tie.away);
-    if (tie.home === g.userClubId || tie.away === g.userClubId) mine = { tie, result: r };
+    if (tie.home === g.userClubId || tie.away === g.userClubId) {
+      mine = { tie, result: r };
+      recordTeamStats(g, r, tie.home === g.userClubId ? 0 : 1);
+    }
   });
   serveAbsences(g, clubs);
   const notes = results.flatMap((r) => applyIncidents(g, r, pm));
@@ -334,10 +341,14 @@ export function completeEuroRound(g: Game, user?: { idx: number; result: MatchRe
       if (p) p.apps++;
     }
     recordRatings(r, pm);
+    recordPlayerStats(r, pm);
     results.push(r);
     clubs.add(tie.home);
     clubs.add(tie.away);
-    if (tie.home === g.userClubId || tie.away === g.userClubId) mine = { tie, result: r };
+    if (tie.home === g.userClubId || tie.away === g.userClubId) {
+      mine = { tie, result: r };
+      recordTeamStats(g, r, tie.home === g.userClubId ? 0 : 1);
+    }
   });
   serveAbsences(g, clubs);
   const notes = results.flatMap((r) => applyIncidents(g, r, pm));
@@ -362,6 +373,7 @@ function applyResult(f: Fixture, r: MatchResult, pm: PlayerMap, played: Set<numb
     if (p) p.apps++;
   }
   recordRatings(r, pm);
+    recordPlayerStats(r, pm);
 }
 
 /** Ajoute les notes du match à la moyenne de la saison de chaque joueur, et compte l'homme du match. */
@@ -411,6 +423,7 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   // mineResult est rempli dans la boucle : TypeScript ne le voit pas.
   const mr = mineResult as MatchResult | null;
   if (mine && mr) {
+    recordTeamStats(g, mr, mine.home === g.userClubId ? 0 : 1);
     hooksAfterRound(g, mine, mr);
     const home = mine.home === g.userClubId;
     const [gf, ga] = home ? [mr.hg, mr.ag] : [mr.ag, mr.hg];
@@ -419,6 +432,8 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
     const position = standings(g, div).findIndex((r) => r.clubId === g.userClubId) + 1;
     notes.push(...boardAfterMatch(g, res, mine.home === g.rivalId || mine.away === g.rivalId, position));
     moraleAfterMatch(g, res, new Set(mr.played), mr.motm ?? null);
+    const primes = payBonuses(g, mr, mine.home === g.userClubId ? 0 : 1);
+    if (primes > 0 && g.report) g.report.primes = primes;
   }
   addNotes(g, notes);
   g.round++;
@@ -540,6 +555,10 @@ function agePlayers(g: Game, rng: Rng): void {
       rsum: undefined,
       rn: undefined,
       motm: undefined,
+      shots: undefined,
+      xg: undefined,
+      assists: undefined,
+      saves: undefined,
       yellows: undefined,
       banned: undefined,
     };
@@ -568,7 +587,7 @@ export function topClubsRecruit(g: Game, winter = false): string[] {
   const counts = winter ? [1, 1] : [3, 2, 2];
   return others.slice(0, counts.length).map(({ c }, rank) => {
     const slots = slotsOf(c.tactic.formation);
-    const squad = squadOf(g, c.id);
+    const squad = squadOf(g, c.id).filter((p) => !p.loanOut);
     const byId = new Map(squad.map((p) => [p.id, p]));
     const weakest = autoLineup(squad, c.tactic.formation)
       .map((id, i) => ({ id, pos: slots[i], level: levelAt(byId.get(id)!, slots[i]) }))
@@ -595,6 +614,7 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   // Les 2 premiers de Division 1 jouent la Coupe d'Europe : y compris le nouveau club du joueur s'il en change.
   const euroClubs = new Set(tables[0].slice(0, EURO_SPOTS).map((r) => r.clubId));
   let qualified = !!outcome && euroClubs.has(g.userClubId);
+  if (g.userClubId >= 0) tell(g, ...endLoans(g));
   let accepted = outcome && opts.newClubId !== undefined ? [...jobOffers(g), firedOffer(g)].find((o) => o?.clubId === opts.newClubId) : undefined;
   const verdict = outcome ? boardVerdict(g, outcome.outcome) : null;
   if (outcome) tell(g, ...checkPromises(g));
@@ -605,7 +625,13 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   } else if (verdict) g.board = { ...(g.board ?? {}), trust: nextSeasonTrust(verdict.trust) };
   let objectives = { met: 0, total: 0, text: '' };
   if (outcome) {
+    if (verdict?.fired) outcome.fired = true;
     g.history.push(outcome);
+    // Les actualités : les champions des autres divisions et le vainqueur de la coupe.
+    tables.forEach((table, d) => {
+      if (table[0] && table[0].clubId !== g.userClubId) note(g, `Actualité : ${g.clubs[table[0].clubId].name} est champion de ${DIV_NAMES[d]}.`);
+    });
+    if (g.cup.winner !== null && g.cup.winner !== g.userClubId) note(g, `Actualité : ${g.clubs[g.cup.winner].name} remporte la Coupe.`);
     // Les primes d'objectifs comptent avant la vérification de la caisse en fin de saison.
     objectives = settleObjectives(g);
     seasonMoney(g, outcome.position);
