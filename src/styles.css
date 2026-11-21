@@ -740,3 +740,13 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 .mercato tr.is-mine-move td { background: #2a2410; }
 .mercato .name-td { max-width: 20em; }
 .mercato .name-td .tag { margin-left: 4px; padding: 0 6px; font-size: 0.7rem; }
+
+/* Prolongation : un second repère sur la frise du match, à la 90e. */
+.timeline-half { transform: translateX(-1px); }
+.timeline-extra { background: var(--warn); }
+
+/* Progression : barre d'avancement d'une reconversion, et les postes possibles. */
+.progress { height: 8px; background: var(--panel-2); border-radius: 4px; overflow: hidden; margin: 4px 0 6px; }
+.progress span { display: block; height: 100%; background: var(--warn); border-radius: 4px; }
+.retrain { display: grid; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
+.retrain li { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }

@@ -12,6 +12,7 @@ import { jobOffers } from '../core/jobs';
 import { CupCard, EuroCard, MatchHype, ObjectivesCard, RewardCard, StoryCard } from './hooksUi';
 import { LineupBoard } from './LineupBoard';
 import { ContractsPage, LastCallCard } from './contracts';
+import { DevelopmentPage } from './progression';
 import { expiring } from '../core/contracts';
 import { WINTER_ROUND } from '../core/hooks';
 import { OfferCard, Potential } from './manage';
@@ -387,7 +388,7 @@ type SquadView = 'match' | 'reserve' | 'all';
 
 export function SquadScreen() {
   const game = useStore((s) => s.game)!;
-  const tab = (useStore((s) => s.sub.squad) as 'compo' | 'contrats' | undefined) ?? 'compo';
+  const tab = (useStore((s) => s.sub.squad) as 'compo' | 'contrats' | 'progression' | undefined) ?? 'compo';
   const goSub = useStore((s) => s.goSub);
   const ending = expiring(game).length;
   return (
@@ -396,12 +397,15 @@ export function SquadScreen() {
         items={[
           { id: 'compo', label: 'Composition' },
           { id: 'contrats', label: ending ? `Contrats (${ending} en fin)` : 'Contrats', dot: ending > 0 && game.round >= WINTER_ROUND },
+          { id: 'progression', label: 'Progression' },
         ]}
         value={tab}
         onChange={(id) => goSub('squad', id)}
         label="Équipe"
       />
-      {tab === 'compo' ? <LineupPage /> : <ContractsPage game={game} />}
+      {tab === 'compo' && <LineupPage />}
+      {tab === 'contrats' && <ContractsPage game={game} />}
+      {tab === 'progression' && <DevelopmentPage game={game} />}
     </div>
   );
 }
@@ -537,6 +541,7 @@ function LineupPage() {
                     {(p.banned ?? 0) > 0 && <span className="tag tag-bad">suspendu</span>}
                     {(p.yellows ?? 0) === 2 && !p.banned && <span className="tag tag-mid" title="Au prochain carton jaune, un match de suspension">2 jaunes</span>}
                     {p.contract === 1 && <span className="tag tag-mid" title="Dernière année de contrat : à prolonger dans Équipe › Contrats">fin de contrat</span>}
+                    {p.retrain && <span className="tag tag-mid" title={`Reconversion : encore ${p.retrain.left} journée(s)`}>→ {p.retrain.to}</span>}
                   </td>
                   <td className="num">{p.age}</td>
                   <td className="num pts">{ovr(p)}</td>

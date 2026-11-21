@@ -6,7 +6,8 @@ import { answerStory, applyReward, refreshBadges } from './core/hooks';
 import type { MatchResult } from './core/match';
 import { autoLineup } from './core/ratings';
 import { migrate, readSaveFile, SAVE_VERSION, saveFileName, toSaveFile } from './core/saveFile';
-import type { BuildingKey, Game, Pos, ScoutBand, StaffKey, Tactic } from './core/types';
+import type { BuildingKey, Game, Pos, ScoutBand, StaffKey, StatKey, Tactic } from './core/types';
+import { setFocus, startRetrain, stopRetrain } from './core/development';
 import { dropFind, signFind, startMission } from './core/scout';
 import { contractEnd, renew } from './core/contracts';
 import { signFree } from './core/mercato';
@@ -49,6 +50,10 @@ interface Store {
   treat: (playerId: number) => void;
   /** Prolonge un joueur : au salaire demandé, ou en proposant 15 % de moins. */
   renew: (playerId: number, years: number, mode: 'accept' | 'haggle') => void;
+  /** Choisit la note travaillée en priorité par un joueur (null = selon son poste). */
+  setFocus: (playerId: number, focus: StatKey | null) => void;
+  /** Lance (ou arrête, avec null) la reconversion d'un joueur à un autre poste. */
+  retrain: (playerId: number, to: Pos | null) => void;
   /** Signe un joueur libre. */
   signFree: (index: number) => void;
   /** Envoie le scout en mission à l'étranger. */
@@ -168,6 +173,8 @@ export const useStore = create<Store>()(
                 ? `${p.first} ${p.last} prolonge jusqu'à la fin de la saison ${contractEnd(g, p)}, pour ${fmtMoney(p.wage ?? 0)} par journée.`
                 : `${p.first} ${p.last} refuse ton offre et se vexe : il demande davantage. Tu pourras refaire une offre après le prochain match.`;
           }),
+        setFocus: (playerId, focus) => update((g) => void setFocus(g, playerId, focus)),
+        retrain: (playerId, to) => update((g) => void (to ? startRetrain(g, playerId, to) : stopRetrain(g, playerId))),
         signFree: (index) =>
           update((g) => {
             signFree(g, index);

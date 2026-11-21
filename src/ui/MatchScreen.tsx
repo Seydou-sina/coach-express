@@ -3,7 +3,7 @@ import { CUP_ROUND_NAMES } from '../core/cup';
 import { EURO_ROUND_NAMES } from '../core/euro';
 import { createUserMatch, type UserFixture } from '../core/game';
 import {
-  controlShare, MAX_SUBS, resultOf, setTactic, stepMinute, substitute, swapSlots,
+  controlShare, FULL_TIME, maxSubs, resultOf, setTactic, stepMinute, substitute, swapSlots,
   type MatchEvent, type MatchState, type PlayerMap,
 } from '../core/match';
 import { applyChoice, nextMoment } from '../core/moments';
@@ -117,7 +117,8 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
     if (!running || m.finished) return;
     const id = setTimeout(() => {
       stepMinute(m, pm);
-      if (m.minute === 45 || m.finished) setRunning(false);
+      // Pauses : la mi-temps, et l'avant-prolongation en coupe.
+      if (m.minute === 45 || (m.aet && m.minute === FULL_TIME) || m.finished) setRunning(false);
       bump();
     }, 520 / speed);
     return () => clearTimeout(id);
@@ -135,21 +136,36 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
   const shown = seen.filter((e) => e.weight >= 1).reverse();
   const over = m.finished && caughtUp;
   const halftime = m.minute === 45 && !running && caughtUp;
+  const beforeExtra = m.aet && m.minute === FULL_TIME && !running && caughtUp;
   const poss = m.minute > 0 ? Math.round((100 * m.poss) / m.minute) : 50;
   const goalFlash = scene && scene.ev.type === 'goal' && next !== scene.ev ? scene.ev : null;
 
-  const status = over ? 'Terminé' : m.minute === 0 ? 'Avant-match' : halftime ? 'Mi-temps' : `${m.minute}'`;
+  const status = over
+    ? m.aet
+      ? 'Terminé après prolongation'
+      : 'Terminé'
+    : m.minute === 0
+      ? 'Avant-match'
+      : halftime
+        ? 'Mi-temps'
+        : beforeExtra
+          ? 'Avant la prolongation'
+          : m.minute > FULL_TIME
+            ? `Prolongation · ${m.minute}'`
+            : `${m.minute}'`;
   const mainLabel = running
     ? 'Mettre en pause'
     : m.minute === 0
       ? "Donner le coup d'envoi"
       : halftime
         ? 'Lancer la seconde période'
-        : 'Reprendre le match';
+        : beforeExtra
+          ? 'Lancer la prolongation'
+          : 'Reprendre le match';
 
   const toggleRun = (): void => {
     sfx.unlock();
-    if (!running && (m.minute === 0 || halftime)) sfx.whistle();
+    if (!running && (m.minute === 0 || halftime || beforeExtra)) sfx.whistle();
     setPanel(false);
     setRunning(!running);
   };
@@ -197,9 +213,9 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
       ? 'Qualifié aux tirs au but !'
       : 'Éliminé aux tirs au but'
     : outcome > 0
-      ? uf.kind !== 'league' ? 'Qualifié !' : 'Victoire !'
+      ? uf.kind !== 'league' ? (m.aet ? 'Qualifié en prolongation !' : 'Qualifié !') : 'Victoire !'
       : outcome < 0
-        ? uf.kind !== 'league' ? 'Éliminé' : 'Défaite'
+        ? uf.kind !== 'league' ? (m.aet ? 'Éliminé en prolongation' : 'Éliminé') : 'Défaite'
         : 'Match nul';
 
   const tacticOpen = panel && !over && !moment;
@@ -237,10 +253,11 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
           </div>
         </div>
         <div className="timeline" aria-hidden="true">
-          <span className="timeline-fill" style={{ width: `${(m.minute / 90) * 100}%` }} />
-          <span className="timeline-half" />
+          <span className="timeline-fill" style={{ width: `${(m.minute / m.end) * 100}%` }} />
+          <span className="timeline-half" style={{ left: `${(45 / m.end) * 100}%` }} />
+          {m.aet && <span className="timeline-half timeline-extra" style={{ left: `${(FULL_TIME / m.end) * 100}%` }} />}
           {goals.map((e, i) => (
-            <span key={i} className={`timeline-goal side-${e.side}`} style={{ left: `${(e.minute / 90) * 100}%` }} />
+            <span key={i} className={`timeline-goal side-${e.side}`} style={{ left: `${(e.minute / m.end) * 100}%` }} />
           ))}
         </div>
 
@@ -290,8 +307,8 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
               pm={pm}
               onSwap={swap}
               energy={mine.energy}
-              benchTitle={`Remplaçants · ${mine.subs} changement${mine.subs > 1 ? 's' : ''} sur ${MAX_SUBS}`}
-              benchLocked={mine.subs >= MAX_SUBS}
+              benchTitle={`Remplaçants · ${mine.subs} changement${mine.subs > 1 ? 's' : ''} sur ${maxSubs(m)}`}
+              benchLocked={mine.subs >= maxSubs(m)}
               sentOff={mine.sentOff}
               hurt={mine.hurt}
             />
@@ -306,6 +323,7 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
           <h2 className="verdict">{verdict}</h2>
           <p className="lead">
             {clubs[0].name} {score[0]} – {score[1]} {clubs[1].name}
+            {m.aet ? ' après prolongation' : ''}
             {pens ? ` · tirs au but ${pens[0]} à ${pens[1]}` : ''}
           </p>
           <button type="button" className="btn btn-primary btn-big" onClick={() => commitRound(uf, resultOf(m))}>

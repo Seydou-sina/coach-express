@@ -5,7 +5,7 @@
 // Chaque choix change vraiment le match : effet temporaire sur les forces, énergie, changement, ou tir immédiat.
 
 import {
-  forceShot, info, MAX_SUBS, penaltyTakers, playThroughInjury, powers, replacementFor, setPiece, substitute, takePenalty,
+  EXTRA_END, forceShot, FULL_TIME, info, maxSubs, penaltyTakers, playThroughInjury, powers, replacementFor, setPiece, substitute, takePenalty,
   type MatchState, type PlayerMap,
 } from './match';
 import { rnd } from './rng';
@@ -14,9 +14,9 @@ import type { Player } from './types';
 
 export type MomentId =
   | 'half' | 'freekick' | 'late' | 'momentum' | 'oppswitch' | 'lastcorner'
-  | 'penalty' | 'injury' | 'hot' | 'oppred';
+  | 'penalty' | 'injury' | 'hot' | 'oppred' | 'extratime';
 
-/** Au plus 3 décisions par match. */
+/** Au plus 3 décisions par match (la prolongation en ajoute une, toujours proposée). */
 export const MAX_MOMENTS = 3;
 
 export interface Choice {
@@ -101,6 +101,20 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
       })),
     };
   }
+  // La prolongation : toujours proposée, même après 3 décisions.
+  if (m.aet && m.minute === FULL_TIME && !asked('extratime')) {
+    const tiredest = Math.round(Math.min(...t.on.slice(1).filter((id) => !t.sentOff.includes(id)).map((id) => t.energy[id] ?? 100)));
+    return {
+      id: 'extratime',
+      title: 'Prolongation',
+      text: `${text} après 90 minutes : 30 minutes de plus, puis les tirs au but. Ton joueur le plus fatigué est à ${tiredest} % d'énergie. Tu as droit à un 6e changement.`,
+      choices: [
+        { id: 'et_attack', label: 'Aller chercher la victoire', detail: `Attaque +12 %, défense −6 % jusqu'à la ${EXTRA_END}e. Éviter la loterie des tirs au but.` },
+        { id: 'et_hold', label: 'Tenir et viser les tirs au but', detail: 'Défense +10 % pendant la prolongation, et tes tireurs gagnent en sang-froid (+5 % de réussite).' },
+        { id: 'et_legs', label: 'Remobiliser les jambes', detail: 'Tous tes joueurs récupèrent 15 points d\'énergie.' },
+      ],
+    };
+  }
   if (full) return null;
 
   const hurt = m.flags.injured;
@@ -110,7 +124,7 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
     if (sub) choices.push({ id: 'inj_sub', label: `Faire entrer ${sub.last}`, detail: `${name(hurt)} sort, ${sub.last} (niveau ${ovr(sub)}) prend sa place. Utilise un changement.` });
     choices.push({ id: 'inj_keep', label: `Le laisser jouer`, detail: `Il reste sur le terrain mais ne joue qu'à 65 % de son niveau, et son absence s'allonge de 2 matchs.` });
     if (!sub) choices.push({ id: 'inj_def', label: 'Le laisser et resserrer les lignes', detail: `Plus de changement possible : défense +8 % jusqu'à la fin pour compenser.` });
-    return { id: 'injury', title: 'Blessure', text: `${name(hurt)} se tient la cuisse et grimace. Tu as utilisé ${t.subs} changement${t.subs > 1 ? 's' : ''} sur ${MAX_SUBS}.`, choices };
+    return { id: 'injury', title: 'Blessure', text: `${name(hurt)} se tient la cuisse et grimace. Tu as utilisé ${t.subs} changement${t.subs > 1 ? 's' : ''} sur ${maxSubs(m)}.`, choices };
   }
 
   if (m.flags.oppRed && !asked('oppred')) {
@@ -268,6 +282,21 @@ export function applyChoice(m: MatchState, side: 0 | 1, momentId: MomentId, choi
   };
 
   switch (choiceId) {
+    // --- Prolongation ---
+    case 'et_attack':
+      boost(1.12, 0.94, 1, EXTRA_END);
+      info(m, side, 'Prolongation : tu lances tout le monde vers l\'avant. Il faut en finir avant les tirs au but !');
+      break;
+    case 'et_hold':
+      boost(1, 1.1, 1, EXTRA_END);
+      m.calm[side] += 0.05;
+      info(m, side, 'Prolongation : bloc bas, et tes tireurs se préparent déjà aux tirs au but.');
+      break;
+    case 'et_legs':
+      restAll(m, side, 15);
+      info(m, side, 'Prolongation : étirements, eau, encouragements. Tes joueurs retrouvent des jambes.');
+      break;
+
     // --- Mi-temps ---
     case 'shout':
       if (rnd(m.rng) < 0.25) {

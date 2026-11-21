@@ -44,6 +44,11 @@ const MENTALITY_MOD: Record<Mentality, { att: number; def: number }> = {
 };
 
 export const MAX_SUBS = 5;
+/** Fin du temps réglementaire, et fin de la prolongation en coupe. */
+export const FULL_TIME = 90;
+export const EXTRA_END = 120;
+/** Changements autorisés : un de plus en prolongation. */
+export const maxSubs = (m: MatchState): number => MAX_SUBS + (m.aet ? 1 : 0);
 
 export interface TeamInit {
   clubId: number;
@@ -125,6 +130,12 @@ export interface MatchState {
   cup: boolean;
   /** Score de la séance de tirs au but, s'il y en a eu une. */
   pens: [number, number] | null;
+  /** Match allé en prolongation. */
+  aet: boolean;
+  /** Minute du coup de sifflet final : 90, ou 120 après une prolongation. */
+  end: number;
+  /** Sang-froid en plus aux tirs au but, pour chaque camp (décision d'avant prolongation). */
+  calm: [number, number];
   /** Tirage au sort à part pour les cartons et les blessures : il ne change pas le déroulement des actions. */
   rng2: Rng;
   /** Minutes des décisions prévues pour ce match (0 = pas cette fois). */
@@ -147,6 +158,8 @@ export interface MatchResult {
   onTarget: [number, number];
   possession: number;
   pens: [number, number] | null;
+  /** Match allé en prolongation. */
+  aet?: boolean;
   /** Joueurs avertis (sans compter ceux expulsés ensuite). */
   yellows?: number[];
   reds?: { playerId: number; straight: boolean }[];
@@ -201,6 +214,9 @@ export function createMatch(seed: number, home: TeamInit, away: TeamInit, opts: 
     asked: [],
     cup: opts.cup ?? false,
     pens: null,
+    aet: false,
+    end: FULL_TIME,
+    calm: [0, 0],
     rng2: makeRng(hashSeed(seed, 53)),
     plan,
     pendingPenalty: null,
@@ -488,7 +504,7 @@ export function substitute(m: MatchState, side: 0 | 1, outId: number, inId: numb
   const t = m.teams[side];
   const slot = t.on.indexOf(outId);
   const b = t.bench.indexOf(inId);
-  if (m.finished || t.subs >= MAX_SUBS || slot < 0 || b < 0 || t.sentOff.includes(outId)) return false;
+  if (m.finished || t.subs >= maxSubs(m) || slot < 0 || b < 0 || t.sentOff.includes(outId)) return false;
   t.hurt = t.hurt.filter((id) => id !== outId);
   t.hot = t.hot.filter((id) => id !== outId);
   if (m.flags.injured === outId) delete m.flags.injured;
@@ -533,7 +549,7 @@ function aiThink(m: MatchState, side: 0 | 1, pm: PlayerMap): void {
   else if (min >= 75 && diff > 0) t.tactic.mentality = 'defensif';
   else t.tactic.mentality = t.baseMentality;
 
-  if ((min === 60 || min === 68 || min === 76) && t.subs < MAX_SUBS) {
+  if ((min === 60 || min === 68 || min === 76 || min === 95 || min === 106) && t.subs < maxSubs(m)) {
     const slots = slotsOf(t.tactic.formation);
     let worst = -1;
     for (let i = 1; i < t.on.length; i++) {
@@ -563,7 +579,7 @@ function shootout(m: MatchState, pm: PlayerMap): void {
     const takers = t.on.slice(1).map((id) => pm.get(id)?.men ?? 50);
     const calm = takers.reduce((s, x) => s + x, 0) / Math.max(1, takers.length);
     const keeper = powers(m, side === 0 ? 1 : 0, pm).gk;
-    return Math.max(0.6, Math.min(0.88, 0.75 + (calm - keeper) * 0.003));
+    return Math.max(0.6, Math.min(0.92, 0.75 + (calm - keeper) * 0.003 + m.calm[side]));
   };
   const p: [number, number] = [chance(0), chance(1)];
   const score: [number, number] = [0, 0];
@@ -576,9 +592,9 @@ function shootout(m: MatchState, pm: PlayerMap): void {
   if (score[0] === score[1]) score[0]++;
   m.pens = score;
   const winner = score[0] > score[1] ? 0 : 1;
-  m.events.push({ minute: 90, side: -1, type: 'info', weight: 1, text: 'Égalité : place à la séance de tirs au but !' });
+  m.events.push({ minute: m.minute, side: -1, type: 'info', weight: 1, text: 'Égalité : place à la séance de tirs au but !' });
   m.events.push({
-    minute: 90, side: winner, type: 'info', weight: 1,
+    minute: m.minute, side: winner, type: 'info', weight: 1,
     text: `Tirs au but : ${score[0]} à ${score[1]}. ${m.teams[winner].name} se qualifie !`,
   });
 }
@@ -607,7 +623,7 @@ function bestBench(t: MatchTeam, slot: Pos, pm: PlayerMap): Player | undefined {
 export function replacementFor(m: MatchState, side: 0 | 1, outId: number, pm: PlayerMap): Player | undefined {
   const t = m.teams[side];
   const i = t.on.indexOf(outId);
-  if (i < 0 || t.subs >= MAX_SUBS) return undefined;
+  if (i < 0 || t.subs >= maxSubs(m)) return undefined;
   return bestBench(t, slotsOf(t.tactic.formation)[i], pm);
 }
 
@@ -666,7 +682,7 @@ function incidents(m: MatchState, pm: PlayerMap): void {
       });
       if (t.ai) {
         const sub = bestBench(t, slots[i], pm);
-        if (sub && t.subs < MAX_SUBS) substitute(m, side, id, sub.id, pm);
+        if (sub && t.subs < maxSubs(m)) substitute(m, side, id, sub.id, pm);
       } else {
         m.flags.injured = id;
       }
@@ -738,10 +754,22 @@ export function stepMinute(m: MatchState, pm: PlayerMap): MatchEvent[] {
   if (min === 45) {
     m.events.push({ minute: 45, side: -1, type: 'half', weight: 1, text: 'Mi-temps.' });
   }
-  if (min >= 90) {
-    m.finished = true;
-    m.events.push({ minute: 90, side: -1, type: 'full', weight: 1, text: 'Coup de sifflet final !' });
-    if (m.cup && m.teams[0].goals === m.teams[1].goals) shootout(m, pm);
+  if (min === 105 && m.aet) {
+    m.events.push({ minute: 105, side: -1, type: 'info', weight: 1, text: 'Mi-temps de la prolongation : on change de côté.' });
+  }
+  if (min >= m.end) {
+    const level = m.teams[0].goals === m.teams[1].goals;
+    if (m.cup && level && !m.aet) {
+      // Égalité en coupe : 30 minutes de plus. Les consignes données « jusqu'à la fin du match » valent aussi pour elles.
+      m.aet = true;
+      m.end = EXTRA_END;
+      for (const t of m.teams) for (const b of t.boosts) if (b.until >= FULL_TIME) b.until = EXTRA_END;
+      m.events.push({ minute: min, side: -1, type: 'half', weight: 2, text: 'Fin du temps réglementaire, toujours à égalité : prolongation de 30 minutes !' });
+    } else {
+      m.finished = true;
+      m.events.push({ minute: min, side: -1, type: 'full', weight: 1, text: m.aet ? 'Fin de la prolongation !' : 'Coup de sifflet final !' });
+      if (m.cup && level) shootout(m, pm);
+    }
   }
   return m.events.slice(before);
 }
@@ -759,6 +787,7 @@ export function resultOf(m: MatchState): MatchResult {
     onTarget: [h.onTarget, a.onTarget],
     possession: m.minute > 0 ? m.poss / m.minute : 0.5,
     pens: m.pens,
+    aet: m.aet,
     yellows: m.events
       .filter((e) => e.type === 'yellow' && !m.reds.some((r) => r.playerId === e.playerId))
       .map((e) => e.playerId!),

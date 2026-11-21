@@ -11,6 +11,7 @@ import { Potential } from './manage';
 import { countryOf } from '../core/scout';
 import { contractEnd } from '../core/contracts';
 import { freeBonus } from '../core/mercato';
+import { STAT_LABEL } from '../core/development';
 
 type Found = { p: Player; where: 'mine' | 'market' | 'youth' | 'scout' | 'free' | 'other'; price?: number };
 
@@ -120,6 +121,16 @@ export function PlayerSheet() {
               <dt>Salaire par journée</dt>
               <dd>{fmtMoney(wageOf(found.p))}</dd>
             </div>
+            {found.where === 'mine' && (found.p.focus || found.p.retrain) && (
+              <div>
+                <dt>Plan de progression</dt>
+                <dd className="wrap">
+                  {[found.p.focus ? `travaille ${STAT_LABEL[found.p.focus].toLowerCase()}` : '', found.p.retrain ? `devient ${POS_LABEL[found.p.retrain.to].toLowerCase()} dans ${found.p.retrain.left} j.` : '']
+                    .filter(Boolean)
+                    .join(', ')}
+                </dd>
+              </div>
+            )}
             {found.where === 'mine' && found.p.contract !== undefined && (
               <div>
                 <dt>Contrat</dt>

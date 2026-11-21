@@ -22,6 +22,10 @@ export interface Player {
   wage?: number;
   /** Négociation en cours : une offre refusée le vexe, et il faut attendre la journée suivante. */
   talks?: { season: number; round: number; snub: number };
+  /** Joueur du club : la note travaillée en priorité à l'entraînement. */
+  focus?: StatKey;
+  /** Joueur du club : reconversion en cours vers un autre poste. */
+  retrain?: { to: Pos; left: number; total: number };
   age: number;
   pos: Pos;
   /** Les 4 notes, de 1 à 99. */
@@ -176,6 +180,8 @@ export interface CupTie {
   hg: number | null;
   ag: number | null;
   pens: [number, number] | null;
+  /** Match allé en prolongation. */
+  aet?: boolean;
 }
 
 export interface Cup {

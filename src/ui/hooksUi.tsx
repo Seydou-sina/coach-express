@@ -174,7 +174,7 @@ export function CupCard() {
   }
   const last = cup.rounds.length - 1;
   const score = (t: (typeof cup.rounds)[number][number]): string =>
-    t.hg === null ? 'à jouer' : `${t.hg} – ${t.ag}${t.pens ? ` (tirs au but ${t.pens[0]} à ${t.pens[1]})` : ''}`;
+    t.hg === null ? 'à jouer' : `${t.hg} – ${t.ag}${t.aet ? ' a.p.' : ''}${t.pens ? ` (tirs au but ${t.pens[0]} à ${t.pens[1]})` : ''}`;
 
   return (
     <section className="card">
@@ -250,7 +250,7 @@ export function EuroCard() {
                 <span className="club-name">{opp.name}</span>
               </span>
               <span className="fx-score">
-                {tie.hg === null ? <span className="muted">après la J{EURO_AT[k]}</span> : `${tie.home === me ? tie.hg : tie.ag} – ${tie.home === me ? tie.ag : tie.hg}`}
+                {tie.hg === null ? <span className="muted">après la J{EURO_AT[k]}</span> : `${tie.home === me ? tie.hg : tie.ag} – ${tie.home === me ? tie.ag : tie.hg}${tie.aet ? ' a.p.' : ''}${tie.pens ? ` (t.a.b. ${tie.home === me ? tie.pens[0] : tie.pens[1]}-${tie.home === me ? tie.pens[1] : tie.pens[0]})` : ''}`}
                 {w !== null && <span className={`form-dot form-${w === me ? 'V' : 'D'}`}>{w === me ? 'V' : 'D'}</span>}
               </span>
             </li>

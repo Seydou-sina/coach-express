@@ -26,7 +26,7 @@ const aiClubs = (g: Game) => g.clubs.filter((c) => c.division < DIVISIONS && c.i
 /** Un joueur qui quitte un club n'emporte ni contrat, ni forme du moment, ni sanctions. */
 function strip(p: Player): Player {
   const out = { ...p };
-  for (const k of ['contract', 'wage', 'talks', 'fire', 'out', 'banned', 'yellows'] as const) delete out[k];
+  for (const k of ['contract', 'wage', 'talks', 'fire', 'out', 'banned', 'yellows', 'focus', 'retrain'] as const) delete out[k];
   return out;
 }
 

@@ -15,7 +15,7 @@ import { available, BENCH_SIZE } from './ratings';
 import { WINTER_ROUND } from './hooks';
 import { clubLevel, completeEuroRound, topClubsRecruit } from './game';
 import { completeCupRound, nextUserMatch, completeRound, createUserMatch, endSeason, form, playerMap, validBench, squadOf, standings, startCareer, teamInit, validLineup } from './game';
-import { createMatch, MAX_SUBS, powers, resultOf, simulate, stepMinute, substitute } from './match';
+import { createMatch, MAX_SUBS, maxSubs, powers, resultOf, simulate, stepMinute, substitute } from './match';
 import { applyChoice, LATE_MINUTE, nextMoment } from './moments';
 import { makeRng, rnd } from './rng';
 import { autoLineup, FIRE_BONUS, FORMATION_IDS, levelAt, ovr, slotsOf } from './ratings';
@@ -23,6 +23,7 @@ import { roundRobin } from './schedule';
 import { CLUBS_PER_DIV, createWorld, DIVISIONS, ROUNDS } from './world';
 import { canRenew, demandOf, endContracts, expiring, maxYears, renew } from './contracts';
 import { FREE, freeBonus, freeWage, mercatoAfterRound, signFree } from './mercato';
+import { canRetrain, developmentAfterRound, levelIfRetrained, retrainRounds, setFocus, startRetrain, stopRetrain } from './development';
 import { COUNTRIES, knowledgeOf, maxMissions, missionCost, scoutPlayer, signFind, startMission } from './scout';
 
 describe('hasard', () => {
@@ -571,22 +572,61 @@ describe('coupe', () => {
     expect(cupStatus(g).length).toBeGreaterThan(10);
   });
 
-  it('départage toujours un match nul aux tirs au but', () => {
+  it('départage un match nul par une prolongation, puis aux tirs au but', () => {
     const g = fresh();
     const pm = playerMap(g);
-    let draws = 0;
+    let extra = 0;
+    let decidedInExtra = 0;
     for (let seed = 1; seed <= 60; seed++) {
       const r = simulate(createMatch(seed, teamInit(g, 30, true), teamInit(g, 31, true), { cup: true }), pm);
-      if (r.hg === r.ag) {
-        draws++;
-        expect(r.pens).not.toBeNull();
-        expect(r.pens![0]).not.toBe(r.pens![1]);
-      } else expect(r.pens).toBeNull();
       const league = simulate(createMatch(seed, teamInit(g, 30, true), teamInit(g, 31, true)), pm);
       expect(league.pens).toBeNull();
-      expect([league.hg, league.ag]).toEqual([r.hg, r.ag]);
+      expect(league.aet).toBe(false);
+      if (league.hg !== league.ag) {
+        // Sans égalité à la 90e, la coupe se joue comme un match de championnat.
+        expect([r.hg, r.ag]).toEqual([league.hg, league.ag]);
+        expect(r.aet).toBe(false);
+        expect(r.pens).toBeNull();
+        continue;
+      }
+      extra++;
+      expect(r.aet).toBe(true);
+      if (r.hg === r.ag) {
+        expect(r.pens).not.toBeNull();
+        expect(r.pens![0]).not.toBe(r.pens![1]);
+      } else {
+        decidedInExtra++;
+        expect(r.pens).toBeNull();
+      }
     }
-    expect(draws).toBeGreaterThan(3);
+    expect(extra).toBeGreaterThan(3);
+    expect(decidedInExtra).toBeGreaterThan(0);
+  });
+
+  it('propose une décision avant la prolongation, et un 6e changement', () => {
+    const g = fresh();
+    const pm = playerMap(g);
+    for (let seed = 1; seed <= 80; seed++) {
+      const m = createMatch(seed, teamInit(g, 30, false), teamInit(g, 31, true), { cup: true });
+      while (!m.finished && !(m.aet && m.minute === 90)) {
+        stepMinute(m, pm);
+        // Les autres décisions sont ignorées : seule la prolongation compte ici.
+        const mo = nextMoment(m, 0, pm);
+        if (mo && mo.id !== 'extratime') m.asked.push(mo.id);
+        if (m.pendingPenalty !== null) m.pendingPenalty = null;
+      }
+      if (!m.aet) continue;
+      const mo = nextMoment(m, 0, pm)!;
+      expect(mo.id).toBe('extratime');
+      expect(mo.choices.map((c) => c.id)).toEqual(['et_attack', 'et_hold', 'et_legs']);
+      applyChoice(m, 0, 'extratime', 'et_hold', pm);
+      expect(m.calm[0]).toBeCloseTo(0.05, 5);
+      expect(maxSubs(m)).toBe(MAX_SUBS + 1);
+      while (!m.finished) stepMinute(m, pm);
+      expect(m.minute).toBe(120);
+      return;
+    }
+    throw new Error('aucun match nul en 80 essais');
   });
 
   it('va jusqu’à un vainqueur avant la fin de la saison, puis repart la saison suivante', () => {
@@ -1413,5 +1453,61 @@ describe('le marché vivant', () => {
     const back = readSaveFile(JSON.stringify({ state: { game: g }, version: 9 }));
     expect(back.game.free.length).toBeGreaterThan(0);
     expect(back.game.mercato).toEqual([]);
+  });
+});
+
+describe('le plan de progression', () => {
+  const club = () => {
+    const g = createWorld(97531);
+    startCareer(g, 37);
+    return g;
+  };
+
+  it("fait porter la plupart des progrès sur l'axe de travail choisi", () => {
+    const g = club();
+    const young = squadOf(g, 37).filter((p) => p.pos === 'D');
+    for (const p of young) {
+      p.age = 18;
+      p.pot = 95;
+      setFocus(g, p.id, 'att');
+    }
+    const before = young.map((p) => ({ att: p.att, def: p.def }));
+    for (let i = 0; i < 10; i++) completeRound(g);
+    const now = young.map((id) => g.players.find((x) => x.id === id.id)!);
+    const att = now.reduce((s, p, i) => s + p.att - before[i].att, 0);
+    const def = now.reduce((s, p, i) => s + p.def - before[i].def, 0);
+    // Sans axe, un défenseur progresse surtout en défense ; avec l'axe Attaque, c'est l'inverse.
+    expect(att).toBeGreaterThan(def);
+    expect(setFocus(g, now[0].id, null)).toBe(true);
+    expect(now[0].focus).toBeUndefined();
+  });
+
+  it('reconvertit un joueur en quelques journées, en gardant sa marge de progression', () => {
+    const g = club();
+    const p = squadOf(g, 37).find((x) => x.pos === 'D')!;
+    expect(canRetrain(p, 'G')).toBe(false);
+    expect(canRetrain(p, 'D')).toBe(false);
+    p.age = 20;
+    const n = retrainRounds(g, p);
+    expect(n).toBe(4);
+    expect(startRetrain(g, p.id, 'M')).toBe(true);
+    const margin = p.pot - ovr(p);
+    const target = levelIfRetrained(p, 'M');
+    for (let i = 0; i < n - 1; i++) developmentAfterRound(g);
+    expect(p.pos).toBe('D');
+    const notes = developmentAfterRound(g);
+    expect(p.pos).toBe('M');
+    expect(p.retrain).toBeUndefined();
+    expect(ovr(p)).toBe(target);
+    expect(p.pot - ovr(p)).toBe(Math.min(margin, 95 - ovr(p)));
+    expect(notes.join(' ')).toMatch(/reconversion/);
+    // Une reconversion peut être arrêtée.
+    const q = squadOf(g, 37).find((x) => x.pos === 'A')!;
+    startRetrain(g, q.id, 'M');
+    expect(stopRetrain(g, q.id)).toBe(true);
+    expect(q.retrain).toBeUndefined();
+    // Un gardien ne se reconvertit pas.
+    const gk = squadOf(g, 37).find((x) => x.pos === 'G')!;
+    expect(startRetrain(g, gk.id, 'D')).toBe(false);
   });
 });

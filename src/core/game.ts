@@ -14,6 +14,7 @@ import { DIV_BASE, DIVISIONS, makeFixtures, makePlayer, MOVES, ROUNDS } from './
 import { scoutAfterRound } from './scout';
 import { endContracts, fillContracts } from './contracts';
 import { mercatoAfterRound, mercatoSeasonEnd } from './mercato';
+import { developmentAfterRound } from './development';
 
 export const playerMap = (g: Game): PlayerMap => new Map(g.players.map((p) => [p.id, p]));
 export const squadOf = (g: Game, clubId: number): Player[] => g.players.filter((p) => p.clubId === clubId);
@@ -261,6 +262,7 @@ export function completeCupRound(g: Game, user?: { idx: number; result: MatchRes
     tie.hg = r.hg;
     tie.ag = r.ag;
     tie.pens = r.pens;
+    if (r.aet) tie.aet = true;
     for (const s of r.scorers) {
       const p = pm.get(s.playerId);
       if (p) p.goals++;
@@ -297,6 +299,7 @@ export function completeEuroRound(g: Game, user?: { idx: number; result: MatchRe
     tie.hg = r.hg;
     tie.ag = r.ag;
     tie.pens = r.pens;
+    if (r.aet) tie.aet = true;
     for (const s of r.scorers) {
       const p = pm.get(s.playerId);
       if (p) p.goals++;
@@ -365,6 +368,7 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   afterRound(g, played, mine);
   notes.push(...scoutAfterRound(g));
   notes.push(...mercatoAfterRound(g));
+  notes.push(...developmentAfterRound(g));
   if (mine && mineResult) hooksAfterRound(g, mine, mineResult);
   addNotes(g, notes);
   g.round++;

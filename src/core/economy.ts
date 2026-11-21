@@ -8,6 +8,7 @@ import { DIV_BASE, makePlayer } from './world';
 import { initScouting } from './scout';
 import { initContracts, signOn } from './contracts';
 import { buyerNear, initFreeAgents, sellToAi } from './mercato';
+import { pickStat } from './development';
 
 export const SQUAD_MAX = 30;
 export const SQUAD_MIN = 15;
@@ -205,13 +206,16 @@ export function progressChance(p: Player, played: boolean, training = 1): number
   return chance * training;
 }
 
+/** Vitesse de progression des joueurs du club, selon le centre d'entraînement. */
+export const trainingBoost = (g: Game): number => TRAINING[g.buildings.entrainement - 1];
+
 function train(g: Game, played: Set<number>, rng: Rng): { playerId: number; stat: StatKey }[] {
   const mine = g.userClubId >= 0 ? TRAINING[g.buildings.entrainement - 1] : 1;
   const gains: { playerId: number; stat: StatKey }[] = [];
   for (const p of g.players) {
     const chance = progressChance(p, played.has(p.id), p.clubId === g.userClubId ? mine : 1);
     if (chance <= 0 || rnd(rng) >= chance) continue;
-    const stat = STATS[weighted(rng, GROW[p.pos])];
+    const stat = p.clubId === g.userClubId ? pickStat(p, rng, GROW[p.pos]) : STATS[weighted(rng, GROW[p.pos])];
     if (p[stat] >= 99) continue;
     p[stat]++;
     if (p.clubId === g.userClubId) gains.push({ playerId: p.id, stat });

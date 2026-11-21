@@ -30,6 +30,7 @@ Ces fichiers ne sont pas enregistrés dans git.
 - `src/core/objectives.ts` — les objectifs de la direction pour chaque saison.
 - `src/core/contracts.ts` — les contrats : durée, demandes de salaire, prolongations, départs libres.
 - `src/core/mercato.ts` — le marché vivant : transferts entre clubs, joueurs libres, journal.
+- `src/core/development.ts` — le plan de progression : axe de travail, reconversion de poste.
 - `src/core/scout.ts` — le scout : les 12 pays, les missions, les rapports.
 - `src/core/jobs.ts` — les offres d'emploi de fin de saison et le changement de club.
 - `src/core/hooks.ts` — le rival, les supporters, les cartes de récompense, les petites histoires, les records et les trophées.
@@ -58,6 +59,9 @@ Ces fichiers ne sont pas enregistrés dans git.
 - 5 changements par match ; les joueurs se fatiguent.
 - Saison de 18 journées, 2 montées et 2 descentes, vieillissement des joueurs entre deux saisons.
 - Progression après chaque match : les joueurs qui ont une marge gagnent des points, affichés dans le bilan de la journée.
+- Plan de progression (Équipe › Progression) : un axe de travail par joueur (attaque, défense, physique ou mental :
+  70 % de ses progrès y vont), et la reconversion à un autre poste en 2 à 10 journées selon l'âge, le centre
+  d'entraînement et l'adjoint, avec le niveau qu'il aurait à chaque poste. Un gardien reste gardien.
 - Une caisse : billetterie, sponsors, primes de résultat et de classement ; salaires et entretien.
 - Contrats (Équipe › Contrats) : chaque joueur du club a un contrat de 1 à 4 saisons et un salaire fixé à la
   signature. Quand il reste 2 saisons ou moins, il dit ce qu'il demande pour prolonger, et pourquoi (pépite, buteur,
@@ -82,7 +86,9 @@ Ces fichiers ne sont pas enregistrés dans git.
 - Un rival : contre lui, l'humeur des supporters et la prime de résultat comptent double.
 - Humeur des supporters, de 0 à 100, qui fait varier la billetterie de −25 % à +25 %.
 - Onglet Palmarès : vitrine des titres, 22 trophées à débloquer, records du club, meilleurs buteurs de l'histoire.
-- Une Coupe à élimination directe entre les 40 clubs, intercalée entre les journées ; tirs au but en cas de nul.
+- Une Coupe à élimination directe entre les 40 clubs, intercalée entre les journées. En cas de nul en coupe (et en
+  Coupe d'Europe) : 30 minutes de prolongation, avec un 6e changement et une décision (attaquer, tenir pour les tirs
+  au but, ou remobiliser les jambes), puis les tirs au but. Environ la moitié des prolongations se décide avant.
 - 4 postes de staff à 3 niveaux : adjoint (contrôle du jeu), recruteur (potentiel exact, prix en baisse), kiné (fatigue,
   blessures) et scout.
 - Le scout (Marché › Scout) part en mission dans 12 pays : tu choisis le pays, le poste et l'âge (pépites, espoirs,
@@ -96,5 +102,5 @@ Ces fichiers ne sont pas enregistrés dans git.
 
 ## Pas encore fait
 
-Prolongations en coupe, version installable sur téléphone.
+Version installable sur téléphone.
 Les clubs dirigés par l'ordinateur n'ont pas de caisse : leurs transferts ne sont pas limités par l'argent.
