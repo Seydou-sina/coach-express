@@ -119,6 +119,14 @@ export const upkeep = (g: Game): number =>
 /** Prime de fin de saison selon la place au classement. */
 export const seasonPrize = (g: Game, position: number): number => Math.round((11 - position) * 4 * scale(g));
 
+/** Sponsors : versés à chaque journée, quel que soit le résultat. */
+export const sponsorIncome = (g: Game): number => Math.round(7 * scale(g));
+/** Recette d'un match à domicile, selon le stade et l'humeur des supporters. */
+export const homeGate = (g: Game): number => Math.round(ticketIncome(g, g.buildings.stade) * fanFactor(g));
+/** Prime de résultat (doublée dans un derby). */
+export const resultBonus = (g: Game, result: 'win' | 'draw' | 'loss'): number =>
+  round1(result === 'win' ? 4 * scale(g) : result === 'draw' ? 1.5 * scale(g) : 0);
+
 // ---------- Progression des joueurs ----------
 
 const STATS: StatKey[] = ['att', 'def', 'phy', 'men'];
@@ -316,12 +324,11 @@ export function afterRound(g: Game, played: Set<number>, f: Fixture | null): voi
   const home = f.home === g.userClubId;
   const mine = home ? f.hg : f.ag;
   const theirs = home ? f.ag : f.hg;
-  const S = scale(g);
-  const tickets = home ? Math.round(ticketIncome(g, g.buildings.stade) * fanFactor(g)) : 0;
-  const sponsor = Math.round(7 * S);
+  const tickets = home ? homeGate(g) : 0;
+  const sponsor = sponsorIncome(g);
   // La prime de résultat est doublée dans un derby.
   const derby = f.home === g.rivalId || f.away === g.rivalId ? 2 : 1;
-  const bonus = round1((mine > theirs ? 4 * S : mine === theirs ? 1.5 * S : 0) * derby);
+  const bonus = round1(resultBonus(g, mine > theirs ? 'win' : mine === theirs ? 'draw' : 'loss') * derby);
   const wages = wageBill(g);
   const cost = upkeep(g);
   g.cash = round1(g.cash + tickets + sponsor + bonus - wages - cost);

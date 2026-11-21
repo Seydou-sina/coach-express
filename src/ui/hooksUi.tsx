@@ -9,7 +9,7 @@ import { BADGES } from '../core/hooks';
 import type { Game } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
-import { Crest, ordinal } from './bits';
+import { Crest, ordinal, SubTabs } from './bits';
 
 const points = (n: number): string => (n <= 1 ? `${n} point` : `${n} points`);
 const matches = (n: number): string => (n <= 1 ? `${n} match` : `${n} matchs`);
@@ -300,14 +300,25 @@ export function TrophyScreen() {
   const rec = game.records;
   const titles = game.history.filter((h) => h.outcome === 'champion' || h.outcome === 'promu');
   const rival = game.rivalId >= 0 ? game.clubs[game.rivalId] : null;
-  const scorers = [...game.legends].filter((l) => l.goals > 0).sort((a, b) => b.goals - a.goals || a.apps - b.apps).slice(0, 5);
-  const loyal = [...game.legends].sort((a, b) => b.apps - a.apps).slice(0, 3);
+  const scorers = [...game.legends].filter((l) => l.goals > 0).sort((a, b) => b.goals - a.goals || a.apps - b.apps).slice(0, 8);
+  const loyal = [...game.legends].sort((a, b) => b.apps - a.apps).slice(0, 5);
   const best = [...game.history].sort((a, b) => a.division - b.division || a.position - b.position)[0];
   // Le nom du club n'apparaît dans la liste des saisons que si l'entraîneur en a dirigé plusieurs.
   const manyClubs = new Set(game.history.map((h) => h.club).filter(Boolean)).size > 1;
 
+  const tab = (useStore((s) => s.sub.trophy) as 'vitrine' | 'trophees' | 'records' | undefined) ?? 'vitrine';
+  const goSub = useStore((s) => s.goSub);
+  const items = [
+    { id: 'vitrine' as const, label: 'Vitrine et saisons' },
+    { id: 'trophees' as const, label: `Trophées (${game.badges.length}/${BADGES.length})` },
+    { id: 'records' as const, label: 'Records et légendes' },
+  ];
+
   return (
-    <div className="screen screen-trophy">
+    <div className="subpage">
+      <SubTabs items={items} value={tab} onChange={(id) => goSub('trophy', id)} label="Palmarès" />
+      {tab === 'vitrine' && (
+      <div className="screen screen-two">
       <div className="col">
       <section className="card fill">
         <h2>La vitrine</h2>
@@ -338,6 +349,19 @@ export function TrophyScreen() {
           </ul>
         )}
       </section>
+      {rival && (
+        <section className="card">
+          <h2>Ton rival</h2>
+          <p className="rival-line">
+            <Crest club={rival} size={28} />
+            <span>
+              <strong>{rival.name}</strong>. Contre lui, l'humeur des supporters et la prime de résultat comptent double.
+            </span>
+          </p>
+        </section>
+      )}
+      </div>
+      <div className="col">
       {/* Après de nombreuses saisons, seule cette liste défile : le reste de l'écran ne bouge pas. */}
       <section className="card fill">
         <h2>Tes saisons</h2>
@@ -360,20 +384,23 @@ export function TrophyScreen() {
         )}
       </section>
       </div>
+      </div>
+      )}
 
-      <div className="col">
-      <section className="card">
+      {tab === 'trophees' && (
+      <div className="screen screen-one">
+      <section className="card fill">
         <div className="card-head">
           <h2>Trophées</h2>
           <p className="muted">
-            {game.badges.length} sur {BADGES.length}
+            {game.badges.length} débloqués sur {BADGES.length}
           </p>
         </div>
-        <ul className="badges">
+        <ul className="badges badges-wide">
           {BADGES.map((b) => {
             const got = game.badges.includes(b.id);
             return (
-              <li key={b.id} className={got ? 'badge is-got' : 'badge'} title={b.text}>
+              <li key={b.id} className={got ? 'badge is-got' : 'badge'}>
                 <strong>{b.title}</strong>
                 <span className="badge-text">{b.text}</span>
                 <span className="badge-state">{got ? 'Débloqué' : 'À débloquer'}</span>
@@ -382,19 +409,11 @@ export function TrophyScreen() {
           })}
         </ul>
       </section>
-      {rival && (
-        <section className="card">
-          <h2>Ton rival</h2>
-          <p className="rival-line">
-            <Crest club={rival} size={28} />
-            <span>
-              <strong>{rival.name}</strong>. Contre lui, l'humeur des supporters et la prime de résultat comptent double.
-            </span>
-          </p>
-        </section>
-      )}
       </div>
+      )}
 
+      {tab === 'records' && (
+      <div className="screen screen-two">
       <div className="col">
       <section className="card">
         <h2>Records du club</h2>
@@ -423,8 +442,9 @@ export function TrophyScreen() {
           </div>
         </dl>
       </section>
-
-      <section className="card">
+      </div>
+      <div className="col">
+      <section className="card fill">
         <h2>Légendes du club</h2>
         {scorers.length === 0 ? (
           <p className="muted">Les meilleurs buteurs de l'histoire du club s'afficheront ici après ton premier but.</p>
@@ -454,6 +474,8 @@ export function TrophyScreen() {
         )}
       </section>
       </div>
+      </div>
+      )}
     </div>
   );
 }

@@ -18,6 +18,9 @@ interface Store {
   sound: boolean;
   toggleSound: () => void;
   go: (s: Screen) => void;
+  /** Sous-onglet ouvert dans chaque écran (affichage seulement, pas sauvegardé). */
+  sub: Partial<Record<Screen, string>>;
+  goSub: (screen: Screen, sub: string) => void;
   /** Crée un nouveau monde ; le joueur choisit ensuite son club. */
   startCareer: () => void;
   chooseClub: (clubId: number) => void;
@@ -66,6 +69,8 @@ export const useStore = create<Store>()(
         sound: true,
         toggleSound: () => set({ sound: !get().sound }),
         go: (screen) => set({ screen }),
+        sub: {},
+        goSub: (screen, sub) => set({ screen, sub: { ...get().sub, [screen]: sub } }),
         startCareer: () => set({ game: createWorld(Date.now() & 0x7fffffff), screen: 'club' }),
         chooseClub: (clubId) =>
           update((g) => {

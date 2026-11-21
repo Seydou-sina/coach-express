@@ -14,7 +14,7 @@ Jeu de manager de football, solo, dans le navigateur. Les 5 étapes du plan sont
 
 ## Sauvegardes
 
-La partie est enregistrée automatiquement dans le navigateur où l'on joue. L'onglet Gestion permet aussi
+La partie est enregistrée automatiquement dans le navigateur où l'on joue. L'onglet Gestion › Sauvegarde permet aussi
 d'**exporter la sauvegarde** dans un fichier `.json`, et de **reprendre une sauvegarde** depuis un fichier
 (aussi possible depuis l'écran d'accueil). Un fichier déposé dans `sauvegardes/` peut être lu avec `npm run save`.
 Ces fichiers ne sont pas enregistrés dans git.
@@ -38,6 +38,9 @@ Ces fichiers ne sont pas enregistrés dans git.
 
 - 4 divisions de 10 clubs inventés, 18 joueurs par club au départ, 4 notes par joueur. Ton effectif peut monter à 30.
 - Feuille de match : 11 titulaires et 7 remplaçants au plus ; les autres joueurs sont en réserve.
+- Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre de formation, Sauvegarde), Marché (Acheter, Vendre,
+  Offre reçue), Classements (Classement, Buteurs), Calendrier (Championnat, Coupe, Coupe d'Europe), Palmarès (Vitrine,
+  Trophées, Records). L'écran Club résume le reste et renvoie à la bonne page.
 - Informations à la demande : fiche joueur complète au clic sur un nom, détails repliables (recettes, règles),
   tableaux filtrés (feuille de match, réserve, tous).
 - Match minute par minute avec commentaires, pause à la mi-temps, vitesses ×1, ×2 et ×4.

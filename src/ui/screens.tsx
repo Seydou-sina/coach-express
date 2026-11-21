@@ -6,12 +6,12 @@ import { BENCH_SIZE, ovr, POS_LABEL, STYLE_LABEL } from '../core/ratings';
 import type { Game, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
-import { Crest, FormDots, ordinal, shortName, StyleDuel, TacticControls } from './bits';
-import { EURO_ROUND_NAMES, EURO_SPOTS } from '../core/euro';
+import { Crest, FormDots, ordinal, shortName, StyleDuel, SubTabs, TacticControls } from './bits';
+import { EURO_ROUND_NAMES, EURO_SPOTS, inEuro } from '../core/euro';
 import { jobOffers } from '../core/jobs';
-import { CupCard, EuroCard, FansMeter, MatchHype, ObjectivesCard, RewardCard, StoryCard } from './hooksUi';
+import { CupCard, EuroCard, MatchHype, ObjectivesCard, RewardCard, StoryCard } from './hooksUi';
 import { LineupBoard } from './LineupBoard';
-import { OfferCard, Potential, ReportCard } from './manage';
+import { OfferCard, Potential } from './manage';
 
 // ---------- Classement ----------
 
@@ -91,22 +91,144 @@ function Legend({ div }: { div: number }) {
 
 export function TableScreen() {
   const game = useStore((s) => s.game)!;
+  const tab = (useStore((s) => s.sub.table) as 'classement' | 'buteurs' | undefined) ?? 'classement';
+  const goSub = useStore((s) => s.goSub);
   const [div, setDiv] = useState(game.clubs[game.userClubId].division);
-  return (
-    <div className="screen screen-table">
-    <section className="card">
-      <h2>Classements</h2>
-      <div className="tabs" role="group" aria-label="Division">
-        {DIV_NAMES.map((n, d) => (
-          <button key={n} type="button" className={d === div ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={d === div} onClick={() => setDiv(d)}>
-            {n}
-          </button>
-        ))}
-      </div>
-      <Standings game={game} div={div} />
-      <Legend div={div} />
-    </section>
+  const me = game.userClubId;
+  const scorers = topScorers(game, div, 10);
+  const mine = squadOf(game, me)
+    .filter((p) => p.goals > 0)
+    .sort((a, b) => b.goals - a.goals)
+    .slice(0, 10);
+  const divTabs = (
+    <div className="tabs" role="group" aria-label="Division">
+      {DIV_NAMES.map((n, d) => (
+        <button key={n} type="button" className={d === div ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={d === div} onClick={() => setDiv(d)}>
+          {n}
+        </button>
+      ))}
     </div>
+  );
+  return (
+    <div className="subpage">
+      <SubTabs
+        items={[
+          { id: 'classement', label: 'Classement' },
+          { id: 'buteurs', label: 'Buteurs' },
+        ]}
+        value={tab}
+        onChange={(id) => goSub('table', id)}
+        label="Classements"
+      />
+      {tab === 'classement' && (
+        <div className="screen screen-table">
+          <section className="card">
+            <h2>Classement · {DIV_NAMES[div]}</h2>
+            {divTabs}
+            <Standings game={game} div={div} />
+            <Legend div={div} />
+          </section>
+        </div>
+      )}
+      {tab === 'buteurs' && (
+        <div className="screen screen-two">
+          <div className="col">
+            <section className="card fill">
+              <h2>Meilleurs buteurs · {DIV_NAMES[div]}</h2>
+              {divTabs}
+              {scorers.length === 0 ? (
+                <p className="muted">Les buteurs apparaîtront après la première journée.</p>
+              ) : (
+                <ol className="scorers scorers-rank">
+                  {scorers.map((p) => (
+                    <li key={p.id} className={p.clubId === me ? 'is-me' : ''}>
+                      <span className="scorer-name">
+                        <Crest club={game.clubs[p.clubId]} size={18} /> {p.first} {p.last} <span className="muted">· {game.clubs[p.clubId].name}</span>
+                      </span>
+                      <strong>{p.goals}</strong>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          </div>
+          <div className="col">
+            <section className="card fill">
+              <h2>Tes buteurs cette saison</h2>
+              {mine.length === 0 ? (
+                <p className="muted">Personne n'a encore marqué pour ton club cette saison.</p>
+              ) : (
+                <ol className="scorers scorers-rank">
+                  {mine.map((p) => (
+                    <li key={p.id}>
+                      <span className="scorer-name">
+                        <SheetLink id={p.id} text={`${p.first} ${p.last}`} /> <span className="muted">· {POS_LABEL[p.pos]}</span>
+                      </span>
+                      <strong>{p.goals}</strong>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SheetLink({ id, text }: { id: number; text: string }) {
+  const openSheet = useStore((s) => s.openSheet);
+  return (
+    <button type="button" className="linklike" onClick={() => openSheet(id)}>
+      {text}
+    </button>
+  );
+}
+
+/** Le point sur le club : une ligne par sujet, et un bouton qui mène à la bonne page. */
+function ClubPulse({ game }: { game: Game }) {
+  const goSub = useStore((s) => s.goSub);
+  const mine = squadOf(game, game.userClubId);
+  const absent = mine.filter((p) => (p.out ?? 0) > 0 || (p.banned ?? 0) > 0).length;
+  const r = game.report && game.report.season === game.season ? game.report : null;
+  const net = r ? Math.round((r.tickets + r.sponsor + r.bonus - r.wages - r.upkeep) * 10) / 10 : null;
+  const mood = game.fans >= 70 ? 'en feu' : game.fans >= 45 ? 'confiants' : game.fans >= 25 ? 'inquiets' : 'en colère';
+  const rows: { label: string; value: string; cls?: string; go: () => void; to: string }[] = [
+    {
+      label: 'Caisse',
+      value: `${fmtMoney(game.cash)}${net !== null ? ` (${net >= 0 ? '+' : ''}${fmtMoney(net)})` : ''}`,
+      cls: game.cash < 0 ? 'money-bad' : '',
+      go: () => goSub('manage', 'finances'),
+      to: 'Finances',
+    },
+    { label: 'Supporters', value: `${game.fans}/100, ${mood}`, go: () => goSub('manage', 'stade'), to: 'Stade' },
+    {
+      label: 'Progrès, infirmerie',
+      value: `${r ? r.gains.length : 0} progrès · ${absent} absent${absent > 1 ? 's' : ''}`,
+      cls: absent > 0 ? 'money-bad' : '',
+      go: () => goSub('manage', 'entrainement'),
+      to: 'Entraînement',
+    },
+  ];
+  if (game.youth.length > 0) {
+    rows.push({ label: 'Jeunes à signer', value: `${game.youth.length}`, go: () => goSub('manage', 'formation'), to: 'Formation' });
+  }
+  return (
+    <section className="card">
+      <h2>Le point sur le club</h2>
+      <ul className="pulse">
+        {rows.map((x) => (
+          <li key={x.label}>
+            <span className="muted">{x.label}</span>
+            <strong className={x.cls}>{x.value}</strong>
+            <button type="button" className="btn btn-small" onClick={x.go} aria-label={`Ouvrir ${x.to}`}>
+              {x.to} →
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -129,7 +251,6 @@ export function ClubScreen() {
     return cup || euro ? DIV_NAMES[c.division] : ordinal(rank(id));
   };
   const last = game.fixtures[div].filter((f) => f.round === game.round - 1);
-  const scorers = topScorers(game, div, 5);
 
   const oppId = uf ? (uf.side === 0 ? uf.fixture.away : uf.fixture.home) : -1;
   const opp = oppId >= 0 ? game.clubs[oppId] : null;
@@ -187,8 +308,6 @@ export function ClubScreen() {
             </div>
           </section>
         )}
-        <ObjectivesCard />
-        <OfferCard short />
       </div>
 
       {/* Colonne 2 : la division */}
@@ -216,30 +335,11 @@ export function ClubScreen() {
         )}
       </div>
 
-      {/* Colonne 3 : la vie du club */}
+      {/* Colonne 3 : la vie du club, en bref ; le détail est dans Gestion */}
       <div className="col">
-        <ReportCard />
-        <section className="card">
-          <h2>Supporters</h2>
-          <FansMeter game={game} />
-        </section>
-        <section className="card">
-          <h2>Meilleurs buteurs</h2>
-          {scorers.length === 0 ? (
-            <p className="muted">Les buteurs apparaîtront après la première journée.</p>
-          ) : (
-            <ol className="scorers">
-              {scorers.map((p) => (
-                <li key={p.id} className={p.clubId === me.id ? 'is-me' : ''}>
-                  <span className="scorer-name">
-                    {p.first} {p.last} <span className="muted">· {game.clubs[p.clubId].name}</span>
-                  </span>
-                  <strong>{p.goals}</strong>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
+        <OfferCard short />
+        <ObjectivesCard />
+        <ClubPulse game={game} />
       </div>
     </div>
   );
@@ -407,11 +507,34 @@ export function FixturesScreen() {
   const me = game.userClubId;
   const div = game.clubs[me].division;
   const mine = game.fixtures[div].filter((f) => f.home === me || f.away === me).sort((a, b) => a.round - b.round);
+  const tab = (useStore((s) => s.sub.fixtures) as 'championnat' | 'coupe' | 'europe' | undefined) ?? 'championnat';
+  const goSub = useStore((s) => s.goSub);
+  const items: { id: 'championnat' | 'coupe' | 'europe'; label: string; dot?: boolean }[] = [
+    { id: 'championnat', label: 'Championnat' },
+    { id: 'coupe', label: 'Coupe' },
+    { id: 'europe', label: "Coupe d'Europe", dot: inEuro(game) },
+  ];
+  const table = standings(game, div);
+  const pos = table.findIndex((r) => r.clubId === me) + 1;
+  const row = table[pos - 1];
 
   return (
+    <div className="subpage">
+    <SubTabs items={items} value={tab} onChange={(id) => goSub('fixtures', id)} label="Calendrier" />
+    {tab === 'coupe' && (
+      <div className="screen screen-one">
+        <CupCard />
+      </div>
+    )}
+    {tab === 'europe' && (
+      <div className="screen screen-one">
+        <EuroCard />
+      </div>
+    )}
+    {tab === 'championnat' && (
     <div className="screen screen-fixtures">
     <div className="col">
-    <section className="card">
+    <section className="card fill">
       <h2>Championnat · saison {game.season}</h2>
       <ol className="fixtures">
         {mine.map((f) => {
@@ -443,9 +566,42 @@ export function FixturesScreen() {
     </section>
     </div>
     <div className="col">
-      <CupCard />
-      <EuroCard />
+      <section className="card">
+        <h2>Ta saison</h2>
+        <dl className="ledger">
+          <div>
+            <dt>Place</dt>
+            <dd>
+              {ordinal(pos)} de {DIV_NAMES[div]}
+            </dd>
+          </div>
+          <div>
+            <dt>Points</dt>
+            <dd>
+              {row.pts} en {row.p} match{row.p > 1 ? 's' : ''}
+            </dd>
+          </div>
+          <div>
+            <dt>Victoires, nuls, défaites</dt>
+            <dd>
+              {row.w} · {row.d} · {row.l}
+            </dd>
+          </div>
+          <div>
+            <dt>Buts marqués, encaissés</dt>
+            <dd>
+              {row.gf} · {row.ga}
+            </dd>
+          </div>
+          <div>
+            <dt>Matchs restants</dt>
+            <dd>{ROUNDS - row.p}</dd>
+          </div>
+        </dl>
+      </section>
     </div>
+    </div>
+    )}
     </div>
   );
 }

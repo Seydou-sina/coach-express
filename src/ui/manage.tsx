@@ -1,20 +1,17 @@
-// Écrans de gestion : marché des transferts, offres reçues, caisse, bâtiments, jeunes.
+// Marché des transferts (acheter, vendre), offres reçues, bilan de la journée, et petites pièces partagées.
 
-import {
-  BUILDING_KEYS, BUILDING_LABEL, buildingEffect, fmtMoney, MAX_LEVEL, quickSalePrice, REVEAL_APPS, SQUAD_MAX, SQUAD_MIN,
-  STAFF_KEYS, STAFF_LABEL, STAFF_MAX, staffCost, staffEffect, staffWage, upgradeCost, upkeep, valueOf, wageBill, wageOf,
-} from '../core/economy';
+import { fmtMoney, quickSalePrice, REVEAL_APPS, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/economy';
 import { useState } from 'react';
 import { squadOf, validBench, validLineup } from '../core/game';
 import { levelAt, ovr, POS_LABEL, slotsOf, stars } from '../core/ratings';
 import type { Game, Player, Pos, StatKey } from '../core/types';
 import { useStore } from '../store';
-import { Stars } from './bits';
-import { SaveCard } from './SaveCard';
+import { Stars, SubTabs } from './bits';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 type SellView = 'reserve' | 'bench' | 'on' | 'all';
+type MarketTab = 'acheter' | 'vendre' | 'offre';
 
 /** Potentiel d'un joueur : des étoiles sûres, ou une fourchette tant qu'il n'a pas assez joué. */
 export function Potential({ p }: { p: Player }) {
@@ -33,7 +30,7 @@ export function Potential({ p }: { p: Player }) {
 }
 
 /** L'essentiel d'un joueur ; le détail (notes, valeur, salaire) est dans sa fiche, au clic sur son nom. */
-function PlayerLine({ p }: { p: Player }) {
+export function PlayerLine({ p }: { p: Player }) {
   const openSheet = useStore((s) => s.openSheet);
   return (
     <>
@@ -95,7 +92,7 @@ export function NoticeToast() {
 export function OfferCard({ short }: { short?: boolean }) {
   const game = useStore((s) => s.game)!;
   const answer = useStore((s) => s.answerOffer);
-  const go = useStore((s) => s.go);
+  const goSub = useStore((s) => s.goSub);
   const o = game.offer;
   const p = o ? game.players.find((x) => x.id === o.playerId) : null;
   if (!o || !p) return null;
@@ -108,14 +105,14 @@ export function OfferCard({ short }: { short?: boolean }) {
           <span className="kicker">Offre reçue</span> {game.clubs[o.clubId].name} propose <strong>{fmtMoney(o.amount)}</strong> pour {p.first}{' '}
           {p.last}.
         </p>
-        <button type="button" className="btn btn-small" onClick={() => go('market')}>
+        <button type="button" className="btn btn-small" onClick={() => goSub('market', 'offre')}>
           Répondre dans le Marché
         </button>
       </section>
     );
   }
   return (
-    <section className="card offer span-2">
+    <section className="card offer">
       <p className="kicker">Offre reçue</p>
       <h2>
         {game.clubs[o.clubId].name} propose {fmtMoney(o.amount)} pour {p.first} {p.last}
@@ -233,14 +230,31 @@ export function MarketScreen() {
     ['all', `Tous (${counts.all})`],
   ];
 
+  const tab = (useStore((s) => s.sub.market) as MarketTab | undefined) ?? 'acheter';
+  const goSub = useStore((s) => s.goSub);
+  const shown: MarketTab = tab === 'offre' && !game.offer ? 'acheter' : tab;
+  const items: { id: MarketTab; label: string; dot?: boolean }[] = [
+    { id: 'acheter', label: `Acheter (${game.market.length})` },
+    { id: 'vendre', label: 'Vendre' },
+  ];
+  if (game.offer) items.push({ id: 'offre', label: 'Offre reçue', dot: true });
+
   const confirmSale = (p: Player): void => {
     if (window.confirm(`Vendre ${p.first} ${p.last} tout de suite pour ${fmtMoney(quickSalePrice(p))} ? Il quittera le club définitivement.`)) sell(p.id);
   };
 
   return (
-    <div className="screen screen-market">
-      <div className="col">
-      <OfferCard />
+    <div className="subpage">
+      <SubTabs items={items} value={shown} onChange={(id) => goSub('market', id)} label="Marché des transferts" />
+      {shown === 'offre' && (
+        <div className="screen screen-offer">
+          <div className="col">
+            <OfferCard />
+          </div>
+        </div>
+      )}
+      {shown === 'acheter' && (
+      <div className="screen screen-buy">
       <section className="card">
         <div className="card-head">
           <h2>Joueurs à vendre</h2>
@@ -252,7 +266,7 @@ export function MarketScreen() {
         {game.market.length === 0 ? (
           <p className="muted">Tu as acheté tous les joueurs proposés. De nouveaux arrivent après le prochain match.</p>
         ) : (
-          <ul className="pcards">
+          <ul className="pcards pcards-wide">
             {game.market.map((l, i) => {
               const tooDear = game.cash < l.price;
               const boost = ovr(l.player) > weakest[l.player.pos];
@@ -275,10 +289,17 @@ export function MarketScreen() {
         )}
       </section>
       </div>
+      )}
 
-      <div className="col">
+      {shown === 'vendre' && (
+      <div className="screen screen-sell">
       <section className="card fill">
-        <h2>Vendre un de tes joueurs</h2>
+        <div className="card-head">
+          <h2>Vendre un de tes joueurs</h2>
+          <p className="muted">
+            Caisse : <strong className="cash">{fmtMoney(game.cash)}</strong> · Effectif : {squad.length}/{SQUAD_MAX}
+          </p>
+        </div>
         <div className="tabs" role="group" aria-label="Joueurs affichés">
           {views.map(([id, label]) => (
             <button key={id} type="button" className={id === view ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={id === view} onClick={() => setView(id)}>
@@ -331,157 +352,8 @@ export function MarketScreen() {
         </div>
       </section>
       </div>
+      )}
     </div>
   );
 }
 
-// ---------- Gestion : caisse, bâtiments, jeunes ----------
-
-export function ManageScreen() {
-  const game = useStore((s) => s.game)!;
-  const upgrade = useStore((s) => s.upgrade);
-  const sign = useStore((s) => s.signYouth);
-  const hire = useStore((s) => s.hire);
-  const squadSize = squadOf(game, game.userClubId).length;
-  const full = squadSize >= SQUAD_MAX;
-
-  return (
-    <div className="screen screen-manage">
-      <div className="col">
-      <section className="card">
-        <h2>Caisse</h2>
-        <p className={`cash-big ${game.cash < 0 ? 'money-bad' : ''}`}>{fmtMoney(game.cash)}</p>
-        <dl className="ledger">
-          <div>
-            <dt>Salaires par journée</dt>
-            <dd>−{fmtMoney(wageBill(game))}</dd>
-          </div>
-          <div>
-            <dt>Bâtiments et staff par journée</dt>
-            <dd>{upkeep(game) > 0 ? `−${fmtMoney(upkeep(game))}` : 'Aucun pour le moment'}</dd>
-          </div>
-          <div>
-            <dt>Recette d'un match à domicile</dt>
-            <dd>+{buildingEffect(game, 'stade', game.buildings.stade).split(' par ')[0]}</dd>
-          </div>
-        </dl>
-        <details className="more">
-          <summary>Comment la caisse évolue</summary>
-          <p>
-            S'y ajoutent les sponsors à chaque journée, une prime pour chaque victoire ou match nul, et une prime de classement en fin de saison. Si
-            la caisse est dans le rouge à la fin de la saison, la direction vend ton joueur le plus cher.
-          </p>
-        </details>
-      </section>
-      <SaveCard />
-      </div>
-
-      <div className="col">
-      <section className="card">
-        <h2>Bâtiments</h2>
-        <ul className="buildings">
-          {BUILDING_KEYS.map((key) => {
-            const level = game.buildings[key];
-            const cost = upgradeCost(level);
-            const maxed = level >= MAX_LEVEL;
-            return (
-              <li key={key} className="building">
-                <div className="building-head">
-                  <strong>{BUILDING_LABEL[key]}</strong>
-                  <span className="pips" role="img" aria-label={`Niveau ${level} sur ${MAX_LEVEL}`}>
-                    {Array.from({ length: MAX_LEVEL }, (_, i) => (
-                      <span key={i} className={i < level ? 'pip is-on' : 'pip'} aria-hidden="true" />
-                    ))}
-                  </span>
-                </div>
-                <p>{buildingEffect(game, key, level)}</p>
-                {maxed ? (
-                  <p className="muted small">Niveau maximum atteint.</p>
-                ) : (
-                  <>
-                    <p className="muted small">Niveau {level + 1} : {buildingEffect(game, key, level + 1)}</p>
-                    <button type="button" className="btn" disabled={game.cash < cost} onClick={() => upgrade(key)} aria-label={`Améliorer : ${BUILDING_LABEL[key]}, pour ${fmtMoney(cost)}`}>
-                      Améliorer · {fmtMoney(cost)}
-                    </button>
-                  </>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-      </div>
-
-      <div className="col">
-      <section className="card">
-        <h2>Staff</h2>
-        <ul className="buildings staff">
-          {STAFF_KEYS.map((key) => {
-            const level = game.staff[key];
-            const cost = staffCost(level);
-            const maxed = level >= STAFF_MAX;
-            return (
-              <li key={key} className="building">
-                <div className="building-head">
-                  <strong>{STAFF_LABEL[key]}</strong>
-                  <span className="pips" role="img" aria-label={`Niveau ${level} sur ${STAFF_MAX}`}>
-                    {Array.from({ length: STAFF_MAX }, (_, i) => (
-                      <span key={i} className={i < level ? 'pip is-on' : 'pip'} aria-hidden="true" />
-                    ))}
-                  </span>
-                </div>
-                <p>{staffEffect(key, level)}</p>
-                {maxed ? (
-                  <p className="muted small">Niveau maximum atteint.</p>
-                ) : (
-                  <>
-                    <p className="muted small">
-                      Niveau {level + 1} : {staffEffect(key, level + 1)} Salaire : {fmtMoney(staffWage(level + 1))} par journée.
-                    </p>
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={game.cash < cost}
-                      onClick={() => hire(key)}
-                      aria-label={`${level === 0 ? 'Recruter' : 'Promouvoir'} : ${STAFF_LABEL[key]}, pour ${fmtMoney(cost)}`}
-                    >
-                      {level === 0 ? 'Recruter' : 'Promouvoir'} · {fmtMoney(cost)}
-                    </button>
-                  </>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-      </div>
-
-      <div className="col">
-      <section className="card">
-        <div className="card-head">
-          <h2>Jeunes du centre</h2>
-          <p className="muted small">Effectif : {squadSize}/{SQUAD_MAX}</p>
-        </div>
-        <p className="muted small">
-          Trois jeunes par saison. Les signer ne coûte que leur salaire. Leur potentiel se précise après {REVEAL_APPS} matchs joués.
-        </p>
-        {game.youth.length === 0 ? (
-          <p className="muted">Plus aucun jeune à signer cette saison. Les prochains arrivent à la saison suivante.</p>
-        ) : (
-          <ul className="pcards">
-            {game.youth.map((p, i) => (
-              <li key={p.id} className="pcard">
-                <PlayerLine p={p} />
-                <button type="button" className="btn btn-primary" disabled={full} onClick={() => sign(i)} aria-label={`Signer ${p.first} ${p.last}`}>
-                  Signer ce jeune
-                </button>
-                {full && <p className="muted small">Effectif complet : vends un joueur avant.</p>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      </div>
-    </div>
-  );
-}

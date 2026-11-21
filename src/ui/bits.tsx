@@ -145,3 +145,33 @@ export function EventIcon({ type }: { type: string }) {
   if (type === 'injury') return <span className="ev-icon ev-injury" role="img" aria-label="Blessure">✚</span>;
   return null;
 }
+
+/** Sous-onglets d'un écran : un sujet par page. Un point signale ce qui attend une action. */
+export function SubTabs<T extends string>({
+  items,
+  value,
+  onChange,
+  label,
+}: {
+  items: { id: T; label: string; dot?: boolean }[];
+  value: T;
+  onChange: (id: T) => void;
+  label: string;
+}) {
+  return (
+    <nav className="subtabs" aria-label={label}>
+      {items.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          className={t.id === value ? 'subtab is-on' : 'subtab'}
+          aria-current={t.id === value ? 'page' : undefined}
+          onClick={() => onChange(t.id)}
+        >
+          {t.label}
+          {t.dot && <span className="nav-dot" role="img" aria-label="à voir" />}
+        </button>
+      ))}
+    </nav>
+  );
+}
