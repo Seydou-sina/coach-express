@@ -29,6 +29,7 @@ Ces fichiers ne sont pas enregistrés dans git.
 - `src/core/euro.ts` — la Coupe d'Europe et ses 15 clubs étrangers inventés.
 - `src/core/objectives.ts` — les objectifs de la direction pour chaque saison.
 - `src/core/contracts.ts` — les contrats : durée, demandes de salaire, prolongations, départs libres.
+- `src/core/mercato.ts` — le marché vivant : transferts entre clubs, joueurs libres, journal.
 - `src/core/scout.ts` — le scout : les 12 pays, les missions, les rapports.
 - `src/core/jobs.ts` — les offres d'emploi de fin de saison et le changement de club.
 - `src/core/hooks.ts` — le rival, les supporters, les cartes de récompense, les petites histoires, les records et les trophées.
@@ -40,8 +41,8 @@ Ces fichiers ne sont pas enregistrés dans git.
 
 - 4 divisions de 10 clubs inventés, 18 joueurs par club au départ, 4 notes par joueur. Ton effectif peut monter à 30.
 - Feuille de match : 11 titulaires et 7 remplaçants au plus ; les autres joueurs sont en réserve.
-- Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre médical, Centre de formation, Sauvegarde), Marché (Acheter, Vendre,
-  Scout, Offre reçue), Classements (Classement, Buteurs), Calendrier (Championnat, Coupe, Coupe d'Europe), Palmarès (Vitrine,
+- Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre médical, Centre de formation, Sauvegarde), Marché (Acheter, Libres,
+  Vendre, Scout, Mercato, Offre reçue), Classements (Classement, Buteurs), Calendrier (Championnat, Coupe, Coupe d'Europe), Palmarès (Vitrine,
   Trophées, Records). L'écran Club résume le reste et renvoie à la bonne page.
 - Informations à la demande : fiche joueur complète au clic sur un nom, détails repliables (recettes, règles),
   tableaux filtrés (feuille de match, réserve, tous).
@@ -63,6 +64,10 @@ Ces fichiers ne sont pas enregistrés dans git.
   manque de temps de jeu, vétéran…). On accepte, ou on propose 15 % de moins au risque de le vexer. Sans accord, il
   part libre en fin de saison ; un joueur en dernière année vaut 20 % de moins. L'écran de fin de saison offre une
   dernière chance de prolonger.
+- Marché vivant : à chaque journée, les clubs de l'ordinateur se transfèrent des joueurs (le plus faible titulaire
+  de l'acheteur part en échange) et signent des joueurs libres. Tes joueurs vendus rejoignent un club, tes fins de
+  contrat deviennent joueurs libres (ton rival saute dessus), et un club peut souffler une cible à ton scout.
+  Marché › Libres pour signer un joueur sans club (prime et contrat court), Marché › Mercato pour le journal.
 - Marché de 6 joueurs renouvelé à chaque journée, offres des autres clubs, vente immédiate.
 - 3 jeunes par saison, au potentiel d'abord estimé puis révélé après 5 matchs.
 - 4 bâtiments à 5 niveaux : stade (recettes), centre d'entraînement (progression), centre de formation (jeunes),
@@ -92,4 +97,4 @@ Ces fichiers ne sont pas enregistrés dans git.
 ## Pas encore fait
 
 Prolongations en coupe, version installable sur téléphone.
-Les clubs dirigés par l'ordinateur n'ont ni caisse ni marché : ils évoluent par la progression et l'âge de leurs joueurs.
+Les clubs dirigés par l'ordinateur n'ont pas de caisse : leurs transferts ne sont pas limités par l'argent.

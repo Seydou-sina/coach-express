@@ -115,7 +115,7 @@ export function createWorld(seed: number): Game {
   }
 
   return {
-    version: 9,
+    version: 10,
     seed,
     season: 1,
     round: 0,
@@ -144,6 +144,8 @@ export function createWorld(seed: number): Game {
     cupWins: [],
     staff: { adjoint: 0, recruteur: 0, kine: 0, scout: 0 },
     scouting: emptyScouting(),
+    free: [],
+    mercato: [],
     euro: { round: 4, rounds: [], byes: [], winner: null },
     euroWins: [],
     objectives: [],

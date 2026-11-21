@@ -9,6 +9,7 @@ import { migrate, readSaveFile, SAVE_VERSION, saveFileName, toSaveFile } from '.
 import type { BuildingKey, Game, Pos, ScoutBand, StaffKey, Tactic } from './core/types';
 import { dropFind, signFind, startMission } from './core/scout';
 import { contractEnd, renew } from './core/contracts';
+import { signFree } from './core/mercato';
 import { createWorld, ROUNDS } from './core/world';
 
 export type Screen = 'club' | 'squad' | 'market' | 'manage' | 'table' | 'fixtures' | 'trophy' | 'match' | 'season';
@@ -48,6 +49,8 @@ interface Store {
   treat: (playerId: number) => void;
   /** Prolonge un joueur : au salaire demandé, ou en proposant 15 % de moins. */
   renew: (playerId: number, years: number, mode: 'accept' | 'haggle') => void;
+  /** Signe un joueur libre. */
+  signFree: (index: number) => void;
   /** Envoie le scout en mission à l'étranger. */
   sendScout: (country: string, pos: Pos | null, band: ScoutBand) => void;
   /** Signe une pépite ou achète une recrue du rapport du scout. */
@@ -164,6 +167,11 @@ export const useStore = create<Store>()(
               res === 'signed'
                 ? `${p.first} ${p.last} prolonge jusqu'à la fin de la saison ${contractEnd(g, p)}, pour ${fmtMoney(p.wage ?? 0)} par journée.`
                 : `${p.first} ${p.last} refuse ton offre et se vexe : il demande davantage. Tu pourras refaire une offre après le prochain match.`;
+          }),
+        signFree: (index) =>
+          update((g) => {
+            signFree(g, index);
+            refreshBadges(g);
           }),
         sendScout: (country, pos, band) => update((g) => void startMission(g, country, pos, band)),
         signFind: (index) =>

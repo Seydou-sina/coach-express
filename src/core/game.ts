@@ -13,6 +13,7 @@ import type { Club, Fixture, Game, Player, SeasonSummary, Tactic } from './types
 import { DIV_BASE, DIVISIONS, makeFixtures, makePlayer, MOVES, ROUNDS } from './world';
 import { scoutAfterRound } from './scout';
 import { endContracts, fillContracts } from './contracts';
+import { mercatoAfterRound, mercatoSeasonEnd } from './mercato';
 
 export const playerMap = (g: Game): PlayerMap => new Map(g.players.map((p) => [p.id, p]));
 export const squadOf = (g: Game, clubId: number): Player[] => g.players.filter((p) => p.clubId === clubId);
@@ -363,6 +364,7 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   const notes = results.flatMap((r) => applyIncidents(g, r, pm));
   afterRound(g, played, mine);
   notes.push(...scoutAfterRound(g));
+  notes.push(...mercatoAfterRound(g));
   if (mine && mineResult) hooksAfterRound(g, mine, mineResult);
   addNotes(g, notes);
   g.round++;
@@ -546,6 +548,7 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   }
   // Un jeune qui remplace un retraité signe son premier contrat.
   if (g.userClubId >= 0) fillContracts(g);
+  mercatoSeasonEnd(g);
   if (outcome) {
     hooksSeasonEnd(g, outcome, { qualified, objectivesMet: objectives.met, objectivesTotal: objectives.total, switched: !!accepted });
   }

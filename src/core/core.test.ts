@@ -22,6 +22,7 @@ import { autoLineup, FIRE_BONUS, FORMATION_IDS, levelAt, ovr, slotsOf } from './
 import { roundRobin } from './schedule';
 import { CLUBS_PER_DIV, createWorld, DIVISIONS, ROUNDS } from './world';
 import { canRenew, demandOf, endContracts, expiring, maxYears, renew } from './contracts';
+import { FREE, freeBonus, freeWage, mercatoAfterRound, signFree } from './mercato';
 import { COUNTRIES, knowledgeOf, maxMissions, missionCost, scoutPlayer, signFind, startMission } from './scout';
 
 describe('hasard', () => {
@@ -1330,5 +1331,87 @@ describe('les contrats', () => {
     }
     const back = readSaveFile(JSON.stringify({ state: { game: old }, version: 8 }));
     expect(back.game.players.filter((p) => p.clubId === 36).every((p) => (p.contract ?? 0) >= 1)).toBe(true);
+  });
+});
+
+describe('le marché vivant', () => {
+  const career = () => {
+    const g = createWorld(1357);
+    startCareer(g, 33);
+    g.cash = 1000;
+    return g;
+  };
+  const aiSizesOk = (g: ReturnType<typeof career>) =>
+    g.clubs.filter((c) => c.id !== g.userClubId).every((c) => squadOf(g, c.id).length === 18);
+
+  it('fait bouger des joueurs entre les clubs de l’ordinateur à chaque saison, sans changer la taille des effectifs', () => {
+    const g = career();
+    while (g.round < ROUNDS) completeRound(g);
+    const moves = g.mercato.filter((m) => m.season === 1);
+    expect(moves.length).toBeGreaterThanOrEqual(4);
+    expect(aiSizesOk(g)).toBe(true);
+    expect(g.free.length).toBeLessThanOrEqual(15);
+    endSeason(g);
+    expect(aiSizesOk(g)).toBe(true);
+    expect(new Set(g.players.map((p) => p.id)).size).toBe(g.players.length);
+  });
+
+  it('envoie un joueur vendu dans un club de l’ordinateur, qui libère un joueur en échange', () => {
+    const g = career();
+    const p = squadOf(g, 33)[4];
+    const free = g.free.length;
+    expect(sellNow(g, p.id)).toBe(true);
+    const moved = g.players.find((x) => x.id === p.id)!;
+    expect(moved.clubId).not.toBe(33);
+    expect(moved.contract).toBeUndefined();
+    expect(squadOf(g, moved.clubId)).toHaveLength(18);
+    expect(g.free.length).toBe(free + 1);
+    expect(g.mercato.at(-1)).toMatchObject({ from: 33, to: moved.clubId, ex: true });
+  });
+
+  it('met les fins de contrat sur la liste des joueurs libres', () => {
+    const g = career();
+    for (let i = 0; i < 6; i++) buyListing(g, 0);
+    const leaving = expiring(g).map((p) => p.id);
+    endContracts(g);
+    for (const id of leaving) {
+      const a = g.free.find((x) => x.player.id === id)!;
+      expect(a.from).toBe(33);
+      expect(a.player.clubId).toBe(FREE);
+      expect(a.player.contract).toBeUndefined();
+    }
+  });
+
+  it('signe un joueur libre contre une prime, pour un contrat court', () => {
+    const g = career();
+    const a = g.free[0];
+    const bonus = freeBonus(a.player);
+    const wage = freeWage(a.player);
+    expect(signFree(g, 0)).toBe(true);
+    const p = squadOf(g, 33).find((x) => x.id === a.player.id)!;
+    expect(g.cash).toBeCloseTo(1000 - bonus, 5);
+    expect(p.wage).toBe(wage);
+    expect(p.contract).toBe(a.player.age >= 31 ? 1 : 2);
+    expect(g.free.includes(a)).toBe(false);
+  });
+
+  it('peut souffler à ton scout un joueur de son rapport', () => {
+    const g = career();
+    g.staff.scout = 1;
+    const rng = makeRng(5);
+    g.scouting.finds = Array.from({ length: 30 }, () => scoutPlayer(g, rng, 'br', null, 'confirmes'));
+    const notes = mercatoAfterRound(g);
+    expect(g.scouting.finds.length).toBeLessThan(30);
+    expect(notes.some((n) => /souffle/.test(n))).toBe(true);
+    expect(aiSizesOk(g)).toBe(true);
+  });
+
+  it('ajoute des joueurs libres à une sauvegarde d’avant', () => {
+    const g = career() as unknown as Record<string, unknown>;
+    delete g.free;
+    delete g.mercato;
+    const back = readSaveFile(JSON.stringify({ state: { game: g }, version: 9 }));
+    expect(back.game.free.length).toBeGreaterThan(0);
+    expect(back.game.mercato).toEqual([]);
   });
 });

@@ -8,11 +8,12 @@ import type { Game, Player, Pos, StatKey } from '../core/types';
 import { useStore } from '../store';
 import { Stars, SubTabs } from './bits';
 import { ScoutPage } from './scout';
+import { FreeAgentsPage, MercatoPage } from './mercato';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 type SellView = 'reserve' | 'bench' | 'on' | 'all';
-type MarketTab = 'acheter' | 'vendre' | 'scout' | 'offre';
+type MarketTab = 'acheter' | 'libres' | 'vendre' | 'scout' | 'mercato' | 'offre';
 
 /** Potentiel d'un joueur : des étoiles sûres, ou une fourchette tant qu'il n'a pas assez joué. */
 export function Potential({ p }: { p: Player }) {
@@ -236,9 +237,11 @@ export function MarketScreen() {
   const shown: MarketTab = tab === 'offre' && !game.offer ? 'acheter' : tab;
   const items: { id: MarketTab; label: string; dot?: boolean }[] = [
     { id: 'acheter', label: `Acheter (${game.market.length})` },
+    { id: 'libres', label: `Libres (${game.free.length})` },
     { id: 'vendre', label: 'Vendre' },
     { id: 'scout', label: game.scouting.finds.length ? `Scout (${game.scouting.finds.length})` : 'Scout', dot: game.scouting.finds.length > 0 },
   ];
+  items.push({ id: 'mercato', label: 'Mercato' });
   if (game.offer) items.push({ id: 'offre', label: 'Offre reçue', dot: true });
 
   const confirmSale = (p: Player): void => {
@@ -256,6 +259,8 @@ export function MarketScreen() {
         </div>
       )}
       {shown === 'scout' && <ScoutPage game={game} />}
+      {shown === 'libres' && <FreeAgentsPage game={game} />}
+      {shown === 'mercato' && <MercatoPage game={game} />}
       {shown === 'acheter' && (
       <div className="screen screen-buy">
       <section className="card">

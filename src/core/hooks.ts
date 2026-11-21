@@ -10,6 +10,7 @@ import { ovr, stars } from './ratings';
 import type { Game, Player, Pos, Reward, SeasonSummary, StatKey, Story } from './types';
 import { makePlayer, ROUNDS } from './world';
 import { signOn } from './contracts';
+import { ABROAD, buyerNear, logMove, sellToAi } from './mercato';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const MAIN_STAT: Record<Pos, StatKey> = { G: 'def', D: 'def', M: 'att', A: 'att' };
@@ -447,6 +448,7 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
         g.cash = round1(g.cash + (s.amount ?? 0));
         g.notice = `${full(p)} quitte le club pour ${fmtMoney(s.amount ?? 0)}.`;
         removePlayer(g, p.id);
+        sellToAi(g, p, buyerNear(g, Math.max(0, g.clubs[g.userClubId].division - 1), makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6565))), s.amount ?? 0);
       }
       break;
     case 'press':
@@ -521,6 +523,7 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
       if (yes) {
         g.cash = round1(g.cash + (s.amount ?? 0));
         g.notice = `${full(p)} rejoint un géant européen pour ${fmtMoney(s.amount ?? 0)}.`;
+        logMove(g, p, g.userClubId, ABROAD, s.amount ?? 0, { ex: true });
         removePlayer(g, p.id);
       } else p.fire = 2;
       break;

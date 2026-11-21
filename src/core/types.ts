@@ -133,6 +133,34 @@ export interface ScoutFind {
   country: string;
 }
 
+/** Un joueur sans club, que les clubs (et toi) peuvent signer. */
+export interface FreeAgent {
+  player: Player;
+  /** Son dernier club ; -1 s'il était déjà sans club. */
+  from: number;
+  season: number;
+  round: number;
+}
+
+/** Une ligne du journal du mercato. */
+export interface MercatoMove {
+  season: number;
+  round: number;
+  name: string;
+  pos: Pos;
+  level: number;
+  /** Club de départ : -1 = joueur libre, -2 = l'étranger. */
+  from: number;
+  /** Club d'arrivée : -1 = libre. */
+  to: number;
+  /** Montant du transfert (ou prime de signature), en k€ ; 0 = libre. */
+  fee: number;
+  /** Un ancien joueur de ton club. */
+  ex?: boolean;
+  /** Un joueur repéré par ton scout, signé par un autre club. */
+  scout?: boolean;
+}
+
 export interface Scouting {
   /** Connaissance de chaque pays, de 0 à 100. */
   knowledge: Record<string, number>;
@@ -236,7 +264,7 @@ export interface Objective {
 }
 
 export interface Game {
-  version: 9;
+  version: 10;
   seed: number;
   season: number;
   /** Prochaine journée à jouer (0 à 17). 18 = saison terminée. */
@@ -282,6 +310,10 @@ export interface Game {
   staff: Record<StaffKey, number>;
   /** Le scout : sa connaissance des pays, ses missions et ses rapports. */
   scouting: Scouting;
+  /** Les joueurs sans club. */
+  free: FreeAgent[];
+  /** Le journal des transferts. */
+  mercato: MercatoMove[];
   /** La Coupe d'Europe de la saison : vide si le club ne s'est pas qualifié. */
   euro: Cup;
   /** Saisons où le joueur a remporté la Coupe d'Europe. */

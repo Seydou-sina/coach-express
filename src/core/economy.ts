@@ -7,6 +7,7 @@ import type { BuildingKey, Fixture, Game, Player, Pos, StaffKey, StatKey } from 
 import { DIV_BASE, makePlayer } from './world';
 import { initScouting } from './scout';
 import { initContracts, signOn } from './contracts';
+import { buyerNear, initFreeAgents, sellToAi } from './mercato';
 
 export const SQUAD_MAX = 30;
 export const SQUAD_MIN = 15;
@@ -289,6 +290,7 @@ export function initCareer(g: Game, clubId: number): void {
   g.staff = { adjoint: 0, recruteur: 0, kine: 0, scout: 0 };
   initScouting(g);
   initContracts(g);
+  initFreeAgents(g);
   g.offer = null;
   g.report = null;
   g.notice = null;
@@ -320,8 +322,10 @@ export const quickSalePrice = (p: Player): number => Math.max(1, Math.round(valu
 export function sellNow(g: Game, playerId: number): boolean {
   const p = g.players.find((x) => x.id === playerId && x.clubId === g.userClubId);
   if (!p || squad(g).length <= SQUAD_MIN) return false;
-  g.cash = round1(g.cash + quickSalePrice(p));
+  const price = quickSalePrice(p);
+  g.cash = round1(g.cash + price);
   removePlayer(g, playerId);
+  sellToAi(g, p, buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6363))), price);
   return true;
 }
 
@@ -339,6 +343,7 @@ export function answerOffer(g: Game, answer: 'accept' | 'refuse' | 'counter'): b
     g.cash = round1(g.cash + o.amount);
     g.notice = `${p.first} ${p.last} rejoint ${bidder} pour ${fmtMoney(o.amount)}.`;
     removePlayer(g, p.id);
+    sellToAi(g, p, o.clubId, o.amount);
     g.offer = null;
     return true;
   }
@@ -414,8 +419,10 @@ export function seasonMoney(g: Game, position: number): void {
     g.cash = round1(g.cash + price);
     notes.push(`Caisse dans le rouge : la direction vend ${best.first} ${best.last} pour ${fmtMoney(price)}.`);
     removePlayer(g, best.id);
+    sellToAi(g, best, buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, best.id, 6464))), price);
   }
-  g.notice = notes.join(' ');
+  // Le message en attente (une prolongation signée sur l'écran de fin de saison…) reste lisible.
+  g.notice = [g.notice, ...notes].filter(Boolean).join(' ');
   g.offer = null;
   g.report = null;
 }

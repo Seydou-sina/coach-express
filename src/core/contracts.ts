@@ -5,6 +5,7 @@ import { marketWage, removePlayer, round1, SQUAD_MIN } from './economy';
 import { ovr } from './ratings';
 import { hashSeed, makeRng, rint, rnd } from './rng';
 import type { Game, Player } from './types';
+import { FREE, logMove, releaseToFree } from './mercato';
 
 /** Durée d'un contrat signé avec un joueur acheté, un jeune du centre, une recrue du scout. */
 export const NEW_CONTRACT = 3;
@@ -145,7 +146,11 @@ export function endContracts(g: Game): string[] {
     p.contract = 2;
   }
   const gone = leaving.slice(keep);
-  for (const p of gone) removePlayer(g, p.id);
+  for (const p of gone) {
+    logMove(g, p, g.userClubId, FREE, 0, { ex: true });
+    removePlayer(g, p.id);
+    releaseToFree(g, p, g.userClubId);
+  }
   for (const p of mine(g)) {
     p.contract = (p.contract ?? NEW_CONTRACT) - 1;
     delete p.talks;
