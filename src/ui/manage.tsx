@@ -86,14 +86,15 @@ function weakestStarters(g: Game): Record<Pos, number> {
 
 // ---------- Cartes de l'écran du club ----------
 
-export function NoticeCard() {
+/** Message du club (trophée, vente, prime…) : une bulle en bas de l'écran, qui ne prend pas de place dans la page. */
+export function NoticeToast() {
   const notice = useStore((s) => s.game?.notice);
   const dismiss = useStore((s) => s.dismissNotice);
   if (!notice) return null;
   return (
-    <section className="card notice span-2" role="status">
+    <section className="toast" role="status">
       <p>{notice}</p>
-      <button type="button" className="btn" onClick={dismiss}>
+      <button type="button" className="btn btn-small" onClick={dismiss}>
         Fermer le message
       </button>
     </section>
@@ -173,11 +174,13 @@ export function ReportCard() {
         <p className="muted">Aucun joueur n'a progressé cette journée.</p>
       ) : (
         <ul className="gains">
-          {r.gains.map((x) => (
+          {/* Au-delà de 6 joueurs, on résume : la liste complète prendrait la moitié de l'écran. */}
+          {r.gains.slice(0, 6).map((x) => (
             <li key={x.playerId}>
               <span aria-hidden="true">▲</span> {name(x.playerId)} <span className="muted">· {STAT_LABEL[x.stat]}</span> <strong>+1</strong>
             </li>
           ))}
+          {r.gains.length > 6 && <li className="gains-more">et {r.gains.length - 6} autres</li>}
         </ul>
       )}
       {r.revealed.map((id) => {
@@ -208,16 +211,17 @@ export function MarketScreen() {
   };
 
   return (
-    <div className="grid">
+    <div className="screen screen-market">
+      <div className="col">
       <OfferCard />
-      <section className="card span-2">
+      <section className="card">
         <div className="card-head">
           <h2>Joueurs à vendre</h2>
           <p className="muted">
             Caisse : <strong className="cash">{fmtMoney(game.cash)}</strong> · Effectif : {squad.length}/{SQUAD_MAX}
           </p>
         </div>
-        <p className="muted">Le marché change après chaque match : un joueur qui te plaît ne sera plus là à la prochaine journée.</p>
+        <p className="muted small">Le marché change après chaque match : un joueur qui te plaît ne sera plus là à la prochaine journée.</p>
         {game.market.length === 0 ? (
           <p className="muted">Tu as acheté tous les joueurs proposés. De nouveaux arrivent après le prochain match.</p>
         ) : (
@@ -228,7 +232,11 @@ export function MarketScreen() {
               return (
                 <li key={l.player.id} className="pcard">
                   <PlayerLine p={l.player} />
-                  {boost && <p className="tag tag-good pcard-tag">Renfort : meilleur que ton titulaire le plus faible à ce poste</p>}
+                  {boost && (
+                    <p className="tag tag-good pcard-tag" title="Meilleur que ton titulaire le plus faible à ce poste">
+                      Renfort pour ton onze
+                    </p>
+                  )}
                   <button type="button" className="btn btn-primary" disabled={tooDear || full} onClick={() => buy(i)} aria-label={`Acheter ${l.player.first} ${l.player.last} pour ${fmtMoney(l.price)}`}>
                     Acheter · {fmtMoney(l.price)}
                   </button>
@@ -239,11 +247,13 @@ export function MarketScreen() {
           </ul>
         )}
       </section>
+      </div>
 
-      <section className="card span-2">
+      <div className="col">
+      <section className="card fill">
         <h2>Vendre un de tes joueurs</h2>
-        <p className="muted">
-          Une vente immédiate rapporte 60 % de la valeur. Les offres des autres clubs, quand il y en a, paient mieux. Minimum {SQUAD_MIN} joueurs dans l'effectif.
+        <p className="muted small">
+          Vente immédiate à 60 % de la valeur. Les offres des autres clubs paient mieux. Minimum {SQUAD_MIN} joueurs.
         </p>
         <div className="table-wrap">
           <table className="table">
@@ -255,7 +265,7 @@ export function MarketScreen() {
                 <th scope="col" className="num">Niv.</th>
                 <th scope="col" className="num">Valeur</th>
                 <th scope="col" className="num">Salaire</th>
-                <th scope="col">Vente immédiate</th>
+                <th scope="col">Vendre</th>
               </tr>
             </thead>
             <tbody>
@@ -266,7 +276,7 @@ export function MarketScreen() {
                       {p.pos}
                     </span>
                   </td>
-                  <td>
+                  <td className="name-td">
                     {p.first[0]}. {p.last}
                   </td>
                   <td className="num">{p.age}</td>
@@ -274,8 +284,8 @@ export function MarketScreen() {
                   <td className="num">{fmtMoney(valueOf(p))}</td>
                   <td className="num">{fmtMoney(wageOf(p))}</td>
                   <td>
-                    <button type="button" className="btn btn-small" disabled={squad.length <= SQUAD_MIN} onClick={() => confirmSale(p)} aria-label={`Vendre ${p.first} ${p.last} pour ${fmtMoney(quickSalePrice(p))}`}>
-                      Vendre · {fmtMoney(quickSalePrice(p))}
+                    <button type="button" className="btn btn-small btn-row" disabled={squad.length <= SQUAD_MIN} onClick={() => confirmSale(p)} aria-label={`Vendre ${p.first} ${p.last} pour ${fmtMoney(quickSalePrice(p))}`}>
+                      {fmtMoney(quickSalePrice(p))}
                     </button>
                   </td>
                 </tr>
@@ -284,6 +294,7 @@ export function MarketScreen() {
           </table>
         </div>
       </section>
+      </div>
     </div>
   );
 }
@@ -299,7 +310,8 @@ export function ManageScreen() {
   const full = squadSize >= SQUAD_MAX;
 
   return (
-    <div className="grid">
+    <div className="screen screen-manage">
+      <div className="col">
       <section className="card">
         <h2>Caisse</h2>
         <p className={`cash-big ${game.cash < 0 ? 'money-bad' : ''}`}>{fmtMoney(game.cash)}</p>
@@ -322,7 +334,10 @@ export function ManageScreen() {
           caisse est dans le rouge à la fin de la saison, la direction vend ton joueur le plus cher.
         </p>
       </section>
+      <SaveCard />
+      </div>
 
+      <div className="col">
       <section className="card">
         <h2>Bâtiments</h2>
         <ul className="buildings">
@@ -356,8 +371,10 @@ export function ManageScreen() {
           })}
         </ul>
       </section>
+      </div>
 
-      <section className="card span-2">
+      <div className="col">
+      <section className="card">
         <h2>Staff</h2>
         <ul className="buildings staff">
           {STAFF_KEYS.map((key) => {
@@ -398,15 +415,16 @@ export function ManageScreen() {
           })}
         </ul>
       </section>
+      </div>
 
-      <section className="card span-2">
+      <div className="col">
+      <section className="card">
         <div className="card-head">
-          <h2>Jeunes du centre de formation</h2>
-          <p className="muted">Effectif : {squadSize}/{SQUAD_MAX}</p>
+          <h2>Jeunes du centre</h2>
+          <p className="muted small">Effectif : {squadSize}/{SQUAD_MAX}</p>
         </div>
-        <p className="muted">
-          Trois jeunes sortent du centre à chaque saison. Les signer ne coûte que leur salaire. Leur potentiel n'est connu qu'à peu près : il se précise
-          après {REVEAL_APPS} matchs joués.
+        <p className="muted small">
+          Trois jeunes par saison. Les signer ne coûte que leur salaire. Leur potentiel se précise après {REVEAL_APPS} matchs joués.
         </p>
         {game.youth.length === 0 ? (
           <p className="muted">Plus aucun jeune à signer cette saison. Les prochains arrivent à la saison suivante.</p>
@@ -424,7 +442,7 @@ export function ManageScreen() {
           </ul>
         )}
       </section>
-      <SaveCard />
+      </div>
     </div>
   );
 }

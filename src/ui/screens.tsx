@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { fmtMoney, seasonPrize, valueOf, wageOf } from '../core/economy';
+import { fmtMoney, seasonPrize } from '../core/economy';
 import { CUP_ROUND_NAMES } from '../core/cup';
 import { form, nextUserMatch, playerMap, seasonOutcome, squadOf, standings, topScorers, validLineup, type Row } from '../core/game';
 import { ovr, POS_LABEL, STYLE_LABEL } from '../core/ratings';
@@ -9,7 +9,7 @@ import { useStore } from '../store';
 import { Crest, FormDots, ordinal, shortName, StyleDuel, TacticControls } from './bits';
 import { CupCard, FansMeter, MatchHype, RewardCard, StoryCard } from './hooksUi';
 import { LineupBoard } from './LineupBoard';
-import { NoticeCard, OfferCard, Potential, ReportCard } from './manage';
+import { OfferCard, Potential, ReportCard } from './manage';
 
 // ---------- Classement ----------
 
@@ -91,6 +91,7 @@ export function TableScreen() {
   const game = useStore((s) => s.game)!;
   const [div, setDiv] = useState(game.clubs[game.userClubId].division);
   return (
+    <div className="screen screen-table">
     <section className="card">
       <h2>Classements</h2>
       <div className="tabs" role="group" aria-label="Division">
@@ -103,6 +104,7 @@ export function TableScreen() {
       <Standings game={game} div={div} />
       <Legend div={div} />
     </section>
+    </div>
   );
 }
 
@@ -126,122 +128,111 @@ export function ClubScreen() {
   const opp = oppId >= 0 ? game.clubs[oppId] : null;
 
   return (
-    <div className="grid">
-      <NoticeCard />
-      {game.rewards ? <RewardCard /> : game.story ? <StoryCard /> : null}
-      {!game.rewards && !game.story && uf && opp && (
-        <section className="card next">
-          <p className="kicker">
-            {cup ? `Coupe · ${CUP_ROUND_NAMES[game.cup.round]}` : `Journée ${game.round + 1} sur ${ROUNDS}`} ·{' '}
-            {uf.side === 0 ? 'À domicile' : "À l'extérieur"}
-          </p>
-          <MatchHype game={game} oppId={opp.id} cup={cup} />
-          <div className="versus">
-            <div className="versus-team">
-              <Crest club={game.clubs[uf.fixture.home]} size={52} />
-              <strong>{game.clubs[uf.fixture.home].name}</strong>
-              <span className="muted">{place(uf.fixture.home)}</span>
+    <div className="screen screen-club">
+      {/* Colonne 1 : ce qu'il faut faire maintenant */}
+      <div className="col">
+        {game.rewards ? <RewardCard /> : game.story ? <StoryCard /> : null}
+        {!game.rewards && !game.story && uf && opp && (
+          <section className="card next">
+            <p className="kicker">
+              {cup ? `Coupe · ${CUP_ROUND_NAMES[game.cup.round]}` : `Journée ${game.round + 1} sur ${ROUNDS}`} ·{' '}
+              {uf.side === 0 ? 'À domicile' : "À l'extérieur"}
+            </p>
+            <MatchHype game={game} oppId={opp.id} cup={cup} />
+            <div className="versus">
+              <div className="versus-team">
+                <Crest club={game.clubs[uf.fixture.home]} size={44} />
+                <strong>{game.clubs[uf.fixture.home].name}</strong>
+                <span className="muted">{place(uf.fixture.home)}</span>
+              </div>
+              <span className="versus-vs">contre</span>
+              <div className="versus-team">
+                <Crest club={game.clubs[uf.fixture.away]} size={44} />
+                <strong>{game.clubs[uf.fixture.away].name}</strong>
+                <span className="muted">{place(uf.fixture.away)}</span>
+              </div>
             </div>
-            <span className="versus-vs">contre</span>
-            <div className="versus-team">
-              <Crest club={game.clubs[uf.fixture.away]} size={52} />
-              <strong>{game.clubs[uf.fixture.away].name}</strong>
-              <span className="muted">{place(uf.fixture.away)}</span>
+            <dl className="facts">
+              <div>
+                <dt>Forme de l'adversaire</dt>
+                <dd>
+                  <FormDots letters={form(game, opp.id)} />
+                </dd>
+              </div>
+              <div>
+                <dt>Sa tactique habituelle</dt>
+                <dd>
+                  {opp.tactic.formation} · {STYLE_LABEL[opp.tactic.style]}
+                </dd>
+              </div>
+            </dl>
+            <StyleDuel mine={me.tactic.style} theirs={opp.tactic.style} />
+            <div className="actions">
+              <button type="button" className="btn btn-primary btn-big" onClick={() => go('match')}>
+                Jouer le match
+              </button>
+              <button type="button" className="btn" onClick={() => go('squad')}>
+                Préparer l'équipe
+              </button>
             </div>
-          </div>
-          <dl className="facts">
-            <div>
-              <dt>Forme de l'adversaire</dt>
-              <dd>
-                <FormDots letters={form(game, opp.id)} />
-              </dd>
-            </div>
-            <div>
-              <dt>Sa tactique habituelle</dt>
-              <dd>
-                {opp.tactic.formation} · {STYLE_LABEL[opp.tactic.style]}
-              </dd>
-            </div>
-          </dl>
-          <StyleDuel mine={me.tactic.style} theirs={opp.tactic.style} />
-          <div className="actions">
-            <button type="button" className="btn btn-primary btn-big" onClick={() => go('match')}>
-              Jouer le match
-            </button>
-            <button type="button" className="btn" onClick={() => go('squad')}>
-              Préparer l'équipe
-            </button>
-          </div>
-        </section>
-      )}
-
-      <OfferCard />
-      <ReportCard />
-
-      <section className="card">
-        <h2>Supporters</h2>
-        <FansMeter game={game} />
-      </section>
-
-      <section className="card">
-        <h2>{DIV_NAMES[div]}</h2>
-        <Standings game={game} div={div} compact />
-        <Legend div={div} />
-      </section>
-
-      {last.length > 0 && (
-        <section className="card">
-          <h2>Résultats de la journée {game.round}</h2>
-          <ul className="results">
-            {last.map((f) => (
-              <li key={`${f.home}-${f.away}`} className={f.home === me.id || f.away === me.id ? 'is-me' : ''}>
-                <span className="res-home">{game.clubs[f.home].name}</span>
-                <span className="res-score">
-                  {f.hg} – {f.ag}
-                </span>
-                <span className="res-away">{game.clubs[f.away].name}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section className="card">
-        <h2>Meilleurs buteurs</h2>
-        {scorers.length === 0 ? (
-          <p className="muted">Les buteurs apparaîtront après la première journée.</p>
-        ) : (
-          <ol className="scorers">
-            {scorers.map((p) => (
-              <li key={p.id} className={p.clubId === me.id ? 'is-me' : ''}>
-                <span>
-                  {p.first} {p.last} <span className="muted">· {game.clubs[p.clubId].name}</span>
-                </span>
-                <strong>{p.goals}</strong>
-              </li>
-            ))}
-          </ol>
+          </section>
         )}
-      </section>
+        <OfferCard />
+      </div>
 
-      {game.history.length > 0 && (
+      {/* Colonne 2 : la division */}
+      <div className="col">
         <section className="card">
-          <h2>Ta carrière</h2>
-          <ul className="history">
-            {game.history.map((h) => (
-              <li key={h.season}>
-                Saison {h.season} · {DIV_NAMES[h.division]} · {ordinal(h.position)} ({h.points} pts)
-                {h.outcome !== 'maintenu' && <span className={`tag ${h.outcome === 'relegue' ? 'tag-bad' : 'tag-good'}`}>{OUTCOME_TAG[h.outcome]}</span>}
-              </li>
-            ))}
-          </ul>
+          <h2>{DIV_NAMES[div]}</h2>
+          <Standings game={game} div={div} compact />
+          <Legend div={div} />
         </section>
-      )}
+        {last.length > 0 && (
+          <section className="card">
+            <h2>Résultats de la journée {game.round}</h2>
+            <ul className="results">
+              {last.map((f) => (
+                <li key={`${f.home}-${f.away}`} className={f.home === me.id || f.away === me.id ? 'is-me' : ''}>
+                  <span className="res-home">{game.clubs[f.home].name}</span>
+                  <span className="res-score">
+                    {f.hg} – {f.ag}
+                  </span>
+                  <span className="res-away">{game.clubs[f.away].name}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+
+      {/* Colonne 3 : la vie du club */}
+      <div className="col">
+        <ReportCard />
+        <section className="card">
+          <h2>Supporters</h2>
+          <FansMeter game={game} />
+        </section>
+        <section className="card">
+          <h2>Meilleurs buteurs</h2>
+          {scorers.length === 0 ? (
+            <p className="muted">Les buteurs apparaîtront après la première journée.</p>
+          ) : (
+            <ol className="scorers">
+              {scorers.map((p) => (
+                <li key={p.id} className={p.clubId === me.id ? 'is-me' : ''}>
+                  <span className="scorer-name">
+                    {p.first} {p.last} <span className="muted">· {game.clubs[p.clubId].name}</span>
+                  </span>
+                  <strong>{p.goals}</strong>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
-
-const OUTCOME_TAG = { champion: 'Champion', promu: 'Montée', relegue: 'Descente', maintenu: '' } as const;
 
 // ---------- Effectif et composition ----------
 
@@ -273,7 +264,8 @@ export function SquadScreen() {
   const sorted = [...squad].sort((a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a));
 
   return (
-    <div className="grid">
+    <div className="screen screen-squad">
+      <div className="col">
       <section className="card">
         <h2>Tactique</h2>
         <TacticControls value={club.tactic} onChange={setTactic} />
@@ -290,7 +282,9 @@ export function SquadScreen() {
           contre-attaque punit le pressing.
         </p>
       </section>
+      </div>
 
+      <div className="col">
       <section className="card">
         <div className="card-head">
           <h2>Composition</h2>
@@ -300,8 +294,10 @@ export function SquadScreen() {
         </div>
         <LineupBoard formation={club.tactic.formation} on={on} bench={bench} pm={pm} onSwap={swap} />
       </section>
+      </div>
 
-      <section className="card span-2">
+      <div className="col">
+      <section className="card fill">
         <h2>Effectif ({squad.length} joueurs)</h2>
         <div className="table-wrap">
           <table className="table">
@@ -318,8 +314,6 @@ export function SquadScreen() {
                 <th scope="col">Potentiel</th>
                 <th scope="col" className="num" title="Matchs joués">MJ</th>
                 <th scope="col" className="num">Buts</th>
-                <th scope="col" className="num">Valeur</th>
-                <th scope="col" className="num" title="Salaire par journée">Salaire</th>
               </tr>
             </thead>
             <tbody>
@@ -330,9 +324,9 @@ export function SquadScreen() {
                       {p.pos}
                     </span>
                   </td>
-                  <td>
-                    {shortName(p)} {p.fire ? <span className="tag tag-fire">en feu</span> : null}{' '}
-                    {!onSet.has(p.id) && <span className="muted">· remplaçant</span>}
+                  <td className="name-td">
+                    {shortName(p)} {p.fire ? <span className="tag tag-fire">en feu</span> : null}
+                    {!onSet.has(p.id) && <span className="muted"> · remp.</span>}
                   </td>
                   <td className="num">{p.age}</td>
                   <td className="num pts">{ovr(p)}</td>
@@ -345,14 +339,13 @@ export function SquadScreen() {
                   </td>
                   <td className="num">{p.apps}</td>
                   <td className="num">{p.goals}</td>
-                  <td className="num">{fmtMoney(valueOf(p))}</td>
-                  <td className="num">{fmtMoney(wageOf(p))}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </section>
+      </div>
     </div>
   );
 }
@@ -366,9 +359,9 @@ export function FixturesScreen() {
   const mine = game.fixtures[div].filter((f) => f.home === me || f.away === me).sort((a, b) => a.round - b.round);
 
   return (
-    <div className="grid">
-    <CupCard />
-    <section className="card span-2">
+    <div className="screen screen-fixtures">
+    <div className="col">
+    <section className="card">
       <h2>Championnat · saison {game.season}</h2>
       <ol className="fixtures">
         {mine.map((f) => {
@@ -399,6 +392,10 @@ export function FixturesScreen() {
       </ol>
     </section>
     </div>
+    <div className="col">
+      <CupCard />
+    </div>
+    </div>
   );
 }
 
@@ -421,7 +418,10 @@ export function SeasonEnd() {
   const goesUp = out.outcome === 'promu' || (out.outcome === 'champion' && div > 0);
 
   return (
-    <main className="page">
+    <div className="shell">
+    <main className="main">
+    <div className="screen screen-season">
+      <div className="col">
       <section className={`card banner ${o.cls}`}>
         <p className="kicker">
           Fin de la saison {game.season} · {DIV_NAMES[div]}
@@ -443,11 +443,16 @@ export function SeasonEnd() {
           Lancer la saison {game.season + 1}
         </button>
       </section>
+      </div>
+      <div className="col">
       <section className="card">
         <h2>Classement final</h2>
         <Standings game={game} div={div} />
         <Legend div={div} />
       </section>
+      </div>
+    </div>
     </main>
+    </div>
   );
 }

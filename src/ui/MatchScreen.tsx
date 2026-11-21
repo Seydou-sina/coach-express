@@ -201,10 +201,14 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
         ? uf.kind === 'cup' ? 'Éliminé' : 'Défaite'
         : 'Match nul';
 
+  const tacticOpen = panel && !over && !moment;
+
   return (
-    <main className="page match">
-      <div className="match-top">
-      <section className="card score" aria-label="Score">
+    <div className="shell shell-match">
+    <main className="main">
+    <div className="screen screen-match">
+      <div className="col">
+      <section className="card score fill" aria-label="Score">
         <p className="kicker center">
           {clubs[them].id === game.rivalId ? 'Derby · ' : ''}
           {uf.kind === 'cup' ? `Coupe · ${CUP_ROUND_NAMES[game.cup.round]}` : `Journée ${game.round + 1}`} · <span aria-live="polite">{status}</span>
@@ -234,7 +238,8 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
           ))}
         </div>
 
-        <div className={`stage${goalFlash ? (goalFlash.side === me ? ' stage-good' : ' stage-bad') : ''}`}>
+        {/* Le terrain reste monté pendant la pause tactique : il reprend là où il en était. */}
+        <div className={`stage${goalFlash ? (goalFlash.side === me ? ' stage-good' : ' stage-bad') : ''}`} hidden={tacticOpen}>
           <Pitch2D
             m={m}
             pm={pm}
@@ -251,15 +256,38 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
             </p>
           )}
         </div>
-        <p className="live-line" aria-live="polite">
-          {shown[0] ? `${shown[0].minute}' — ${shown[0].text}` : "Les deux équipes sont prêtes. Donne le coup d'envoi."}
-        </p>
+        {!tacticOpen && (
+          <p className="live-line" aria-live="polite">
+            {shown[0] ? `${shown[0].minute}' — ${shown[0].text}` : "Les deux équipes sont prêtes. Donne le coup d'envoi."}
+          </p>
+        )}
+        {tacticOpen && (
+          <div className="match-tactic">
+            <h2>Tactique et changements</h2>
+            <p className="muted small">
+              Le match est en pause. En face : {theirs.tactic.formation} · {STYLE_LABEL[theirs.tactic.style]}.
+            </p>
+            <StyleDuel mine={mine.tactic.style} theirs={theirs.tactic.style} />
+            <TacticControls value={mine.tactic} onChange={changeTactic} row />
+            <LineupBoard
+              formation={mine.tactic.formation}
+              on={mine.on}
+              bench={mine.bench}
+              pm={pm}
+              onSwap={swap}
+              energy={mine.energy}
+              benchTitle={`Remplaçants · ${mine.subs} changement${mine.subs > 1 ? 's' : ''} sur ${MAX_SUBS}`}
+              benchLocked={mine.subs >= MAX_SUBS}
+            />
+          </div>
+        )}
       </section>
+      </div>
 
-      <div className="match-side">
+      <div className="col">
       {over ? (
         <section className={`card banner ${outcome > 0 ? 'banner-good' : outcome < 0 ? 'banner-bad' : ''}`}>
-          <h1>{verdict}</h1>
+          <h2 className="verdict">{verdict}</h2>
           <p className="lead">
             {clubs[0].name} {score[0]} – {score[1]} {clubs[1].name}
             {pens ? ` · tirs au but ${pens[0]} à ${pens[1]}` : ''}
@@ -315,28 +343,18 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
         </section>
       )}
 
-      {panel && !over && !moment && (
         <section className="card">
-          <h2>Tactique et changements</h2>
-          <p className="muted">
-            Le match est en pause. En face : {theirs.tactic.formation} · {STYLE_LABEL[theirs.tactic.style]}.
+          <h2>Statistiques</h2>
+          <Stat label="Possession" a={`${poss} %`} b={`${100 - poss} %`} ratio={poss / 100} />
+          <Stat label="Tirs" a={shots(0)} b={shots(1)} ratio={shots(0) / Math.max(1, shots(0) + shots(1))} />
+          <Stat label="Tirs cadrés" a={shots(0, true)} b={shots(1, true)} ratio={shots(0, true) / Math.max(1, shots(0, true) + shots(1, true))} />
+          <p className="muted small">
+            {clubs[0].short} : {home.tactic.formation} · {STYLE_LABEL[home.tactic.style]} — {clubs[1].short} : {away.tactic.formation} ·{' '}
+            {STYLE_LABEL[away.tactic.style]}
           </p>
-          <StyleDuel mine={mine.tactic.style} theirs={theirs.tactic.style} />
-          <TacticControls value={mine.tactic} onChange={changeTactic} />
-          <LineupBoard
-            formation={mine.tactic.formation}
-            on={mine.on}
-            bench={mine.bench}
-            pm={pm}
-            onSwap={swap}
-            energy={mine.energy}
-            benchTitle={`Remplaçants · ${mine.subs} changement${mine.subs > 1 ? 's' : ''} sur ${MAX_SUBS}`}
-            benchLocked={mine.subs >= MAX_SUBS}
-          />
         </section>
-      )}
 
-        <section className="card">
+        <section className="card fill">
           <h2>Le fil du match</h2>
           {shown.length === 0 ? (
             <p className="muted">Les temps forts s'afficheront ici dès le coup d'envoi.</p>
@@ -352,19 +370,9 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
           )}
         </section>
       </div>
-      </div>
-
-        <section className="card">
-          <h2>Statistiques</h2>
-          <Stat label="Possession" a={`${poss} %`} b={`${100 - poss} %`} ratio={poss / 100} />
-          <Stat label="Tirs" a={shots(0)} b={shots(1)} ratio={shots(0) / Math.max(1, shots(0) + shots(1))} />
-          <Stat label="Tirs cadrés" a={shots(0, true)} b={shots(1, true)} ratio={shots(0, true) / Math.max(1, shots(0, true) + shots(1, true))} />
-          <p className="muted small">
-            {clubs[0].short} : {home.tactic.formation} · {STYLE_LABEL[home.tactic.style]} — {clubs[1].short} : {away.tactic.formation} ·{' '}
-            {STYLE_LABEL[away.tactic.style]}
-          </p>
-        </section>
+    </div>
     </main>
+    </div>
   );
 }
 

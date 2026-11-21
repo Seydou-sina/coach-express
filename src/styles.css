@@ -22,7 +22,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font: 1rem/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -275,12 +275,6 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .feed-item.type-info { border-left-color: var(--warn); font-style: italic; }
 .feed-item.type-sub { color: var(--muted); }
 
-/* Écran de match : sur grand écran, le terrain à gauche, les commandes et le fil du match à droite. */
-.match-top, .match-side { display: grid; gap: 16px; align-content: start; min-width: 0; }
-@media (min-width: 900px) {
-  .match-top { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
-  .match-side .feed { max-height: 300px; }
-}
 
 /* Caisse, marché, bâtiments */
 .top { flex-wrap: wrap; }
@@ -361,9 +355,186 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .cup-all { margin-top: 12px; }
 .cup-all summary { cursor: pointer; color: var(--muted); font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 .cup-all summary:hover { color: var(--text); }
-@media (min-width: 720px) { .staff { grid-template-columns: repeat(3, 1fr); } .staff .building { border-bottom: 0; padding-bottom: 0; } }
 @media (max-width: 480px) { .fx-cup { width: 6.5em; } }
 
 /* Sauvegarde */
 .save-msg { margin-top: 12px; font-weight: 600; }
 code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-size: 0.9em; }
+
+/* ======================================================================
+   Disposition : sur un écran d'ordinateur, chaque onglet tient dans la fenêtre.
+   Les écrans sont faits de colonnes (.col) côte à côte. Sur téléphone, les
+   colonnes s'empilent et la page défile, faute de place.
+   ====================================================================== */
+.shell { display: grid; gap: 12px; padding: 12px 16px 24px; max-width: 1600px; margin: 0 auto; }
+.main { min-width: 0; }
+.screen { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+.col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+
+/* En-tête : nom du club, onglets et caisse sur une seule ligne quand la place le permet. */
+.top { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+.top .crest { flex: none; }
+.top-text { flex: 1 1 180px; min-width: 0; }
+.top h1 { font-size: 1.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-cash { margin-left: auto; }
+.nav { order: 10; flex: 1 1 100%; }
+@media (min-width: 1100px) {
+  .nav { order: 0; flex: 0 1 auto; border-bottom: 0; }
+  .top-text { flex: 0 1 240px; }
+}
+
+/* Message du club : une bulle en bas de l'écran. */
+.toast {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 20;
+  width: min(680px, calc(100% - 32px)); display: flex; gap: 12px; align-items: center; justify-content: space-between;
+  background: #2a2410; border: 1px solid var(--warn); border-radius: 12px; padding: 10px 14px; box-shadow: 0 8px 30px #000a;
+  animation: pop 220ms ease-out;
+}
+
+.verdict { font-size: 1.8rem; margin: 0; }
+.name-td { max-width: 14em; overflow: hidden; text-overflow: ellipsis; }
+.scorers .scorer-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history li { justify-content: space-between; }
+.history .tag { margin-left: 0; }
+.match-tactic { display: grid; gap: 8px; margin-top: 10px; }
+.match-tactic h2 { margin: 0; }
+.tactic-row { display: flex; flex-wrap: wrap; gap: 0 20px; }
+
+@media (min-width: 1100px) and (min-height: 560px) {
+  .shell { height: 100vh; height: 100dvh; grid-template-rows: auto minmax(0, 1fr); padding-bottom: 12px; }
+  .shell-match { grid-template-rows: minmax(0, 1fr); }
+  .main { min-height: 0; overflow: auto; }
+  .screen { height: 100%; align-items: stretch; }
+  .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
+  .col > * { flex: none; }
+  .col > .fill { flex: 1 1 auto; min-height: 0; overflow: auto; }
+
+  .screen-club { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .screen-squad { grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1.2fr); }
+  .screen-market { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+  .screen-manage { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .screen-table { grid-template-columns: minmax(0, 900px); justify-content: center; }
+  .screen-fixtures { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .screen-trophy { grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr); }
+  .screen-season { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .screen-match { grid-template-columns: minmax(0, 1fr) 380px; }
+
+  /* Densité : moins de marges pour que tout tienne. */
+  .card { padding: 12px 14px; }
+  h2 { margin-bottom: 6px; font-size: 1rem; }
+  .card-head { margin-bottom: 6px; }
+  .table { font-size: 0.86rem; line-height: 1.3; }
+  .table th, .table td { padding: 3px 7px; }
+  .table .pos-tag { width: 20px; height: 20px; font-size: 0.72rem; }
+  .table .btn-row { min-height: 20px; padding: 0 8px; font-size: 0.8rem; border-radius: 7px; line-height: 1.3; }
+  .screen-market .table td { padding-top: 2px; padding-bottom: 2px; }
+  .results li, .scorers li, .fixtures li, .history li { padding: 4px 0; }
+  .btn { min-height: 34px; padding: 6px 14px; }
+  .btn-small { min-height: 28px; padding: 3px 10px; font-size: 0.84rem; }
+  .btn-big { padding: 9px 18px; font-size: 1rem; }
+  .seg-btn { min-height: 32px; padding: 4px 11px; }
+  .seg { margin-bottom: 8px; }
+  .seg legend { margin-bottom: 4px; }
+  .actions { margin-top: 10px; }
+  .lead { font-size: 0.95rem; }
+  .kicker { font-size: 0.74rem; }
+  .chip { min-height: 44px; padding: 3px; }
+  .pitch { gap: 5px; padding: 8px 6px; }
+  .bench-title { margin: 8px 0 4px; }
+  .hint { margin-bottom: 4px; font-size: 0.82rem; }
+  .versus { margin: 8px 0; }
+  .facts { margin-bottom: 6px; }
+  .duel { margin: 4px 0; }
+  .choices { margin-top: 8px; gap: 8px; }
+  .choice { min-height: 0; padding: 9px 12px; }
+  .choice strong { font-size: 1rem; }
+  .moment h2 { font-size: 1.2rem; margin: 2px 0 4px; }
+  .pcards { margin-top: 8px; gap: 8px; }
+  .pcard { padding: 10px; gap: 5px; }
+  .pstats div { padding: 2px; }
+  .pstats-main dd { font-size: 1.1rem; }
+  .ledger { margin: 6px 0; gap: 4px; }
+  .ledger div { padding-bottom: 4px; }
+  .cash-big { font-size: 1.8rem; }
+  .buildings { gap: 8px; }
+  .building { padding-bottom: 8px; gap: 3px; }
+  .sub { margin: 8px 0 4px; }
+  .rule { margin-top: 8px; padding-top: 8px; font-size: 0.84rem; }
+  .gains li { padding: 2px 10px; font-size: 0.84rem; }
+  .fixtures .is-next { padding: 4px 10px; }
+  .form-dot { width: 20px; height: 20px; }
+  .pos-tag { width: 22px; height: 22px; }
+  .banner { padding: 18px 16px; gap: 8px; }
+  .legend { margin-top: 6px; }
+  .badges { gap: 6px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
+  .badge { padding: 6px 10px; gap: 0; line-height: 1.3; }
+  .badge span { font-size: 0.78rem; }
+  /* L’état reste lu par les lecteurs d’écran ; à l’œil, la coche et la couleur suffisent. */
+  .badge { position: relative; }
+  .badge-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .badge.is-got strong::before { content: '✓ '; color: var(--warn); }
+  .cups { gap: 6px; grid-template-columns: 1fr; }
+  .cup { padding: 6px 12px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+  .history li { font-size: 0.86rem; gap: 6px; }
+  .rival { margin-top: 8px; padding-top: 8px; }
+
+  .screen-club .choices, .screen-match .choices, .screen-manage .pcards { grid-template-columns: 1fr; }
+  .screen-market .pcards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .screen-club .next .crest { width: 40px; height: 44px; }
+
+  /* Match : le terrain prend la hauteur disponible, sans jamais pousser le reste hors de l'écran. */
+  .screen-match .score { display: flex; flex-direction: column; }
+  .screen-match .score-row { margin: 4px 0 8px; }
+  .screen-match .score-num { font-size: 2.8rem; }
+  .screen-match .stage { width: 100%; max-width: calc((100dvh - 250px) * 1.54); margin: 10px auto 0; }
+  .screen-match .live-line { min-height: 2.6em; margin-top: 8px; }
+  .screen-match .feed { max-height: none; }
+  .screen-match .banner .lead { max-width: none; }
+}
+
+/* Résultats : un nom de club trop long est raccourci plutôt que de passer sur deux lignes. */
+.results li { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.results .res-home, .results .res-away { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rival-line { display: flex; gap: 10px; align-items: center; }
+.rival-line .crest { flex: none; }
+
+/* Pause tactique pendant un match : les remplaçants à droite du terrain, pour tout voir d'un coup d'œil. */
+@media (min-width: 1100px) and (min-height: 560px) {
+  .match-tactic { gap: 6px; }
+  .match-tactic .seg { margin-bottom: 4px; }
+  .match-tactic .board { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 12px; }
+  .match-tactic .hint { grid-column: 1 / -1; }
+  .match-tactic .pitch { grid-column: 1; grid-row: 2 / 4; }
+  .match-tactic .bench-title { grid-column: 2; grid-row: 2; margin-top: 0; }
+  .match-tactic .bench { grid-column: 2; grid-row: 3; align-content: start; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+}
+
+.gains .gains-more { background: transparent; border-style: dashed; color: var(--muted); }
+
+/* Fenêtre basse (portable, Surface, navigateur non agrandi) : tout est un peu plus petit pour tenir en hauteur. */
+@media (min-width: 1100px) and (min-height: 560px) and (max-height: 820px) {
+  html { font-size: 14px; }
+  body { line-height: 1.4; }
+  .shell { padding: 8px 14px; gap: 8px; }
+  .screen, .col { gap: 8px; }
+  .card { padding: 10px 12px; }
+  .btn { min-height: 30px; padding: 5px 12px; }
+  .seg-btn { min-height: 28px; padding: 3px 10px; }
+  .nav-btn { min-height: 36px; padding: 8px 10px; }
+  .chip { min-height: 40px; }
+  .crest { max-height: 40px; }
+  /* Tableaux de 22 joueurs : des lignes plus serrées. */
+  .table th, .table td { padding: 2px 6px; }
+  .table .pos-tag { width: 17px; height: 17px; font-size: 0.66rem; border-radius: 4px; }
+  .table .btn-row { min-height: 18px; }
+  .badge { padding: 4px 8px; }
+  .badges { gap: 4px; }
+}
+
+/* Fenêtre très basse : un cran plus petit encore. */
+@media (min-width: 1100px) and (min-height: 560px) and (max-height: 640px) {
+  html { font-size: 13px; }
+  .nav-btn { min-height: 32px; padding: 6px 9px; }
+  .chip { min-height: 36px; }
+  .results li, .scorers li, .fixtures li, .history li { padding: 2px 0; }
+}

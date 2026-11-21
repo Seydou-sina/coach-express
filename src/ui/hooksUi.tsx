@@ -19,7 +19,7 @@ export function RewardCard() {
   const pick = useStore((s) => s.pickReward);
   if (!rewards) return null;
   return (
-    <section className="card moment span-2" aria-labelledby="reward-title">
+    <section className="card moment" aria-labelledby="reward-title">
       <p className="kicker">Récompense d'après-match</p>
       <h2 id="reward-title">Choisis une carte</h2>
       <p className="lead">Une seule des trois. Les deux autres disparaissent.</p>
@@ -40,7 +40,7 @@ export function StoryCard() {
   const answer = useStore((s) => s.answerStory);
   if (!story) return null;
   return (
-    <section className="card moment story span-2" aria-labelledby="story-title">
+    <section className="card moment story" aria-labelledby="story-title">
       <p className="kicker">Dans les coulisses</p>
       <h2 id="story-title">{story.title}</h2>
       <p className="lead">{story.text}</p>
@@ -144,7 +144,7 @@ export function CupCard() {
   const cup = game.cup;
   if (cup.rounds.length === 0) {
     return (
-      <section className="card span-2">
+      <section className="card">
         <h2>Coupe</h2>
         <p className="muted">La Coupe commencera à la saison prochaine.</p>
       </section>
@@ -155,7 +155,7 @@ export function CupCard() {
     t.hg === null ? 'à jouer' : `${t.hg} – ${t.ag}${t.pens ? ` (tirs au but ${t.pens[0]} à ${t.pens[1]})` : ''}`;
 
   return (
-    <section className="card span-2">
+    <section className="card">
       <h2>Coupe · saison {game.season}</h2>
       <p className="hype-line">{cupStatus(game)}</p>
       <ol className="fixtures">
@@ -203,13 +203,14 @@ export function TrophyScreen() {
   const rec = game.records;
   const titles = game.history.filter((h) => h.outcome === 'champion' || h.outcome === 'promu');
   const rival = game.rivalId >= 0 ? game.clubs[game.rivalId] : null;
-  const scorers = [...game.legends].filter((l) => l.goals > 0).sort((a, b) => b.goals - a.goals || a.apps - b.apps).slice(0, 8);
-  const loyal = [...game.legends].sort((a, b) => b.apps - a.apps).slice(0, 5);
+  const scorers = [...game.legends].filter((l) => l.goals > 0).sort((a, b) => b.goals - a.goals || a.apps - b.apps).slice(0, 5);
+  const loyal = [...game.legends].sort((a, b) => b.apps - a.apps).slice(0, 3);
   const best = [...game.history].sort((a, b) => a.division - b.division || a.position - b.position)[0];
 
   return (
-    <div className="grid">
-      <section className="card span-2">
+    <div className="screen screen-trophy">
+      <div className="col">
+      <section className="card">
         <h2>La vitrine</h2>
         {titles.length === 0 && game.cupWins.length === 0 ? (
           <p className="muted">La vitrine est vide pour l'instant. Ta première montée ou ton premier titre viendra s'y ranger.</p>
@@ -232,8 +233,30 @@ export function TrophyScreen() {
           </ul>
         )}
       </section>
+      {/* Après de nombreuses saisons, seule cette liste défile : le reste de l'écran ne bouge pas. */}
+      <section className="card fill">
+        <h2>Tes saisons</h2>
+        {game.history.length === 0 ? (
+          <p className="muted">Ta première saison est en cours.</p>
+        ) : (
+          <ul className="history">
+            {game.history.map((h) => (
+              <li key={h.season}>
+                <span>
+                  Saison {h.season} · {DIV_NAMES[h.division]} · {ordinal(h.position)} <span className="muted">({h.points} pts)</span>
+                </span>
+                {h.outcome !== 'maintenu' && (
+                  <span className={`tag ${h.outcome === 'relegue' ? 'tag-bad' : 'tag-good'}`}>{OUTCOME_TAG[h.outcome]}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      </div>
 
-      <section className="card span-2">
+      <div className="col">
+      <section className="card">
         <div className="card-head">
           <h2>Trophées</h2>
           <p className="muted">
@@ -253,7 +276,20 @@ export function TrophyScreen() {
           })}
         </ul>
       </section>
+      {rival && (
+        <section className="card">
+          <h2>Ton rival</h2>
+          <p className="rival-line">
+            <Crest club={rival} size={28} />
+            <span>
+              <strong>{rival.name}</strong>. Contre lui, l'humeur des supporters et la prime de résultat comptent double.
+            </span>
+          </p>
+        </section>
+      )}
+      </div>
 
+      <div className="col">
       <section className="card">
         <h2>Records du club</h2>
         <dl className="ledger">
@@ -280,14 +316,6 @@ export function TrophyScreen() {
             <dd className="wrap">{best ? `${ordinal(best.position)} de ${DIV_NAMES[best.division]} (saison ${best.season})` : 'Première saison en cours'}</dd>
           </div>
         </dl>
-        {rival && (
-          <p className="rival">
-            <Crest club={rival} size={28} />
-            <span>
-              Ton rival : <strong>{rival.name}</strong>. Contre lui, l'humeur des supporters et la prime de résultat comptent double.
-            </span>
-          </p>
-        )}
       </section>
 
       <section className="card">
@@ -319,6 +347,9 @@ export function TrophyScreen() {
           </>
         )}
       </section>
+      </div>
     </div>
   );
 }
+
+const OUTCOME_TAG = { champion: 'Champion', promu: 'Montée', relegue: 'Descente', maintenu: '' } as const;

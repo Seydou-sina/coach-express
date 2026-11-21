@@ -1,11 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { fmtMoney } from './core/economy';
 import { standings } from './core/game';
 import { DIV_NAMES, ROUNDS } from './core/world';
 import { useStore, type Screen } from './store';
 import { Crest, ordinal } from './ui/bits';
 import { TrophyScreen } from './ui/hooksUi';
-import { ManageScreen, MarketScreen } from './ui/manage';
+import { ManageScreen, MarketScreen, NoticeToast } from './ui/manage';
 import { MatchScreen } from './ui/MatchScreen';
 import { ClubScreen, FixturesScreen, SeasonEnd, SquadScreen, TableScreen } from './ui/screens';
 import { Start } from './ui/Start';
@@ -26,10 +26,12 @@ export default function App() {
   const go = useStore((s) => s.go);
   const quit = useStore((s) => s.quit);
   const round = game?.round;
+  const mainRef = useRef<HTMLElement>(null);
 
-  // Chaque nouvel écran s'ouvre en haut de page.
+  // Chaque nouvel écran s'ouvre en haut.
   useEffect(() => {
     window.scrollTo(0, 0);
+    mainRef.current?.scrollTo(0, 0);
   }, [screen, round]);
 
   if (!game || game.userClubId < 0) return <Start />;
@@ -45,44 +47,44 @@ export default function App() {
   };
 
   return (
-    <div className="page">
+    <div className="shell">
       <header className="top">
-        <Crest club={club} size={44} />
+        <Crest club={club} size={36} />
         <div className="top-text">
           <h1>{club.name}</h1>
-          <p className="muted">
+          <p className="muted small">
             Saison {game.season} · {DIV_NAMES[club.division]} · {ordinal(position)} · journée {Math.min(game.round + 1, ROUNDS)}/{ROUNDS}
           </p>
         </div>
+        <nav className="nav" aria-label="Sections du jeu">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={t.id === current ? 'nav-btn is-on' : 'nav-btn'}
+              aria-current={t.id === current ? 'page' : undefined}
+              onClick={() => go(t.id)}
+            >
+              {t.label}
+              {((t.id === 'market' && game.offer) || (t.id === 'manage' && game.youth.length > 0) || (t.id === 'club' && (game.rewards || game.story))) && (
+                <span
+                  className="nav-dot"
+                  role="img"
+                  aria-label={t.id === 'market' ? 'une offre à étudier' : t.id === 'manage' ? 'des jeunes à signer' : 'une décision à prendre'}
+                />
+              )}
+            </button>
+          ))}
+        </nav>
         <p className="top-cash" title="La caisse du club">
           <span className="muted small">Caisse</span>
           <strong className={game.cash < 0 ? 'money-bad' : 'cash'}>{fmtMoney(game.cash)}</strong>
         </p>
-        <button type="button" className="btn btn-quiet" onClick={confirmQuit}>
+        <button type="button" className="btn btn-quiet btn-small" onClick={confirmQuit}>
           Nouvelle carrière
         </button>
       </header>
-      <nav className="nav" aria-label="Sections du jeu">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={t.id === current ? 'nav-btn is-on' : 'nav-btn'}
-            aria-current={t.id === current ? 'page' : undefined}
-            onClick={() => go(t.id)}
-          >
-            {t.label}
-            {((t.id === 'market' && game.offer) || (t.id === 'manage' && game.youth.length > 0) || (t.id === 'club' && (game.rewards || game.story))) && (
-              <span
-                className="nav-dot"
-                role="img"
-                aria-label={t.id === 'market' ? 'une offre à étudier' : t.id === 'manage' ? 'des jeunes à signer' : 'une décision à prendre'}
-              />
-            )}
-          </button>
-        ))}
-      </nav>
-      <main>
+      <main className="main" ref={mainRef}>
         {current === 'club' && <ClubScreen />}
         {current === 'squad' && <SquadScreen />}
         {current === 'market' && <MarketScreen />}
@@ -91,6 +93,7 @@ export default function App() {
         {current === 'fixtures' && <FixturesScreen />}
         {current === 'trophy' && <TrophyScreen />}
       </main>
+      <NoticeToast />
     </div>
   );
 }

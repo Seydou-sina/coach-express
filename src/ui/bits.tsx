@@ -95,9 +95,9 @@ function Segmented<T extends string>(props: {
   );
 }
 
-export function TacticControls({ value, onChange }: { value: Tactic; onChange: (t: Tactic) => void }) {
+export function TacticControls({ value, onChange, row }: { value: Tactic; onChange: (t: Tactic) => void; row?: boolean }) {
   return (
-    <div className="tactic">
+    <div className={row ? 'tactic tactic-row' : 'tactic'}>
       <Segmented<FormationId>
         legend={`Formation — ${FORMATIONS[value.formation].label}`}
         options={FORMATION_IDS}

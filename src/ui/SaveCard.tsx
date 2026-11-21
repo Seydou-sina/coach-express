@@ -56,11 +56,11 @@ export function SaveCard() {
   };
 
   return (
-    <section className="card span-2">
+    <section className="card">
       <h2>Sauvegarde</h2>
-      <p className="muted">
-        Ta partie est enregistrée automatiquement dans ce navigateur. Exporte-la dans un fichier pour la garder à l'abri, la reprendre sur un autre
-        navigateur, ou la déposer dans le dossier <code>sauvegardes</code> du projet.
+      <p className="muted small">
+        Enregistrée automatiquement dans ce navigateur. Exporte-la pour la garder à l'abri, la reprendre ailleurs, ou la déposer dans le dossier{' '}
+        <code>sauvegardes</code> du projet.
       </p>
       <div className="actions">
         <button type="button" className="btn btn-primary" onClick={onExport}>
