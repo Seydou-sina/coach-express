@@ -14,6 +14,7 @@ const num = (x: number, d = 2): string => x.toFixed(d);
 const WORLDS = 8;
 const SEASONS = 4;
 let matches = 0, goals = 0, shots = 0, onTarget = 0, homeW = 0, draws = 0, awayW = 0;
+let cards = 0, reds = 0, injuries = 0;
 let champPts = 0, lastPts = 0, tables = 0;
 const scoreCount = new Map<string, number>();
 
@@ -51,10 +52,16 @@ for (let w = 0; w < WORLDS; w++) {
     const r = simulate(createMatch(i + 1, team(g, 30 + a), team(g, 30 + b)), pm);
     shots += r.shots[0] + r.shots[1];
     onTarget += r.onTarget[0] + r.onTarget[1];
+    cards += (r.yellows?.length ?? 0) + (r.reds?.length ?? 0);
+    reds += r.reds?.length ?? 0;
+    injuries += r.injuries?.length ?? 0;
     n++;
   }
   shots /= n;
   onTarget /= n;
+  cards /= n;
+  reds /= n;
+  injuries /= n;
 }
 
 function team(g: Game, clubId: number, over?: { formation?: FormationId; style?: Style; mentality?: Mentality }): TeamInit {
@@ -70,6 +77,8 @@ console.log(`\n=== ${matches} matchs de championnat (${WORLDS} mondes x ${SEASON
 console.log(`Buts par match        ${num(goals / matches)}      cible ~2,7`);
 console.log(`Tirs par match        ${num(shots, 1)}      cible ~25`);
 console.log(`Tirs cadrés par match ${num(onTarget, 1)}       cible ~9`);
+console.log(`Cartons par match     ${num(cards, 1)}       cible ~4 (dont ${num(reds)} rouge)`);
+console.log(`Blessures par match   ${num(injuries)}`);
 console.log(`Victoires à domicile  ${pct(homeW / matches)}   cible ~45 %`);
 console.log(`Matchs nuls           ${pct(draws / matches)}   cible ~25 %`);
 console.log(`Victoires extérieur   ${pct(awayW / matches)}   cible ~30 %`);

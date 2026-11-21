@@ -25,7 +25,8 @@ interface Store {
   setLineup: (ids: number[]) => void;
   /** Enregistre le match du joueur et simule le reste de la journée. */
   commitRound: (uf: UserFixture, result: MatchResult) => void;
-  nextSeason: () => void;
+  /** Lance la saison suivante ; avec un club, le joueur accepte son offre d'emploi. */
+  nextSeason: (newClubId?: number) => void;
   buy: (index: number) => void;
   signYouth: (index: number) => void;
   sell: (playerId: number) => void;
@@ -34,7 +35,7 @@ interface Store {
   hire: (key: StaffKey) => void;
   dismissNotice: () => void;
   pickReward: (index: number) => void;
-  answerStory: (choice: 'a' | 'b') => void;
+  answerStory: (choice: 'a' | 'b' | 'c') => void;
   /** Le contenu du fichier à télécharger et son nom. */
   exportSave: () => { name: string; text: string };
   /** Remplace la partie en cours par celle du fichier. Lève une SaveError si le fichier est illisible. */
@@ -86,10 +87,10 @@ export const useStore = create<Store>()(
                   : completeRound(g, { div: uf.div, idx: uf.idx, result }),
             (g) => (g.round >= ROUNDS ? 'season' : 'club'),
           ),
-        nextSeason: () =>
+        nextSeason: (newClubId) =>
           update(
             (g) => {
-              endSeason(g);
+              endSeason(g, { newClubId });
               g.clubs[g.userClubId].lineup = validLineup(g, g.clubs[g.userClubId]);
             },
             () => 'club',

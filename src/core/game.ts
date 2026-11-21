@@ -4,10 +4,11 @@ import { advanceCup, cupDue, drawCup, tieWinner, userCupTie } from './cup';
 import { adjointBoost, afterRound, initCareer, kineDrain, seasonIntake, seasonMoney } from './economy';
 import { advanceEuro, drawEuro, emptyEuro, EURO_BASE, EURO_SPOTS, euroDue, euroTieWinner, foreignize, FOREIGN, userEuroTie } from './euro';
 import { hooksAfterRound, hooksSeasonEnd, initHooks } from './hooks';
+import { jobOffers, switchClub } from './jobs';
 import { makeObjectives, settleObjectives } from './objectives';
 import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMap, type TeamInit } from './match';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, type Rng } from './rng';
-import { autoLineup, levelAt, ovr, slotsOf, STYLES } from './ratings';
+import { autoLineup, available, levelAt, ovr, repairLineup, slotsOf, STYLES } from './ratings';
 import type { Club, Fixture, Game, Player, SeasonSummary, Tactic } from './types';
 import { DIV_BASE, DIVISIONS, makeFixtures, makePlayer, MOVES, ROUNDS } from './world';
 
@@ -24,13 +25,23 @@ export function clubLevel(g: Game, clubId: number): number {
   return l.reduce((s, id, i) => s + levelAt(byId.get(id)!, slots[i]), 0) / Math.max(1, l.length);
 }
 
-/** Les 11 titulaires choisis par le joueur, ou une composition automatique s'ils ne sont plus valables. */
+/** Les joueurs qu'un club peut aligner (ni blessés ni suspendus), ou tout l'effectif s'il n'en reste pas 11. */
+export function availableSquad(g: Game, clubId: number): Player[] {
+  const squad = squadOf(g, clubId);
+  const ok = squad.filter(available);
+  return ok.length >= 11 ? ok : squad;
+}
+
+/**
+ * Les 11 titulaires choisis par le joueur. Un titulaire blessé ou suspendu est remplacé par le meilleur disponible
+ * à son poste ; sans composition valable, c'est le meilleur onze disponible.
+ */
 export function validLineup(g: Game, club: Club): number[] {
   const squad = squadOf(g, club.id);
   const ids = new Set(squad.map((p) => p.id));
   const l = club.lineup;
-  if (l.length === 11 && new Set(l).size === 11 && l.every((id) => ids.has(id))) return [...l];
-  return autoLineup(squad, club.tactic.formation);
+  if (l.length === 11 && new Set(l).size === 11 && l.every((id) => ids.has(id))) return repairLineup(squad, club.tactic.formation, l);
+  return autoLineup(availableSquad(g, club.id), club.tactic.formation);
 }
 
 export function teamInit(g: Game, clubId: number, ai: boolean, rng?: Rng): TeamInit {
@@ -42,7 +53,7 @@ export function teamInit(g: Game, clubId: number, ai: boolean, rng?: Rng): TeamI
     tactic.mentality = 'equilibre';
     // Un club joue son style habituel trois fois sur quatre : il peut surprendre.
     if (rng && rnd(rng) < 0.25) tactic.style = pick(rng, STYLES);
-    on = autoLineup(squad, tactic.formation);
+    on = autoLineup(availableSquad(g, clubId), tactic.formation);
   } else {
     on = validLineup(g, club);
   }
@@ -53,7 +64,8 @@ export function teamInit(g: Game, clubId: number, ai: boolean, rng?: Rng): TeamI
     ai,
     tactic,
     on,
-    bench: squad.filter((p) => !onSet.has(p.id)).map((p) => p.id),
+    // Les blessés et suspendus ne sont pas sur le banc.
+    bench: squad.filter((p) => !onSet.has(p.id) && available(p)).map((p) => p.id),
   };
 }
 
@@ -93,6 +105,59 @@ function userMods(g: Game, m: MatchState, f: { home: number; away: number }): vo
   }
   if (g.staff.adjoint > 0) t.boosts.push({ att: 1, def: 1, ctl: adjointBoost(g), until: 90 });
   if (g.staff.kine > 0) t.drain = kineDrain(g);
+  t.medical = g.staff.kine;
+}
+
+// ---------- Cartons, blessures, suspensions ----------
+
+const plural = (n: number, word: string): string => `${n} ${word}${n > 1 ? 's' : ''}`;
+
+/** Un match de plus est passé pour ces clubs : les absences raccourcissent d'autant. */
+function serveAbsences(g: Game, clubIds: Set<number>): void {
+  for (const p of g.players) {
+    if (!clubIds.has(p.clubId)) continue;
+    if (p.out) p.out = p.out > 1 ? p.out - 1 : undefined;
+    if (p.banned) p.banned = p.banned > 1 ? p.banned - 1 : undefined;
+  }
+}
+
+/**
+ * Enregistre cartons et blessures d'un match. Trois jaunes valent un match de suspension,
+ * un second jaune un match, un rouge direct deux. Renvoie ce qui concerne le club du joueur.
+ */
+function applyIncidents(g: Game, r: MatchResult, pm: PlayerMap): string[] {
+  const notes: string[] = [];
+  const mine = (p: Player): boolean => p.clubId === g.userClubId;
+  const full = (p: Player): string => `${p.first} ${p.last}`;
+  for (const id of r.yellows ?? []) {
+    const p = pm.get(id);
+    if (!p) continue;
+    p.yellows = (p.yellows ?? 0) + 1;
+    if (p.yellows >= 3) {
+      p.yellows = 0;
+      p.banned = (p.banned ?? 0) + 1;
+      if (mine(p)) notes.push(`${full(p)} est suspendu pour le prochain match (3 cartons jaunes).`);
+    }
+  }
+  for (const red of r.reds ?? []) {
+    const p = pm.get(red.playerId);
+    if (!p) continue;
+    const n = red.straight ? 2 : 1;
+    p.banned = (p.banned ?? 0) + n;
+    if (mine(p)) notes.push(`${full(p)} est suspendu ${plural(n, 'match')} (carton rouge).`);
+  }
+  for (const inj of r.injuries ?? []) {
+    const p = pm.get(inj.playerId);
+    if (!p) continue;
+    p.out = Math.max(p.out ?? 0, inj.out);
+    if (mine(p)) notes.push(`${full(p)} est blessé : ${plural(inj.out, 'match')} d'absence.`);
+  }
+  return notes;
+}
+
+function addNotes(g: Game, notes: string[]): void {
+  if (notes.length === 0) return;
+  g.notice = [g.notice, ...notes].filter(Boolean).join(' ');
 }
 
 function buildCupMatch(g: Game, round: number, idx: number): MatchState {
@@ -171,6 +236,8 @@ export function completeCupRound(g: Game, user?: { idx: number; result: MatchRes
   if (!cupDue(g)) return;
   const k = g.cup.round;
   const pm = playerMap(g);
+  const results: MatchResult[] = [];
+  const clubs = new Set<number>();
   let mine: { tie: Game['cup']['rounds'][number][number]; result: MatchResult } | null = null;
   g.cup.rounds[k].forEach((tie, idx) => {
     const r = user && user.idx === idx ? user.result : simulate(buildCupMatch(g, k, idx), pm);
@@ -185,13 +252,19 @@ export function completeCupRound(g: Game, user?: { idx: number; result: MatchRes
       const p = pm.get(id);
       if (p) p.apps++;
     }
+    results.push(r);
+    clubs.add(tie.home);
+    clubs.add(tie.away);
     if (tie.home === g.userClubId || tie.away === g.userClubId) mine = { tie, result: r };
   });
+  serveAbsences(g, clubs);
+  const notes = results.flatMap((r) => applyIncidents(g, r, pm));
   advanceCup(g);
   if (mine) {
     const { tie, result } = mine as { tie: Game['cup']['rounds'][number][number]; result: MatchResult };
     hooksAfterRound(g, tie, result, { kind: 'cup', round: k, qualified: tieWinner(tie) === g.userClubId });
   }
+  addNotes(g, notes);
 }
 
 /** Joue le tour de Coupe d'Europe en cours : le match du joueur (s'il en a un) et tous les autres. */
@@ -199,6 +272,8 @@ export function completeEuroRound(g: Game, user?: { idx: number; result: MatchRe
   if (!euroDue(g)) return;
   const k = g.euro.round;
   const pm = playerMap(g);
+  const results: MatchResult[] = [];
+  const clubs = new Set<number>();
   let mine: { tie: Game['euro']['rounds'][number][number]; result: MatchResult } | null = null;
   g.euro.rounds[k].forEach((tie, idx) => {
     const r = user && user.idx === idx ? user.result : simulate(buildEuroMatch(g, k, idx), pm);
@@ -213,13 +288,19 @@ export function completeEuroRound(g: Game, user?: { idx: number; result: MatchRe
       const p = pm.get(id);
       if (p) p.apps++;
     }
+    results.push(r);
+    clubs.add(tie.home);
+    clubs.add(tie.away);
     if (tie.home === g.userClubId || tie.away === g.userClubId) mine = { tie, result: r };
   });
+  serveAbsences(g, clubs);
+  const notes = results.flatMap((r) => applyIncidents(g, r, pm));
   advanceEuro(g);
   if (mine) {
     const { tie, result } = mine as { tie: Game['euro']['rounds'][number][number]; result: MatchResult };
     hooksAfterRound(g, tie, result, { kind: 'euro', round: k, qualified: euroTieWinner(tie) === g.userClubId });
   }
+  addNotes(g, notes);
 }
 
 function applyResult(f: Fixture, r: MatchResult, pm: PlayerMap, played: Set<number>): void {
@@ -242,7 +323,6 @@ function applyResult(f: Fixture, r: MatchResult, pm: PlayerMap, played: Set<numb
  */
 export function completeRound(g: Game, user?: { div: number; idx: number; result: MatchResult }): void {
   if (g.round >= ROUNDS) return;
-  // Un tour de coupe en attente se joue avant la journée de championnat.
   // Les tours de coupe en attente se jouent avant la journée de championnat.
   while (cupDue(g) || euroDue(g)) {
     if (cupDue(g)) completeCupRound(g);
@@ -252,16 +332,22 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   const mine = userFixture(g)?.fixture ?? null;
   let mineResult: MatchResult | null = null;
   const played = new Set<number>();
+  const results: MatchResult[] = [];
   for (let d = 0; d < DIVISIONS; d++) {
     g.fixtures[d].forEach((f, idx) => {
       if (f.round !== g.round || f.hg !== null) return;
       const r = user && user.div === d && user.idx === idx ? user.result : simulate(buildMatch(g, d, idx), pm);
       if (f === mine) mineResult = r;
       applyResult(f, r, pm, played);
+      results.push(r);
     });
   }
+  // Les absences en cours raccourcissent, puis les cartons et blessures du jour sont enregistrés.
+  serveAbsences(g, new Set(g.clubs.filter((c) => c.division < DIVISIONS).map((c) => c.id)));
+  const notes = results.flatMap((r) => applyIncidents(g, r, pm));
   afterRound(g, played, mine);
   if (mine && mineResult) hooksAfterRound(g, mine, mineResult);
+  addNotes(g, notes);
   g.round++;
   // Si le joueur n'est plus en lice, le tour de coupe suivant se joue sans lui.
   while (cupDue(g) && !userCupTie(g)) completeCupRound(g);
@@ -336,7 +422,7 @@ export function seasonOutcome(g: Game): SeasonSummary {
   if (position === 1) outcome = 'champion';
   else if (div > 0 && position <= MOVES) outcome = 'promu';
   else if (div < DIVISIONS - 1 && position > table.length - MOVES) outcome = 'relegue';
-  return { season: g.season, division: div, position, points: table[position - 1]?.pts ?? 0, outcome };
+  return { season: g.season, club: g.clubs[g.userClubId].name, division: div, position, points: table[position - 1]?.pts ?? 0, outcome };
 }
 
 const clampStat = (x: number): number => Math.max(5, Math.min(99, Math.round(x)));
@@ -373,6 +459,8 @@ function agePlayers(g: Game, rng: Rng): void {
       men: clampStat(p.men + delta),
       goals: 0,
       apps: 0,
+      yellows: undefined,
+      banned: undefined,
     };
   });
 }
@@ -408,10 +496,16 @@ export function topClubsRecruit(g: Game): string[] {
   });
 }
 
-export function endSeason(g: Game): void {
+/**
+ * Fin de saison. `newClubId` : le joueur accepte une des offres d'emploi (voir jobs.ts) et change de club.
+ */
+export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   const tables = Array.from({ length: DIVISIONS }, (_, d) => standings(g, d));
   const outcome = g.userClubId >= 0 ? seasonOutcome(g) : null;
-  const qualified = !!outcome && outcome.division === 0 && outcome.position <= EURO_SPOTS;
+  // Les 2 premiers de Division 1 jouent la Coupe d'Europe : y compris le nouveau club du joueur s'il en change.
+  const euroClubs = new Set(tables[0].slice(0, EURO_SPOTS).map((r) => r.clubId));
+  let qualified = !!outcome && euroClubs.has(g.userClubId);
+  const accepted = outcome && opts.newClubId !== undefined ? jobOffers(g).find((o) => o.clubId === opts.newClubId) : undefined;
   let objectives = { met: 0, total: 0, text: '' };
   if (outcome) {
     g.history.push(outcome);
@@ -427,7 +521,13 @@ export function endSeason(g: Game): void {
   });
 
   agePlayers(g, makeRng(hashSeed(g.seed, g.season, 991)));
-  if (outcome) hooksSeasonEnd(g, outcome, { qualified, objectivesMet: objectives.met, objectivesTotal: objectives.total });
+  if (accepted) {
+    g.notice = [g.notice, switchClub(g, accepted.clubId)].filter(Boolean).join(' ');
+    qualified = euroClubs.has(g.userClubId);
+  }
+  if (outcome) {
+    hooksSeasonEnd(g, outcome, { qualified, objectivesMet: objectives.met, objectivesTotal: objectives.total, switched: !!accepted });
+  }
 
   g.season++;
   g.round = 0;

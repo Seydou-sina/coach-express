@@ -180,16 +180,20 @@ export function refreshMarket(g: Game, rng: Rng): void {
 }
 
 /** Trois jeunes sortent du centre de formation. Leur potentiel n'est connu qu'à peu près. */
-export function makeYouth(g: Game, rng: Rng): void {
+/** Un jeune qui sort du centre de formation. Son potentiel n'est connu qu'à peu près, sauf avec un recruteur. */
+export function makeOneYouth(g: Game, rng: Rng): Player {
   const L = g.buildings.formation;
-  g.youth = Array.from({ length: 3 }, () => {
-    // makePlayer retire 6 points de niveau aux très jeunes joueurs : on vise donc 6 points plus haut.
-    const p = makePlayer(rng, g.nextPlayerId++, -1, pick(rng, MARKET_POS), youthLevel(g, L) + 6 + gauss(rng) * 3, rint(rng, 16, 18));
-    p.pot = Math.max(ovr(p) + 2, Math.min(youthCap(g), ovr(p) + rint(rng, 3 + L, 8 + 3 * L)));
-    const noise = rint(rng, -5, 5);
-    if (g.staff.recruteur === 0) p.hidden = noise;
-    return p;
-  });
+  // makePlayer retire 6 points de niveau aux très jeunes joueurs : on vise donc 6 points plus haut.
+  const p = makePlayer(rng, g.nextPlayerId++, -1, pick(rng, MARKET_POS), youthLevel(g, L) + 6 + gauss(rng) * 3, rint(rng, 16, 18));
+  p.pot = Math.max(ovr(p) + 2, Math.min(youthCap(g), ovr(p) + rint(rng, 3 + L, 8 + 3 * L)));
+  const noise = rint(rng, -5, 5);
+  if (g.staff.recruteur === 0) p.hidden = noise;
+  return p;
+}
+
+/** Trois jeunes sortent du centre de formation. */
+export function makeYouth(g: Game, rng: Rng): void {
+  g.youth = Array.from({ length: 3 }, () => makeOneYouth(g, rng));
 }
 
 /** De temps en temps, un autre club fait une offre pour l'un de tes joueurs. */

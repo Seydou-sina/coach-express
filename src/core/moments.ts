@@ -1,12 +1,23 @@
-// Les décisions en plein match : 2 ou 3 fois par match, le jeu s'arrête et propose 3 choix à l'entraîneur.
-// Chaque choix change vraiment le match : effet temporaire sur les forces, énergie, ou tir immédiat.
+// Les décisions en plein match. Un éventail d'une dizaine de situations : certaines sont tirées au sort avant
+// le match (causerie, coup franc, consigne de fin de match, adversaire qui change de plan), d'autres naissent
+// de ce qui arrive sur le terrain (penalty, blessure, carton, expulsion adverse, dernier corner).
+// Jamais plus de 3 décisions par match, pour que chaque match soit un peu différent.
+// Chaque choix change vraiment le match : effet temporaire sur les forces, énergie, changement, ou tir immédiat.
 
-import { forceShot, info, powers, setPiece, type MatchState, type PlayerMap } from './match';
+import {
+  forceShot, info, MAX_SUBS, penaltyTakers, playThroughInjury, powers, replacementFor, setPiece, substitute, takePenalty,
+  type MatchState, type PlayerMap,
+} from './match';
 import { rnd } from './rng';
-import { slotsOf } from './ratings';
+import { BEATS, ovr, slotsOf, STYLE_LABEL, STYLES } from './ratings';
 import type { Player } from './types';
 
-export type MomentId = 'half' | 'freekick' | 'late';
+export type MomentId =
+  | 'half' | 'freekick' | 'late' | 'momentum' | 'oppswitch' | 'lastcorner'
+  | 'penalty' | 'injury' | 'hot' | 'oppred';
+
+/** Au plus 3 décisions par match. */
+export const MAX_MOMENTS = 3;
 
 export interface Choice {
   id: string;
@@ -70,8 +81,63 @@ function scoreText(m: MatchState, side: 0 | 1): { diff: number; text: string } {
 export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | null {
   if (m.finished || m.teams[side].ai) return null;
   const { diff, text } = scoreText(m, side);
+  const t = m.teams[side];
+  const other = m.teams[side === 0 ? 1 : 0];
+  const asked = (id: MomentId): boolean => m.asked.includes(id);
+  const full = m.asked.length >= MAX_MOMENTS;
+  const name = (id: number): string => pm.get(id)?.last ?? '?';
 
-  if (m.minute === 45 && !m.asked.includes('half')) {
+  // --- Ce qui vient d'arriver sur le terrain ---
+  if (m.pendingPenalty === side) {
+    const takers = penaltyTakers(m, side, pm);
+    return {
+      id: 'penalty',
+      title: 'Penalty !',
+      text: `${m.minute}e minute : l'arbitre désigne le point de penalty. Qui le tire ? Face à lui, ${name(other.on[0])}.`,
+      choices: takers.map((x) => ({
+        id: `pen:${x.player.id}`,
+        label: `${x.player.first} ${x.player.last}`,
+        detail: `But : ${pctText(x.chance)} (attaque ${x.player.att}, mental ${x.player.men}).`,
+      })),
+    };
+  }
+  if (full) return null;
+
+  const hurt = m.flags.injured;
+  if (hurt !== undefined && t.hurt.includes(hurt) && !asked('injury')) {
+    const sub = replacementFor(m, side, hurt, pm);
+    const choices: Choice[] = [];
+    if (sub) choices.push({ id: 'inj_sub', label: `Faire entrer ${sub.last}`, detail: `${name(hurt)} sort, ${sub.last} (niveau ${ovr(sub)}) prend sa place. Utilise un changement.` });
+    choices.push({ id: 'inj_keep', label: `Le laisser jouer`, detail: `Il reste sur le terrain mais ne joue qu'à 65 % de son niveau, et son absence s'allonge de 2 matchs.` });
+    if (!sub) choices.push({ id: 'inj_def', label: 'Le laisser et resserrer les lignes', detail: `Plus de changement possible : défense +8 % jusqu'à la fin pour compenser.` });
+    return { id: 'injury', title: 'Blessure', text: `${name(hurt)} se tient la cuisse et grimace. Tu as utilisé ${t.subs} changement${t.subs > 1 ? 's' : ''} sur ${MAX_SUBS}.`, choices };
+  }
+
+  if (m.flags.oppRed && !asked('oppred')) {
+    return {
+      id: 'oppred',
+      title: 'Expulsion adverse',
+      text: `${other.name} est réduit à 10. ${text}. Comment en profiter ?`,
+      choices: [
+        { id: 'red_attack', label: 'Attaquer en nombre', detail: "Attaque +12 % jusqu'à la fin du match." },
+        { id: 'red_ball', label: 'Faire courir le ballon', detail: "Contrôle du jeu +8 % jusqu'à la fin. Leurs jambes vont lâcher." },
+        { id: 'red_safe', label: 'Rester prudent', detail: "Défense +8 % jusqu'à la fin. Pas de contre-attaque à 10 contre 11." },
+      ],
+    };
+  }
+
+  const hot = m.flags.hot;
+  if (hot !== undefined && t.on.includes(hot) && !t.sentOff.includes(hot) && !asked('hot')) {
+    const sub = replacementFor(m, side, hot, pm);
+    const choices: Choice[] = [];
+    if (sub) choices.push({ id: 'hot_sub', label: `Le remplacer par ${sub.last}`, detail: 'Plus aucun risque de second carton. Utilise un changement.' });
+    choices.push({ id: 'hot_talk', label: 'Lui parler depuis le banc', detail: `Son mental (${pm.get(hot)?.men ?? 50}) décide : s'il ne se calme pas, gros risque de second jaune.` });
+    choices.push({ id: 'hot_keep', label: 'Le laisser faire', detail: "Il garde son agressivité, mais le risque d'expulsion est très élevé." });
+    return { id: 'hot', title: 'Joueur sur les nerfs', text: `${name(hot)}, déjà averti, conteste chaque décision de l'arbitre.`, choices };
+  }
+
+  // --- Les décisions prévues avant le match ---
+  if (m.plan.half && m.minute === 45 && !asked('half')) {
     return {
       id: 'half',
       title: 'Causerie de mi-temps',
@@ -98,7 +164,48 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
     };
   }
 
-  if (m.minute === LATE_MINUTE && !m.asked.includes('late')) {
+  if (m.plan.oppswitch && m.minute === m.plan.oppswitch && !asked('oppswitch')) {
+    const theirs = other.tactic.style;
+    const counter = STYLES.find((st) => BEATS[st] === theirs)!;
+    return {
+      id: 'oppswitch',
+      title: "L'adversaire change de plan",
+      text: `${other.name} passe en ${STYLE_LABEL[theirs]} pour contrer ton ${STYLE_LABEL[t.tactic.style]}. Tu réagis ?`,
+      choices: [
+        { id: 'sw_counter', label: `Passer en ${STYLE_LABEL[counter]}`, detail: `Ton nouveau style prend le dessus sur le sien. Effet immédiat.` },
+        { id: 'sw_keep', label: 'Garder ton plan', detail: "Tes joueurs restent concentrés : contrôle du jeu +4 % jusqu'à la fin. Son style garde l'avantage." },
+        { id: 'sw_close', label: 'Fermer le jeu', detail: "Défense +10 %, attaque −8 % jusqu'à la fin." },
+      ],
+    };
+  }
+
+  if (m.plan.late && m.minute === LATE_MINUTE && diff >= 2 && !asked('momentum')) {
+    return {
+      id: 'momentum',
+      title: 'Le match est en main',
+      text: `${LATE_MINUTE}e minute. ${text}. Comment gérer la fin ?`,
+      choices: [
+        { id: 'mo_rest', label: 'Ménager les cadres', detail: "Tes joueurs récupèrent 15 points d'énergie : moins de fatigue, moins de blessures." },
+        { id: 'mo_more', label: 'Enfoncer le clou', detail: "Attaque +10 %, défense −5 % jusqu'à la fin. Pour la différence de buts." },
+        { id: 'mo_manage', label: 'Gérer le score', detail: "Défense +10 %, contrôle du jeu +3 % jusqu'à la fin." },
+      ],
+    };
+  }
+
+  if (m.plan.lastcorner && m.minute === m.plan.lastcorner && diff === -1 && !asked('lastcorner')) {
+    return {
+      id: 'lastcorner',
+      title: 'Dernier corner',
+      text: `${m.minute}e minute, tu es mené d'un but. Corner pour toi : c'est peut-être la dernière occasion.`,
+      choices: [
+        { id: 'lc_keeper', label: 'Faire monter le gardien', detail: "But : environ 16 %. Risque : 1 fois sur 2, contre-attaque sur un but vide si ça rate." },
+        { id: 'lc_cross', label: 'Centre au second poteau', detail: 'But : environ 10 %. Aucun risque.' },
+        { id: 'lc_short', label: 'Jouer court et garder le ballon', detail: "But : environ 6 %, mais la pression continue : attaque +10 % jusqu'à la fin." },
+      ],
+    };
+  }
+
+  if (m.plan.late && m.minute === LATE_MINUTE && diff < 2 && !asked('late')) {
     const choices: Choice[] =
       diff < 0
         ? [
@@ -136,6 +243,11 @@ function restAll(m: MatchState, side: 0 | 1, points: number): void {
 /** Applique le choix de l'entraîneur. Le match est modifié et le fil du match raconte ce qui se passe. */
 export function applyChoice(m: MatchState, side: 0 | 1, momentId: MomentId, choiceId: string, pm: PlayerMap): void {
   if (m.asked.includes(momentId)) return;
+  if (momentId === 'penalty') {
+    m.asked.push('penalty');
+    takePenalty(m, pm, Number(choiceId.split(':')[1]));
+    return;
+  }
   // Le coup franc se calcule avant de marquer la décision comme prise, avec les mêmes chiffres que ceux affichés.
   const fk = momentId === 'freekick' ? freeKick(m, side, pm) : null;
   m.asked.push(momentId);
@@ -143,6 +255,16 @@ export function applyChoice(m: MatchState, side: 0 | 1, momentId: MomentId, choi
   const other = side === 0 ? 1 : 0;
   const boost = (att: number, def: number, ctl: number, until: number): void => {
     t.boosts.push({ att, def, ctl, until });
+  };
+  const replace = (outId: number | undefined): boolean => {
+    if (outId === undefined) return false;
+    const sub = replacementFor(m, side, outId, pm);
+    return !!sub && substitute(m, side, outId, sub.id, pm);
+  };
+  const lastName = (id: number | undefined): string => (id === undefined ? '?' : (pm.get(id)?.last ?? '?'));
+  const best = (key: 'att' | 'phy'): number => {
+    const ids = t.on.slice(1).filter((id) => !t.sentOff.includes(id));
+    return ids.reduce((a, b) => ((pm.get(b)?.[key] ?? 0) > (pm.get(a)?.[key] ?? 0) ? b : a), ids[0]);
   };
 
   switch (choiceId) {
@@ -235,5 +357,131 @@ export function applyChoice(m: MatchState, side: 0 | 1, momentId: MomentId, choi
       boost(1.1, 0.92, 1, 90);
       info(m, side, 'Consigne : on va chercher un but de plus.');
       break;
+
+    // --- Blessure ---
+    case 'inj_sub': {
+      const id = m.flags.injured;
+      delete m.flags.injured;
+      if (!replace(id)) info(m, side, `Impossible de remplacer ${lastName(id)} : il reste sur le terrain.`);
+      break;
+    }
+    case 'inj_keep':
+    case 'inj_def': {
+      const id = m.flags.injured;
+      delete m.flags.injured;
+      if (id !== undefined) playThroughInjury(m, id);
+      if (choiceId === 'inj_def') boost(1, 1.08, 1, 90);
+      info(m, side, `${lastName(id)} serre les dents et reste sur le terrain.`);
+      break;
+    }
+
+    // --- Expulsion adverse ---
+    case 'red_attack':
+      boost(1.12, 1, 1, 90);
+      info(m, side, 'Consigne : on attaque en nombre, ils sont à 10 !');
+      break;
+    case 'red_ball':
+      boost(1, 1, 1.08, 90);
+      info(m, side, 'Consigne : on fait courir le ballon.');
+      break;
+    case 'red_safe':
+      boost(1, 1.08, 1, 90);
+      info(m, side, 'Consigne : on reste prudent, pas de contre-attaque.');
+      break;
+
+    // --- Joueur sur les nerfs ---
+    case 'hot_sub': {
+      const id = m.flags.hot;
+      delete m.flags.hot;
+      replace(id);
+      break;
+    }
+    case 'hot_talk': {
+      const id = m.flags.hot;
+      delete m.flags.hot;
+      const calm = (pm.get(id ?? -1)?.men ?? 50) / 100;
+      if (id !== undefined && rnd(m.rng) > calm) {
+        t.hot.push(id);
+        info(m, side, `${lastName(id)} n'écoute rien et continue de s'emporter…`);
+      } else {
+        info(m, side, `${lastName(id)} lève la main en signe d'excuse : il s'est calmé.`);
+      }
+      break;
+    }
+    case 'hot_keep': {
+      const id = m.flags.hot;
+      delete m.flags.hot;
+      if (id !== undefined) t.hot.push(id);
+      boost(1.04, 1, 1, 90);
+      info(m, side, `${lastName(id)} reste sur le terrain, toujours aussi remonté.`);
+      break;
+    }
+
+    // --- L'adversaire change de plan ---
+    case 'sw_counter': {
+      const counter = STYLES.find((st) => BEATS[st] === m.teams[other].tactic.style)!;
+      t.tactic = { ...t.tactic, style: counter };
+      info(m, side, `Réponse immédiate : ton équipe passe en ${STYLE_LABEL[counter]}.`);
+      break;
+    }
+    case 'sw_keep':
+      boost(1, 1, 1.04, 90);
+      info(m, side, 'Consigne : on garde notre plan, sans paniquer.');
+      break;
+    case 'sw_close':
+      boost(0.92, 1.1, 1, 90);
+      info(m, side, 'Consigne : on ferme le jeu.');
+      break;
+
+    // --- Match en main ---
+    case 'mo_rest':
+      restAll(m, side, 15);
+      info(m, side, 'Consigne : on ménage les cadres.');
+      break;
+    case 'mo_more':
+      boost(1.1, 0.95, 1, 90);
+      info(m, side, 'Consigne : on enfonce le clou !');
+      break;
+    case 'mo_manage':
+      boost(1, 1.1, 1.03, 90);
+      info(m, side, 'Consigne : on gère le score.');
+      break;
+
+    // --- Dernier corner ---
+    case 'lc_keeper': {
+      const target = best('phy');
+      const ev = setPiece(m, side, target, 0.16, {
+        kind: 2,
+        goal: `BUT ! Sur le corner, avec le gardien monté, ${lastName(target)} égalise dans la cohue !`,
+        saved: `Le gardien adverse capte le corner devant ${lastName(target)}…`,
+        missed: `Le corner est dégagé : tout le monde redescend en courant !`,
+      });
+      if (ev.type !== 'goal' && rnd(m.rng) < 0.5) {
+        info(m, other, `Contre-attaque sur un but vide pour ${m.teams[other].name} !`);
+        forceShot(m, other, 2, pm);
+      }
+      break;
+    }
+    case 'lc_cross': {
+      const target = best('phy');
+      setPiece(m, side, target, 0.1, {
+        kind: 2,
+        goal: `BUT ! ${lastName(target)} reprend le corner au second poteau et égalise !`,
+        saved: `La tête de ${lastName(target)} est captée.`,
+        missed: `La tête de ${lastName(target)} frôle le poteau.`,
+      });
+      break;
+    }
+    case 'lc_short': {
+      const shooter = best('att');
+      setPiece(m, side, shooter, 0.06, {
+        kind: 1,
+        goal: `BUT ! Corner joué court, et ${lastName(shooter)} trouve la lucarne !`,
+        saved: `Corner joué court, la frappe de ${lastName(shooter)} est arrêtée.`,
+        missed: `Corner joué court, la frappe de ${lastName(shooter)} passe au-dessus.`,
+      });
+      boost(1.1, 1, 1, 90);
+      break;
+    }
   }
 }

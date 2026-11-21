@@ -55,6 +55,12 @@ export function StoryCard() {
           <strong>{story.b.label}</strong>
           <span>{story.b.detail}</span>
         </button>
+        {story.c && (
+          <button type="button" className="choice" onClick={() => answer('c')}>
+            <strong>{story.c.label}</strong>
+            <span>{story.c.detail}</span>
+          </button>
+        )}
       </div>
     </section>
   );
@@ -293,6 +299,8 @@ export function TrophyScreen() {
   const scorers = [...game.legends].filter((l) => l.goals > 0).sort((a, b) => b.goals - a.goals || a.apps - b.apps).slice(0, 5);
   const loyal = [...game.legends].sort((a, b) => b.apps - a.apps).slice(0, 3);
   const best = [...game.history].sort((a, b) => a.division - b.division || a.position - b.position)[0];
+  // Le nom du club n'apparaît dans la liste des saisons que si l'entraîneur en a dirigé plusieurs.
+  const manyClubs = new Set(game.history.map((h) => h.club).filter(Boolean)).size > 1;
 
   return (
     <div className="screen screen-trophy">
@@ -337,6 +345,7 @@ export function TrophyScreen() {
               <li key={h.season}>
                 <span>
                   Saison {h.season} · {DIV_NAMES[h.division]} · {ordinal(h.position)} <span className="muted">({h.points} pts)</span>
+                  {manyClubs && h.club && <span className="muted"> · {h.club}</span>}
                 </span>
                 {h.outcome !== 'maintenu' && (
                   <span className={`tag ${h.outcome === 'relegue' ? 'tag-bad' : 'tag-good'}`}>{OUTCOME_TAG[h.outcome]}</span>

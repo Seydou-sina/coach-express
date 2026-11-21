@@ -284,6 +284,8 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
               energy={mine.energy}
               benchTitle={`Remplaçants · ${mine.subs} changement${mine.subs > 1 ? 's' : ''} sur ${MAX_SUBS}`}
               benchLocked={mine.subs >= MAX_SUBS}
+              sentOff={mine.sentOff}
+              hurt={mine.hurt}
             />
           </div>
         )}

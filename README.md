@@ -28,6 +28,7 @@ Ces fichiers ne sont pas enregistrés dans git.
 - `src/core/cup.ts` — la Coupe : tirage au sort, tours, vainqueur.
 - `src/core/euro.ts` — la Coupe d'Europe et ses 15 clubs étrangers inventés.
 - `src/core/objectives.ts` — les objectifs de la direction pour chaque saison.
+- `src/core/jobs.ts` — les offres d'emploi de fin de saison et le changement de club.
 - `src/core/hooks.ts` — le rival, les supporters, les cartes de récompense, les petites histoires, les records et les trophées.
 - `src/ui/` — les écrans React. `Pitch2D.tsx` dessine le terrain animé, `sfx.ts` fabrique les sons.
 - `src/store.ts` — l'état du jeu et sa sauvegarde dans le navigateur.
@@ -38,7 +39,11 @@ Ces fichiers ne sont pas enregistrés dans git.
 - 4 divisions de 10 clubs inventés, 18 joueurs par club, 4 notes par joueur.
 - Match minute par minute avec commentaires, pause à la mi-temps, vitesses ×1, ×2 et ×4.
 - Terrain 2D vu du dessus : les occasions sont jouées à l'écran, le score ne change qu'une fois l'action finie.
-- 2 ou 3 décisions par match, à 3 choix : causerie de mi-temps, coup franc, consigne de fin de match.
+- Jusqu'à 3 décisions par match, tirées d'un éventail de 10 situations : causerie, coup franc, consigne de fin de match,
+  match en main, adversaire qui change de plan, dernier corner, penalty (choix du tireur), blessure, joueur sur les nerfs,
+  expulsion adverse.
+- Cartons et blessures : environ 4 cartons et une blessure tous les deux matchs. 3 jaunes = 1 match de suspension,
+  rouge direct = 2. Les blessés et suspendus ne peuvent pas être alignés ; le kiné réduit blessures et absences.
 - Sons fabriqués par le navigateur (sifflet, frappe, foule), avec un bouton pour les couper.
 - 5 formations, 3 styles qui se battent comme pierre-feuille-ciseaux, 3 états d'esprit.
 - 5 changements par match ; les joueurs se fatiguent.
@@ -48,11 +53,15 @@ Ces fichiers ne sont pas enregistrés dans git.
 - Marché de 6 joueurs renouvelé à chaque journée, offres des autres clubs, vente immédiate.
 - 3 jeunes par saison, au potentiel d'abord estimé puis révélé après 5 matchs.
 - 3 bâtiments à 5 niveaux : stade (recettes), centre d'entraînement (progression), centre de formation (jeunes).
-- Après chaque match, une carte de récompense à choisir parmi 3 (argent, joueur en feu, stage, supporters…).
-- Petites histoires à 2 choix (la star veut partir, un journaliste provoque…), qui pèsent sur le match suivant.
+- Après chaque match, une carte de récompense à choisir parmi 3, tirées de 13 (argent, joueur en feu, soins express,
+  prêt d'un club ami…), sans revoir les mêmes d'un match à l'autre.
+- 12 petites histoires à 2 choix (la star veut partir, clash dans le vestiaire, retour précipité…), qui pèsent sur le
+  match suivant, et la trêve hivernale après la 9e journée (3 choix).
+- Offres d'emploi en fin de saison : un club plus ambitieux après une bonne saison, ou un défi plus bas ; la carrière
+  (trophées, palmarès) suit l'entraîneur.
 - Un rival : contre lui, l'humeur des supporters et la prime de résultat comptent double.
 - Humeur des supporters, de 0 à 100, qui fait varier la billetterie de −25 % à +25 %.
-- Onglet Palmarès : vitrine des titres, 21 trophées à débloquer, records du club, meilleurs buteurs de l'histoire.
+- Onglet Palmarès : vitrine des titres, 22 trophées à débloquer, records du club, meilleurs buteurs de l'histoire.
 - Une Coupe à élimination directe entre les 40 clubs, intercalée entre les journées ; tirs au but en cas de nul.
 - 3 postes de staff à 3 niveaux : adjoint (contrôle du jeu), recruteur (potentiel exact, prix en baisse), kiné (fatigue).
 - Coupe d'Europe : les 2 premiers de Division 1 affrontent la saison suivante 15 grands clubs étrangers (4 tours, grosses primes).
@@ -61,5 +70,5 @@ Ces fichiers ne sont pas enregistrés dans git.
 
 ## Pas encore fait
 
-Cartons et blessures, prolongations en coupe, version installable sur téléphone.
+Prolongations en coupe, version installable sur téléphone.
 Les clubs dirigés par l'ordinateur n'ont ni caisse ni marché : ils évoluent par la progression et l'âge de leurs joueurs.

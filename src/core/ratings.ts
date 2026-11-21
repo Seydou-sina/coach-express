@@ -96,6 +96,35 @@ export const ovr = (p: Player): number => Math.round(trueLevel(p, p.pos));
 /** Potentiel affiché en étoiles (1 à 5). */
 export const stars = (pot: number): number => Math.max(1, Math.min(5, Math.round((pot - 38) / 10)));
 
+/** Un joueur ni blessé ni suspendu. */
+export const available = (p: Player): boolean => !(p.out ?? 0) && !(p.banned ?? 0);
+
+/**
+ * Garde la composition choisie, mais remplace chaque titulaire indisponible par le meilleur joueur disponible à son poste.
+ * S'il ne reste pas assez de joueurs disponibles, des joueurs indisponibles complètent l'équipe.
+ */
+export function repairLineup(squad: Player[], formation: FormationId, lineup: number[]): number[] {
+  const slots = slotsOf(formation);
+  const byId = new Map(squad.map((p) => [p.id, p]));
+  const out = lineup.map((id) => (byId.has(id) && available(byId.get(id)!) ? id : -1));
+  const used = new Set(out.filter((id) => id >= 0));
+  for (const allowUnavailable of [false, true]) {
+    slots.forEach((s, i) => {
+      if (out[i] !== -1) return;
+      let best: Player | undefined;
+      for (const p of squad) {
+        if (used.has(p.id) || (!allowUnavailable && !available(p))) continue;
+        if (!best || levelAt(p, s) > levelAt(best, s)) best = p;
+      }
+      if (best) {
+        out[i] = best.id;
+        used.add(best.id);
+      }
+    });
+  }
+  return out;
+}
+
 /**
  * Choisit le meilleur onze pour une formation.
  * On place d'abord les joueurs à leur poste naturel, puis on complète avec les meilleurs restants.

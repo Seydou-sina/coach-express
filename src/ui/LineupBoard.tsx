@@ -17,12 +17,15 @@ interface Props {
   benchTitle?: string;
   /** Empêche de choisir un remplaçant (plus de changement possible). */
   benchLocked?: boolean;
+  /** Pendant un match : joueurs expulsés et joueurs blessés encore sur le terrain. */
+  sentOff?: number[];
+  hurt?: number[];
 }
 
 const ROWS: Pos[] = ['A', 'M', 'D', 'G'];
 
 /** Terrain vu du dessus : on touche un joueur, puis un autre, pour les échanger. */
-export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTitle, benchLocked }: Props) {
+export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTitle, benchLocked, sentOff, hurt }: Props) {
   const [sel, setSel] = useState<number | null>(null);
   const slots = slotsOf(formation);
 
@@ -39,12 +42,16 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
     const level = Math.round(levelAt(p, slot ?? p.pos));
     const off = slot !== null && slot !== p.pos;
     const e = energy?.[p.id];
-    const locked = slot === null && benchLocked && sel === null;
+    const red = sentOff?.includes(p.id) ?? false;
+    const hurtNow = hurt?.includes(p.id) ?? false;
+    // Hors match : un blessé ou un suspendu ne peut pas être aligné.
+    const absent = !energy && ((p.out ?? 0) > 0 ? `blessé ${p.out} m.` : (p.banned ?? 0) > 0 ? 'suspendu' : null);
+    const locked = (slot === null && benchLocked && sel === null) || red || !!absent;
     return (
       <button
         key={p.id}
         type="button"
-        className={`chip pos-${p.pos}${sel === p.id ? ' is-sel' : ''}${off ? ' is-off' : ''}${p.fire ? ' is-fire' : ''}`}
+        className={`chip pos-${p.pos}${sel === p.id ? ' is-sel' : ''}${off ? ' is-off' : ''}${p.fire ? ' is-fire' : ''}${red || absent ? ' is-out' : ''}${hurtNow ? ' is-hurt' : ''}`}
         aria-pressed={sel === p.id}
         disabled={locked}
         onClick={() => choose(p.id)}
@@ -56,6 +63,7 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
           {p.pos}
           {off ? ' · hors poste' : ''}
           {p.fire ? ' · en feu' : ''}
+          {red ? ' · expulsé' : hurtNow ? ' · blessé' : absent ? ` · ${absent}` : ''}
         </span>
         {e !== undefined && (
           <span className="energy" role="img" aria-label={`Énergie ${Math.round(e)} %`}>

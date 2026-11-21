@@ -4,8 +4,8 @@
 // Aucun accès au navigateur ni à la sauvegarde : on peut le tester et le rejouer à l'identique.
 
 import { hashSeed, makeRng, rint, rnd, weighted, type Rng } from './rng';
-import { autoLineup, BEATS, FORMATIONS, levelAt, slotsOf } from './ratings';
-import type { Mentality, Player, Pos, Tactic } from './types';
+import { autoLineup, BEATS, FORMATIONS, levelAt, slotsOf, STYLE_LABEL, STYLES } from './ratings';
+import type { Mentality, Player, Pos, Style, Tactic } from './types';
 
 export type PlayerMap = Map<number, Player>;
 
@@ -54,6 +54,8 @@ export interface TeamInit {
   bench: number[];
   /** Vitesse de fatigue (1 = normale). Un kiné la fait baisser. */
   drain?: number;
+  /** Niveau du kiné (0 à 3) : moins de blessures, et moins longues. */
+  medical?: number;
 }
 
 export interface MatchTeam extends TeamInit {
@@ -67,9 +69,17 @@ export interface MatchTeam extends TeamInit {
   goals: number;
   shots: number;
   onTarget: number;
+  /** Joueurs avertis pendant ce match. */
+  yellowed: number[];
+  /** Joueurs expulsés : l'équipe joue à 10 (ou moins). */
+  sentOff: number[];
+  /** Joueurs blessés encore sur le terrain : ils jouent diminués. */
+  hurt: number[];
+  /** Joueurs nerveux : bien plus de risque de carton. */
+  hot: number[];
 }
 
-export type EventType = 'kickoff' | 'goal' | 'save' | 'miss' | 'post' | 'half' | 'full' | 'sub' | 'info';
+export type EventType = 'kickoff' | 'goal' | 'save' | 'miss' | 'post' | 'half' | 'full' | 'sub' | 'info' | 'yellow' | 'red' | 'injury';
 
 /** Type de tir : 0 lointain, 1 occasion, 2 grosse occasion, 3 penalty, 4 coup franc direct. */
 export type ShotKind = 0 | 1 | 2 | 3 | 4;
@@ -113,6 +123,16 @@ export interface MatchState {
   cup: boolean;
   /** Score de la séance de tirs au but, s'il y en a eu une. */
   pens: [number, number] | null;
+  /** Tirage au sort à part pour les cartons et les blessures : il ne change pas le déroulement des actions. */
+  rng2: Rng;
+  /** Minutes des décisions prévues pour ce match (0 = pas cette fois). */
+  plan: { half: number; late: number; oppswitch: number; lastcorner: number };
+  /** Penalty obtenu par l'équipe du joueur, en attente de son choix de tireur. */
+  pendingPenalty: 0 | 1 | null;
+  /** Ce qui vient de se passer et appelle une décision. */
+  flags: { injured?: number; hot?: number; oppRed?: boolean };
+  reds: { playerId: number; straight: boolean }[];
+  injuries: { playerId: number; out: number }[];
 }
 
 export interface MatchResult {
@@ -125,6 +145,10 @@ export interface MatchResult {
   onTarget: [number, number];
   possession: number;
   pens: [number, number] | null;
+  /** Joueurs avertis (sans compter ceux expulsés ensuite). */
+  yellows?: number[];
+  reds?: { playerId: number; straight: boolean }[];
+  injuries?: { playerId: number; out: number }[];
 }
 
 function toMatchTeam(t: TeamInit): MatchTeam {
@@ -143,6 +167,10 @@ function toMatchTeam(t: TeamInit): MatchTeam {
     goals: 0,
     shots: 0,
     onTarget: 0,
+    yellowed: [],
+    sentOff: [],
+    hurt: [],
+    hot: [],
   };
 }
 
@@ -151,7 +179,14 @@ export function createMatch(seed: number, home: TeamInit, away: TeamInit, opts: 
   const r = makeRng(hashSeed(seed, 31));
   const windows: [number, number][] = [[14, 40], [52, 64], [72, 84]];
   const [from, to] = windows[rint(r, 0, windows.length - 1)];
-  const fkMinute = rnd(r) < 0.65 ? rint(r, from, to) : 0;
+  const fkMinute = rnd(r) < 0.45 ? rint(r, from, to) : 0;
+  // Les autres décisions possibles : chaque match n'en propose qu'une partie, pour varier.
+  const plan = {
+    half: rnd(r) < 0.55 ? 45 : 0,
+    late: rnd(r) < 0.6 ? 68 : 0,
+    oppswitch: rnd(r) < 0.35 ? rint(r, 30, 60) : 0,
+    lastcorner: 87,
+  };
   return {
     seed,
     rng: makeRng(seed),
@@ -164,6 +199,12 @@ export function createMatch(seed: number, home: TeamInit, away: TeamInit, opts: 
     asked: [],
     cup: opts.cup ?? false,
     pens: null,
+    rng2: makeRng(hashSeed(seed, 53)),
+    plan,
+    pendingPenalty: null,
+    flags: {},
+    reds: [],
+    injuries: [],
   };
 }
 
@@ -188,9 +229,12 @@ export function powers(m: MatchState, side: 0 | 1, pm: PlayerMap): Powers {
 
   for (let i = 0; i < t.on.length; i++) {
     const p = pm.get(t.on[i]);
-    if (!p) continue;
+    if (!p || t.sentOff.includes(p.id)) continue;
     const s = slots[i];
-    sum[s] += levelAt(p, s) - tired(t.energy[p.id] ?? 100);
+    let level = levelAt(p, s) - tired(t.energy[p.id] ?? 100);
+    // Un joueur blessé reste sur le terrain mais ne vaut plus grand-chose.
+    if (t.hurt.includes(p.id)) level *= 0.65;
+    sum[s] += level;
     cnt[s]++;
   }
   const gk = sum.G / Math.max(1, cnt.G);
@@ -217,6 +261,13 @@ export function powers(m: MatchState, side: 0 | 1, pm: PlayerMap): Powers {
     att *= b.att;
     def *= b.def;
     ctl *= b.ctl;
+  }
+  // Chaque expulsion affaiblit l'équipe jusqu'au coup de sifflet final.
+  const reds = t.sentOff.length;
+  if (reds > 0) {
+    att *= Math.pow(0.9, reds);
+    def *= Math.pow(0.88, reds);
+    ctl *= Math.pow(0.88, reds);
   }
   return { att, def, ctl, gk };
 }
@@ -253,7 +304,7 @@ const fill = (tpl: string[], variant: number, vars: Record<string, string>): str
 function pickShooter(m: MatchState, t: MatchTeam, pm: PlayerMap, exclude = -1): number {
   const slots = slotsOf(t.tactic.formation);
   const w = t.on.map((id, i) => {
-    if (id === exclude) return 0;
+    if (id === exclude || t.sentOff.includes(id)) return 0;
     const p = pm.get(id);
     if (!p) return 0;
     const base = slots[i] === 'A' ? 5 : slots[i] === 'M' ? 2 : slots[i] === 'D' ? 0.6 : 0;
@@ -265,14 +316,54 @@ function pickShooter(m: MatchState, t: MatchTeam, pm: PlayerMap, exclude = -1): 
 function pickAssist(m: MatchState, t: MatchTeam, shooter: number): number {
   const slots = slotsOf(t.tactic.formation);
   const w = t.on.map((id, i) =>
-    id === shooter ? 0 : slots[i] === 'M' ? 3 : slots[i] === 'A' ? 2 : slots[i] === 'D' ? 1 : 0.1,
+    id === shooter || t.sentOff.includes(id) ? 0 : slots[i] === 'M' ? 3 : slots[i] === 'A' ? 2 : slots[i] === 'D' ? 1 : 0.1,
   );
   return t.on[weighted(m.rng, w)];
 }
 
-function shot(m: MatchState, side: 0 | 1, ratio: number, gkLevel: number, pm: PlayerMap, forced?: 0 | 1 | 2 | 3): MatchEvent {
+function shot(m: MatchState, side: 0 | 1, ratio: number, gkLevel: number, pm: PlayerMap, forced?: 0 | 1 | 2 | 3): MatchEvent | null {
   const kind = forced ?? (weighted(m.rng, TUNE.shotMix) as 0 | 1 | 2 | 3);
+  // Penalty pour l'équipe du joueur : il choisira lui-même le tireur (dans la limite de 3 décisions par match).
+  if (kind === 3 && forced === undefined && !m.teams[side].ai && m.asked.length < 3 && !m.asked.includes('penalty')) {
+    m.pendingPenalty = side;
+    return null;
+  }
   return { ...shotCore(m, side, ratio, gkLevel, pm, kind), kind };
+}
+
+/** Les meilleurs tireurs de penalty sur le terrain, avec leur chance de marquer. */
+export function penaltyTakers(m: MatchState, side: 0 | 1, pm: PlayerMap): { player: Player; chance: number }[] {
+  const t = m.teams[side];
+  const keeper = powers(m, side === 0 ? 1 : 0, pm).gk;
+  return t.on
+    .slice(1)
+    .filter((id) => !t.sentOff.includes(id))
+    .map((id) => pm.get(id)!)
+    .filter(Boolean)
+    .map((p) => {
+      const skill = 0.5 * p.att + 0.5 * p.men;
+      return { player: p, chance: Math.max(0.55, Math.min(0.9, 0.7 + (skill - keeper) * 0.004)) };
+    })
+    .sort((a, b) => b.chance - a.chance)
+    .slice(0, 3);
+}
+
+/** Tire le penalty en attente avec le joueur choisi (ou le meilleur, si personne ne choisit). */
+export function takePenalty(m: MatchState, pm: PlayerMap, playerId?: number): MatchEvent | null {
+  const side = m.pendingPenalty;
+  if (side === null) return null;
+  m.pendingPenalty = null;
+  const takers = penaltyTakers(m, side, pm);
+  const pick = takers.find((x) => x.player.id === playerId) ?? takers[0];
+  if (!pick) return null;
+  const k = name(pm, m.teams[side === 0 ? 1 : 0].on[0]);
+  const p = pick.player.last;
+  return setPiece(m, side, pick.player.id, pick.chance, {
+    kind: 3,
+    goal: `BUT ! ${p} transforme le penalty avec sang-froid.`,
+    saved: `Penalty arrêté ! ${k} repousse la tentative de ${p}.`,
+    missed: `${p} envoie son penalty à côté !`,
+  });
 }
 
 function shotCore(m: MatchState, side: 0 | 1, ratio: number, gkLevel: number, pm: PlayerMap, kind: number): MatchEvent {
@@ -353,7 +444,8 @@ export function forceShot(m: MatchState, side: 0 | 1, kind: 0 | 1 | 2 | 3, pm: P
   const other = side === 0 ? 1 : 0;
   const A = powers(m, side, pm);
   const D = powers(m, other, pm);
-  const ev = shot(m, side, A.att / D.def, D.gk, pm, kind);
+  // Un tir forcé n'attend jamais de décision : il est toujours résolu.
+  const ev = shot(m, side, A.att / D.def, D.gk, pm, kind)!;
   m.events.push(ev);
   return ev;
 }
@@ -394,7 +486,11 @@ export function substitute(m: MatchState, side: 0 | 1, outId: number, inId: numb
   const t = m.teams[side];
   const slot = t.on.indexOf(outId);
   const b = t.bench.indexOf(inId);
-  if (m.finished || t.subs >= MAX_SUBS || slot < 0 || b < 0) return false;
+  if (m.finished || t.subs >= MAX_SUBS || slot < 0 || b < 0 || t.sentOff.includes(outId)) return false;
+  t.hurt = t.hurt.filter((id) => id !== outId);
+  t.hot = t.hot.filter((id) => id !== outId);
+  if (m.flags.injured === outId) delete m.flags.injured;
+  if (m.flags.hot === outId) delete m.flags.hot;
   t.on[slot] = inId;
   t.bench.splice(b, 1);
   t.off.push(outId);
@@ -439,6 +535,7 @@ function aiThink(m: MatchState, side: 0 | 1, pm: PlayerMap): void {
     const slots = slotsOf(t.tactic.formation);
     let worst = -1;
     for (let i = 1; i < t.on.length; i++) {
+      if (t.sentOff.includes(t.on[i])) continue;
       if (worst < 0 || t.energy[t.on[i]] < t.energy[t.on[worst]]) worst = i;
     }
     if (worst < 0) return;
@@ -484,10 +581,109 @@ function shootout(m: MatchState, pm: PlayerMap): void {
   });
 }
 
+// ---------- Cartons et blessures ----------
+
+/** Par minute et par équipe. Cibles : environ 4 cartons par match, un rouge tous les 8 matchs, une blessure tous les 2 matchs. */
+const DISCIPLINE = { yellow: 1.9 / 90, red: 0.0004, injury: 0.27 / 90 };
+const STYLE_FOULS: Record<Style, number> = { pressing: 1.25, possession: 0.85, contre: 0.95 };
+const INJURY_LENGTH = [1, 2, 3, 4, 6];
+const INJURY_ODDS = [40, 30, 18, 8, 4];
+const plural = (n: number, word: string): string => `${n} ${word}${n > 1 ? 's' : ''}`;
+
+/** Le meilleur remplaçant de champ pour un poste donné. */
+function bestBench(t: MatchTeam, slot: Pos, pm: PlayerMap): Player | undefined {
+  let best: Player | undefined;
+  for (const id of t.bench) {
+    const p = pm.get(id);
+    if (!p || (p.pos === 'G') !== (slot === 'G')) continue;
+    if (!best || levelAt(p, slot) > levelAt(best, slot)) best = p;
+  }
+  return best;
+}
+
+/** Le meilleur remplaçant pour un joueur donné, ou rien s'il n'y a plus de changement possible. */
+export function replacementFor(m: MatchState, side: 0 | 1, outId: number, pm: PlayerMap): Player | undefined {
+  const t = m.teams[side];
+  const i = t.on.indexOf(outId);
+  if (i < 0 || t.subs >= MAX_SUBS) return undefined;
+  return bestBench(t, slotsOf(t.tactic.formation)[i], pm);
+}
+
+function sendOff(m: MatchState, side: 0 | 1, id: number, straight: boolean, pm: PlayerMap): void {
+  const t = m.teams[side];
+  t.sentOff.push(id);
+  t.hurt = t.hurt.filter((x) => x !== id);
+  m.reds.push({ playerId: id, straight });
+  m.events.push({
+    minute: m.minute, side, type: 'red', weight: 2, playerId: id,
+    text: straight ? `Carton rouge direct pour ${name(pm, id)} ! ${t.name} à 10.` : `Second carton jaune pour ${name(pm, id)} : expulsé !`,
+  });
+  const other = m.teams[side === 0 ? 1 : 0];
+  if (t.ai && !other.ai) m.flags.oppRed = true;
+}
+
+function incidents(m: MatchState, pm: PlayerMap): void {
+  for (const side of [0, 1] as const) {
+    const t = m.teams[side];
+    const slots = slotsOf(t.tactic.formation);
+    const live = t.on.map((id, i) => ({ id, i })).filter((x) => !t.sentOff.includes(x.id));
+    if (live.length === 0) continue;
+
+    // Cartons : un jaune de temps en temps, un rouge direct plus rarement.
+    const fouls = STYLE_FOULS[t.tactic.style] * (t.tactic.mentality === 'offensif' ? 1.05 : 1);
+    if (rnd(m.rng2) < DISCIPLINE.yellow * fouls) {
+      // Un joueur averti se calme et risque moins un second carton… sauf s'il est sur les nerfs.
+      const caution = (id: number): number => (t.hot.includes(id) ? 8 : t.yellowed.includes(id) ? 0.35 : 1);
+      const w = live.map((x) => (slots[x.i] === 'G' ? 0.2 : slots[x.i] === 'D' ? 3 : slots[x.i] === 'M' ? 2.5 : 1) * caution(x.id));
+      const { id, i } = live[weighted(m.rng2, w)];
+      if (t.yellowed.includes(id)) {
+        sendOff(m, side, id, false, pm);
+      } else {
+        t.yellowed.push(id);
+        m.events.push({ minute: m.minute, side, type: 'yellow', weight: 1, playerId: id, text: `Carton jaune pour ${name(pm, id)}.` });
+        // Un défenseur ou un milieu averti tôt peut s'énerver : l'entraîneur décidera s'il le garde.
+        if (!t.ai && m.minute < 60 && (slots[i] === 'D' || slots[i] === 'M') && rnd(m.rng2) < 0.5) m.flags.hot = id;
+      }
+    } else if (rnd(m.rng2) < DISCIPLINE.red) {
+      const w = live.map((x) => (slots[x.i] === 'D' ? 3 : slots[x.i] === 'M' ? 2 : slots[x.i] === 'A' ? 1 : 0.2));
+      sendOff(m, side, live[weighted(m.rng2, w)].id, true, pm);
+    }
+
+    // Blessures : plus probables pour un joueur fatigué, moins fréquentes et plus courtes avec un bon kiné.
+    if (rnd(m.rng2) < DISCIPLINE.injury * (1 - 0.12 * (t.medical ?? 0))) {
+      const cands = live.filter((x) => !t.hurt.includes(x.id));
+      if (cands.length === 0) continue;
+      const w = cands.map((x) => (x.i === 0 ? 0.3 : 1.5 - (t.energy[x.id] ?? 100) / 100));
+      const { id, i } = cands[weighted(m.rng2, w)];
+      const out = Math.max(1, INJURY_LENGTH[weighted(m.rng2, INJURY_ODDS)] - ((t.medical ?? 0) >= 2 ? 1 : 0));
+      t.hurt.push(id);
+      m.injuries.push({ playerId: id, out });
+      m.events.push({
+        minute: m.minute, side, type: 'injury', weight: 1, playerId: id,
+        text: `${name(pm, id)} se blesse : ${plural(out, 'match')} d'absence.`,
+      });
+      if (t.ai) {
+        const sub = bestBench(t, slots[i], pm);
+        if (sub && t.subs < MAX_SUBS) substitute(m, side, id, sub.id, pm);
+      } else {
+        m.flags.injured = id;
+      }
+    }
+  }
+}
+
+/** Un joueur blessé reste sur le terrain malgré tout : son absence s'allonge. */
+export function playThroughInjury(m: MatchState, playerId: number): void {
+  const inj = m.injuries.find((x) => x.playerId === playerId);
+  if (inj) inj.out += 2;
+}
+
 /** Fait avancer le match d'une minute et renvoie ce qui s'est passé. */
 export function stepMinute(m: MatchState, pm: PlayerMap): MatchEvent[] {
   if (m.finished) return [];
   const before = m.events.length;
+  // Un penalty resté sans décision (match passé en accéléré) est tiré par le meilleur tireur.
+  if (m.pendingPenalty !== null) takePenalty(m, pm);
   m.minute++;
   const min = m.minute;
 
@@ -496,6 +692,18 @@ export function stepMinute(m: MatchState, pm: PlayerMap): MatchEvent[] {
   }
   for (const side of [0, 1] as const) {
     if (m.teams[side].ai) aiThink(m, side, pm);
+  }
+  // Décision prévue : l'adversaire change de style pour contrer celui du joueur.
+  if (m.plan.oppswitch === min) {
+    const human = m.teams.findIndex((t) => !t.ai);
+    const ai = m.teams[human === 0 ? 1 : 0];
+    const counter = human >= 0 ? STYLES.find((st) => BEATS[st] === m.teams[human].tactic.style) : undefined;
+    if (human >= 0 && ai.ai && counter && ai.tactic.style !== counter) {
+      ai.tactic.style = counter;
+      info(m, human === 0 ? 1 : 0, `${ai.name} change de plan et passe en ${STYLE_LABEL[counter]} !`);
+    } else {
+      m.plan.oppswitch = 0;
+    }
   }
 
   const P = [powers(m, 0, pm), powers(m, 1, pm)];
@@ -509,8 +717,12 @@ export function stepMinute(m: MatchState, pm: PlayerMap): MatchEvent[] {
     const sh = side === 0 ? share : 1 - share;
     const ratio = P[side].att / P[other].def;
     const pShot = TUNE.shotRate * 2 * sh * Math.pow(ratio, TUNE.shotExp);
-    if (rnd(m.rng) < pShot) m.events.push(shot(m, side, ratio, P[other].gk, pm));
+    if (rnd(m.rng) < pShot) {
+      const ev = shot(m, side, ratio, P[other].gk, pm);
+      if (ev) m.events.push(ev);
+    }
   }
+  incidents(m, pm);
 
   for (const t of m.teams) {
     for (let i = 0; i < t.on.length; i++) {
@@ -545,6 +757,11 @@ export function resultOf(m: MatchState): MatchResult {
     onTarget: [h.onTarget, a.onTarget],
     possession: m.minute > 0 ? m.poss / m.minute : 0.5,
     pens: m.pens,
+    yellows: m.events
+      .filter((e) => e.type === 'yellow' && !m.reds.some((r) => r.playerId === e.playerId))
+      .map((e) => e.playerId!),
+    reds: [...m.reds],
+    injuries: [...m.injuries],
   };
 }
 

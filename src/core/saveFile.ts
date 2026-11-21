@@ -9,7 +9,7 @@ import { initHooks } from './hooks';
 import type { Game } from './types';
 
 /** Version actuelle de la sauvegarde. À augmenter, avec une étape dans migrate(), dès que Game change. */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 export const SAVE_APP = 'coach-express';
 
 export interface SaveState {
@@ -57,10 +57,17 @@ export function migrate(state: unknown, version: number): unknown {
     // Sauvegarde d'avant la Coupe d'Europe et les objectifs : la direction fixe tout de suite ceux de la saison en cours.
     // La Coupe d'Europe commencera à la saison suivante, si le club finit dans les 2 premiers de Division 1.
     const g = s.game;
-    g.version = 5;
     g.euro = emptyEuro();
     g.euroWins = [];
     g.objectives = g.userClubId >= 0 ? makeObjectives(g) : [];
+  }
+  if (version < 6 && s?.game) {
+    // Sauvegarde d'avant les changements de club : toutes les saisons passées l'ont été avec le club actuel.
+    const g = s.game;
+    g.version = 6;
+    const name = g.userClubId >= 0 ? g.clubs[g.userClubId].name : undefined;
+    for (const h of g.history) h.club ??= name;
+    g.recent ??= [];
   }
   return s;
 }

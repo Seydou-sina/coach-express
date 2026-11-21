@@ -31,27 +31,39 @@ export interface Player {
    * Il disparaît quand le joueur a assez joué sous tes ordres.
    */
   hidden?: number;
+  /** Matchs d'absence restants pour blessure. */
+  out?: number;
+  /** Matchs de suspension restants. */
+  banned?: number;
+  /** Cartons jaunes accumulés : au troisième, un match de suspension. */
+  yellows?: number;
   /** Nombre de matchs pendant lesquels le joueur est « en feu » (niveau +4). */
   fire?: number;
 }
 
 /** Une carte de récompense proposée après un match. Tout ce qu'elle donne est déjà tiré au sort. */
 export interface Reward {
-  kind: 'cash' | 'fire' | 'camp' | 'fans' | 'scout' | 'discount' | 'drill';
+  kind: 'cash' | 'fire' | 'camp' | 'fans' | 'scout' | 'discount' | 'drill' | 'heal' | 'video' | 'amnesty' | 'youthfind' | 'loan' | 'mental';
   title: string;
   text: string;
   amount?: number;
   playerIds?: number[];
   stat?: StatKey;
+  /** Joueur prêté, déjà créé pour que la carte annonce son niveau exact. */
+  player?: Player;
 }
 
 /** Une petite histoire de la vie du club, avec deux réponses possibles. */
 export interface Story {
-  id: 'star' | 'press' | 'friendly' | 'bonus' | 'patron';
+  id:
+    | 'star' | 'press' | 'friendly' | 'bonus' | 'patron' | 'tv' | 'charity' | 'dressing'
+    | 'agent' | 'provoc' | 'rush' | 'rumor' | 'winter';
   title: string;
   text: string;
   a: { label: string; detail: string };
   b: { label: string; detail: string };
+  /** Troisième réponse, pour les grandes décisions (trêve hivernale). */
+  c?: { label: string; detail: string };
   playerId?: number;
   amount?: number;
   cost?: number;
@@ -161,6 +173,8 @@ export interface Fixture {
 
 export interface SeasonSummary {
   season: number;
+  /** Club dirigé cette saison-là (l'entraîneur peut en changer). */
+  club?: string;
   division: number;
   position: number;
   points: number;
@@ -180,7 +194,7 @@ export interface Objective {
 }
 
 export interface Game {
-  version: 5;
+  version: 6;
   seed: number;
   season: number;
   /** Prochaine journée à jouer (0 à 17). 18 = saison terminée. */
@@ -228,4 +242,6 @@ export interface Game {
   euroWins: number[];
   /** Les objectifs de la direction pour la saison en cours. */
   objectives: Objective[];
+  /** Dernières cartes et histoires tirées, pour éviter les répétitions. */
+  recent?: string[];
 }

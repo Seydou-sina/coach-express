@@ -552,3 +552,17 @@ code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-si
 .obj-reward { color: var(--warn); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .euro { border-color: #7cc4ff; background: linear-gradient(160deg, #14304a, var(--panel) 65%); }
 .cup-euro { border-color: #7cc4ff; background: #14304a; }
+
+/* Cartons, blessures, offres d'emploi */
+.feed-item.type-yellow { border-left-color: #facc15; }
+.feed-item.type-red { border-left-color: #ef4444; font-weight: 700; }
+.feed-item.type-injury { border-left-color: #f97316; }
+.chip.is-out { opacity: 0.45; border-style: dotted; }
+.chip.is-hurt { border-color: #f97316; box-shadow: 0 0 0 2px #f9731655; }
+.name-td .tag { margin-left: 4px; padding: 0 6px; font-size: 0.7rem; }
+.jobs { display: grid; gap: 10px; }
+.job { display: grid; gap: 6px; justify-items: start; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.job-head { display: flex; gap: 10px; align-items: center; }
+.job-head .crest { flex: none; }
+.job .kicker { margin: 0; }
+.offers { border-color: #7cc4ff; }

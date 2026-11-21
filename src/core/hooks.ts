@@ -3,12 +3,12 @@
 
 import { CUP_PRIZE, CUP_ROUND_NAMES, CUP_ROUNDS } from './cup';
 import { EURO_PRIZE, EURO_ROUND_NAMES, EURO_ROUNDS } from './euro';
-import { fanFactor, fmtMoney, removePlayer, round1, scale, SQUAD_MIN, ticketIncome, valueOf, wageOf } from './economy';
+import { fanFactor, fmtMoney, makeOneYouth, removePlayer, round1, scale, SQUAD_MAX, SQUAD_MIN, ticketIncome, valueOf, wageOf } from './economy';
 import type { MatchResult } from './match';
-import { hashSeed, makeRng, pick, rnd, shuffle, type Rng } from './rng';
+import { hashSeed, makeRng, pick, rint, rnd, shuffle, type Rng } from './rng';
 import { ovr, stars } from './ratings';
 import type { Game, Player, Pos, Reward, SeasonSummary, StatKey, Story } from './types';
-import { ROUNDS } from './world';
+import { makePlayer, ROUNDS } from './world';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const MAIN_STAT: Record<Pos, StatKey> = { G: 'def', D: 'def', M: 'att', A: 'att' };
@@ -46,6 +46,7 @@ export const BADGES: Badge[] = [
   { id: 'top', title: 'Sur le toit du pays', text: 'Être champion de Division 1.' },
   { id: 'dynasty', title: 'Dynastie', text: 'Être champion de Division 1 trois saisons de suite.' },
   { id: 'board', title: 'Élève modèle', text: 'Atteindre tous les objectifs de la direction en une saison.' },
+  { id: 'move', title: 'Nouveau départ', text: "Prendre les rênes d'un autre club." },
 ];
 
 function unlock(g: Game, id: string, fresh: string[]): void {
@@ -90,54 +91,139 @@ export function initHooks(g: Game): void {
 
 // ---------- Cartes de récompense ----------
 
+/** Mémoire des dernières cartes et histoires, pour qu'elles ne reviennent pas trop vite. */
+const RECENT_SIZE = 8;
+function remember(g: Game, ...keys: string[]): void {
+  g.recent = [...(g.recent ?? []), ...keys].slice(-RECENT_SIZE);
+}
+const isRecent = (g: Game, key: string): boolean => (g.recent ?? []).includes(key);
+
+/** Ajoute un effet au prochain match, en le combinant avec celui qui est peut-être déjà prévu. */
+function addBoost(g: Game, b: { att: number; def: number; ctl: number; label: string }): void {
+  const cur = g.nextBoost;
+  g.nextBoost = cur ? { att: cur.att * b.att, def: cur.def * b.def, ctl: cur.ctl * b.ctl, label: `${cur.label} ; ${b.label}` } : b;
+}
+
+type Maker = { kind: Reward['kind']; make: () => Reward | null };
+
 function makeRewards(g: Game, rng: Rng, won: boolean): Reward[] {
   const S = scale(g);
   const mine = squad(g);
-  const makers: (() => Reward | null)[] = [
-    () => {
-      const amount = Math.round((won ? 5 : 3.5) * S + rnd(rng) * 2 * S);
-      return { kind: 'cash', title: 'Sponsor local', text: `Un commerçant du coin signe un chèque : +${fmtMoney(amount)}.`, amount };
+  const makers: Maker[] = [
+    {
+      kind: 'cash',
+      make: () => {
+        const amount = Math.round((won ? 5 : 3.5) * S + rnd(rng) * 2 * S);
+        return { kind: 'cash', title: 'Sponsor local', text: `Un commerçant du coin signe un chèque : +${fmtMoney(amount)}.`, amount };
+      },
     },
-    () => {
-      const cands = mine.filter((p) => !p.fire && p.pos !== 'G');
-      if (cands.length === 0) return null;
-      const p = pick(rng, cands);
-      return { kind: 'fire', title: 'Joueur en feu', text: `${full(p)} marche sur l'eau : niveau +4 pendant 3 matchs.`, playerIds: [p.id] };
+    {
+      kind: 'fire',
+      make: () => {
+        const cands = mine.filter((p) => !p.fire && p.pos !== 'G' && !p.out);
+        if (cands.length === 0) return null;
+        const p = pick(rng, cands);
+        return { kind: 'fire', title: 'Joueur en feu', text: `${full(p)} marche sur l'eau : niveau +4 pendant 3 matchs.`, playerIds: [p.id] };
+      },
     },
-    () => {
-      const cands = shuffle(rng, mine.filter((p) => ovr(p) < p.pot)).slice(0, 3);
-      if (cands.length === 0) return null;
-      return {
-        kind: 'camp', title: 'Stage de préparation',
-        text: `${cands.map((p) => p.last).join(', ')} : +1 dans leur note principale, pour toujours.`,
-        playerIds: cands.map((p) => p.id),
-      };
+    {
+      kind: 'camp',
+      make: () => {
+        const cands = shuffle(rng, mine.filter((p) => ovr(p) < p.pot)).slice(0, 3);
+        if (cands.length === 0) return null;
+        return {
+          kind: 'camp', title: 'Stage de préparation',
+          text: `${cands.map((p) => p.last).join(', ')} : +1 dans leur note principale, pour toujours.`,
+          playerIds: cands.map((p) => p.id),
+        };
+      },
     },
-    () => ({ kind: 'fans', title: 'Portes ouvertes', text: 'Les supporters viennent voir un entraînement : humeur +8, donc plus de recettes au stade.', amount: 8 }),
-    () => {
-      const cands = [...mine, ...g.youth].filter((p) => p.hidden !== undefined);
-      if (cands.length === 0) return null;
-      const p = pick(rng, cands);
-      return { kind: 'scout', title: 'Rapport du recruteur', text: `Le vrai potentiel de ${full(p)} t'est révélé tout de suite.`, playerIds: [p.id] };
+    {
+      kind: 'fans',
+      make: () => ({ kind: 'fans', title: 'Portes ouvertes', text: 'Les supporters viennent voir un entraînement : humeur +8, donc plus de recettes au stade.', amount: 8 }),
     },
-    () =>
-      g.market.length === 0
-        ? null
-        : { kind: 'discount', title: 'Recruteur malin', text: "−25 % sur tous les joueurs du marché, jusqu'au prochain match." },
-    () => {
-      const cands = mine.filter((p) => p.age <= 28);
-      if (cands.length === 0) return null;
-      const p = pick(rng, cands);
-      const stat = pick(rng, ['att', 'def', 'phy', 'men'] as StatKey[]);
-      return { kind: 'drill', title: 'Travail spécifique', text: `${full(p)} gagne +2 en ${STAT_LABEL[stat]}, pour toujours.`, playerIds: [p.id], stat };
+    {
+      kind: 'scout',
+      make: () => {
+        const cands = [...mine, ...g.youth].filter((p) => p.hidden !== undefined);
+        if (cands.length === 0) return null;
+        const p = pick(rng, cands);
+        return { kind: 'scout', title: 'Rapport du recruteur', text: `Le vrai potentiel de ${full(p)} t'est révélé tout de suite.`, playerIds: [p.id] };
+      },
+    },
+    {
+      kind: 'discount',
+      make: () =>
+        g.market.length === 0 ? null : { kind: 'discount', title: 'Recruteur malin', text: "−25 % sur tous les joueurs du marché, jusqu'au prochain match." },
+    },
+    {
+      kind: 'drill',
+      make: () => {
+        const cands = mine.filter((p) => p.age <= 28);
+        if (cands.length === 0) return null;
+        const p = pick(rng, cands);
+        const stat = pick(rng, ['att', 'def', 'phy', 'men'] as StatKey[]);
+        return { kind: 'drill', title: 'Travail spécifique', text: `${full(p)} gagne +2 en ${STAT_LABEL[stat]}, pour toujours.`, playerIds: [p.id], stat };
+      },
+    },
+    {
+      kind: 'heal',
+      make: () => {
+        const cands = mine.filter((p) => (p.out ?? 0) > 0);
+        if (cands.length === 0) return null;
+        const p = [...cands].sort((a, b) => ovr(b) - ovr(a))[0];
+        return { kind: 'heal', title: 'Soins express', text: `${full(p)} (blessé pour ${p.out} match${(p.out ?? 0) > 1 ? 's' : ''}) revient tout de suite.`, playerIds: [p.id] };
+      },
+    },
+    {
+      kind: 'video',
+      make: () => ({ kind: 'video', title: 'Analyse vidéo', text: "Ton adjoint a décortiqué le prochain adversaire : contrôle du jeu +6 % au prochain match." }),
+    },
+    {
+      kind: 'amnesty',
+      make: () =>
+        mine.some((p) => (p.yellows ?? 0) > 0 || (p.banned ?? 0) > 0)
+          ? { kind: 'amnesty', title: 'Commission clémente', text: 'Tous les cartons jaunes de tes joueurs sont effacés et les suspensions levées.' }
+          : null,
+    },
+    {
+      kind: 'youthfind',
+      make: () =>
+        g.youth.length >= 5
+          ? null
+          : { kind: 'youthfind', title: 'Pépite repérée', text: 'Ton recruteur déniche un jeune de plus : il rejoint le centre de formation, prêt à signer.' },
+    },
+    {
+      kind: 'loan',
+      make: () => {
+        if (mine.length >= SQUAD_MAX) return null;
+        const avg = mine.reduce((s, p) => s + ovr(p), 0) / Math.max(1, mine.length);
+        const pos = pick(rng, ['D', 'M', 'A'] as Pos[]);
+        const p = makePlayer(rng, g.nextPlayerId++, g.userClubId, pos, avg + 3, rint(rng, 22, 27));
+        return { kind: 'loan', title: "Prêt d'un club ami", text: `${full(p)} (${pos === 'D' ? 'défenseur' : pos === 'M' ? 'milieu' : 'attaquant'}, niveau ${ovr(p)}) rejoint l'équipe gratuitement.`, player: p };
+      },
+    },
+    {
+      kind: 'mental',
+      make: () => {
+        const cands = shuffle(rng, mine.filter((p) => p.men < 95)).slice(0, 2);
+        if (cands.length < 2) return null;
+        return { kind: 'mental', title: 'Préparateur mental', text: `${cands.map((p) => p.last).join(' et ')} : +3 en mental, pour toujours.`, playerIds: cands.map((p) => p.id) };
+      },
     },
   ];
+  // Deux passes : d'abord les cartes qui ne sont pas sorties récemment, puis les autres si besoin.
+  const order = shuffle(rng, makers);
   const out: Reward[] = [];
-  for (const make of shuffle(rng, makers)) {
-    const r = make();
-    if (r) out.push(r);
-    if (out.length === 3) break;
+  for (const fresh of [true, false]) {
+    for (const m of order) {
+      if (out.length === 3) break;
+      if (out.some((r) => r.kind === m.kind) || (fresh && isRecent(g, `r:${m.kind}`))) continue;
+      const r = m.make();
+      if (r) out.push(r);
+    }
   }
+  remember(g, ...out.map((r) => `r:${r.kind}`));
   return out;
 }
 
@@ -167,6 +253,27 @@ export function applyReward(g: Game, index: number): boolean {
     case 'drill':
       for (const p of players) if (r.stat) p[r.stat] = Math.min(99, p[r.stat] + 2);
       break;
+    case 'heal':
+      for (const p of players) delete p.out;
+      break;
+    case 'video':
+      addBoost(g, { att: 1, def: 1, ctl: 1.06, label: 'Analyse vidéo : contrôle du jeu +6 %' });
+      break;
+    case 'amnesty':
+      for (const p of squad(g)) {
+        delete p.yellows;
+        delete p.banned;
+      }
+      break;
+    case 'youthfind':
+      g.youth.push(makeOneYouth(g, makeRng(hashSeed(g.seed, g.season, g.round, 1212))));
+      break;
+    case 'loan':
+      if (r.player && squad(g).length < SQUAD_MAX) g.players.push({ ...r.player, clubId: g.userClubId });
+      break;
+    case 'mental':
+      for (const p of players) p.men = Math.min(99, p.men + 3);
+      break;
   }
   g.rewards = null;
   return true;
@@ -174,12 +281,34 @@ export function applyReward(g: Game, index: number): boolean {
 
 // ---------- Petites histoires ----------
 
+/** La trêve hivernale, après la 9e journée : un choix qui marque la seconde moitié de saison. */
+export const WINTER_ROUND = 8;
+
+function winterStory(g: Game): Story {
+  const S = scale(g);
+  const cost = Math.round(8 * S);
+  const amount = Math.round(15 * S);
+  return {
+    id: 'winter', cost, amount,
+    title: 'Trêve hivernale',
+    text: 'La moitié de la saison est passée. Deux semaines sans match : comment les utiliser ?',
+    a: { label: 'Stage au soleil', detail: `−${fmtMoney(cost)}. Tous tes joueurs de 28 ans ou moins gagnent +1 dans leur note principale.` },
+    b: { label: 'Tournoi lucratif', detail: `+${fmtMoney(amount)} et supporters +3. Mais tes joueurs reprendront fatigués : attaque −4 % au premier match.` },
+    c: { label: 'Repos complet', detail: "Tous tes blessés sont guéris, et l'équipe reprend fraîche : contrôle du jeu +5 % au premier match." },
+  };
+}
+
 function makeStory(g: Game, rng: Rng): Story | null {
   const S = scale(g);
   const mine = squad(g);
-  const kinds: Story['id'][] = ['press', 'friendly', 'bonus', 'patron'];
+  const kinds: Story['id'][] = ['press', 'friendly', 'bonus', 'patron', 'tv', 'charity', 'dressing', 'agent'];
   if (mine.length > SQUAD_MIN) kinds.push('star');
-  const id = pick(rng, kinds);
+  if (g.rivalId >= 0) kinds.push('provoc');
+  if (mine.some((p) => (p.out ?? 0) >= 2)) kinds.push('rush');
+  if (mine.length > SQUAD_MIN && mine.some((p) => p.age <= 21)) kinds.push('rumor');
+  const fresh = kinds.filter((k) => !isRecent(g, `s:${k}`));
+  const id = pick(rng, fresh.length > 0 ? fresh : kinds);
+  remember(g, `s:${id}`);
   switch (id) {
     case 'star': {
       const p = [...mine].sort((a, b) => valueOf(b) - valueOf(a))[0];
@@ -221,6 +350,74 @@ function makeStory(g: Game, rng: Rng): Story | null {
         b: { label: 'Refuser', detail: 'Vestiaire déçu : défense −3 % au prochain match.' },
       };
     }
+    case 'tv': {
+      const amount = Math.round(6 * S);
+      return {
+        id, amount,
+        title: 'Les caméras au centre',
+        text: "Une chaîne de télé veut filmer une semaine d'entraînement pour un documentaire.",
+        a: { label: 'Ouvrir les portes', detail: `+${fmtMoney(amount)} et supporters +3. Mais tes joueurs sont distraits : attaque −4 % au prochain match.` },
+        b: { label: 'Travailler à huis clos', detail: 'Semaine studieuse : contrôle du jeu +3 % au prochain match.' },
+      };
+    }
+    case 'charity':
+      return {
+        id,
+        title: 'Match de bienfaisance',
+        text: "Une association locale demande à ton équipe de jouer un match caritatif en milieu de semaine.",
+        a: { label: 'Accepter avec plaisir', detail: 'Supporters +7. Mais un match de plus dans les jambes : attaque −3 % au prochain match.' },
+        b: { label: 'Décliner', detail: 'Supporters −3 : la presse locale te reproche ton manque de cœur.' },
+      };
+    case 'dressing': {
+      const [p, q] = shuffle(rng, mine.filter((x) => x.pos !== 'G')).slice(0, 2);
+      return {
+        id, playerId: p.id,
+        title: 'Clash dans le vestiaire',
+        text: `${full(p)} et ${q ? full(q) : 'un coéquipier'} en sont venus aux mains à l'entraînement.`,
+        a: { label: `Sanctionner ${p.last}`, detail: `${p.last} perd 2 points de mental, mais le groupe apprécie la fermeté : contrôle du jeu +3 % au prochain match.` },
+        b: { label: 'Laisser couler', detail: "L'ambiance reste lourde : contrôle du jeu −4 % au prochain match." },
+      };
+    }
+    case 'agent': {
+      const p = [...mine].sort((a, b) => valueOf(b) - valueOf(a))[Math.min(1, mine.length - 1)];
+      const cost = round1(wageOf(p) * 6);
+      return {
+        id, playerId: p.id, cost,
+        title: "Un agent gourmand",
+        text: `L'agent de ${full(p)} réclame une revalorisation, sinon son joueur « réfléchira à son avenir ».`,
+        a: { label: 'Payer', detail: `−${fmtMoney(cost)}. ${p.last} est rassuré : +2 en mental.` },
+        b: { label: 'Refuser net', detail: `${p.last} boude : défense −3 % au prochain match.` },
+      };
+    }
+    case 'provoc':
+      return {
+        id,
+        title: 'Le rival provoque',
+        text: `Le président de ${g.clubs[g.rivalId].name} se moque de ton club dans la presse.`,
+        a: { label: 'Répondre publiquement', detail: 'Supporters +4, équipe galvanisée : attaque +5 % au prochain match.' },
+        b: { label: 'Rester au-dessus de ça', detail: 'Supporters +1. Aucun autre effet.' },
+      };
+    case 'rush': {
+      const p = [...mine].filter((x) => (x.out ?? 0) >= 2).sort((a, b) => ovr(b) - ovr(a))[0];
+      return {
+        id, playerId: p.id,
+        title: 'Retour précipité ?',
+        text: `${full(p)} (encore ${p.out} matchs d'absence prévus) assure qu'il est prêt à rejouer.`,
+        a: { label: 'Le laisser revenir', detail: 'Il est disponible tout de suite. Risque : 1 fois sur 3, rechute plus longue.' },
+        b: { label: 'Respecter le protocole', detail: 'Il reste à l’infirmerie le temps prévu.' },
+      };
+    }
+    case 'rumor': {
+      const p = [...mine].filter((x) => x.age <= 21).sort((a, b) => valueOf(b) - valueOf(a))[0];
+      const amount = Math.round(valueOf(p) * 1.5);
+      return {
+        id, playerId: p.id, amount,
+        title: 'Un grand club étranger',
+        text: `Un géant européen veut ${full(p)}, ${p.age} ans. Son offre : ${fmtMoney(amount)}, une fois et demie sa valeur.`,
+        a: { label: 'Vendre', detail: `+${fmtMoney(amount)}. Il part tout de suite.` },
+        b: { label: 'Le garder', detail: 'Il veut prouver que tu as eu raison : il joue en feu (niveau +4) pendant 2 matchs.' },
+      };
+    }
     default: {
       const amount = Math.round(12 * S);
       return {
@@ -234,13 +431,13 @@ function makeStory(g: Game, rng: Rng): Story | null {
   }
 }
 
-export function answerStory(g: Game, choice: 'a' | 'b'): boolean {
+export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
   const s = g.story;
   if (!s) return false;
   const yes = choice === 'a';
+  const p = s.playerId !== undefined ? g.players.find((x) => x.id === s.playerId && x.clubId === g.userClubId) : undefined;
   switch (s.id) {
-    case 'star': {
-      const p = g.players.find((x) => x.id === s.playerId);
+    case 'star':
       if (!p) break;
       if (yes) {
         g.cash = round1(g.cash - (s.cost ?? 0));
@@ -251,30 +448,93 @@ export function answerStory(g: Game, choice: 'a' | 'b'): boolean {
         removePlayer(g, p.id);
       }
       break;
-    }
     case 'press':
       if (yes) {
         g.fans = clampFans(g.fans + 6);
-        g.nextBoost = { att: 1, def: 0.95, ctl: 1, label: 'Adversaire remonté : défense −5 %' };
+        addBoost(g, { att: 1, def: 0.95, ctl: 1, label: 'Adversaire remonté : défense −5 %' });
       } else g.fans = clampFans(g.fans - 2);
       break;
     case 'friendly':
       if (yes) {
         g.cash = round1(g.cash + (s.amount ?? 0));
-        g.nextBoost = { att: 0.95, def: 1, ctl: 1, label: 'Joueurs fatigués : attaque −5 %' };
-      } else g.nextBoost = { att: 1, def: 1, ctl: 1.04, label: 'Joueurs frais : contrôle du jeu +4 %' };
+        addBoost(g, { att: 0.95, def: 1, ctl: 1, label: 'Joueurs fatigués : attaque −5 %' });
+      } else addBoost(g, { att: 1, def: 1, ctl: 1.04, label: 'Joueurs frais : contrôle du jeu +4 %' });
       break;
     case 'bonus':
       if (yes) {
         g.cash = round1(g.cash - (s.cost ?? 0));
-        g.nextBoost = { att: 1.06, def: 1, ctl: 1, label: 'Équipe motivée : attaque +6 %' };
-      } else g.nextBoost = { att: 1, def: 0.97, ctl: 1, label: 'Vestiaire déçu : défense −3 %' };
+        addBoost(g, { att: 1.06, def: 1, ctl: 1, label: 'Équipe motivée : attaque +6 %' });
+      } else addBoost(g, { att: 1, def: 0.97, ctl: 1, label: 'Vestiaire déçu : défense −3 %' });
       break;
     case 'patron':
       if (yes) {
         g.cash = round1(g.cash + (s.amount ?? 0));
         g.fans = clampFans(g.fans - 10);
       } else g.fans = clampFans(g.fans + 5);
+      break;
+    case 'tv':
+      if (yes) {
+        g.cash = round1(g.cash + (s.amount ?? 0));
+        g.fans = clampFans(g.fans + 3);
+        addBoost(g, { att: 0.96, def: 1, ctl: 1, label: 'Joueurs distraits : attaque −4 %' });
+      } else addBoost(g, { att: 1, def: 1, ctl: 1.03, label: 'Semaine studieuse : contrôle du jeu +3 %' });
+      break;
+    case 'charity':
+      if (yes) {
+        g.fans = clampFans(g.fans + 7);
+        addBoost(g, { att: 0.97, def: 1, ctl: 1, label: 'Un match de plus dans les jambes : attaque −3 %' });
+      } else g.fans = clampFans(g.fans - 3);
+      break;
+    case 'dressing':
+      if (yes) {
+        if (p) p.men = Math.max(1, p.men - 2);
+        addBoost(g, { att: 1, def: 1, ctl: 1.03, label: 'Groupe ressoudé : contrôle du jeu +3 %' });
+      } else addBoost(g, { att: 1, def: 1, ctl: 0.96, label: 'Ambiance lourde : contrôle du jeu −4 %' });
+      break;
+    case 'agent':
+      if (yes) {
+        g.cash = round1(g.cash - (s.cost ?? 0));
+        if (p) p.men = Math.min(99, p.men + 2);
+      } else addBoost(g, { att: 1, def: 0.97, ctl: 1, label: 'Un cadre boude : défense −3 %' });
+      break;
+    case 'provoc':
+      if (yes) {
+        g.fans = clampFans(g.fans + 4);
+        addBoost(g, { att: 1.05, def: 1, ctl: 1, label: 'Équipe galvanisée : attaque +5 %' });
+      } else g.fans = clampFans(g.fans + 1);
+      break;
+    case 'rush':
+      if (yes && p) {
+        const relapse = rnd(makeRng(hashSeed(g.seed, g.season, g.round, 7777))) < 1 / 3;
+        if (relapse) {
+          p.out = (p.out ?? 0) + 2;
+          g.notice = `${full(p)} rechute à l'entraînement : ${p.out} matchs d'absence.`;
+        } else {
+          delete p.out;
+          g.notice = `${full(p)} est de retour, et il a l'air en forme !`;
+        }
+      }
+      break;
+    case 'rumor':
+      if (!p) break;
+      if (yes) {
+        g.cash = round1(g.cash + (s.amount ?? 0));
+        g.notice = `${full(p)} rejoint un géant européen pour ${fmtMoney(s.amount ?? 0)}.`;
+        removePlayer(g, p.id);
+      } else p.fire = 2;
+      break;
+    case 'winter':
+      if (choice === 'a') {
+        g.cash = round1(g.cash - (s.cost ?? 0));
+        for (const x of squad(g)) if (x.age <= 28) x[MAIN_STAT[x.pos]] = Math.min(99, x[MAIN_STAT[x.pos]] + 1);
+      } else if (choice === 'b') {
+        g.cash = round1(g.cash + (s.amount ?? 0));
+        g.fans = clampFans(g.fans + 3);
+        addBoost(g, { att: 0.96, def: 1, ctl: 1, label: 'Reprise fatiguée : attaque −4 %' });
+      } else {
+        for (const x of squad(g)) delete x.out;
+        addBoost(g, { att: 1, def: 1, ctl: 1.05, label: 'Équipe reposée : contrôle du jeu +5 %' });
+      }
       break;
   }
   g.story = null;
@@ -412,7 +672,8 @@ export function hooksAfterRound(
   const last = !cup && g.round >= ROUNDS - 1;
   g.nextBoost = null;
   g.rewards = last ? null : makeRewards(g, rng, cup ? cup.qualified : mine > theirs);
-  if (!cup) g.story = !last && rnd(rng) < 0.28 ? makeStory(g, rng) : null;
+  // La trêve hivernale après la 9e journée ; sinon, une histoire environ une journée sur trois.
+  if (!cup) g.story = last ? null : g.round === WINTER_ROUND ? winterStory(g) : rnd(rng) < 0.33 ? makeStory(g, rng) : null;
 }
 
 /** Les trophées qui dépendent de l'état du club, pas d'un match. */
@@ -435,7 +696,7 @@ export function refreshBadges(g: Game): void {
 export function hooksSeasonEnd(
   g: Game,
   summary: SeasonSummary,
-  extra: { qualified: boolean; objectivesMet: number; objectivesTotal: number } = { qualified: false, objectivesMet: 0, objectivesTotal: 0 },
+  extra: { qualified: boolean; objectivesMet: number; objectivesTotal: number; switched?: boolean } = { qualified: false, objectivesMet: 0, objectivesTotal: 0 },
 ): void {
   if (g.userClubId < 0) return;
   const fresh: string[] = [];
@@ -446,7 +707,9 @@ export function hooksSeasonEnd(
     unlock(g, 'dynasty', fresh);
   }
   const division = g.clubs[g.userClubId].division;
-  if (division < summary.division) unlock(g, 'promo', fresh);
+  // Changer de club n'est pas une montée : le trophée « Montée » se gagne sur le terrain.
+  if (!extra.switched && division < summary.division) unlock(g, 'promo', fresh);
+  if (extra.switched) unlock(g, 'move', fresh);
   if (summary.outcome === 'champion') unlock(g, 'champion', fresh);
   if (division === 0) unlock(g, 'elite', fresh);
   if (summary.outcome === 'champion' && summary.division === 0) unlock(g, 'top', fresh);

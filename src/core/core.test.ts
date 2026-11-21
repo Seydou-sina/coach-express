@@ -8,9 +8,14 @@ import { CUP_AT, CUP_PRIZE, CUP_ROUNDS, cupDue, cupStatus, tieWinner, userCupTie
 import { readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './saveFile';
 import { EURO_AT, EURO_ROUNDS, FOREIGN, drawEuro, euroDue, euroReached, inEuro } from './euro';
 import { makeObjectives, objectiveStatus } from './objectives';
+import { jobOffers } from './jobs';
+import { applyChoice as answerMoment, MAX_MOMENTS, nextMoment as momentNow } from './moments';
+import { penaltyTakers, takePenalty } from './match';
+import { available } from './ratings';
+import { WINTER_ROUND } from './hooks';
 import { clubLevel, completeEuroRound, topClubsRecruit } from './game';
 import { completeCupRound, nextUserMatch, completeRound, createUserMatch, endSeason, form, playerMap, squadOf, standings, startCareer, teamInit, validLineup } from './game';
-import { createMatch, MAX_SUBS, powers, simulate, stepMinute, substitute } from './match';
+import { createMatch, MAX_SUBS, powers, resultOf, simulate, stepMinute, substitute } from './match';
 import { applyChoice, LATE_MINUTE, nextMoment } from './moments';
 import { makeRng, rnd } from './rng';
 import { autoLineup, FIRE_BONUS, FORMATION_IDS, levelAt, ovr, slotsOf } from './ratings';
@@ -147,9 +152,17 @@ describe('décisions en plein match', () => {
     }
     throw new Error('aucun coup franc trouvé');
   })();
-  const make = () => createMatch(withFk, teamInit(g, 30, false), teamInit(g, 31, true));
+  // Ces tests fixent les décisions prévues, et effacent les situations nées sur le terrain (carton, blessure, penalty)
+  // qui passeraient sinon en priorité.
+  const make = () => {
+    const m = createMatch(withFk, teamInit(g, 30, false), teamInit(g, 31, true));
+    m.plan = { half: 45, late: 68, oppswitch: 0, lastcorner: 87 };
+    return m;
+  };
   const runTo = (m: ReturnType<typeof make>, minute: number) => {
     while (m.minute < minute) stepMinute(m, pm);
+    m.flags = {};
+    m.pendingPenalty = null;
   };
 
   it('propose la causerie à la mi-temps, une seule fois, et jamais à l’ordinateur', () => {
@@ -211,6 +224,9 @@ describe('décisions en plein match', () => {
     expect(nextMoment(m, 0, pm)!.choices[0].id).toBe('allin');
     m.teams[0].goals = 2;
     expect(nextMoment(m, 0, pm)!.choices[0].id).toBe('lock');
+    // Avec deux buts d'avance, la décision devient « match en main ».
+    m.teams[1].goals = 0;
+    expect(nextMoment(m, 0, pm)!.id).toBe('momentum');
   });
 
   it('reste reproductible : mêmes décisions, même match', () => {
@@ -833,5 +849,181 @@ describe('fin de partie : Coupe d’Europe, objectifs, riposte des grands clubs'
     expect(back.game.objectives.length).toBeGreaterThanOrEqual(3);
     completeRound(back.game);
     expect(back.game.round).toBe(2);
+    // Les saisons passées reçoivent le nom du club (une seule équipe avant les changements de club).
+    const withHistory = structuredClone(old) as Record<string, unknown>;
+    withHistory.history = [{ season: 1, division: 3, position: 2, points: 30, outcome: 'promu' }];
+    const migrated = readSaveFile(JSON.stringify({ state: { game: withHistory }, version: 4 }));
+    expect(migrated.game.history[0].club).toBe(migrated.game.clubs[34].name);
+    expect(migrated.game.version).toBe(6);
+  });
+});
+
+describe('variété : cartons, blessures, décisions, cartes, saisons', () => {
+  /** Joue un match du joueur jusqu'au bout en prenant toujours le premier choix proposé. */
+  const playAuto = (g: ReturnType<typeof createWorld>) => {
+    const um = createUserMatch(g)!;
+    const seen: string[] = [];
+    while (!um.match.finished) {
+      stepMinute(um.match, um.pm);
+      let mo = momentNow(um.match, um.uf.side, um.pm);
+      while (mo) {
+        seen.push(mo.id);
+        answerMoment(um.match, um.uf.side, mo.id, mo.choices[0].id, um.pm);
+        mo = momentNow(um.match, um.uf.side, um.pm);
+      }
+    }
+    return { um, seen };
+  };
+
+  it('distribue environ 4 cartons et une blessure tous les deux matchs, de façon reproductible', () => {
+    const g = createWorld(71);
+    const pm = playerMap(g);
+    let cards = 0, reds = 0, injuries = 0;
+    const n = 300;
+    for (let i = 0; i < n; i++) {
+      const r = simulate(createMatch(1000 + i, teamInit(g, 30 + (i % 5), true), teamInit(g, 35 + (i % 5), true)), pm);
+      cards += (r.yellows?.length ?? 0) + (r.reds?.length ?? 0);
+      reds += r.reds?.length ?? 0;
+      injuries += r.injuries?.length ?? 0;
+    }
+    expect(cards / n).toBeGreaterThan(3);
+    expect(cards / n).toBeLessThan(5);
+    expect(reds / n).toBeLessThan(0.35);
+    expect(injuries / n).toBeGreaterThan(0.3);
+    expect(injuries / n).toBeLessThan(0.9);
+    const again = simulate(createMatch(1000, teamInit(g, 30, true), teamInit(g, 35, true)), pm);
+    const first = simulate(createMatch(1000, teamInit(g, 30, true), teamInit(g, 35, true)), pm);
+    expect(again).toEqual(first);
+  });
+
+  it('suspend un joueur après 3 jaunes, et ne l’aligne pas tant qu’il est suspendu ou blessé', () => {
+    const g = createWorld(72);
+    startCareer(g, 36);
+    const [a, b] = squadOf(g, 36).filter((p) => p.pos !== 'G');
+    a.banned = 1;
+    b.out = 2;
+    for (const clubId of [36, 30]) {
+      const ti = teamInit(g, clubId, clubId !== 36);
+      for (const id of [...ti.on, ...ti.bench]) expect(available(g.players.find((p) => p.id === id)!)).toBe(true);
+    }
+    // La composition choisie est réparée : le blessé est remplacé à son poste.
+    g.clubs[36].lineup = [...validLineup(g, g.clubs[36])];
+    g.clubs[36].lineup[1] = b.id;
+    expect(validLineup(g, g.clubs[36])).not.toContain(b.id);
+    completeRound(g);
+    expect(a.banned).toBeUndefined();
+    expect(b.out).toBe(1);
+    // Trois jaunes : un match de suspension.
+    const c = squadOf(g, 36).find((p) => p.pos === 'D' && !p.banned && !p.out)!;
+    c.yellows = 2;
+    const um = createUserMatch(g)!;
+    const r = simulate(um.match, um.pm);
+    r.yellows = [...(r.yellows ?? []), c.id];
+    completeRound(g, { div: um.uf.div, idx: um.uf.idx, result: r });
+    expect(c.banned).toBe(1);
+    expect(c.yellows).toBe(0);
+    expect(g.notice).toMatch(/suspendu/);
+  });
+
+  it('laisse le joueur choisir son tireur de penalty, et le tire tout seul en accéléré', () => {
+    const g = createWorld(73);
+    startCareer(g, 36);
+    const um = createUserMatch(g)!;
+    const m = um.match;
+    stepMinute(m, um.pm);
+    m.pendingPenalty = um.uf.side;
+    const mo = momentNow(m, um.uf.side, um.pm)!;
+    expect(mo.id).toBe('penalty');
+    const takers = penaltyTakers(m, um.uf.side, um.pm);
+    expect(mo.choices).toHaveLength(takers.length);
+    const shots = m.teams[um.uf.side].shots;
+    answerMoment(m, um.uf.side, 'penalty', mo.choices[2].id, um.pm);
+    expect(m.pendingPenalty).toBeNull();
+    expect(m.teams[um.uf.side].shots).toBe(shots + 1);
+    expect(m.events[m.events.length - 1].playerId).toBe(takers[2].player.id);
+    // Sans décision, le penalty est tiré à la minute suivante par le meilleur tireur.
+    m.pendingPenalty = um.uf.side;
+    stepMinute(m, um.pm);
+    expect(m.pendingPenalty).toBeNull();
+    expect(takePenalty(m, um.pm)).toBeNull();
+  });
+
+  it('varie les décisions d’un match à l’autre, sans jamais dépasser 3 par match', () => {
+    const g = createWorld(74);
+    startCareer(g, 36);
+    const kinds = new Set<string>();
+    const perMatch: number[] = [];
+    for (let i = 0; i < 18; i++) {
+      const { um, seen } = playAuto(g);
+      seen.forEach((id) => kinds.add(id));
+      perMatch.push(seen.length);
+      expect(seen.length).toBeLessThanOrEqual(MAX_MOMENTS);
+      completeRound(g, { div: um.uf.div, idx: um.uf.idx, result: resultOf(um.match) });
+      g.rewards = null;
+      g.story = null;
+    }
+    expect(kinds.size).toBeGreaterThanOrEqual(6);
+    // Pas toujours le même nombre de décisions.
+    expect(new Set(perMatch).size).toBeGreaterThan(1);
+  });
+
+  it('ne repropose pas les mêmes cartes d’un match à l’autre, et déclenche la trêve hivernale', () => {
+    const g = createWorld(75);
+    startCareer(g, 36);
+    let previous: string[] = [];
+    let repeats = 0;
+    let winter = false;
+    while (g.round < ROUNDS) {
+      const round = g.round;
+      completeRound(g);
+      const kinds = (g.rewards ?? []).map((r) => r.kind);
+      repeats += kinds.filter((k) => previous.includes(k)).length;
+      previous = kinds;
+      if (round === WINTER_ROUND) {
+        expect(g.story?.id).toBe('winter');
+        expect(g.story?.c).toBeTruthy();
+        winter = true;
+        answerStory(g, 'c');
+        expect(squadOf(g, 36).every((p) => !p.out)).toBe(true);
+      }
+      if (g.rewards) applyReward(g, 0);
+      if (g.story) answerStory(g, 'b');
+    }
+    expect(winter).toBe(true);
+    expect(repeats).toBe(0);
+  });
+
+  it('propose de changer de club en fin de saison, et garde la carrière de l’entraîneur', () => {
+    const g = createWorld(76);
+    const me = g.clubs.find((c) => c.division === 2)!.id;
+    startCareer(g, me);
+    for (const p of squadOf(g, me)) {
+      p.att += 12;
+      p.def += 12;
+      p.phy += 12;
+      p.men += 12;
+    }
+    while (g.round < ROUNDS) completeRound(g);
+    const offers = jobOffers(g);
+    expect(offers.length).toBeGreaterThanOrEqual(1);
+    const target = offers[0];
+    expect(target.clubId).not.toBe(me);
+    const badges = g.badges.length;
+    endSeason(g, { newClubId: target.clubId });
+    expect(g.userClubId).toBe(target.clubId);
+    expect(g.clubs[g.userClubId].division).toBe(target.nextDivision);
+    expect(g.badges).toContain('move');
+    expect(g.badges.length).toBeGreaterThan(badges);
+    expect(g.history).toHaveLength(1);
+    expect(g.history[0].club).toBe(g.clubs[me].name);
+    expect(g.legends).toEqual([]);
+    expect(g.rivalId).not.toBe(g.userClubId);
+    expect(g.notice).toMatch(/prends les rênes/);
+    expect(g.objectives.length).toBeGreaterThanOrEqual(3);
+    // Une offre qui n'existe pas est ignorée.
+    while (g.round < ROUNDS) completeRound(g);
+    const before = g.userClubId;
+    endSeason(g, { newClubId: 9999 });
+    expect(g.userClubId).toBe(before);
   });
 });

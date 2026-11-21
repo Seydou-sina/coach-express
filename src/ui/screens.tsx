@@ -8,6 +8,7 @@ import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
 import { Crest, FormDots, ordinal, shortName, StyleDuel, TacticControls } from './bits';
 import { EURO_ROUND_NAMES, EURO_SPOTS } from '../core/euro';
+import { jobOffers } from '../core/jobs';
 import { CupCard, EuroCard, FansMeter, MatchHype, ObjectivesCard, RewardCard, StoryCard } from './hooksUi';
 import { LineupBoard } from './LineupBoard';
 import { OfferCard, Potential, ReportCard } from './manage';
@@ -336,6 +337,9 @@ export function SquadScreen() {
                   </td>
                   <td className="name-td">
                     {shortName(p)} {p.fire ? <span className="tag tag-fire">en feu</span> : null}
+                    {(p.out ?? 0) > 0 && <span className="tag tag-bad">blessé · {p.out} m.</span>}
+                    {(p.banned ?? 0) > 0 && <span className="tag tag-bad">suspendu</span>}
+                    {(p.yellows ?? 0) === 2 && !p.banned && <span className="tag tag-mid" title="Au prochain carton jaune, un match de suspension">2 jaunes</span>}
                     {!onSet.has(p.id) && <span className="muted"> · remp.</span>}
                   </td>
                   <td className="num">{p.age}</td>
@@ -427,6 +431,13 @@ export function SeasonEnd() {
   const div = game.clubs[game.userClubId].division;
   const best = squadOf(game, game.userClubId).sort((a, b) => b.goals - a.goals)[0];
   const goesUp = out.outcome === 'promu' || (out.outcome === 'champion' && div > 0);
+  const offers = jobOffers(game);
+  const accept = (clubId: number): void => {
+    const club = game.clubs[clubId];
+    if (window.confirm(`Quitter ${game.clubs[game.userClubId].name} pour prendre les rênes de ${club.name} ? Ta caisse, tes installations, ton staff et ton effectif resteront ici ; tes trophées te suivent.`)) {
+      nextSeason(clubId);
+    }
+  };
 
   return (
     <div className="shell">
@@ -453,8 +464,8 @@ export function SeasonEnd() {
             Meilleur buteur du club : <strong>{best.first} {best.last}</strong> ({best.goals} buts).
           </p>
         )}
-        <button type="button" className="btn btn-primary btn-big" onClick={nextSeason}>
-          Lancer la saison {game.season + 1}
+        <button type="button" className="btn btn-primary btn-big" onClick={() => nextSeason()}>
+          {offers.length > 0 ? `Rester et lancer la saison ${game.season + 1}` : `Lancer la saison ${game.season + 1}`}
         </button>
       </section>
       <ObjectivesCard title="Bilan des objectifs" />
@@ -465,6 +476,32 @@ export function SeasonEnd() {
         <Standings game={game} div={div} />
         <Legend div={div} />
       </section>
+      {offers.length > 0 && (
+        <section className="card offers">
+          <h2>Propositions d'emploi</h2>
+          <ul className="jobs">
+            {offers.map((o) => (
+              <li key={o.clubId} className="job">
+                <div className="job-head">
+                  <Crest club={game.clubs[o.clubId]} size={28} />
+                  <div>
+                    <p className="kicker">{o.title}</p>
+                    <strong>{game.clubs[o.clubId].name}</strong>
+                    <span className="muted small">
+                      {' '}
+                      · {DIV_NAMES[o.nextDivision]} la saison prochaine · onze de niveau {Math.round(o.level)}
+                    </span>
+                  </div>
+                </div>
+                <p className="muted small">{o.text}</p>
+                <button type="button" className="btn btn-small" onClick={() => accept(o.clubId)}>
+                  Accepter l'offre de {game.clubs[o.clubId].short}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       </div>
     </div>
     </main>
