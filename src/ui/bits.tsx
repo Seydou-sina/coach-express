@@ -122,3 +122,26 @@ export function TacticControls({ value, onChange, row }: { value: Tactic; onChan
     </div>
   );
 }
+
+/** Sigle d'un club, à ses couleurs : sert à dire à quelle équipe revient une action du match. */
+export function TeamTag({ club, mine }: { club: Club; mine?: boolean }) {
+  const [c1, c2] = club.colors;
+  return (
+    <span
+      className={mine ? 'team-tag is-mine' : 'team-tag'}
+      style={{ background: c1, color: c2, borderColor: c2 }}
+      title={mine ? `${club.name} (ton équipe)` : club.name}
+      aria-label={mine ? `${club.name}, ton équipe :` : `${club.name} :`}
+    >
+      {club.short}
+    </span>
+  );
+}
+
+/** Petit pictogramme pour les cartons et les blessures. */
+export function EventIcon({ type }: { type: string }) {
+  if (type === 'yellow') return <span className="ev-icon card-yellow" role="img" aria-label="Carton jaune" />;
+  if (type === 'red') return <span className="ev-icon card-red" role="img" aria-label="Carton rouge" />;
+  if (type === 'injury') return <span className="ev-icon ev-injury" role="img" aria-label="Blessure">✚</span>;
+  return null;
+}

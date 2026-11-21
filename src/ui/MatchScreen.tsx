@@ -10,7 +10,7 @@ import { applyChoice, nextMoment } from '../core/moments';
 import { STYLE_LABEL } from '../core/ratings';
 import type { Game, Tactic } from '../core/types';
 import { useStore } from '../store';
-import { Crest, StyleDuel, TacticControls } from './bits';
+import { Crest, EventIcon, StyleDuel, TacticControls, TeamTag } from './bits';
 import { LineupBoard } from './LineupBoard';
 import { Pitch2D, type Scene } from './Pitch2D';
 import { sfx } from './sfx';
@@ -264,7 +264,15 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
         </div>
         {!tacticOpen && (
           <p className="live-line" aria-live="polite">
-            {shown[0] ? `${shown[0].minute}' — ${shown[0].text}` : "Les deux équipes sont prêtes. Donne le coup d'envoi."}
+            {shown[0] ? (
+              <>
+                {shown[0].minute}' —{' '}
+                {shown[0].side !== -1 && <TeamTag club={clubs[shown[0].side]} mine={shown[0].side === me} />} <EventIcon type={shown[0].type} />
+                {shown[0].text}
+              </>
+            ) : (
+              "Les deux équipes sont prêtes. Donne le coup d'envoi."
+            )}
           </p>
         )}
         {tacticOpen && (
@@ -371,7 +379,12 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
               {shown.map((e, i) => (
                 <li key={shown.length - i} className={`feed-item type-${e.type}${e.side === me ? ' is-mine' : ''}${e.weight === 2 ? ' is-big' : ''}`}>
                   <span className="feed-min">{e.minute}'</span>
-                  <span>{e.text}</span>
+                  {/* Le sigle du club dit à qui revient l'action : la couleur seule ne suffit pas. */}
+                  {e.side === -1 ? <span aria-hidden="true" /> : <TeamTag club={clubs[e.side]} mine={e.side === me} />}
+                  <span>
+                    <EventIcon type={e.type} />
+                    {e.text}
+                  </span>
                 </li>
               ))}
             </ol>
