@@ -41,7 +41,8 @@ import { borrowListing, debtPayments, endLoans, exerciseOption, isWindowOpen, le
 import { seasonOutcome } from './game';
 import { ABROAD, budgets, cashOf, FREE, freeBonus, freeWage, logMove, mercatoAfterRound, SELL_ON_DISCOUNT, SELL_ON_PCT, sellOnPlayers, signFree, spendable } from './mercato';
 import { askValue, BENCH_FACTOR, isKeyPlayer, KEY_PREMIUM, offerValue, proposeSwap, SURPLUS_SHARE, SWAP_MARGIN, swapTargets, swapTerms, wouldPlay } from './swaps';
-import { QUICK_DECAY, quickSaleBuyer, quickSalesDone, sellOnAmount } from './economy';
+import { marketWage, QUICK_DECAY, quickSaleBuyer, quickSalesDone, sellOnAmount } from './economy';
+import { aiContractsSeasonEnd, aiSeasonFinances, aiWageBill, statureOf } from './rivals';
 import { canRetrain, developmentAfterRound, levelIfRetrained, retrainRounds, setFocus, startRetrain, stopRetrain } from './development';
 import { COUNTRIES, knowledgeOf, maxMissions, missionCost, scoutPlayer, signFind, startMission } from './scout';
 
@@ -1340,8 +1341,8 @@ describe('les contrats', () => {
     const before = wageOf(p);
     p.att += 10;
     expect(wageOf(p)).toBe(before);
-    // Les autres clubs n'ont pas de contrats.
-    expect(squadOf(g, 0).every((x) => x.contract === undefined)).toBe(true);
+    // Les clubs rivaux aussi ont des contrats, au salaire du marché.
+    expect(squadOf(g, 0).every((x) => (x.contract ?? 0) >= 1 && x.wage === marketWage(x))).toBe(true);
   });
 
   it('fait payer plus cher une pépite et un remplaçant qui veut jouer', () => {
@@ -2273,5 +2274,103 @@ describe('les échanges et le pourcentage à la revente', () => {
     const p = { ...squadOf(g, 33)[8], sellOn: { clubId: 33, pct: SELL_ON_PCT }, clubId: 40 };
     logMove(g, p, 40, FREE, 0);
     expect(p.sellOn).toBeUndefined();
+  });
+});
+
+describe('les salaires et contrats des clubs rivaux', () => {
+  const club = () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    return g;
+  };
+  const rival = (g: ReturnType<typeof club>) => g.clubs.find((c) => c.id !== 33 && c.division === 1)!;
+
+  it('donne une taille à chaque club rival, entre 0,75 et 1,3', () => {
+    const g = club();
+    for (const c of g.clubs.filter((x) => x.id !== 33 && x.division < DIVISIONS)) {
+      expect(c.stature).toBeGreaterThanOrEqual(0.75);
+      expect(c.stature).toBeLessThanOrEqual(1.3);
+      expect(statureOf(g, c)).toBe(c.stature);
+    }
+  });
+
+  it('fait payer les salaires, sauf ceux des stars payées par des investisseurs', () => {
+    const g = club();
+    const c = rival(g);
+    const squad = squadOf(g, c.id);
+    const bill = aiWageBill(g, c.id);
+    expect(bill).toBeCloseTo(squad.reduce((s, p) => s + p.wage!, 0), 1);
+    squad[0].investor = true;
+    expect(aiWageBill(g, c.id)).toBeCloseTo(bill - squad[0].wage!, 1);
+  });
+
+  it('retire de la caisse les salaires de la saison : un club qui paie plus finit plus pauvre', () => {
+    const a = club();
+    const b = structuredClone(a);
+    const c = rival(b);
+    const extra = 10;
+    squadOf(b, c.id)[0].wage! += extra;
+    const places = new Map<number, { division: number; position: number }>();
+    a.clubs.forEach((x) => places.set(x.id, { division: x.division, position: 5 }));
+    aiSeasonFinances(a, places, makeRng(1));
+    aiSeasonFinances(b, places, makeRng(1));
+    // La masse salariale moyenne de la division monte un peu, donc ses recettes aussi : la perte est un peu moindre.
+    const loss = a.clubs[c.id].cash! - b.clubs[c.id].cash!;
+    expect(loss).toBeGreaterThan(extra * ROUNDS * 0.8);
+    expect(loss).toBeLessThanOrEqual(extra * ROUNDS + 1);
+  });
+
+  it('prolonge les joueurs utiles, laisse partir les vieux, et garde 18 joueurs', () => {
+    const g = club();
+    const c = rival(g);
+    const squad = squadOf(g, c.id).sort((x, y) => ovr(y) - ovr(x));
+    const size = squad.length;
+    const useful = squad[5];
+    useful.contract = 1;
+    useful.age = 25;
+    const old = squad[8];
+    old.contract = 1;
+    old.age = 34;
+    const later = squad[10];
+    later.contract = 3;
+    const freed = aiContractsSeasonEnd(g, makeRng(7));
+    expect(freed.map((p) => p.id)).toContain(old.id);
+    expect(g.free.some((a) => a.player.id === old.id) || freed.some((p) => p.id === old.id)).toBe(true);
+    expect(squadOf(g, c.id)).toHaveLength(size);
+    expect(g.players.find((p) => p.id === later.id)!.contract).toBe(2);
+    const kept = g.players.find((p) => p.id === useful.id);
+    // Un bon joueur refuse parfois de prolonger : sinon il signe 2 à 4 saisons au salaire du marché.
+    if (kept) {
+      expect(kept.contract).toBeGreaterThanOrEqual(2);
+      expect(kept.wage).toBe(marketWage(kept));
+    }
+  });
+
+  it('fait avancer les contrats des clubs rivaux à chaque fin de saison', () => {
+    const g = club();
+    const c = rival(g);
+    const p = squadOf(g, c.id).find((x) => (x.contract ?? 0) >= 3)!;
+    const before = p.contract!;
+    for (let r = 0; r < ROUNDS; r++) completeRound(g);
+    endSeason(g);
+    const after = g.players.find((x) => x.id === p.id);
+    if (after && after.clubId === c.id) expect(after.contract).toBe(before - 1);
+  });
+});
+
+describe('sauvegarde : salaires des clubs rivaux', () => {
+  it("donne contrats et taille aux clubs rivaux d'une sauvegarde plus ancienne", () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    for (const p of g.players) if (p.clubId !== 33) {
+      delete p.contract;
+      delete p.wage;
+    }
+    for (const c of g.clubs) delete c.stature;
+    const back = readSaveFile(JSON.stringify({ state: { game: g }, version: 11 }));
+    const rival = back.game.clubs.find((c) => c.id !== 33 && c.division < DIVISIONS)!;
+    expect(rival.stature).toBeGreaterThan(0);
+    expect(back.game.players.filter((p) => p.clubId === rival.id).every((p) => (p.contract ?? 0) >= 1 && p.wage !== undefined)).toBe(true);
+    expect(back.game.version).toBe(SAVE_VERSION);
   });
 });

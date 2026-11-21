@@ -7,6 +7,8 @@ import { squadOf } from '../core/game';
 import { SELL_ON_DISCOUNT, SELL_ON_PCT, sellOnPlayers } from '../core/mercato';
 import { ovr, POS_LABEL } from '../core/ratings';
 import { askValue, isKeyPlayer, swapTargets, swapTerms, wouldPlay } from '../core/swaps';
+import { aiWageBill } from '../core/rivals';
+import { contractEnd } from '../core/contracts';
 import { isWindowOpen, windowText } from '../core/transfers';
 import type { Game, Player, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS } from '../core/world';
@@ -59,7 +61,8 @@ export function SwapsPage({ game }: { game: Game }) {
             </label>
           </div>
           <p className="muted small">
-            <Crest club={club} size={16} /> {club.name} · {DIV_NAMES[club.division]} · caisse {fmtMoney(club.cash ?? 0)}
+            <Crest club={club} size={16} /> {club.name} · {DIV_NAMES[club.division]} · caisse {fmtMoney(club.cash ?? 0)} · salaires{' '}
+            {fmtMoney(aiWageBill(game, club.id))} par journée
           </p>
           <div className="table-wrap">
           <table className="table swap-table">
@@ -68,6 +71,7 @@ export function SwapsPage({ game }: { game: Game }) {
                 <th scope="col">Joueur</th>
                 <th scope="col" className="num">Niv.</th>
                 <th scope="col" className="num">Valeur</th>
+                <th scope="col">Contrat</th>
                 <th scope="col" className="num">Échange</th>
               </tr>
             </thead>
@@ -86,6 +90,15 @@ export function SwapsPage({ game }: { game: Game }) {
                   </td>
                   <td className="num">{ovr(p)}</td>
                   <td className="num">{fmtMoney(valueOf(p))}</td>
+                  <td>
+                    {p.contract === 1 ? (
+                      <span className="tag tag-mid" title="Dernière année : il vaut moins cher, et peut partir libre en fin de saison">
+                        fin de saison
+                      </span>
+                    ) : p.contract ? (
+                      <span className="muted small">saison {contractEnd(game, p)}</span>
+                    ) : null}
+                  </td>
                   <td className="num">
                     <button type="button" className="btn btn-small btn-row" disabled={!open} onClick={() => openSwap(p.id)} aria-label={`Proposer un échange pour ${p.first} ${p.last}`}>
                       Échanger
@@ -111,6 +124,10 @@ export function SwapsPage({ game }: { game: Game }) {
           <p className="muted small">
             Tu peux garder {pct} % de la prochaine revente de ton joueur : le club l'estime alors {Math.round(SELL_ON_DISCOUNT * 100)} % de
             moins. Même chose quand tu acceptes une offre.
+          </p>
+          <p className="muted small">
+            Les clubs paient des salaires, que couvrent leurs recettes (selon leur taille et leur classement). En fin de contrat, ils
+            prolongent leurs joueurs utiles ; les autres, et parfois un bon joueur ambitieux, partent libres : Marché › Libres.
           </p>
         </section>
         <section className="card fill">

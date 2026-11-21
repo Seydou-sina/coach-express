@@ -162,10 +162,16 @@ export function PlayerSheet() {
                 </dd>
               </div>
             )}
-            {found.where === 'mine' && found.p.contract !== undefined && (
+            {(found.where === 'mine' || found.where === 'other') && found.p.contract !== undefined && (
               <div>
                 <dt>Contrat</dt>
-                <dd>{found.p.contract === 1 ? 'se termine cette saison' : `jusqu'à la fin de la saison ${contractEnd(game!, found.p)}`}</dd>
+                <dd className="wrap">
+                  {found.p.contract === 1
+                    ? found.where === 'other'
+                      ? 'se termine cette saison : il peut partir libre'
+                      : 'se termine cette saison'
+                    : `jusqu'à la fin de la saison ${contractEnd(game!, found.p)}`}
+                </dd>
               </div>
             )}
             {(found.p.shots ?? 0) + (found.p.assists ?? 0) + (found.p.saves ?? 0) > 0 && (

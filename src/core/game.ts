@@ -597,8 +597,9 @@ export function topClubsRecruit(g: Game, winter = false): string[] {
     for (const w of weakest) {
       g.players = g.players.filter((p) => p.id !== w.id);
       const star = makePlayer(rng, g.nextPlayerId++, c.id, w.pos, mine - 1 + gauss(rng) * 1.5, rint(rng, 24, 29));
+      star.investor = true;
       g.players.push(star);
-      // Les stars sont payées par de nouveaux investisseurs : la caisse du club ne bouge pas (sinon il devrait les revendre aussitôt).
+      // Les stars sont payées par de nouveaux investisseurs, salaire compris : la caisse du club ne bouge pas (sinon il devrait les revendre aussitôt).
       logMove(g, star, ABROAD, c.id, valueOf(star));
     }
     return c.name;

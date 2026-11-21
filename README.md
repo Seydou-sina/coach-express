@@ -12,7 +12,7 @@ Jeu de manager de football, solo, dans le navigateur. Les 5 étapes du plan sont
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
 | `npm run preview` | Sert la version construite (dans `dist/`) sur http://localhost:4173, avec l'installation et le hors-connexion |
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
-| `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=3`, `DETAIL=1` pour le détail des recettes) 6 carrières de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
+| `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
 
 ## Sauvegardes
@@ -54,6 +54,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
 - `src/core/stadium.ts` — les chantiers du stade, les places VIP et les loges, l'emprunt.
 - `src/core/transfers.ts` — périodes de mercato, prêts et achats en plusieurs fois.
 - `src/core/swaps.ts` — échanges de joueurs (le pourcentage à la revente est dans `mercato.ts`).
+- `src/core/rivals.ts` — salaires, recettes et contrats des clubs de l'ordinateur.
 - `src/core/stats.ts` — buts attendus et statistiques des joueurs et de l'équipe.
 - `src/core/perks.ts` — les primes de contrat et les clauses libératoires.
 - `src/core/coach.ts` — la réputation de l'entraîneur et l'équipe nationale.
@@ -135,8 +136,16 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   contrat deviennent joueurs libres (ton rival saute dessus), et un club peut souffler une cible à ton scout.
   Marché › Libres pour signer un joueur sans club (prime et contrat court), Marché › Mercato pour le journal.
 - Chaque club de l'ordinateur a sa caisse : il ne peut acheter, signer un joueur libre ou te faire une offre que s'il
-  peut payer (un club très riche surpaie). En fin de saison, salaires, prime de classement et saison réussie ou ratée
-  font varier sa caisse ; un club dans le rouge doit vendre son meilleur joueur. Budgets de ta division dans Marché › Mercato.
+  peut payer (un club très riche surpaie). Budgets de ta division dans Marché › Mercato.
+- Salaires et contrats des clubs rivaux (`src/core/rivals.ts`) : chaque joueur a un contrat de 1 à 4 saisons et un
+  salaire au prix du marché. Chaque club a une taille (0,75 à 1,3, qui suit peu à peu sa masse salariale) : ses recettes
+  valent la masse salariale moyenne de sa division, selon sa taille et sa place (±8 %). En fin de saison : recettes et
+  prime de classement, moins les salaires et 6 % de frais de fonctionnement. Un club dont la dette dépasse 10 % de ses
+  salaires annuels doit vendre son meilleur joueur. En fin de contrat, il prolonge ses 14 meilleurs et ses jeunes
+  prometteurs ; les autres (et 1 fois sur 3 un joueur bien meilleur que son équipe) partent libres, remplacés par un
+  jeune un peu sous la moyenne du club. Les meilleurs joueurs libérés arrivent dans la boîte de réception. Les stars
+  recrutées par les grands clubs en riposte sont payées par des investisseurs, salaire compris. Un joueur en dernière
+  année vaut 20 % de moins.
 - Marché de 6 joueurs renouvelé à chaque journée, offres des autres clubs, vente immédiate.
 - 3 jeunes par saison, au potentiel d'abord estimé puis révélé après 5 matchs.
 - Travaux au stade (Gestion › Stade) : agrandir le stade, des places VIP (+6 % de recette par niveau) et des loges

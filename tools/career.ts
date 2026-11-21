@@ -20,6 +20,7 @@ import { COUNTRIES, knowledgeOf, missionCost, missionRefusal, signFind, startMis
 import type { BuildingKey, Difficulty, Game, Player, Pos, StaffKey } from '../src/core/types';
 import { createWorld, DIV_NAMES, DIVISIONS, ROUNDS } from '../src/core/world';
 import { SEAT_MAX, startWorks, worksCost } from '../src/core/stadium';
+import { aiWageBill } from '../src/core/rivals';
 import { acceptNational, nationalOffer, playNations, reputation } from '../src/core/coach';
 
 /** Nombre de saisons par carrière (SEASONS=15 npm run career pour voir plus loin). */
@@ -33,6 +34,12 @@ const CAREERS = [
   { seed: 404, pick: 3 },
   { seed: 505, pick: 5 },
   { seed: 606, pick: 7 },
+  { seed: 707, pick: 4 },
+  { seed: 808, pick: 5 },
+  { seed: 909, pick: 6 },
+  { seed: 1010, pick: 3 },
+  { seed: 1111, pick: 5 },
+  { seed: 1212, pick: 7 },
 ].slice(0, Number(process.env.CAREERS ?? 6));
 
 /** Ce que le joueur a dépensé en achats sur le marché cette saison (buyListing ne passe pas par le journal du mercato). */
@@ -40,6 +47,8 @@ let spent = 0;
 let quick = 0;
 /** DETAIL=1 npm run career : le détail des recettes et dépenses de chaque saison. */
 const DETAIL = !!process.env.DETAIL;
+/** RIVALS=1 npm run career : la caisse des clubs de l'ordinateur, division par division. */
+const RIVALS = !!process.env.RIVALS;
 const money = { tickets: 0, sponsor: 0, bonus: 0, wages: 0, upkeep: 0, primes: 0 };
 function track(g: Game): void {
   const r = g.report;
@@ -204,6 +213,15 @@ for (const c of CAREERS) {
         `        billets ${Math.round(money.tickets)}, sponsor ${Math.round(money.sponsor)}, primes de match ${Math.round(money.bonus)}, salaires −${Math.round(money.wages)}, entretien −${Math.round(money.upkeep)}, primes contrat −${Math.round(money.primes)}` +
           ` | ventes : clubs ${Math.round(toAi)} (${sales.filter((m) => m.to >= 0).length}), étranger ${Math.round(abroad)} (${sales.filter((m) => m.to < 0).length}) (dont ventes rapides ${Math.round(quick)}) | autres ${Math.round(g.cash - cash0 - known)}`,
       );
+    }
+    if (RIVALS) {
+      const parts = Array.from({ length: DIVISIONS }, (_, d) => {
+        const cs = g.clubs.filter((x) => x.division === d && x.id !== g.userClubId && x.cash !== undefined);
+        const cash = cs.reduce((t, x) => t + x.cash!, 0) / cs.length;
+        const bill = cs.reduce((t, x) => t + aiWageBill(g, x.id), 0) / cs.length * ROUNDS;
+        return `D${d + 1} caisse ${Math.round(cash)} (rouge ${cs.filter((x) => x.cash! < 0).length}) salaires ${Math.round(bill)}`;
+      });
+      console.log('        rivaux : ' + parts.join(' · '));
     }
     const before = g.userClubId;
     endSeason(g);

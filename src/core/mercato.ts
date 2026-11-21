@@ -4,13 +4,14 @@
 
 import { divScale, marketWage, round1, SQUAD_MAX, valueOf } from './economy';
 import { autoLineup, levelAt, ovr, slotsOf } from './ratings';
-import { gauss, hashSeed, makeRng, pick, rint, rnd, shuffle, weighted, type Rng } from './rng';
+import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from './rng';
 import type { Game, MercatoMove, Player } from './types';
 import { DIV_BASE, DIVISIONS, makePlayer } from './world';
 import { signOn } from './contracts';
 import { isWindowOpen } from './transfers';
 import { clauseRaids } from './perks';
 import { note, tell } from './inbox';
+import { aiContractsSeasonEnd, aiSeasonFinances, debtLimit, ensureAiContracts, freedNews, initStatures } from './rivals';
 
 /** Le club d'arrivée ou de départ dans le journal : un club, un joueur libre, ou l'étranger. */
 export const FREE = -1;
@@ -51,6 +52,7 @@ const squadValue = (g: Game, clubId: number): number => g.players.filter((p) => 
 export function initClubCash(g: Game): void {
   const rng = makeRng(hashSeed(g.seed, 7070));
   for (const c of aiClubs(g)) c.cash = Math.round((squadValue(g, c.id) * rint(rng, 6, 30)) / 100);
+  initStatures(g, makeRng(hashSeed(g.seed, 7171)));
 }
 
 /** Les clubs les plus riches de la division, avec le club du joueur. */
@@ -64,7 +66,7 @@ export const budgets = (g: Game, division: number): { clubId: number; cash: numb
 /** Un joueur qui quitte un club n'emporte ni contrat, ni forme du moment, ni sanctions. */
 export function strip(p: Player): Player {
   const out = { ...p };
-  for (const k of ['contract', 'wage', 'talks', 'fire', 'out', 'banned', 'yellows', 'focus', 'retrain', 'bonus', 'clause', 'promise', 'morale', 'talked'] as const) delete out[k];
+  for (const k of ['contract', 'wage', 'talks', 'fire', 'out', 'banned', 'yellows', 'focus', 'retrain', 'bonus', 'clause', 'promise', 'morale', 'talked', 'investor'] as const) delete out[k];
   return out;
 }
 
@@ -247,11 +249,12 @@ function aiTransfer(g: Game, rng: Rng): void {
 }
 
 /**
- * Un club dans le rouge vend son joueur le plus cher (30 ans ou moins) au club le plus riche capable de payer ;
+ * Un club trop endetté vend son joueur le plus cher (30 ans ou moins) au club le plus riche capable de payer ;
  * le joueur le plus faible de l'acheteur à ce poste part en échange. Une vente par journée au plus.
  */
 function forcedSale(g: Game, rng: Rng): string | null {
-  const broke = aiClubs(g).filter((c) => (c.cash ?? 0) < 0);
+  // Un club vend de force quand sa dette dépasse 10 % de ses salaires d'une saison.
+  const broke = aiClubs(g).filter((c) => (c.cash ?? 0) < -debtLimit(g, c.id));
   if (broke.length === 0) return null;
   const seller = pick(rng, broke);
   const star = g.players
@@ -335,6 +338,8 @@ export function mercatoAfterRound(g: Game): string[] {
   if (g.userClubId < 0) return [];
   const rng = makeRng(hashSeed(g.seed, g.season, g.round, 6060));
   const notes: string[] = [];
+  // Un joueur arrivé dans un club rival signe son contrat.
+  ensureAiContracts(g, makeRng(hashSeed(g.seed, g.season, g.round, 6066)));
   // Transferts et ventes forcées pendant les périodes de mercato ; les joueurs libres signent toute l'année.
   const open = isWindowOpen(g);
   const forced = open ? forcedSale(g, rng) : null;
@@ -359,16 +364,10 @@ export function mercatoAfterRound(g: Game): string[] {
 export function mercatoSeasonEnd(g: Game, places?: Map<number, { division: number; position: number }>): void {
   if (g.userClubId < 0) return;
   const rng = makeRng(hashSeed(g.seed, g.season, 6262));
-  // Bilan de la saison : une partie de la caisse part en salaires, une saison réussie ou ratée fait varier les recettes
-  // (de −2 % à +8 % de la valeur de l'effectif), et la prime de classement s'ajoute. Les clubs du bas de tableau
-  // finissent parfois dans le rouge : ils devront vendre.
-  for (const c of aiClubs(g)) {
-    if (c.cash === undefined) continue;
-    const place = places?.get(c.id);
-    const prize = place ? (11 - place.position) * 4 * divScale(place.division) : 0;
-    // Un gros effectif rapporte aussi plus (billetterie, droits télé) : de −2 % à +8 % de sa valeur selon la saison.
-    c.cash = Math.round(c.cash * 0.85 + (squadValue(g, c.id) * (2 + rint(rng, -4, 6))) / 100 + prize * 0.6);
-  }
+  // Bilan de la saison : recettes (selon la taille du club et sa place) et prime de classement, moins les salaires.
+  // Un club qui dépense plus qu'il ne gagne finit dans le rouge : il devra vendre.
+  ensureAiContracts(g, rng);
+  aiSeasonFinances(g, places, rng);
   g.free = g.free
     .map((a) => {
       const p = { ...a.player, age: a.player.age + 1 };
@@ -376,18 +375,10 @@ export function mercatoSeasonEnd(g: Game, places?: Map<number, { division: numbe
       return { ...a, player: p };
     })
     .filter((a) => a.player.age < 34);
-  for (const c of shuffle(rng, aiClubs(g))) {
-    if (rnd(rng) >= 0.3) continue;
-    const vet = g.players.filter((p) => p.clubId === c.id && p.age >= 30 && !p.loanOut).sort((a, b) => b.age - a.age)[0];
-    if (!vet) continue;
-    const squad = g.players.filter((p) => p.clubId === c.id && p.id !== vet.id);
-    const level = squad.reduce((s, p) => s + ovr(p), 0) / Math.max(1, squad.length) - 3;
-    logMove(g, vet, c.id, FREE, 0);
-    releaseToFree(g, vet, c.id);
-    g.players.push(makePlayer(rng, g.nextPlayerId++, c.id, vet.pos, level + 4 + gauss(rng) * 3, rint(rng, 18, 21)));
-    c.lineup = [];
-  }
+  // Fins de contrat : les clubs prolongent leurs joueurs utiles, les autres partent libres.
+  const freed = aiContractsSeasonEnd(g, rng);
   trimPool(g);
+  freedNews(g, freed);
 }
 
 /** Les mouvements d'une saison, du plus récent au plus ancien. */

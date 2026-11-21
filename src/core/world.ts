@@ -115,7 +115,7 @@ export function createWorld(seed: number): Game {
   }
 
   return {
-    version: 11,
+    version: 12,
     seed,
     season: 1,
     round: 0,

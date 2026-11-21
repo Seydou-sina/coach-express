@@ -68,6 +68,8 @@ export interface Player {
   clause?: number;
   /** Pourcentage à la revente : le club bénéficiaire touche cette part du prix quand le joueur est revendu. */
   sellOn?: { clubId: number; pct: number };
+  /** Star recrutée par un grand club grâce à des investisseurs, qui paient aussi son salaire. */
+  investor?: boolean;
   age: number;
   pos: Pos;
   /** Les 4 notes, de 1 à 99. */
@@ -305,6 +307,8 @@ export interface Club {
   subs?: number[];
   /** Caisse d'un club de l'ordinateur, en k€ (celle du club du joueur est Game.cash). */
   cash?: number;
+  /** Taille d'un club de l'ordinateur, relative à sa division (0,75 à 1,3) : elle fixe ses recettes. */
+  stature?: number;
 }
 
 export interface Fixture {
@@ -340,7 +344,7 @@ export interface Objective {
 }
 
 export interface Game {
-  version: 11;
+  version: 12;
   seed: number;
   season: number;
   /** Prochaine journée à jouer (0 à 17). 18 = saison terminée. */

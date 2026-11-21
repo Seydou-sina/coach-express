@@ -10,9 +10,11 @@ import type { Game } from './types';
 import { emptyScouting, initScouting } from './scout';
 import { initContracts } from './contracts';
 import { initClubCash, initFreeAgents } from './mercato';
+import { initStatures } from './rivals';
+import { hashSeed, makeRng } from './rng';
 
 /** Version actuelle de la sauvegarde. À augmenter, avec une étape dans migrate(), dès que Game change. */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 export const SAVE_APP = 'coach-express';
 
 export interface SaveState {
@@ -103,8 +105,13 @@ export function migrate(state: unknown, version: number): unknown {
   if (version < 11 && s?.game) {
     // Sauvegarde d'avant les caisses des clubs de l'ordinateur : chacun reçoit la sienne.
     const g = s.game;
-    g.version = 11;
     if (g.userClubId >= 0 && g.clubs.every((c) => c.cash === undefined)) initClubCash(g);
+  }
+  if (version < 12 && s?.game) {
+    // Sauvegarde d'avant les salaires des clubs rivaux : contrats de leurs joueurs, et taille de chaque club.
+    const g = s.game;
+    g.version = 12;
+    if (g.userClubId >= 0) initStatures(g, makeRng(hashSeed(g.seed, g.season, 7171)));
   }
   return s;
 }
