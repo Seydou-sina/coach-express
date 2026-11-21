@@ -17,7 +17,7 @@ import { askBoard, type BoardRequest } from './core/board';
 import { talkTo } from './core/morale';
 import { borrowListing, exerciseOption, lendPlayer } from './core/transfers';
 import { borrow, repayLoan, startWorks, type WorksKind } from './core/stadium';
-import { acceptNational, playNations } from './core/coach';
+import { acceptNational, playNations, setNationalPicks } from './core/coach';
 import { isStarted, listCareers, newCareerId, removeCareer, storeCareer, takeCareer, type CareerMeta } from './careers';
 import { createWorld, ROUNDS } from './core/world';
 
@@ -76,6 +76,8 @@ interface Store {
   acceptNational: () => void;
   /** Joue la Coupe des nations de fin de saison. */
   playNations: () => void;
+  /** Le sélectionneur choisit ses 18 joueurs (liste vide : sélection automatique). */
+  pickNational: (ids: number[]) => void;
   /** Lance un chantier au stade. */
   build: (kind: WorksKind) => void;
   /** Emprunte à la banque. */
@@ -238,6 +240,7 @@ export const useStore = create<Store>()(
         askBoard: (what) => update((g) => void askBoard(g, what)),
         acceptNational: () => update((g) => void acceptNational(g)),
         playNations: () => update((g) => void playNations(g, playerMap(g))),
+        pickNational: (ids) => update((g) => void setNationalPicks(g, ids)),
         build: (kind) =>
           update((g) => {
             startWorks(g, kind);

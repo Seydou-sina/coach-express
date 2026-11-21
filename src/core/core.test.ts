@@ -32,7 +32,7 @@ import { firedOffer } from './jobs';
 import { borrow, earlyRepayment, gateFactor, LOAN_PLANS, loanMax, loanRemaining, repayLoan, startWorks, worksAfterRound, worksRefusal } from './stadium';
 import { homeGate } from './economy';
 import { finishingWord } from './stats';
-import { acceptNational, nationalOffer, nationalSquad, playNations, reputation, reputationWord } from './coach';
+import { acceptNational, autoNationalSquad, nationalOffer, nationalPool, nationalSquad, picksRefusal, playNations, reputation, reputationWord, setNationalPicks } from './coach';
 import { note } from './inbox';
 import { clauseRaids, payBonuses } from './perks';
 import { bonusAmount } from './contracts';
@@ -2112,6 +2112,53 @@ describe("la carrière de l'entraîneur", () => {
     expect(last.games.length).toBeGreaterThanOrEqual(1);
     expect(last.games.length).toBeLessThanOrEqual(3);
     expect(playNations(g, playerMap(g))).toBe(false);
+  });
+
+  it('laisse le sélectionneur choisir ses 18 joueurs, et remplace un blessé à son poste', () => {
+    const g = createWorld(2222);
+    startCareer(g, 33);
+    for (let s = 1; s <= 3; s++) g.history.push({ season: s, division: 0, position: 1, points: 45, outcome: 'champion' });
+    acceptNational(g);
+    const pool = nationalPool(g);
+    const keepers = pool.filter((p) => p.pos === 'G').slice(0, 2);
+    // 2 gardiens, puis 16 joueurs de champ choisis en bas de la liste : pas les meilleurs.
+    const field = pool.filter((p) => p.pos !== 'G').slice(-16);
+    const ids = [...keepers, ...field].map((p) => p.id);
+    expect(picksRefusal(g, ids.slice(0, 17))).toMatch(/18 joueurs/);
+    expect(picksRefusal(g, [...field.map((p) => p.id), ...pool.filter((p) => p.pos !== 'G').slice(0, 2).map((p) => p.id)])).toMatch(/gardiens/);
+    expect(picksRefusal(g, ids)).toBeNull();
+    expect(setNationalPicks(g, ids)).toBe(true);
+    expect(nationalSquad(g).map((p) => p.id).sort()).toEqual([...ids].sort());
+    // Un joueur choisi se blesse : le meilleur disponible à son poste le remplace.
+    const hurt = g.players.find((p) => p.id === field[0].id)!;
+    hurt.out = 3;
+    const squad = nationalSquad(g);
+    expect(squad).toHaveLength(18);
+    expect(squad.some((p) => p.id === hurt.id)).toBe(false);
+    expect(squad.filter((p) => p.pos === hurt.pos)).toHaveLength(field.filter((p) => p.pos === hurt.pos).length);
+    // Liste vide : retour à la sélection automatique.
+    expect(setNationalPicks(g, [])).toBe(true);
+    expect(nationalSquad(g).map((p) => p.id)).toEqual(autoNationalSquad(g).map((p) => p.id));
+    // Après la Coupe des nations de la saison, la sélection ne change plus.
+    playNations(g, playerMap(g));
+    expect(setNationalPicks(g, ids)).toBe(false);
+  });
+
+  it('rend fiers les joueurs du club sélectionnés', () => {
+    const g = createWorld(2222);
+    startCareer(g, 33);
+    for (let s = 1; s <= 3; s++) g.history.push({ season: s, division: 0, position: 1, points: 45, outcome: 'champion' });
+    acceptNational(g);
+    const mine = squadOf(g, 33).filter((p) => p.pos !== 'G').slice(0, 3);
+    const auto = autoNationalSquad(g);
+    const ids = [...auto.filter((p) => p.pos === 'G'), ...auto.filter((p) => p.pos !== 'G').slice(0, 13), ...mine].map((p) => p.id);
+    // Les joueurs du club ne sont peut-être pas dans la sélection automatique : on les ajoute.
+    const unique = [...new Set(ids)];
+    while (unique.length < 18) unique.push(auto.find((p) => !unique.includes(p.id))!.id);
+    expect(setNationalPicks(g, unique.slice(0, 18))).toBe(true);
+    const before = mine.map((p) => g.players.find((x) => x.id === p.id)!.morale ?? 60);
+    playNations(g, playerMap(g));
+    mine.forEach((p, i) => expect(g.players.find((x) => x.id === p.id)!.morale!).toBeGreaterThan(before[i]));
   });
 
   it('range les actualités dans la boîte de réception, sans bulle', () => {

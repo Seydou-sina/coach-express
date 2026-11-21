@@ -394,6 +394,8 @@ export interface Game {
   national?: {
     since: number;
     wins: number[];
+    /** Les 18 joueurs choisis par le sélectionneur (sinon : sélection automatique). */
+    picks?: number[];
     last?: { season: number; champion: boolean; games: { opp: string; hg: number; ag: number; pens: [number, number] | null; aet: boolean }[] };
   };
   /** Niveau de difficulté (normal pour les vieilles sauvegardes). */

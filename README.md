@@ -146,7 +146,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
 - Carrière de l'entraîneur (Palmarès) : une réputation de 0 à 100 tirée du palmarès (titres, montées, coupes, Europe,
   descentes, licenciements). Elle attire les grands clubs et fait baisser les demandes de salaire (à partir de 70). À 60,
   la fédération propose la sélection nationale : chaque fin de saison, la Coupe des nations (8 sélections, élimination
-  directe), jouée avec les 18 meilleurs joueurs du pays et la tactique du club.
+  directe), jouée avec la tactique du club. Le sélectionneur choisit ses 18 joueurs (au moins 2 gardiens) parmi les
+  meilleurs de chaque poste, ou garde la sélection automatique de la fédération (les 18 meilleurs, sans regarder les
+  postes) ; un joueur choisi blessé est remplacé à son poste. Les adversaires se calent sur les meilleurs joueurs du pays,
+  et les joueurs du club sélectionnés reviennent avec le moral en hausse.
 - Actualités dans la boîte de réception, sans bulle : les transferts de ta division, les champions et le vainqueur de
   la Coupe.
 - Offres d'emploi en fin de saison : un club plus ambitieux après une bonne saison, ou un défi plus bas ; la carrière
