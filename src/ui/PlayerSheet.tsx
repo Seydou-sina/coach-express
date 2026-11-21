@@ -12,6 +12,7 @@ import { countryOf } from '../core/scout';
 import { contractEnd } from '../core/contracts';
 import { freeBonus } from '../core/mercato';
 import { STAT_LABEL } from '../core/development';
+import { SeasonRating } from './bits';
 
 type Found = { p: Player; where: 'mine' | 'market' | 'youth' | 'scout' | 'free' | 'other'; price?: number };
 
@@ -137,6 +138,15 @@ export function PlayerSheet() {
                 <dd>{found.p.contract === 1 ? 'se termine cette saison' : `jusqu'à la fin de la saison ${contractEnd(game!, found.p)}`}</dd>
               </div>
             )}
+            {found.p.rn ? (
+              <div>
+                <dt>Note moyenne</dt>
+                <dd>
+                  <SeasonRating p={found.p} />
+                  {found.p.motm ? <span className="muted small"> · {found.p.motm} fois homme du match</span> : null}
+                </dd>
+              </div>
+            ) : null}
             {found.where === 'mine' && (
               <div>
                 <dt>Cette saison</dt>

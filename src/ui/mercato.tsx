@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { fmtMoney, SQUAD_MAX } from '../core/economy';
 import { squadOf } from '../core/game';
-import { ABROAD, FREE, freeBonus, freeWage, freeYears, movesOf } from '../core/mercato';
+import { ABROAD, budgets, FREE, freeBonus, freeWage, freeYears, movesOf } from '../core/mercato';
 import { ovr, POS_LABEL } from '../core/ratings';
 import type { Game, MercatoMove } from '../core/types';
 import { DIV_NAMES } from '../core/world';
@@ -92,8 +92,10 @@ export function MercatoPage({ game }: { game: Game }) {
       </span>
     );
   };
+  const money = budgets(game, div);
+  const top = Math.max(1, ...money.map((b) => b.cash));
   return (
-    <div className="screen screen-one">
+    <div className="screen screen-mercato">
       <section className="card fill">
         <div className="card-head">
           <h2>Mercato · saison {game.season}</h2>
@@ -130,6 +132,7 @@ export function MercatoPage({ game }: { game: Game }) {
                       </span>{' '}
                       {m.name} <span className="muted small">· {m.level}</span>
                       {m.scout && <span className="tag tag-mid">repéré par ton scout</span>}
+                      {m.forced && <span className="tag tag-bad" title="Le club vendeur avait la caisse dans le rouge">vente forcée</span>}
                     </td>
                     <td>{place(m.from)}</td>
                     <td>{place(m.to)}</td>
@@ -140,6 +143,27 @@ export function MercatoPage({ game }: { game: Game }) {
             </table>
           </div>
         )}
+      </section>
+      <section className="card fill">
+        <h2>Budgets · {DIV_NAMES[div]}</h2>
+        <p className="muted small">L'argent des clubs : les riches achètent, ceux qui finissent dans le rouge doivent vendre.</p>
+        <ol className="budgets">
+          {money.map((b) => {
+            const c = game.clubs[b.clubId];
+            return (
+              <li key={b.clubId} className={b.clubId === game.userClubId ? 'is-me' : ''}>
+                <span className="club-cell">
+                  <Crest club={c} size={16} />
+                  <span className="club-name">{c.name}</span>
+                </span>
+                <span className="flow-bar flow-in" aria-hidden="true">
+                  <span style={{ width: `${Math.max(2, (100 * Math.max(0, b.cash)) / top)}%` }} />
+                </span>
+                <strong className={b.cash < 0 ? 'money-bad' : ''}>{fmtMoney(Math.round(b.cash))}</strong>
+              </li>
+            );
+          })}
+        </ol>
       </section>
     </div>
   );

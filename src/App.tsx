@@ -13,6 +13,8 @@ import { ClubScreen, FixturesScreen, SeasonEnd, SquadScreen, TableScreen } from 
 import { Start } from './ui/Start';
 import { expiring } from './core/contracts';
 import { WINTER_ROUND } from './core/hooks';
+import { InstallButton } from './ui/InstallCard';
+import { CoachTip } from './ui/tips';
 
 const TABS: { id: Screen; label: string }[] = [
   { id: 'club', label: 'Club' },
@@ -39,8 +41,22 @@ export default function App() {
   }, [screen, round]);
 
   if (!game || game.userClubId < 0) return <Start />;
-  if (game.round >= ROUNDS) return <SeasonEnd />;
-  if (screen === 'match') return <MatchScreen />;
+  if (game.round >= ROUNDS) {
+    return (
+      <>
+        <SeasonEnd />
+        <CoachTip where="seasonEnd" />
+      </>
+    );
+  }
+  if (screen === 'match') {
+    return (
+      <>
+        <MatchScreen />
+        <CoachTip />
+      </>
+    );
+  }
 
   const current: Screen = screen === 'season' ? 'club' : screen;
   const club = game.clubs[game.userClubId];
@@ -85,6 +101,7 @@ export default function App() {
           <span className="muted small">Caisse</span>
           <strong className={game.cash < 0 ? 'money-bad' : 'cash'}>{fmtMoney(game.cash)}</strong>
         </p>
+        <InstallButton />
         <button type="button" className="btn btn-quiet btn-small" onClick={confirmQuit}>
           Nouvelle carrière
         </button>
@@ -99,6 +116,7 @@ export default function App() {
         {current === 'trophy' && <TrophyScreen />}
       </main>
       <NoticeToast />
+      <CoachTip />
       <PlayerSheet />
     </div>
   );

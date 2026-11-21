@@ -21,6 +21,12 @@ interface Store {
   /** Sons du match activés. */
   sound: boolean;
   toggleSound: () => void;
+  /** Conseils du guide des premiers pas déjà lus, et conseils coupés. Gardés d'une partie à l'autre. */
+  seenTips: string[];
+  tipsOff: boolean;
+  seeTip: (id: string) => void;
+  setTipsOff: (off: boolean) => void;
+  resetTips: () => void;
   go: (s: Screen) => void;
   /** Sous-onglet ouvert dans chaque écran (affichage seulement, pas sauvegardé). */
   sub: Partial<Record<Screen, string>>;
@@ -88,6 +94,11 @@ export const useStore = create<Store>()(
         screen: 'club',
         sound: true,
         toggleSound: () => set({ sound: !get().sound }),
+        seenTips: [],
+        tipsOff: false,
+        seeTip: (id) => set({ seenTips: get().seenTips.includes(id) ? get().seenTips : [...get().seenTips, id] }),
+        setTipsOff: (off) => set({ tipsOff: off }),
+        resetTips: () => set({ seenTips: [], tipsOff: false }),
         go: (screen) => set({ screen }),
         sub: {},
         goSub: (screen, sub) => set({ screen, sub: { ...get().sub, [screen]: sub } }),
@@ -210,6 +221,6 @@ export const useStore = create<Store>()(
         quit: () => set({ game: null, screen: 'club' }),
       };
     },
-    { name: 'coach-express-sauvegarde', version: SAVE_VERSION, migrate, partialize: (s) => ({ game: s.game, sound: s.sound }) },
+    { name: 'coach-express-sauvegarde', version: SAVE_VERSION, migrate, partialize: (s) => ({ game: s.game, sound: s.sound, seenTips: s.seenTips, tipsOff: s.tipsOff }) },
   ),
 );

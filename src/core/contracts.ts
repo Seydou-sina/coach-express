@@ -14,6 +14,9 @@ export const PROMISE_CONTRACT = 4;
 /** On peut discuter d'une prolongation quand il reste 2 saisons ou moins. */
 export const RENEW_FROM = 2;
 
+/** Note moyenne de la saison, à un chiffre après la virgule ; null sans match joué. */
+export const seasonRating = (p: Player): number | null => (p.rn ? Math.round(((p.rsum ?? 0) / p.rn) * 10) / 10 : null);
+
 const mine = (g: Game): Player[] => g.players.filter((p) => p.clubId === g.userClubId);
 
 /** Le joueur rejoint le club : salaire du marché, contrat de quelques saisons. */
@@ -85,6 +88,15 @@ export function demandOf(g: Game, p: Player): Demand {
     f -= 0.05;
     haggle += 0.15;
     reasons.push({ text: 'Titulaire, il se sent bien au club', up: false });
+  }
+  const avg = seasonRating(p);
+  if (avg !== null && (p.rn ?? 0) >= 6 && avg >= 7.2) {
+    f += 0.1;
+    reasons.push({ text: `Excellente saison (note moyenne ${avg.toLocaleString('fr-FR')})`, up: true });
+  } else if (avg !== null && (p.rn ?? 0) >= 6 && avg <= 5.8) {
+    f -= 0.1;
+    haggle += 0.1;
+    reasons.push({ text: `Saison difficile (note moyenne ${avg.toLocaleString('fr-FR')})`, up: false });
   }
   if (p.age >= 31) {
     f -= 0.15;

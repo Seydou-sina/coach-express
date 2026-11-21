@@ -750,3 +750,99 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 .progress span { display: block; height: 100%; background: var(--warn); border-radius: 4px; }
 .retrain { display: grid; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
 .retrain li { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ======================================================================
+   Téléphone : la page ne doit jamais être plus large que l'écran.
+   La grille de la page a une seule colonne qui peut rétrécir ; la barre
+   d'onglets défile de côté au lieu d'élargir la page.
+   ====================================================================== */
+.shell { grid-template-columns: minmax(0, 1fr); }
+.top, .nav, .main, .subpage, .screen > * { min-width: 0; }
+@media (max-width: 700px) {
+  .shell { padding: 8px 10px calc(16px + env(safe-area-inset-bottom)); gap: 8px; }
+  .top { gap: 4px 10px; }
+  .top h1 { font-size: 1rem; }
+  .top .btn-quiet { padding: 4px 8px; min-height: 32px; font-size: 0.8rem; }
+  /* Les onglets restent en haut de l'écran pendant le défilement. */
+  .nav { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: 0 -10px; padding: 0 6px; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav-btn { padding: 10px 10px; }
+  .subtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 0 10px 2px; }
+  .subtabs::-webkit-scrollbar { display: none; }
+  .subtab { flex: none; }
+  .card { padding: 12px; }
+  .screen, .col { gap: 8px; }
+  .pcards, .screen-buy .pcards, .screen-scout .pcards { grid-template-columns: 1fr; }
+  .countries { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .toast { bottom: calc(8px + env(safe-area-inset-bottom)); flex-direction: column; align-items: stretch; }
+  .flow { grid-template-columns: minmax(0, 1fr) 4.5em; }
+  .flow-bar { grid-column: 1 / -1; grid-row: 2; }
+  .pulse li { grid-template-columns: minmax(0, 1fr) auto; }
+  .pulse li .btn { grid-column: 1 / -1; justify-self: start; }
+  .lastcall li { grid-template-columns: auto minmax(0, 1fr); }
+  .lastcall li .btn { grid-column: 1 / -1; justify-self: start; }
+}
+
+/* Installer le jeu */
+.steps { margin: 6px 0 8px; padding-left: 1.3em; display: grid; gap: 4px; }
+@media (min-width: 1100px) and (min-height: 560px) {
+  .screen-save { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: 1100px; }
+}
+/* Application installée sur iPhone : le contenu passe sous la barre d'état. */
+@supports (padding-top: env(safe-area-inset-top)) {
+  .shell { padding-top: max(8px, env(safe-area-inset-top)); }
+}
+
+/* Guide des premiers pas : une bulle de conseil en bas à droite, au-dessus de tout sauf des messages. */
+.coach-tip {
+  position: fixed; right: 16px; bottom: 16px; z-index: 15; width: min(380px, calc(100% - 32px));
+  background: #13261d; border: 1px solid var(--accent); border-radius: 14px; padding: 12px 14px;
+  box-shadow: 0 10px 34px #000b; animation: pop 220ms ease-out;
+}
+.coach-tip .kicker { color: var(--accent); margin: 0; }
+.coach-tip h2 { font-size: 1.02rem; margin: 2px 0 4px; }
+.coach-tip p { margin: 0 0 6px; font-size: 0.9rem; line-height: 1.45; }
+.coach-tip .actions { margin-top: 8px; align-items: center; }
+.coach-tip .linklike { color: var(--muted); }
+.coach-tip.with-toast { bottom: 96px; }
+@media (max-width: 700px) {
+  .coach-tip { right: 8px; left: 8px; width: auto; bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .coach-tip.with-toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coach-tip { animation: none; }
+}
+
+/* Mercato : le journal, et les budgets des clubs de ta division. */
+.budgets { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.budgets li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 5em; gap: 8px; align-items: center; font-size: 0.88rem; }
+.budgets .club-cell { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.budgets .club-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.budgets strong { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.budgets .is-me .club-name { color: var(--accent); font-weight: 700; }
+@media (min-width: 1100px) and (min-height: 560px) {
+  .screen-mercato { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+  .screen-mercato > .card { overflow: auto; min-height: 0; }
+}
+
+/* Notes de match */
+.rating { font-weight: 800; font-variant-numeric: tabular-nums; }
+.rating-good { color: var(--good); }
+.rating-bad { color: var(--bad); }
+.motm-star { color: var(--warn); }
+.motm { margin: 4px 0 8px; }
+.match-ratings { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 4px 10px; margin: 0 0 10px; padding: 0; list-style: none; font-size: 0.86rem; }
+.match-ratings li { display: flex; justify-content: space-between; gap: 6px; border-bottom: 1px solid #1f3029; padding: 2px 0; }
+.match-ratings .rating-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 400; }
+@media (min-width: 1100px) and (min-height: 560px) {
+  .screen-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1100px) and (min-height: 560px) {
+  /* Fin de match : verdict, homme du match et notes tiennent dans la colonne. */
+  .screen-match .banner { padding: 12px 14px; gap: 4px; }
+  .screen-match .verdict { font-size: 1.45rem; }
+  .screen-match .banner .lead { margin: 0; }
+  .screen-match .motm { margin: 2px 0 4px; font-size: 0.9rem; }
+  .screen-match .match-ratings { grid-template-columns: repeat(3, minmax(0, 1fr)); font-size: 0.8rem; margin-bottom: 6px; gap: 0 10px; }
+  .screen-match .match-ratings li { padding: 1px 0; }
+}

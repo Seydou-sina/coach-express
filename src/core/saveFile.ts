@@ -9,10 +9,10 @@ import { initHooks } from './hooks';
 import type { Game } from './types';
 import { emptyScouting, initScouting } from './scout';
 import { initContracts } from './contracts';
-import { initFreeAgents } from './mercato';
+import { initClubCash, initFreeAgents } from './mercato';
 
 /** Version actuelle de la sauvegarde. À augmenter, avec une étape dans migrate(), dès que Game change. */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 export const SAVE_APP = 'coach-express';
 
 export interface SaveState {
@@ -94,12 +94,17 @@ export function migrate(state: unknown, version: number): unknown {
   if (version < 10 && s?.game) {
     // Sauvegarde d'avant le marché vivant : quelques joueurs libres, un journal vide.
     const g = s.game;
-    g.version = 10;
     g.mercato ??= [];
     if (!g.free) {
       if (g.userClubId >= 0) initFreeAgents(g);
       else g.free = [];
     }
+  }
+  if (version < 11 && s?.game) {
+    // Sauvegarde d'avant les caisses des clubs de l'ordinateur : chacun reçoit la sienne.
+    const g = s.game;
+    g.version = 11;
+    if (g.userClubId >= 0 && g.clubs.every((c) => c.cash === undefined)) initClubCash(g);
   }
   return s;
 }

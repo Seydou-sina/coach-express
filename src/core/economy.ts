@@ -7,7 +7,7 @@ import type { BuildingKey, Fixture, Game, Player, Pos, StaffKey, StatKey } from 
 import { DIV_BASE, makePlayer } from './world';
 import { initScouting } from './scout';
 import { initContracts, signOn } from './contracts';
-import { buyerNear, initFreeAgents, sellToAi } from './mercato';
+import { buyerNear, initClubCash, initFreeAgents, sellToAi } from './mercato';
 import { pickStat } from './development';
 
 export const SQUAD_MAX = 30;
@@ -76,6 +76,8 @@ export const round1 = (x: number): number => Math.round(x * 10) / 10;
 const squad = (g: Game): Player[] => g.players.filter((p) => p.clubId === g.userClubId);
 /** Les montants grandissent avec la division du joueur. */
 export const scale = (g: Game): number => DIV_SCALE[g.clubs[g.userClubId].division];
+/** Les montants d'une division donnée (Division 1 = 6, Division 4 = 1). */
+export const divScale = (division: number): number => DIV_SCALE[Math.min(DIV_SCALE.length - 1, Math.max(0, division))];
 /** Les supporters contents remplissent le stade : de −25 % à +25 % de recettes. */
 export const fanFactor = (g: Game): number => 0.75 + (0.5 * g.fans) / 100;
 
@@ -265,14 +267,16 @@ function maybeOffer(g: Game, rng: Rng): void {
   if (mine.length <= SQUAD_MIN || rnd(rng) > 0.3) return;
   const target = mine[weighted(rng, mine.map((p) => Math.max(1, ovr(p) - 30)))];
   const div = g.clubs[g.userClubId].division;
-  const bidders = g.clubs.filter((c) => c.id !== g.userClubId && c.division <= div && c.division >= div - 1);
+  const value = valueOf(target);
+  const bidders = g.clubs.filter(
+    (c) => c.id !== g.userClubId && c.division <= div && c.division >= div - 1 && (c.cash ?? Infinity) >= value * 0.9,
+  );
   if (bidders.length === 0) return;
-  g.offer = {
-    playerId: target.id,
-    clubId: pick(rng, bidders).id,
-    amount: Math.round(valueOf(target) * (0.85 + rnd(rng) * 0.5)),
-    countered: false,
-  };
+  const bidder = pick(rng, bidders);
+  // Un club très riche (plus de 4 fois la valeur du joueur en caisse) n'hésite pas à surpayer.
+  const rich = (bidder.cash ?? 0) >= value * 4 ? 0.2 : 0;
+  const amount = Math.round(value * (0.85 + rich + rnd(rng) * 0.5));
+  g.offer = { playerId: target.id, clubId: bidder.id, amount: Math.min(amount, Math.round(bidder.cash ?? amount)), countered: false };
 }
 
 export function removePlayer(g: Game, playerId: number): void {
@@ -295,6 +299,7 @@ export function initCareer(g: Game, clubId: number): void {
   initScouting(g);
   initContracts(g);
   initFreeAgents(g);
+  initClubCash(g);
   g.offer = null;
   g.report = null;
   g.notice = null;
@@ -329,7 +334,7 @@ export function sellNow(g: Game, playerId: number): boolean {
   const price = quickSalePrice(p);
   g.cash = round1(g.cash + price);
   removePlayer(g, playerId);
-  sellToAi(g, p, buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6363))), price);
+  sellToAi(g, p, buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6363)), price), price);
   return true;
 }
 
@@ -423,7 +428,7 @@ export function seasonMoney(g: Game, position: number): void {
     g.cash = round1(g.cash + price);
     notes.push(`Caisse dans le rouge : la direction vend ${best.first} ${best.last} pour ${fmtMoney(price)}.`);
     removePlayer(g, best.id);
-    sellToAi(g, best, buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, best.id, 6464))), price);
+    sellToAi(g, best, buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, best.id, 6464)), price), price);
   }
   // Le message en attente (une prolongation signée sur l'écran de fin de saison…) reste lisible.
   g.notice = [g.notice, ...notes].filter(Boolean).join(' ');

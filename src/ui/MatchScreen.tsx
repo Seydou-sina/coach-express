@@ -3,14 +3,14 @@ import { CUP_ROUND_NAMES } from '../core/cup';
 import { EURO_ROUND_NAMES } from '../core/euro';
 import { createUserMatch, type UserFixture } from '../core/game';
 import {
-  controlShare, FULL_TIME, maxSubs, resultOf, setTactic, stepMinute, substitute, swapSlots,
+  controlShare, FULL_TIME, maxSubs, rateMatch, resultOf, setTactic, stepMinute, substitute, swapSlots,
   type MatchEvent, type MatchState, type PlayerMap,
 } from '../core/match';
 import { applyChoice, nextMoment } from '../core/moments';
 import { STYLE_LABEL } from '../core/ratings';
 import type { Game, Tactic } from '../core/types';
 import { useStore } from '../store';
-import { Crest, EventIcon, StyleDuel, TacticControls, TeamTag } from './bits';
+import { Crest, EventIcon, fmtRating, ratingClass, StyleDuel, TacticControls, TeamTag } from './bits';
 import { LineupBoard } from './LineupBoard';
 import { Pitch2D, type Scene } from './Pitch2D';
 import { sfx } from './sfx';
@@ -207,6 +207,8 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
 
   // En coupe, un match nul se règle aux tirs au but.
   const pens = over ? m.pens : null;
+  // Les notes ne se calculent qu'une fois le match fini.
+  const rated = over ? rateMatch(m, pm) : null;
   const outcome = score[me] !== score[them] ? score[me] - score[them] : pens ? pens[me] - pens[them] : 0;
   const verdict = pens
     ? outcome > 0
@@ -326,7 +328,30 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
             {m.aet ? ' après prolongation' : ''}
             {pens ? ` · tirs au but ${pens[0]} à ${pens[1]}` : ''}
           </p>
-          <button type="button" className="btn btn-primary btn-big" onClick={() => commitRound(uf, resultOf(m))}>
+          {rated?.motm != null && pm.get(rated.motm) && (
+            <p className="motm">
+              <span className="motm-star" aria-hidden="true">★</span> Homme du match : <strong>{pm.get(rated.motm)!.first} {pm.get(rated.motm)!.last}</strong>{' '}
+              <span className="muted">
+                ({m.teams[0].on.includes(rated.motm) || m.teams[0].off.includes(rated.motm) ? clubs[0].short : clubs[1].short},{' '}
+                {fmtRating(rated.ratings.find((x) => x.playerId === rated.motm)!.rating)})
+              </span>
+            </p>
+          )}
+          {rated && (
+            <ul className="match-ratings" aria-label="Notes de ton équipe">
+              {[...mine.on, ...mine.off]
+                .map((id) => ({ p: pm.get(id), r: rated.ratings.find((x) => x.playerId === id)?.rating }))
+                .filter((x): x is { p: NonNullable<typeof x.p>; r: number } => !!x.p && x.r !== undefined)
+                .sort((a, b) => b.r - a.r)
+                .map(({ p, r }) => (
+                  <li key={p.id} className={ratingClass(r)}>
+                    <span className="rating-name">{p.last}</span>
+                    <strong>{fmtRating(r)}</strong>
+                  </li>
+                ))}
+            </ul>
+          )}
+          <button type="button" className="btn btn-primary btn-big" onClick={() => commitRound(uf, resultOf(m, pm))}>
             Voir les autres résultats
           </button>
         </section>

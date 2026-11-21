@@ -1,7 +1,7 @@
 // La saison : préparer les équipes, jouer une journée, tenir le classement, passer à la saison suivante.
 
 import { advanceCup, cupDue, drawCup, tieWinner, userCupTie } from './cup';
-import { adjointBoost, afterRound, careInMatch, initCareer, kineDrain, seasonIntake, seasonMoney } from './economy';
+import { adjointBoost, afterRound, careInMatch, valueOf, initCareer, kineDrain, seasonIntake, seasonMoney } from './economy';
 import { advanceEuro, drawEuro, emptyEuro, EURO_BASE, EURO_SPOTS, euroDue, euroTieWinner, foreignize, FOREIGN, userEuroTie } from './euro';
 import { hooksAfterRound, hooksSeasonEnd, initHooks } from './hooks';
 import { jobOffers, switchClub } from './jobs';
@@ -271,6 +271,7 @@ export function completeCupRound(g: Game, user?: { idx: number; result: MatchRes
       const p = pm.get(id);
       if (p) p.apps++;
     }
+    recordRatings(r, pm);
     results.push(r);
     clubs.add(tie.home);
     clubs.add(tie.away);
@@ -308,6 +309,7 @@ export function completeEuroRound(g: Game, user?: { idx: number; result: MatchRe
       const p = pm.get(id);
       if (p) p.apps++;
     }
+    recordRatings(r, pm);
     results.push(r);
     clubs.add(tie.home);
     clubs.add(tie.away);
@@ -335,6 +337,19 @@ function applyResult(f: Fixture, r: MatchResult, pm: PlayerMap, played: Set<numb
     const p = pm.get(id);
     if (p) p.apps++;
   }
+  recordRatings(r, pm);
+}
+
+/** Ajoute les notes du match à la moyenne de la saison de chaque joueur, et compte l'homme du match. */
+function recordRatings(r: MatchResult, pm: PlayerMap): void {
+  for (const x of r.ratings ?? []) {
+    const p = pm.get(x.playerId);
+    if (!p) continue;
+    p.rsum = Math.round(((p.rsum ?? 0) + x.rating) * 10) / 10;
+    p.rn = (p.rn ?? 0) + 1;
+  }
+  const best = r.motm != null ? pm.get(r.motm) : undefined;
+  if (best) best.motm = (best.motm ?? 0) + 1;
 }
 
 /**
@@ -482,6 +497,9 @@ function agePlayers(g: Game, rng: Rng): void {
       men: clampStat(p.men + delta),
       goals: 0,
       apps: 0,
+      rsum: undefined,
+      rn: undefined,
+      motm: undefined,
       yellows: undefined,
       banned: undefined,
     };
@@ -513,7 +531,9 @@ export function topClubsRecruit(g: Game): string[] {
       .slice(0, 2);
     for (const w of weakest) {
       g.players = g.players.filter((p) => p.id !== w.id);
-      g.players.push(makePlayer(rng, g.nextPlayerId++, c.id, w.pos, mine - 2 + gauss(rng) * 1.5, rint(rng, 24, 29)));
+      const star = makePlayer(rng, g.nextPlayerId++, c.id, w.pos, mine - 2 + gauss(rng) * 1.5, rint(rng, 24, 29));
+      g.players.push(star);
+      if (c.cash !== undefined) c.cash = Math.round(c.cash - valueOf(star));
     }
     return c.name;
   });
@@ -552,7 +572,10 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   }
   // Un jeune qui remplace un retraité signe son premier contrat.
   if (g.userClubId >= 0) fillContracts(g);
-  mercatoSeasonEnd(g);
+  // Recettes des clubs de l'ordinateur selon leur place de la saison qui se termine.
+  const places = new Map<number, { division: number; position: number }>();
+  tables.forEach((table, d) => table.forEach((r, i) => places.set(r.clubId, { division: d, position: i + 1 })));
+  mercatoSeasonEnd(g, places);
   if (outcome) {
     hooksSeasonEnd(g, outcome, { qualified, objectivesMet: objectives.met, objectivesTotal: objectives.total, switched: !!accepted });
   }

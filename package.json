@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "balance": "tsx tools/balance.ts",
-    "save": "tsx tools/save-report.ts"
+    "save": "tsx tools/save-report.ts",
+    "icons": "tsx tools/icons.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

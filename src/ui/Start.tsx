@@ -6,6 +6,7 @@ import { useStore } from '../store';
 import { useState } from 'react';
 import { Crest } from './bits';
 import { ImportButton } from './SaveCard';
+import { InstallButton } from './InstallCard';
 
 /** Niveau moyen du meilleur onze d'un club. */
 function clubLevel(g: Game, clubId: number): number {
@@ -38,6 +39,7 @@ export function Start() {
               Commencer une carrière
             </button>
             <ImportButton label="Reprendre une sauvegarde" onDone={(text, ok) => setImportMsg(ok ? null : text)} />
+            <InstallButton className="btn" />
           </div>
           {importMsg && (
             <p className="save-msg money-bad" role="alert">

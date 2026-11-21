@@ -21,8 +21,8 @@ import { makeRng, rnd } from './rng';
 import { autoLineup, FIRE_BONUS, FORMATION_IDS, levelAt, ovr, slotsOf } from './ratings';
 import { roundRobin } from './schedule';
 import { CLUBS_PER_DIV, createWorld, DIVISIONS, ROUNDS } from './world';
-import { canRenew, demandOf, endContracts, expiring, maxYears, renew } from './contracts';
-import { FREE, freeBonus, freeWage, mercatoAfterRound, signFree } from './mercato';
+import { canRenew, demandOf, endContracts, expiring, maxYears, renew, seasonRating } from './contracts';
+import { budgets, cashOf, FREE, freeBonus, freeWage, mercatoAfterRound, signFree } from './mercato';
 import { canRetrain, developmentAfterRound, levelIfRetrained, retrainRounds, setFocus, startRetrain, stopRetrain } from './development';
 import { COUNTRIES, knowledgeOf, maxMissions, missionCost, scoutPlayer, signFind, startMission } from './scout';
 
@@ -1071,7 +1071,7 @@ describe('variété : cartons, blessures, décisions, cartes, saisons', () => {
       seen.forEach((id) => kinds.add(id));
       perMatch.push(seen.length);
       expect(seen.length).toBeLessThanOrEqual(MAX_MOMENTS);
-      completeRound(g, { div: um.uf.div, idx: um.uf.idx, result: resultOf(um.match) });
+      completeRound(g, { div: um.uf.div, idx: um.uf.idx, result: resultOf(um.match, um.pm) });
       g.rewards = null;
       g.story = null;
     }
@@ -1509,5 +1509,115 @@ describe('le plan de progression', () => {
     // Un gardien ne se reconvertit pas.
     const gk = squadOf(g, 37).find((x) => x.pos === 'G')!;
     expect(startRetrain(g, gk.id, 'D')).toBe(false);
+  });
+});
+
+describe('la caisse des clubs de l’ordinateur', () => {
+  const career = () => {
+    const g = createWorld(8642);
+    startCareer(g, 33);
+    return g;
+  };
+  const aiTotal = (g: ReturnType<typeof career>) => g.clubs.filter((c) => c.cash !== undefined).reduce((s, c) => s + c.cash!, 0);
+
+  it('donne une caisse à chaque club de l’ordinateur, plus grosse en Division 1', () => {
+    const g = career();
+    const ai = g.clubs.filter((c) => c.division < DIVISIONS && c.id !== 33);
+    expect(ai.every((c) => (c.cash ?? -1) > 0)).toBe(true);
+    expect(g.clubs[33].cash).toBeUndefined();
+    const avg = (d: number) => {
+      const cs = ai.filter((c) => c.division === d).map((c) => c.cash!);
+      return cs.reduce((a, b) => a + b, 0) / cs.length;
+    };
+    expect(avg(0)).toBeGreaterThan(avg(3) * 3);
+    expect(budgets(g, g.clubs[33].division)[0].cash).toBeGreaterThan(0);
+  });
+
+  it('fait payer le club qui achète un joueur que tu vends', () => {
+    const g = career();
+    const p = squadOf(g, 33)[3];
+    const before = aiTotal(g);
+    const price = quickSalePrice(p);
+    sellNow(g, p.id);
+    const buyer = g.players.find((x) => x.id === p.id)!.clubId;
+    expect(aiTotal(g)).toBeCloseTo(before - price, 5);
+    expect(cashOf(g, buyer)).toBeLessThan(Infinity);
+  });
+
+  it("ne reçoit d'offre que d'un club qui peut payer", () => {
+    const g = career();
+    for (const c of g.clubs) if (c.id !== 33) c.cash = 0;
+    for (let i = 0; i < 8; i++) completeRound(g);
+    expect(g.offer).toBeNull();
+  });
+
+  it('oblige un club dans le rouge à vendre son meilleur joueur', () => {
+    const g = career();
+    const broke = g.clubs.find((c) => c.id !== 33 && c.division === 1)!;
+    broke.cash = -100;
+    for (const c of g.clubs) if (c.id !== 33 && c.id !== broke.id) c.cash = 100000;
+    const best = squadOf(g, broke.id).filter((p) => p.age <= 30 && p.pos !== 'G').sort((a, b) => valueOf(b) - valueOf(a))[0];
+    mercatoAfterRound(g);
+    expect(g.players.find((p) => p.id === best.id)!.clubId).not.toBe(broke.id);
+    expect(broke.cash!).toBeGreaterThan(-100);
+    expect(squadOf(g, broke.id)).toHaveLength(18);
+    expect(g.mercato.some((m) => m.forced)).toBe(true);
+  });
+
+  it('ajoute les caisses à une sauvegarde d’avant', () => {
+    const g = career();
+    for (const c of g.clubs) delete c.cash;
+    const back = readSaveFile(JSON.stringify({ state: { game: g }, version: 10 }));
+    expect(back.game.clubs.filter((c) => c.cash !== undefined).length).toBeGreaterThan(30);
+  });
+});
+
+describe('les notes de match', () => {
+  it('note chaque joueur entré en jeu de 3 à 10, et désigne un homme du match', () => {
+    const g = createWorld(31415);
+    const pm = playerMap(g);
+    for (let seed = 1; seed <= 20; seed++) {
+      const r = simulate(createMatch(seed, teamInit(g, 0, true), teamInit(g, 1, true)), pm);
+      expect(r.ratings!.map((x) => x.playerId).sort()).toEqual([...new Set(r.played)].sort());
+      for (const x of r.ratings!) {
+        expect(x.rating).toBeGreaterThanOrEqual(3);
+        expect(x.rating).toBeLessThanOrEqual(10);
+        expect(x.rating * 2).toBe(Math.round(x.rating * 2));
+      }
+      const best = Math.max(...r.ratings!.map((x) => x.rating));
+      expect(r.ratings!.find((x) => x.playerId === r.motm)!.rating).toBe(best);
+      // Un buteur a une meilleure note que 6 en moyenne.
+      for (const sc of r.scorers) expect(r.ratings!.find((x) => x.playerId === sc.playerId)!.rating).toBeGreaterThanOrEqual(5.5);
+    }
+  });
+
+  it('tient la moyenne de la saison, puis la remet à zéro', () => {
+    const g = createWorld(2718);
+    startCareer(g, 33);
+    for (let i = 0; i < 4; i++) completeRound(g);
+    const rated = g.players.filter((p) => (p.rn ?? 0) > 0);
+    expect(rated.length).toBeGreaterThan(400);
+    for (const p of rated.slice(0, 50)) {
+      expect(p.rn).toBeLessThanOrEqual(p.apps);
+      const avg = seasonRating(p)!;
+      expect(avg).toBeGreaterThanOrEqual(3);
+      expect(avg).toBeLessThanOrEqual(10);
+    }
+    expect(g.players.reduce((s, p) => s + (p.motm ?? 0), 0)).toBeGreaterThanOrEqual(4 * 20);
+    while (g.round < ROUNDS) completeRound(g);
+    endSeason(g);
+    expect(g.players.every((p) => !p.rn && !p.motm)).toBe(true);
+  });
+
+  it('fait peser une excellente saison sur la demande de salaire', () => {
+    const g = createWorld(1618);
+    startCareer(g, 33);
+    g.round = 12;
+    const p = { ...squadOf(g, 33)[5], age: 26, apps: 12, goals: 2, rn: 12, rsum: 12 * 7.6, wage: 0 };
+    const d = demandOf(g, p);
+    expect(d.reasons.some((r) => /Excellente saison/.test(r.text))).toBe(true);
+    const weak = demandOf(g, { ...p, rsum: 12 * 5.4 });
+    expect(weak.reasons.some((r) => /Saison difficile/.test(r.text))).toBe(true);
+    expect(weak.wage).toBeLessThan(d.wage);
   });
 });

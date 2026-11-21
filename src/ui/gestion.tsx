@@ -14,6 +14,8 @@ import { ordinal, SubTabs } from './bits';
 import { FansMeter } from './hooksUi';
 import { PlayerLine, Potential, ReportCard } from './manage';
 import { SaveCard } from './SaveCard';
+import { InstallCard } from './InstallCard';
+import { TipsCard } from './tips';
 
 type Tab = 'finances' | 'stade' | 'entrainement' | 'medical' | 'formation' | 'sauvegarde';
 
@@ -41,6 +43,10 @@ export function ManageScreen() {
         <div className="screen screen-save">
           <div className="col">
             <SaveCard />
+          </div>
+          <div className="col">
+            <InstallCard />
+            <TipsCard />
           </div>
         </div>
       )}

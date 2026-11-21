@@ -2,7 +2,7 @@
 // récupèrent ceux que tu vends ou laisses partir, et peuvent souffler une cible à ton scout.
 // Chaque mouvement est inscrit au journal du mercato.
 
-import { marketWage, round1, SQUAD_MAX, valueOf } from './economy';
+import { divScale, marketWage, round1, SQUAD_MAX, valueOf } from './economy';
 import { autoLineup, levelAt, ovr, slotsOf } from './ratings';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, shuffle, weighted, type Rng } from './rng';
 import type { Game, MercatoMove, Player } from './types';
@@ -22,6 +22,34 @@ const POOL_MAX = 15;
 const LOG_MAX = 80;
 
 const aiClubs = (g: Game) => g.clubs.filter((c) => c.division < DIVISIONS && c.id !== g.userClubId);
+
+// ---------- La caisse des clubs de l'ordinateur ----------
+
+/** Caisse d'un club de l'ordinateur (sans caisse connue : il peut tout payer). */
+export const cashOf = (g: Game, clubId: number): number => (clubId === g.userClubId ? g.cash : (g.clubs[clubId]?.cash ?? Infinity));
+const canPay = (g: Game, clubId: number, fee: number): boolean => cashOf(g, clubId) >= fee;
+/** Un club de l'ordinateur paie (le club du joueur, lui, paie par sa propre caisse ailleurs). */
+function pay(g: Game, from: number, to: number, fee: number): void {
+  const a = g.clubs[from];
+  const b = g.clubs[to];
+  if (a && from !== g.userClubId && a.cash !== undefined) a.cash = round1(a.cash - fee);
+  if (b && to !== g.userClubId && b.cash !== undefined) b.cash = round1(b.cash + fee);
+}
+const squadValue = (g: Game, clubId: number): number => g.players.filter((p) => p.clubId === clubId).reduce((s, p) => s + valueOf(p), 0);
+
+/** Caisse de départ : de 6 % à 30 % de la valeur de l'effectif. Certains clubs sont riches, d'autres non. */
+export function initClubCash(g: Game): void {
+  const rng = makeRng(hashSeed(g.seed, 7070));
+  for (const c of aiClubs(g)) c.cash = Math.round((squadValue(g, c.id) * rint(rng, 6, 30)) / 100);
+}
+
+/** Les clubs les plus riches de la division, avec le club du joueur. */
+export const budgets = (g: Game, division: number): { clubId: number; cash: number }[] =>
+  g.clubs
+    .filter((c) => c.division === division)
+    .map((c) => ({ clubId: c.id, cash: cashOf(g, c.id) }))
+    .filter((x) => Number.isFinite(x.cash))
+    .sort((a, b) => b.cash - a.cash);
 
 /** Un joueur qui quitte un club n'emporte ni contrat, ni forme du moment, ni sanctions. */
 function strip(p: Player): Player {
@@ -67,16 +95,20 @@ export function joinAiClub(g: Game, p: Player, clubId: number): void {
   g.clubs[clubId].lineup = [];
 }
 
-/** Un club de l'ordinateur autour de la division donnée, pour un joueur que tu vends. */
-export function buyerNear(g: Game, division: number, rng: Rng): number {
+/** Un club de l'ordinateur autour de la division donnée, qui peut payer ce montant (sinon le plus riche d'entre eux). */
+export function buyerNear(g: Game, division: number, rng: Rng, fee = 0): number {
   const near = aiClubs(g).filter((c) => Math.abs(c.division - division) <= 1);
-  return pick(rng, near.length ? near : aiClubs(g)).id;
+  const pool = near.length ? near : aiClubs(g);
+  const able = pool.filter((c) => canPay(g, c.id, fee));
+  if (able.length) return pick(rng, able).id;
+  return [...pool].sort((a, b) => cashOf(g, b.id) - cashOf(g, a.id))[0].id;
 }
 
 /** Un joueur du club du joueur part chez un club de l'ordinateur (vente, offre acceptée, vente forcée). */
 export function sellToAi(g: Game, p: Player, clubId: number, fee: number): void {
   const from = p.clubId;
   logMove(g, p, from, clubId, fee, { ex: true });
+  pay(g, clubId, from, fee);
   joinAiClub(g, p, clubId);
 }
 
@@ -134,15 +166,16 @@ export function signFree(g: Game, index: number): boolean {
 
 /** Un club ambitieux achète à un club plus modeste un joueur meilleur que son titulaire le plus faible. */
 function aiTransfer(g: Game, rng: Rng): void {
-  const clubs = aiClubs(g);
-  const buyer = clubs[weighted(rng, clubs.map((c) => DIVISIONS - c.division))];
+  const clubs = aiClubs(g).filter((c) => cashOf(g, c.id) > 0);
+  if (clubs.length === 0) return;
+  const buyer = clubs[weighted(rng, clubs.map((c) => (DIVISIONS - c.division) * Math.sqrt(Math.max(1, cashOf(g, c.id)) / divScale(c.division))))];
   const slots = slotsOf(buyer.tactic.formation).filter((s) => s !== 'G');
   const pos = pick(rng, slots);
   const weak = weakestAt(g, buyer.id, pos);
   if (!weak) return;
   const w = ovr(weak);
   const targets = g.players
-    .filter((p) => p.pos === pos && p.age <= 30 && ovr(p) > w + 1 && ovr(p) <= w + 8)
+    .filter((p) => p.pos === pos && p.age <= 30 && ovr(p) > w + 1 && ovr(p) <= w + 8 && canPay(g, buyer.id, valueOf(p)))
     .filter((p) => {
       const c = g.clubs[p.clubId];
       return c && c.id !== buyer.id && c.id !== g.userClubId && c.division < DIVISIONS && c.division >= buyer.division;
@@ -153,10 +186,41 @@ function aiTransfer(g: Game, rng: Rng): void {
   const p = pick(rng, targets);
   const seller = p.clubId;
   logMove(g, p, seller, buyer.id, valueOf(p));
+  pay(g, buyer.id, seller, valueOf(p));
   // Le club vendeur reçoit le joueur que l'acheteur ne fait plus jouer : chacun garde 18 joueurs.
   g.players = g.players.map((x) => (x.id === p.id ? { ...strip(x), clubId: buyer.id } : x.id === weak.id ? { ...strip(x), clubId: seller } : x));
   g.clubs[buyer.id].lineup = [];
   g.clubs[seller].lineup = [];
+}
+
+/**
+ * Un club dans le rouge vend son joueur le plus cher (30 ans ou moins) au club le plus riche capable de payer ;
+ * le joueur le plus faible de l'acheteur à ce poste part en échange. Une vente par journée au plus.
+ */
+function forcedSale(g: Game, rng: Rng): string | null {
+  const broke = aiClubs(g).filter((c) => (c.cash ?? 0) < 0);
+  if (broke.length === 0) return null;
+  const seller = pick(rng, broke);
+  const star = g.players
+    .filter((p) => p.clubId === seller.id && p.age <= 30 && p.pos !== 'G')
+    .sort((a, b) => valueOf(b) - valueOf(a))[0];
+  if (!star) return null;
+  const fee = valueOf(star);
+  const buyer = aiClubs(g)
+    .filter((c) => c.id !== seller.id && canPay(g, c.id, fee) && c.division <= seller.division + 1)
+    .sort((a, b) => cashOf(g, b.id) - cashOf(g, a.id))[0];
+  if (!buyer) return null;
+  const weak = weakestAt(g, buyer.id, star.pos);
+  if (!weak) return null;
+  logMove(g, star, seller.id, buyer.id, fee, { forced: true });
+  pay(g, buyer.id, seller.id, fee);
+  g.players = g.players.map((x) => (x.id === star.id ? { ...strip(x), clubId: buyer.id } : x.id === weak.id ? { ...strip(x), clubId: seller.id } : x));
+  seller.lineup = [];
+  buyer.lineup = [];
+  const div = g.clubs[g.userClubId].division;
+  return seller.division === div || buyer.division === div
+    ? `Caisse dans le rouge : ${seller.name} doit vendre ${star.first} ${star.last} à ${buyer.name} pour ${Math.round(fee)} k€.`
+    : null;
 }
 
 /** Un club signe un joueur libre qui renforce son onze. Ton rival saute sur tes anciens joueurs. */
@@ -165,6 +229,7 @@ function aiSignsFree(g: Game, rng: Rng): string | null {
   const a = g.free[weighted(rng, g.free.map((x) => Math.max(1, ovr(x.player) - 30)))];
   const p = a.player;
   const fits = aiClubs(g).filter((c) => {
+    if (!canPay(g, c.id, freeBonus(p))) return false;
     const weak = weakestAt(g, c.id, p.pos);
     return weak && ovr(weak) < ovr(p) - 1 && Math.abs(DIV_BASE[c.division] - ovr(p)) <= 10;
   });
@@ -173,7 +238,8 @@ function aiSignsFree(g: Game, rng: Rng): string | null {
   const rival = exMine ? fits.find((c) => c.id === g.rivalId) : undefined;
   const club = rival && rnd(rng) < 0.5 ? rival : pick(rng, fits);
   g.free = g.free.filter((x) => x !== a);
-  logMove(g, p, FREE, club.id, 0, exMine ? { ex: true } : {});
+  logMove(g, p, FREE, club.id, freeBonus(p), exMine ? { ex: true } : {});
+  pay(g, club.id, FREE, freeBonus(p));
   joinAiClub(g, p, club.id);
   if (!exMine) return null;
   return club.id === g.rivalId
@@ -187,8 +253,10 @@ function stealFromScout(g: Game, rng: Rng): string[] {
   const div = g.clubs[g.userClubId].division;
   for (const f of [...g.scouting.finds]) {
     if (rnd(rng) >= SCOUT_STEAL) continue;
-    const near = aiClubs(g).filter((c) => Math.abs(c.division - div) <= 1);
-    const club = pick(rng, near.length ? near : aiClubs(g));
+    const near = aiClubs(g).filter((c) => Math.abs(c.division - div) <= 1 && canPay(g, c.id, f.price));
+    if (near.length === 0) continue;
+    const club = pick(rng, near);
+    pay(g, club.id, ABROAD, f.price);
     g.scouting.finds = g.scouting.finds.filter((x) => x !== f);
     const p = { ...f.player, clubId: club.id };
     logMove(g, p, ABROAD, club.id, f.price, { scout: true });
@@ -204,6 +272,8 @@ export function mercatoAfterRound(g: Game): string[] {
   if (g.userClubId < 0) return [];
   const rng = makeRng(hashSeed(g.seed, g.season, g.round, 6060));
   const notes: string[] = [];
+  const forced = forcedSale(g, rng);
+  if (forced) notes.push(forced);
   if (rnd(rng) < AI_TRANSFER) aiTransfer(g, rng);
   if (rnd(rng) < FREE_SIGNING) {
     const note = aiSignsFree(g, rng);
@@ -220,9 +290,18 @@ export function mercatoAfterRound(g: Game): string[] {
  * Entre deux saisons (après le vieillissement) : les joueurs libres vieillissent, les plus âgés arrêtent ;
  * des clubs de l'ordinateur libèrent un vétéran et le remplacent par un jeune.
  */
-export function mercatoSeasonEnd(g: Game): void {
+export function mercatoSeasonEnd(g: Game, places?: Map<number, { division: number; position: number }>): void {
   if (g.userClubId < 0) return;
   const rng = makeRng(hashSeed(g.seed, g.season, 6262));
+  // Bilan de la saison : une partie de la caisse part en salaires, une saison réussie ou ratée fait varier les recettes
+  // (de −8 % à +8 % de la valeur de l'effectif), et la prime de classement s'ajoute. Les clubs du bas de tableau
+  // finissent parfois dans le rouge : ils devront vendre.
+  for (const c of aiClubs(g)) {
+    if (c.cash === undefined) continue;
+    const place = places?.get(c.id);
+    const prize = place ? (11 - place.position) * 4 * divScale(place.division) : 0;
+    c.cash = Math.round(c.cash * 0.85 + (squadValue(g, c.id) * rint(rng, -8, 8)) / 100 + prize * 0.6);
+  }
   g.free = g.free
     .map((a) => {
       const p = { ...a.player, age: a.player.age + 1 };

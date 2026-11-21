@@ -10,6 +10,8 @@ Jeu de manager de football, solo, dans le navigateur. Les 5 étapes du plan sont
 | `npm test` | Lance les tests du cœur du jeu (environ 20 à 50 secondes : plusieurs tests jouent des saisons entières) |
 | `npm run balance` | Simule plus de 10 000 matchs et compare avec le vrai football (quelques minutes) |
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
+| `npm run preview` | Sert la version construite (dans `dist/`) sur http://localhost:4173, avec l'installation et le hors-connexion |
+| `npm run icons` | Redessine les icônes de l'application dans `public/` |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
 
 ## Sauvegardes
@@ -18,6 +20,16 @@ La partie est enregistrée automatiquement dans le navigateur où l'on joue. L'o
 d'**exporter la sauvegarde** dans un fichier `.json`, et de **reprendre une sauvegarde** depuis un fichier
 (aussi possible depuis l'écran d'accueil). Un fichier déposé dans `sauvegardes/` peut être lu avec `npm run save`.
 Ces fichiers ne sont pas enregistrés dans git.
+
+## Installer le jeu (téléphone, ordinateur)
+
+Une fois `dist/` mis en ligne sur un site en https (n'importe quel hébergement de fichiers statiques, même dans un
+sous-dossier), le jeu s'installe comme une application : bouton « Installer le jeu » (Chrome, Edge, Android), ou
+menu Partager › « Sur l'écran d'accueil » sur iPhone. Gestion › Sauvegarde explique la marche à suivre.
+Une fois installé, il se lance et se joue sans connexion (`public/sw.js`). Sur iPhone, l'application installée a sa
+propre sauvegarde : exporter la partie dans le navigateur, puis la reprendre dans l'application.
+
+Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent en haut de l'écran.
 
 ## Organisation
 
@@ -34,7 +46,7 @@ Ces fichiers ne sont pas enregistrés dans git.
 - `src/core/scout.ts` — le scout : les 12 pays, les missions, les rapports.
 - `src/core/jobs.ts` — les offres d'emploi de fin de saison et le changement de club.
 - `src/core/hooks.ts` — le rival, les supporters, les cartes de récompense, les petites histoires, les records et les trophées.
-- `src/ui/` — les écrans React. `Pitch2D.tsx` dessine le terrain animé, `sfx.ts` fabrique les sons.
+- `src/ui/` — les écrans React. `tips.tsx` contient les conseils du guide des premiers pas. `Pitch2D.tsx` dessine le terrain animé, `sfx.ts` fabrique les sons.
 - `src/store.ts` — l'état du jeu et sa sauvegarde dans le navigateur.
 - `tools/balance.ts` — l'outil d'équilibrage. Les réglages du moteur sont dans `TUNE` (`src/core/match.ts`).
 
@@ -45,8 +57,13 @@ Ces fichiers ne sont pas enregistrés dans git.
 - Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre médical, Centre de formation, Sauvegarde), Marché (Acheter, Libres,
   Vendre, Scout, Mercato, Offre reçue), Classements (Classement, Buteurs), Calendrier (Championnat, Coupe, Coupe d'Europe), Palmarès (Vitrine,
   Trophées, Records). L'écran Club résume le reste et renvoie à la bonne page.
+- Guide des premiers pas : une bulle de conseil explique chaque écran la première fois qu'on y vient (19 conseils ;
+  ceux des bases seulement pendant la première saison). On peut les masquer ou les revoir dans Gestion › Sauvegarde.
 - Informations à la demande : fiche joueur complète au clic sur un nom, détails repliables (recettes, règles),
   tableaux filtrés (feuille de match, réserve, tous).
+- Notes de match de 3 à 10 pour chaque joueur et homme du match (résultat, buts, passes, buts encaissés, arrêts,
+  cartons) : affichées en fin de match, en moyenne de saison dans l'effectif et la fiche joueur, classées dans
+  Classements › Buteurs et notes. Une excellente saison fait monter la demande de salaire, une saison ratée la baisse.
 - Match minute par minute avec commentaires, pause à la mi-temps, vitesses ×1, ×2 et ×4.
 - Terrain 2D vu du dessus : les occasions sont jouées à l'écran, le score ne change qu'une fois l'action finie.
 - Jusqu'à 3 décisions par match, tirées d'un éventail de 10 situations : causerie, coup franc, consigne de fin de match,
@@ -72,6 +89,9 @@ Ces fichiers ne sont pas enregistrés dans git.
   de l'acheteur part en échange) et signent des joueurs libres. Tes joueurs vendus rejoignent un club, tes fins de
   contrat deviennent joueurs libres (ton rival saute dessus), et un club peut souffler une cible à ton scout.
   Marché › Libres pour signer un joueur sans club (prime et contrat court), Marché › Mercato pour le journal.
+- Chaque club de l'ordinateur a sa caisse : il ne peut acheter, signer un joueur libre ou te faire une offre que s'il
+  peut payer (un club très riche surpaie). En fin de saison, salaires, prime de classement et saison réussie ou ratée
+  font varier sa caisse ; un club dans le rouge doit vendre son meilleur joueur. Budgets de ta division dans Marché › Mercato.
 - Marché de 6 joueurs renouvelé à chaque journée, offres des autres clubs, vente immédiate.
 - 3 jeunes par saison, au potentiel d'abord estimé puis révélé après 5 matchs.
 - 4 bâtiments à 5 niveaux : stade (recettes), centre d'entraînement (progression), centre de formation (jeunes),
@@ -102,5 +122,4 @@ Ces fichiers ne sont pas enregistrés dans git.
 
 ## Pas encore fait
 
-Version installable sur téléphone.
-Les clubs dirigés par l'ordinateur n'ont pas de caisse : leurs transferts ne sont pas limités par l'argent.
+Mise en ligne de la version installable.

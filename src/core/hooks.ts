@@ -448,7 +448,7 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
         g.cash = round1(g.cash + (s.amount ?? 0));
         g.notice = `${full(p)} quitte le club pour ${fmtMoney(s.amount ?? 0)}.`;
         removePlayer(g, p.id);
-        sellToAi(g, p, buyerNear(g, Math.max(0, g.clubs[g.userClubId].division - 1), makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6565))), s.amount ?? 0);
+        sellToAi(g, p, buyerNear(g, Math.max(0, g.clubs[g.userClubId].division - 1), makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6565)), s.amount ?? 0), s.amount ?? 0);
       }
       break;
     case 'press':

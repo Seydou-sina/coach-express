@@ -175,3 +175,20 @@ export function SubTabs<T extends string>({
     </nav>
   );
 }
+
+/** Une note de match, à la française : 6,5. */
+export const fmtRating = (r: number): string => r.toLocaleString('fr-FR', { minimumFractionDigits: r % 1 ? 1 : 0, maximumFractionDigits: 1 });
+/** Couleur d'une note : bonne à partir de 7, mauvaise sous 5,5. */
+export const ratingClass = (r: number): string => (r >= 7 ? 'rating rating-good' : r < 5.5 ? 'rating rating-bad' : 'rating');
+
+/** Note moyenne de la saison d'un joueur, avec le nombre de matchs, ou un tiret. */
+export function SeasonRating({ p }: { p: Player }) {
+  if (!p.rn) return <span className="muted">–</span>;
+  const avg = Math.round(((p.rsum ?? 0) / p.rn) * 10) / 10;
+  return (
+    <span className={ratingClass(avg)} title={`Note moyenne sur ${p.rn} match${p.rn > 1 ? 's' : ''}${p.motm ? `, ${p.motm} fois homme du match` : ''}`}>
+      {avg.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+      {p.motm ? <span className="motm-star" aria-label={`${p.motm} fois homme du match`}> ★</span> : null}
+    </span>
+  );
+}

@@ -160,6 +160,10 @@ export interface MatchResult {
   pens: [number, number] | null;
   /** Match allé en prolongation. */
   aet?: boolean;
+  /** Note de chaque joueur entré en jeu, de 3 à 10. */
+  ratings?: { playerId: number; rating: number }[];
+  /** L'homme du match. */
+  motm?: number | null;
   /** Joueurs avertis (sans compter ceux expulsés ensuite). */
   yellows?: number[];
   reds?: { playerId: number; straight: boolean }[];
@@ -774,8 +778,52 @@ export function stepMinute(m: MatchState, pm: PlayerMap): MatchEvent[] {
   return m.events.slice(before);
 }
 
-export function resultOf(m: MatchState): MatchResult {
+/**
+ * Les notes du match, de 3 à 10 par demi-point : 6 de base, puis le résultat, les buts et passes décisives,
+ * les buts encaissés (gardien, défenseurs), les arrêts du gardien, le jeu au milieu, les cartons, et un peu de forme.
+ * Un joueur entré en cours de match a une note plus proche de 6. L'homme du match a la meilleure note.
+ */
+export function rateMatch(m: MatchState, pm: PlayerMap): { ratings: { playerId: number; rating: number }[]; motm: number | null } {
+  const ratings: { playerId: number; rating: number; goals: number; won: boolean }[] = [];
+  for (const side of [0, 1] as const) {
+    const t = m.teams[side];
+    const o = m.teams[side === 0 ? 1 : 0];
+    const slots = slotsOf(t.tactic.formation);
+    const cameOn = new Set(m.events.filter((e) => e.type === 'sub' && e.side === side).map((e) => e.playerId));
+    const diff = t.goals - o.goals;
+    for (const id of [...t.on, ...t.off]) {
+      const p = pm.get(id);
+      if (!p) continue;
+      const i = t.on.indexOf(id);
+      const pos = i >= 0 ? slots[i] : p.pos;
+      const goals = m.events.filter((e) => e.type === 'goal' && e.side === side && e.playerId === id).length;
+      const assists = m.events.filter((e) => e.type === 'goal' && e.side === side && e.assistId === id).length;
+      let r = 6 + (diff > 0 ? 0.4 : diff < 0 ? -0.4 : 0) + goals + 0.6 * assists;
+      const conceded = o.goals;
+      if (pos === 'G') {
+        r += conceded === 0 ? 0.5 : -0.4 * (conceded - 1);
+        r += Math.min(0.7, 0.1 * Math.max(0, o.onTarget - o.goals));
+      } else if (pos === 'D') {
+        r += conceded === 0 ? 0.8 : -0.3 * (conceded - 1);
+      } else if (pos === 'M') {
+        r += Math.max(-0.4, Math.min(0.4, 0.05 * (t.shots - o.shots)));
+      } else if (goals === 0) {
+        r -= 0.3;
+      }
+      if (m.events.some((e) => e.type === 'yellow' && e.playerId === id)) r -= 0.3;
+      if (t.sentOff.includes(id)) r -= 1.5;
+      r += rnd(makeRng(hashSeed(m.seed, id, 77))) - 0.5;
+      if (cameOn.has(id)) r = 6 + (r - 6) * 0.6;
+      ratings.push({ playerId: id, rating: Math.max(3, Math.min(10, Math.round(r * 2) / 2)), goals, won: diff > 0 });
+    }
+  }
+  const best = [...ratings].sort((a, b) => b.rating - a.rating || b.goals - a.goals || Number(b.won) - Number(a.won))[0];
+  return { ratings: ratings.map(({ playerId, rating }) => ({ playerId, rating })), motm: best?.playerId ?? null };
+}
+
+export function resultOf(m: MatchState, pm?: PlayerMap): MatchResult {
   const [h, a] = m.teams;
+  const rated = pm ? rateMatch(m, pm) : null;
   return {
     hg: h.goals,
     ag: a.goals,
@@ -788,6 +836,8 @@ export function resultOf(m: MatchState): MatchResult {
     possession: m.minute > 0 ? m.poss / m.minute : 0.5,
     pens: m.pens,
     aet: m.aet,
+    ratings: rated?.ratings,
+    motm: rated?.motm,
     yellows: m.events
       .filter((e) => e.type === 'yellow' && !m.reds.some((r) => r.playerId === e.playerId))
       .map((e) => e.playerId!),
@@ -799,5 +849,5 @@ export function resultOf(m: MatchState): MatchResult {
 /** Joue le match jusqu'au bout, sans affichage. */
 export function simulate(m: MatchState, pm: PlayerMap): MatchResult {
   while (!m.finished) stepMinute(m, pm);
-  return resultOf(m);
+  return resultOf(m, pm);
 }

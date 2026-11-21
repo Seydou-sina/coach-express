@@ -6,7 +6,7 @@ import { BENCH_SIZE, ovr, POS_LABEL, STYLE_LABEL } from '../core/ratings';
 import type { Game, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
-import { Crest, FormDots, ordinal, shortName, StyleDuel, SubTabs, TacticControls } from './bits';
+import { Crest, FormDots, ordinal, SeasonRating, shortName, StyleDuel, SubTabs, TacticControls } from './bits';
 import { EURO_ROUND_NAMES, EURO_SPOTS, inEuro } from '../core/euro';
 import { jobOffers } from '../core/jobs';
 import { CupCard, EuroCard, MatchHype, ObjectivesCard, RewardCard, StoryCard } from './hooksUi';
@@ -100,6 +100,10 @@ export function TableScreen() {
   const [div, setDiv] = useState(game.clubs[game.userClubId].division);
   const me = game.userClubId;
   const scorers = topScorers(game, div, 10);
+  const best = game.players
+    .filter((p) => game.clubs[p.clubId]?.division === div && (p.rn ?? 0) >= Math.max(1, Math.floor(game.round / 3)))
+    .sort((a, b) => (b.rsum ?? 0) / (b.rn ?? 1) - (a.rsum ?? 0) / (a.rn ?? 1))
+    .slice(0, 10);
   const mine = squadOf(game, me)
     .filter((p) => p.goals > 0)
     .sort((a, b) => b.goals - a.goals)
@@ -118,7 +122,7 @@ export function TableScreen() {
       <SubTabs
         items={[
           { id: 'classement', label: 'Classement' },
-          { id: 'buteurs', label: 'Buteurs' },
+          { id: 'buteurs', label: 'Buteurs et notes' },
         ]}
         value={tab}
         onChange={(id) => goSub('table', id)}
@@ -135,7 +139,7 @@ export function TableScreen() {
         </div>
       )}
       {tab === 'buteurs' && (
-        <div className="screen screen-two">
+        <div className="screen screen-three">
           <div className="col">
             <section className="card fill">
               <h2>Meilleurs buteurs · {DIV_NAMES[div]}</h2>
@@ -150,6 +154,26 @@ export function TableScreen() {
                         <Crest club={game.clubs[p.clubId]} size={18} /> {p.first} {p.last} <span className="muted">· {game.clubs[p.clubId].name}</span>
                       </span>
                       <strong>{p.goals}</strong>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          </div>
+          <div className="col">
+            <section className="card fill">
+              <h2>Meilleures notes · {DIV_NAMES[div]}</h2>
+              <p className="muted small">Note moyenne de la saison ; ★ : fois homme du match.</p>
+              {best.length === 0 ? (
+                <p className="muted">Les notes apparaîtront après la première journée.</p>
+              ) : (
+                <ol className="scorers scorers-rank">
+                  {best.map((p) => (
+                    <li key={p.id} className={p.clubId === me ? 'is-me' : ''}>
+                      <span className="scorer-name">
+                        <Crest club={game.clubs[p.clubId]} size={18} /> {p.first[0]}. {p.last} <span className="muted">· {POS_LABEL[p.pos]}</span>
+                      </span>
+                      <SeasonRating p={p} />
                     </li>
                   ))}
                 </ol>
@@ -521,6 +545,7 @@ function LineupPage() {
                 <th scope="col" className="num">Âge</th>
                 <th scope="col" className="num" title="Niveau général">Niv.</th>
                 <th scope="col">Potentiel</th>
+                <th scope="col" className="num" title="Note moyenne de la saison (★ : homme du match)">Note</th>
                 <th scope="col">Rôle</th>
               </tr>
             </thead>
@@ -547,6 +572,9 @@ function LineupPage() {
                   <td className="num pts">{ovr(p)}</td>
                   <td>
                     <Potential p={p} />
+                  </td>
+                  <td className="num">
+                    <SeasonRating p={p} />
                   </td>
                   <td className="muted">{ROLE_LABEL[role(p.id)]}</td>
                 </tr>

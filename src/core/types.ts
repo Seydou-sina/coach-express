@@ -26,6 +26,11 @@ export interface Player {
   focus?: StatKey;
   /** Joueur du club : reconversion en cours vers un autre poste. */
   retrain?: { to: Pos; left: number; total: number };
+  /** Somme et nombre des notes de match de la saison (moyenne = rsum / rn). */
+  rsum?: number;
+  rn?: number;
+  /** Fois homme du match cette saison. */
+  motm?: number;
   age: number;
   pos: Pos;
   /** Les 4 notes, de 1 à 99. */
@@ -163,6 +168,8 @@ export interface MercatoMove {
   ex?: boolean;
   /** Un joueur repéré par ton scout, signé par un autre club. */
   scout?: boolean;
+  /** Vente forcée : le club vendeur avait la caisse dans le rouge. */
+  forced?: boolean;
 }
 
 export interface Scouting {
@@ -237,6 +244,8 @@ export interface Club {
   lineup: number[];
   /** Les remplaçants choisis pour la feuille de match (7 au plus). Les autres joueurs sont en réserve. */
   subs?: number[];
+  /** Caisse d'un club de l'ordinateur, en k€ (celle du club du joueur est Game.cash). */
+  cash?: number;
 }
 
 export interface Fixture {
@@ -270,7 +279,7 @@ export interface Objective {
 }
 
 export interface Game {
-  version: 10;
+  version: 11;
   seed: number;
   season: number;
   /** Prochaine journée à jouer (0 à 17). 18 = saison terminée. */
