@@ -7,7 +7,7 @@ Jeu de manager de football, solo, dans le navigateur. Les 5 étapes du plan sont
 | Commande | Effet |
 |---|---|
 | `npm run dev` | Lance le jeu sur http://localhost:5173 |
-| `npm test` | Lance les tests du cœur du jeu |
+| `npm test` | Lance les tests du cœur du jeu (environ 20 à 50 secondes : plusieurs tests jouent des saisons entières) |
 | `npm run balance` | Simule plus de 10 000 matchs et compare avec le vrai football (quelques minutes) |
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
@@ -26,6 +26,8 @@ Ces fichiers ne sont pas enregistrés dans git.
 - `src/core/moments.ts` — les décisions en plein match (causerie, coup franc, fin de match).
 - `src/core/economy.ts` — la caisse, la valeur des joueurs, les bâtiments, le marché, les jeunes, les offres.
 - `src/core/cup.ts` — la Coupe : tirage au sort, tours, vainqueur.
+- `src/core/euro.ts` — la Coupe d'Europe et ses 15 clubs étrangers inventés.
+- `src/core/objectives.ts` — les objectifs de la direction pour chaque saison.
 - `src/core/hooks.ts` — le rival, les supporters, les cartes de récompense, les petites histoires, les records et les trophées.
 - `src/ui/` — les écrans React. `Pitch2D.tsx` dessine le terrain animé, `sfx.ts` fabrique les sons.
 - `src/store.ts` — l'état du jeu et sa sauvegarde dans le navigateur.
@@ -50,9 +52,12 @@ Ces fichiers ne sont pas enregistrés dans git.
 - Petites histoires à 2 choix (la star veut partir, un journaliste provoque…), qui pèsent sur le match suivant.
 - Un rival : contre lui, l'humeur des supporters et la prime de résultat comptent double.
 - Humeur des supporters, de 0 à 100, qui fait varier la billetterie de −25 % à +25 %.
-- Onglet Palmarès : vitrine des titres, 17 trophées à débloquer, records du club, meilleurs buteurs de l'histoire.
+- Onglet Palmarès : vitrine des titres, 21 trophées à débloquer, records du club, meilleurs buteurs de l'histoire.
 - Une Coupe à élimination directe entre les 40 clubs, intercalée entre les journées ; tirs au but en cas de nul.
 - 3 postes de staff à 3 niveaux : adjoint (contrôle du jeu), recruteur (potentiel exact, prix en baisse), kiné (fatigue).
+- Coupe d'Europe : les 2 premiers de Division 1 affrontent la saison suivante 15 grands clubs étrangers (4 tours, grosses primes).
+- Objectifs de la direction : 3 ou 4 par saison (place visée, parcours en coupe, défi du club), chacun récompensé.
+- Riposte des grands clubs : quand tu domines la Division 1, les 3 meilleurs adversaires recrutent des stars de ton niveau.
 
 ## Pas encore fait
 

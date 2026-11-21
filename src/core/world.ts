@@ -15,7 +15,7 @@ export const DIV_BASE = [72, 64, 56, 48];
 /** Clubs qui montent et qui descendent à la fin de la saison. */
 export const MOVES = 2;
 
-const SQUAD: [Pos, number][] = [['G', 2], ['D', 6], ['M', 6], ['A', 4]];
+export const SQUAD: [Pos, number][] = [['G', 2], ['D', 6], ['M', 6], ['A', 4]];
 const clampStat = (x: number): number => Math.max(5, Math.min(99, Math.round(x)));
 
 export function makePlayer(rng: Rng, id: number, clubId: number, pos: Pos, level: number, age: number): Player {
@@ -114,7 +114,7 @@ export function createWorld(seed: number): Game {
   }
 
   return {
-    version: 4,
+    version: 5,
     seed,
     season: 1,
     round: 0,
@@ -142,5 +142,8 @@ export function createWorld(seed: number): Game {
     cup: { round: 6, rounds: [], byes: [], winner: null },
     cupWins: [],
     staff: { adjoint: 0, recruteur: 0, kine: 0 },
+    euro: { round: 4, rounds: [], byes: [], winner: null },
+    euroWins: [],
+    objectives: [],
   };
 }

@@ -2,6 +2,8 @@
 
 import { CUP_PRIZE, CUP_ROUND_NAMES, cupStatus, tieWinner } from '../core/cup';
 import { fanFactor, fmtMoney } from '../core/economy';
+import { EURO_AT, EURO_PRIZE, EURO_ROUND_NAMES, euroStatus, euroTieWinner, inEuro } from '../core/euro';
+import { objectiveStatus } from '../core/objectives';
 import { standings } from '../core/game';
 import { BADGES } from '../core/hooks';
 import type { Game } from '../core/types';
@@ -83,13 +85,18 @@ function stakes(game: Game): string | null {
   return `Tu es à ${points(t[target].pts - pts)} ${div === 0 ? 'du titre' : 'de la montée'}.`;
 }
 
-export function MatchHype({ game, oppId, cup }: { game: Game; oppId: number; cup?: boolean }) {
+export function MatchHype({ game, oppId, kind = 'league' }: { game: Game; oppId: number; kind?: 'league' | 'cup' | 'euro' }) {
+  const cup = kind === 'cup';
   const div = game.clubs[game.userClubId].division;
   const t = standings(game, div);
   const pos = (id: number): number => t.findIndex((r) => r.clubId === id) + 1;
   const tags: { text: string; cls: string }[] = [];
   if (oppId === game.rivalId) tags.push({ text: 'Derby : les supporters comptent double', cls: 'tag-bad' });
-  if (cup) {
+  if (kind === 'euro') {
+    const opp = game.clubs[oppId];
+    tags.push({ text: `Soirée européenne · ${opp.country ?? 'étranger'}`, cls: 'tag-good' });
+    tags.push({ text: 'Élimination directe : tirs au but en cas de nul', cls: 'tag-mid' });
+  } else if (cup) {
     tags.push({ text: 'Élimination directe : tirs au but en cas de nul', cls: 'tag-mid' });
     if (game.clubs[oppId].division < div) tags.push({ text: 'Exploit possible : adversaire de division supérieure', cls: 'tag-good' });
   } else {
@@ -97,7 +104,12 @@ export function MatchHype({ game, oppId, cup }: { game: Game; oppId: number; cup
     if (game.round >= 3 && pos(game.userClubId) >= t.length - 2 && pos(oppId) >= t.length - 2) tags.push({ text: 'Match de la peur', cls: 'tag-mid' });
     if (game.round === ROUNDS - 1) tags.push({ text: 'Dernière journée', cls: 'tag-good' });
   }
-  const line = cup ? `Une qualification rapporte ${fmtMoney(CUP_PRIZE[game.cup.round])}.` : stakes(game);
+  const line =
+    kind === 'euro'
+      ? `Une qualification rapporte ${fmtMoney(EURO_PRIZE[game.euro.round])}.`
+      : cup
+        ? `Une qualification rapporte ${fmtMoney(CUP_PRIZE[game.cup.round])}.`
+        : stakes(game);
   if (tags.length === 0 && !line && !game.nextBoost) return null;
   return (
     <div className="hype">
@@ -196,6 +208,81 @@ export function CupCard() {
   );
 }
 
+// ---------- La Coupe d'Europe ----------
+
+export function EuroCard() {
+  const game = useStore((s) => s.game)!;
+  const me = game.userClubId;
+  const euro = game.euro;
+  if (!inEuro(game)) {
+    return (
+      <section className="card">
+        <h2>Coupe d'Europe</h2>
+        <p className="muted">{euroStatus(game)}</p>
+      </section>
+    );
+  }
+  return (
+    <section className="card euro">
+      <h2>Coupe d'Europe · saison {game.season}</h2>
+      <p className="hype-line">{euroStatus(game)}</p>
+      <ol className="fixtures">
+        {euro.rounds.map((ties, k) => {
+          const tie = ties.find((t) => t.home === me || t.away === me);
+          if (!tie) return null;
+          const opp = game.clubs[tie.home === me ? tie.away : tie.home];
+          const w = euroTieWinner(tie);
+          return (
+            <li key={k} className={w === null ? 'is-next' : ''}>
+              <span className="fx-cup">{EURO_ROUND_NAMES[k]}</span>
+              <span className="club-cell fx-opp">
+                <Crest club={opp} size={20} />
+                <span className="club-name">{opp.name}</span>
+              </span>
+              <span className="fx-score">
+                {tie.hg === null ? <span className="muted">après la J{EURO_AT[k]}</span> : `${tie.home === me ? tie.hg : tie.ag} – ${tie.home === me ? tie.ag : tie.hg}`}
+                {w !== null && <span className={`form-dot form-${w === me ? 'V' : 'D'}`}>{w === me ? 'V' : 'D'}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+// ---------- Les objectifs de la direction ----------
+
+const STATE_MARK = { ok: '✓', ko: '✗', pending: '•' } as const;
+const STATE_WORD = { ok: 'atteint', ko: 'manqué', pending: 'en cours' } as const;
+
+export function ObjectivesCard({ title = 'Objectifs de la direction' }: { title?: string }) {
+  const game = useStore((s) => s.game)!;
+  if (game.objectives.length === 0) return null;
+  return (
+    <section className="card">
+      <h2>{title}</h2>
+      <ul className="objectives">
+        {game.objectives.map((o) => {
+          const st = objectiveStatus(game, o);
+          return (
+            <li key={o.id} className={`objective obj-${st.state}`}>
+              <span className="obj-mark" aria-label={STATE_WORD[st.state]} role="img">
+                {STATE_MARK[st.state]}
+              </span>
+              <span className="obj-text">
+                {o.text}
+                <span className="muted small"> · {st.progress}</span>
+              </span>
+              <span className="obj-reward">+{fmtMoney(o.reward)}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 // ---------- Palmarès ----------
 
 export function TrophyScreen() {
@@ -210,12 +297,18 @@ export function TrophyScreen() {
   return (
     <div className="screen screen-trophy">
       <div className="col">
-      <section className="card">
+      <section className="card fill">
         <h2>La vitrine</h2>
-        {titles.length === 0 && game.cupWins.length === 0 ? (
+        {titles.length === 0 && game.cupWins.length === 0 && game.euroWins.length === 0 ? (
           <p className="muted">La vitrine est vide pour l'instant. Ta première montée ou ton premier titre viendra s'y ranger.</p>
         ) : (
           <ul className="cups">
+            {game.euroWins.map((season) => (
+              <li key={`europe-${season}`} className="cup cup-gold cup-euro">
+                <strong>Champion d'Europe</strong>
+                <span className="muted">Saison {season}</span>
+              </li>
+            ))}
             {game.cupWins.map((season) => (
               <li key={`coupe-${season}`} className="cup cup-gold">
                 <strong>Vainqueur de la Coupe</strong>

@@ -6,7 +6,10 @@ import {
 import { answerStory, applyReward, BADGES, hooksAfterRound, pickRival, refreshBadges } from './hooks';
 import { CUP_AT, CUP_PRIZE, CUP_ROUNDS, cupDue, cupStatus, tieWinner, userCupTie } from './cup';
 import { readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './saveFile';
-import { completeCupRound, nextUserMatch, completeRound, createUserMatch, endSeason, playerMap, squadOf, standings, startCareer, teamInit, validLineup } from './game';
+import { EURO_AT, EURO_ROUNDS, FOREIGN, drawEuro, euroDue, euroReached, inEuro } from './euro';
+import { makeObjectives, objectiveStatus } from './objectives';
+import { clubLevel, completeEuroRound, topClubsRecruit } from './game';
+import { completeCupRound, nextUserMatch, completeRound, createUserMatch, endSeason, form, playerMap, squadOf, standings, startCareer, teamInit, validLineup } from './game';
 import { createMatch, MAX_SUBS, powers, simulate, stepMinute, substitute } from './match';
 import { applyChoice, LATE_MINUTE, nextMoment } from './moments';
 import { makeRng, rnd } from './rng';
@@ -693,5 +696,142 @@ describe('équilibre de la progression et de l’argent', () => {
     g.players.find((p) => p.id === gem.id)!.hidden = undefined;
     refreshBadges(g);
     expect(g.badges).toContain('gem');
+  });
+});
+
+describe('fin de partie : Coupe d’Europe, objectifs, riposte des grands clubs', () => {
+  /** Un club de Division 1 rendu nettement plus fort que les autres. */
+  const strongD1 = (seed = 61) => {
+    const g = createWorld(seed);
+    const me = g.clubs.find((c) => c.division === 0)!.id;
+    startCareer(g, me);
+    for (const p of squadOf(g, me)) {
+      p.att += 14;
+      p.def += 14;
+      p.phy += 14;
+      p.men += 14;
+    }
+    return { g, me };
+  };
+
+  it('crée 15 clubs étrangers hors des divisions et de la coupe nationale', () => {
+    const { g, me } = strongD1();
+    drawEuro(g);
+    const foreign = g.clubs.filter((c) => c.division === FOREIGN);
+    expect(foreign).toHaveLength(15);
+    expect(new Set(foreign.map((c) => c.short)).size).toBe(15);
+    for (const c of foreign) {
+      expect(squadOf(g, c.id)).toHaveLength(18);
+      expect(c.country).toBeTruthy();
+    }
+    expect(g.euro.rounds[0]).toHaveLength(8);
+    expect(g.euro.rounds[0].flatMap((x) => [x.home, x.away])).toContain(me);
+    // Un club étranger n'a pas de forme en championnat (l'écran Club plantait sur ce cas).
+    expect(form(g, foreign[0].id)).toEqual([]);
+    // Les clubs étrangers ne jouent ni le championnat ni la coupe nationale.
+    for (let d = 0; d < DIVISIONS; d++) expect(standings(g, d)).toHaveLength(10);
+    endSeason(g);
+    const cupClubs = [...g.cup.byes, ...g.cup.rounds[0].flatMap((x) => [x.home, x.away])];
+    expect(cupClubs).toHaveLength(40);
+    expect(cupClubs.every((id) => g.clubs[id].division < DIVISIONS)).toBe(true);
+  });
+
+  it('se joue entre les journées, jusqu’à un vainqueur, sans casser la saison', () => {
+    const { g, me } = strongD1();
+    drawEuro(g);
+    expect(inEuro(g)).toBe(true);
+    while (g.round < EURO_AT[0]) completeRound(g);
+    expect(euroDue(g)).toBe(true);
+    expect(nextUserMatch(g)!.kind).toBe('euro');
+    const um = createUserMatch(g)!;
+    expect(um.match.cup).toBe(true);
+    completeEuroRound(g, { idx: um.uf.idx, result: simulate(um.match, um.pm) });
+    expect(g.euro.round).toBe(1);
+    expect(g.notice).toMatch(/Coupe d'Europe/);
+    while (g.round < ROUNDS) completeRound(g);
+    expect(g.euro.round).toBe(EURO_ROUNDS);
+    expect(g.euro.rounds.map((r) => r.length)).toEqual([8, 4, 2, 1]);
+    expect(g.euro.winner).not.toBeNull();
+    expect(euroReached(g)).toBeGreaterThanOrEqual(0);
+    expect(g.records.played).toBeGreaterThan(ROUNDS);
+    if (g.euro.winner === me) expect(g.euroWins).toContain(g.season);
+  });
+
+  it('qualifie les 2 premiers de Division 1 et fait vieillir les joueurs étrangers sans erreur', () => {
+    const { g, me } = strongD1(62);
+    while (g.round < ROUNDS) completeRound(g);
+    const pos = standings(g, 0).findIndex((r) => r.clubId === me) + 1;
+    expect(pos).toBeLessThanOrEqual(2);
+    endSeason(g);
+    expect(inEuro(g)).toBe(true);
+    expect(g.badges).toContain('euro_in');
+    expect(g.notice).toMatch(/qualifié pour la Coupe d'Europe/);
+    // Une deuxième fin de saison fait vieillir les étrangers : aucune note ne doit devenir invalide.
+    while (g.round < ROUNDS) completeRound(g);
+    endSeason(g);
+    const foreign = g.players.filter((p) => g.clubs[p.clubId].division === FOREIGN);
+    expect(foreign.length).toBe(15 * 18);
+    expect(foreign.every((p) => Number.isFinite(ovr(p)) && ovr(p) > 40)).toBe(true);
+  });
+
+  it('fixe des objectifs adaptés et verse leurs primes en fin de saison', () => {
+    const g = createWorld(63);
+    startCareer(g, 36);
+    expect(g.objectives.length).toBeGreaterThanOrEqual(3);
+    expect(g.objectives[0].id).toBe('league');
+    expect(g.objectives[0].target).toBeGreaterThanOrEqual(1);
+    expect(g.objectives[0].target).toBeLessThanOrEqual(8);
+    expect(g.objectives.some((o) => o.id === 'cup')).toBe(true);
+    for (const o of g.objectives) expect(objectiveStatus(g, o).state).not.toBe('ko');
+    while (g.round < ROUNDS) completeRound(g);
+    const states = g.objectives.map((o) => objectiveStatus(g, o).state);
+    expect(states.every((s) => s === 'ok' || s === 'ko')).toBe(true);
+    const expected = g.objectives.filter((_, i) => states[i] === 'ok').reduce((s, o) => s + o.reward, 0);
+    const cash = g.cash;
+    endSeason(g);
+    expect(g.notice).toMatch(/Objectifs de la direction/);
+    // Caisse = avant + primes d'objectifs + prime de classement (aucune vente forcée ici).
+    const prize = g.history[g.history.length - 1];
+    expect(g.cash).toBeGreaterThanOrEqual(cash + expected);
+    expect(prize).toBeTruthy();
+    expect(g.objectives.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('vise le titre quand l’équipe est la plus forte, et ajoute la Coupe d’Europe quand on y joue', () => {
+    const { g } = strongD1();
+    expect(makeObjectives(g)[0]).toMatchObject({ id: 'league', target: 1 });
+    drawEuro(g);
+    expect(makeObjectives(g).some((o) => o.id === 'euro')).toBe(true);
+  });
+
+  it('fait recruter des stars aux 3 meilleurs adversaires quand le joueur domine', () => {
+    const { g, me } = strongD1();
+    const before = g.clubs.filter((c) => c.division === 0 && c.id !== me).map((c) => clubLevel(g, c.id)).sort((a, b) => b - a);
+    const names = topClubsRecruit(g);
+    expect(names).toHaveLength(3);
+    const after = g.clubs.filter((c) => c.division === 0 && c.id !== me).map((c) => clubLevel(g, c.id)).sort((a, b) => b - a);
+    expect(after[0]).toBeGreaterThan(before[0]);
+    for (const c of g.clubs) if (c.division < DIVISIONS) expect(squadOf(g, c.id)).toHaveLength(c.id === me ? 18 : 18);
+    // Un club qui ne domine pas ne déclenche rien.
+    const weak = createWorld(64);
+    startCareer(weak, weak.clubs.find((c) => c.division === 0)!.id);
+    const strongest = Math.max(...weak.clubs.filter((c) => c.division === 0).map((c) => clubLevel(weak, c.id)));
+    if (clubLevel(weak, weak.userClubId) < strongest) expect(topClubsRecruit(weak)).toEqual([]);
+  });
+
+  it('met à niveau une sauvegarde d’avant la Coupe d’Europe', () => {
+    const g = createWorld(65);
+    startCareer(g, 34);
+    completeRound(g);
+    const old = structuredClone(g) as unknown as Record<string, unknown>;
+    delete old.euro;
+    delete old.euroWins;
+    delete old.objectives;
+    const back = readSaveFile(JSON.stringify({ state: { game: old }, version: 4 }));
+    expect(back.game.euro.rounds).toEqual([]);
+    expect(back.game.euroWins).toEqual([]);
+    expect(back.game.objectives.length).toBeGreaterThanOrEqual(3);
+    completeRound(back.game);
+    expect(back.game.round).toBe(2);
   });
 });

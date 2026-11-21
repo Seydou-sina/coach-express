@@ -44,7 +44,7 @@ export function drawCup(g: Game): void {
   g.cup = {
     round: 0,
     rounds: [pair(g, shuffle(rng, first))],
-    byes: g.clubs.filter((c) => !firstSet.has(c.id)).map((c) => c.id),
+    byes: g.clubs.filter((c) => c.division < DIVISIONS && !firstSet.has(c.id)).map((c) => c.id),
     winner: null,
   };
 }

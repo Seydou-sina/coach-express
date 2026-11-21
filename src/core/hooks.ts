@@ -2,6 +2,7 @@
 // les petites histoires à deux choix, les records, les légendes du club et les trophées.
 
 import { CUP_PRIZE, CUP_ROUND_NAMES, CUP_ROUNDS } from './cup';
+import { EURO_PRIZE, EURO_ROUND_NAMES, EURO_ROUNDS } from './euro';
 import { fanFactor, fmtMoney, removePlayer, round1, scale, SQUAD_MIN, ticketIncome, valueOf, wageOf } from './economy';
 import type { MatchResult } from './match';
 import { hashSeed, makeRng, pick, rnd, shuffle, type Rng } from './rng';
@@ -37,10 +38,14 @@ export const BADGES: Badge[] = [
   { id: 'builder', title: 'Bâtisseur', text: 'Amener un bâtiment au niveau 5.' },
   { id: 'giant', title: 'Coupeur de têtes', text: "Éliminer en coupe un club d'une division supérieure." },
   { id: 'cup', title: 'Vainqueur de la Coupe', text: 'Remporter la Coupe.' },
+  { id: 'euro_in', title: 'Sur la scène européenne', text: "Te qualifier pour la Coupe d'Europe." },
+  { id: 'euro', title: "Champion d'Europe", text: "Remporter la Coupe d'Europe." },
   { id: 'promo', title: 'Montée', text: 'Monter en division supérieure.' },
   { id: 'champion', title: 'Champion', text: 'Finir premier de ta division.' },
   { id: 'elite', title: "Parmi l'élite", text: 'Atteindre la Division 1.' },
   { id: 'top', title: 'Sur le toit du pays', text: 'Être champion de Division 1.' },
+  { id: 'dynasty', title: 'Dynastie', text: 'Être champion de Division 1 trois saisons de suite.' },
+  { id: 'board', title: 'Élève modèle', text: 'Atteindre tous les objectifs de la direction en une saison.' },
 ];
 
 function unlock(g: Game, id: string, fresh: string[]): void {
@@ -279,6 +284,7 @@ export function answerStory(g: Game, choice: 'a' | 'b'): boolean {
 // ---------- Après chaque journée ----------
 
 const NEXT_ROUND = ['', 'les seizièmes de finale', 'les huitièmes de finale', 'les quarts de finale', 'les demi-finales', 'la finale'];
+const NEXT_EURO = ['', 'les quarts de finale', 'les demi-finales', 'la finale'];
 
 /**
  * Après un match du joueur, en championnat ou en coupe : met à jour supporters, records, légendes et trophées,
@@ -288,7 +294,7 @@ export function hooksAfterRound(
   g: Game,
   f: { home: number; away: number; hg: number | null; ag: number | null },
   result: MatchResult,
-  cup?: { round: number; qualified: boolean },
+  cup?: { kind: 'cup' | 'euro'; round: number; qualified: boolean },
 ): void {
   if (g.userClubId < 0 || f.hg === null || f.ag === null) return;
   const rng = makeRng(hashSeed(g.seed, g.season, g.round, cup ? 6161 + cup.round : 5151));
@@ -355,8 +361,29 @@ export function hooksAfterRound(
   if (derby && mine > theirs) unlock(g, 'derby', fresh);
   if (squad(g).some((p) => p.goals >= 12)) unlock(g, 'scorer', fresh);
 
+  // Coupe d'Europe : grosses primes, et chaque qualification enflamme les supporters.
+  if (cup?.kind === 'euro') {
+    const opp = g.clubs[oppId];
+    const tickets = side === 0 ? Math.round(ticketIncome(g, g.buildings.stade) * fanFactor(g) * 1.5) : 0;
+    if (cup.qualified) {
+      const prize = EURO_PRIZE[cup.round];
+      g.cash = round1(g.cash + prize + tickets);
+      g.fans = clampFans(g.fans + 4);
+      if (cup.round === EURO_ROUNDS - 1) {
+        g.euroWins.push(g.season);
+        unlock(g, 'euro', fresh);
+        g.notice = `Tu remportes la Coupe d'Europe ! Prime : ${fmtMoney(prize)}.`;
+      } else {
+        g.notice = `Coupe d'Europe : tu élimines ${opp.name} et te qualifies pour ${NEXT_EURO[cup.round + 1]}. Prime : ${fmtMoney(prize)}.`;
+      }
+    } else {
+      g.cash = round1(g.cash + tickets);
+      g.notice = `Coupe d'Europe : tu es éliminé en ${EURO_ROUND_NAMES[cup.round].toLowerCase()} par ${opp.name} (${opp.country ?? 'étranger'}).`;
+    }
+  }
+
   // Coupe : recette du match, prime de qualification, et un exploit qui enflamme les supporters.
-  if (cup) {
+  if (cup?.kind === 'cup') {
     const opp = g.clubs[oppId];
     const tickets = side === 0 ? Math.round(ticketIncome(g, g.buildings.stade) * fanFactor(g)) : 0;
     if (cup.qualified) {
@@ -405,9 +432,19 @@ export function refreshBadges(g: Game): void {
 }
 
 /** Fin de saison, une fois les montées et descentes faites : trophées de saison et, si besoin, nouveau rival. */
-export function hooksSeasonEnd(g: Game, summary: SeasonSummary): void {
+export function hooksSeasonEnd(
+  g: Game,
+  summary: SeasonSummary,
+  extra: { qualified: boolean; objectivesMet: number; objectivesTotal: number } = { qualified: false, objectivesMet: 0, objectivesTotal: 0 },
+): void {
   if (g.userClubId < 0) return;
   const fresh: string[] = [];
+  if (extra.qualified) unlock(g, 'euro_in', fresh);
+  if (extra.objectivesTotal > 0 && extra.objectivesMet === extra.objectivesTotal) unlock(g, 'board', fresh);
+  const last3 = g.history.slice(-3);
+  if (last3.length === 3 && last3.every((h, i) => h.outcome === 'champion' && h.division === 0 && (i === 0 || h.season === last3[i - 1].season + 1))) {
+    unlock(g, 'dynasty', fresh);
+  }
   const division = g.clubs[g.userClubId].division;
   if (division < summary.division) unlock(g, 'promo', fresh);
   if (summary.outcome === 'champion') unlock(g, 'champion', fresh);

@@ -142,8 +142,10 @@ export interface Club {
   name: string;
   short: string;
   colors: [string, string];
-  /** 0 = Division 1 (la plus haute). */
+  /** 0 = Division 1 (la plus haute). Les clubs étrangers ont une valeur à part (FOREIGN, voir euro.ts). */
   division: number;
+  /** Pays d'un club étranger. */
+  country?: string;
   tactic: Tactic;
   /** Les 11 titulaires, dans l'ordre des postes de la formation. Vide = composition automatique. */
   lineup: number[];
@@ -165,8 +167,20 @@ export interface SeasonSummary {
   outcome: 'champion' | 'promu' | 'maintenu' | 'relegue';
 }
 
+export type ObjectiveId = 'league' | 'cup' | 'euro' | 'youth' | 'rival' | 'fans' | 'cash';
+
+/** Un objectif fixé par la direction pour la saison, récompensé s'il est atteint. */
+export interface Objective {
+  id: ObjectiveId;
+  text: string;
+  /** Place, tour de coupe ou montant visé, selon l'objectif. */
+  target: number;
+  /** Prime versée en fin de saison si l'objectif est atteint (k€). */
+  reward: number;
+}
+
 export interface Game {
-  version: 4;
+  version: 5;
   seed: number;
   season: number;
   /** Prochaine journée à jouer (0 à 17). 18 = saison terminée. */
@@ -208,4 +222,10 @@ export interface Game {
   cupWins: number[];
   /** Niveau de chaque membre du staff, de 0 (poste vacant) à 3. */
   staff: Record<StaffKey, number>;
+  /** La Coupe d'Europe de la saison : vide si le club ne s'est pas qualifié. */
+  euro: Cup;
+  /** Saisons où le joueur a remporté la Coupe d'Europe. */
+  euroWins: number[];
+  /** Les objectifs de la direction pour la saison en cours. */
+  objectives: Objective[];
 }

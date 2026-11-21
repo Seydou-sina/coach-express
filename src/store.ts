@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { answerOffer, buyListing, hireStaff, sellNow, signYouth, upgradeBuilding } from './core/economy';
-import { completeCupRound, completeRound, endSeason, squadOf, startCareer, validLineup, type UserFixture } from './core/game';
+import { completeCupRound, completeEuroRound, completeRound, endSeason, squadOf, startCareer, validLineup, type UserFixture } from './core/game';
 import { answerStory, applyReward, refreshBadges } from './core/hooks';
 import type { MatchResult } from './core/match';
 import { autoLineup } from './core/ratings';
@@ -81,7 +81,9 @@ export const useStore = create<Store>()(
             (g) =>
               uf.kind === 'cup'
                 ? completeCupRound(g, { idx: uf.idx, result })
-                : completeRound(g, { div: uf.div, idx: uf.idx, result }),
+                : uf.kind === 'euro'
+                  ? completeEuroRound(g, { idx: uf.idx, result })
+                  : completeRound(g, { div: uf.div, idx: uf.idx, result }),
             (g) => (g.round >= ROUNDS ? 'season' : 'club'),
           ),
         nextSeason: () =>

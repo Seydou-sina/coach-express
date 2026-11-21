@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CUP_ROUND_NAMES } from '../core/cup';
+import { EURO_ROUND_NAMES } from '../core/euro';
 import { createUserMatch, type UserFixture } from '../core/game';
 import {
   controlShare, MAX_SUBS, resultOf, setTactic, stepMinute, substitute, swapSlots,
@@ -196,9 +197,9 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
       ? 'Qualifié aux tirs au but !'
       : 'Éliminé aux tirs au but'
     : outcome > 0
-      ? uf.kind === 'cup' ? 'Qualifié !' : 'Victoire !'
+      ? uf.kind !== 'league' ? 'Qualifié !' : 'Victoire !'
       : outcome < 0
-        ? uf.kind === 'cup' ? 'Éliminé' : 'Défaite'
+        ? uf.kind !== 'league' ? 'Éliminé' : 'Défaite'
         : 'Match nul';
 
   const tacticOpen = panel && !over && !moment;
@@ -211,7 +212,12 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
       <section className="card score fill" aria-label="Score">
         <p className="kicker center">
           {clubs[them].id === game.rivalId ? 'Derby · ' : ''}
-          {uf.kind === 'cup' ? `Coupe · ${CUP_ROUND_NAMES[game.cup.round]}` : `Journée ${game.round + 1}`} · <span aria-live="polite">{status}</span>
+          {uf.kind === 'euro'
+            ? `Coupe d'Europe · ${EURO_ROUND_NAMES[game.euro.round]}`
+            : uf.kind === 'cup'
+              ? `Coupe · ${CUP_ROUND_NAMES[game.cup.round]}`
+              : `Journée ${game.round + 1}`}{' '}
+          · <span aria-live="polite">{status}</span>
         </p>
         <div className="score-row">
           <div className="score-team">

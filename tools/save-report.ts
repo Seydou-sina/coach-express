@@ -5,6 +5,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { cupStatus } from '../src/core/cup';
+import { euroStatus } from '../src/core/euro';
+import { objectiveStatus } from '../src/core/objectives';
 import { fmtMoney, upkeep, valueOf, wageBill } from '../src/core/economy';
 import { form, squadOf, standings } from '../src/core/game';
 import { BADGES } from '../src/core/hooks';
@@ -58,6 +60,11 @@ out(`Classement : ${pos}e, ${row.pts} pts (${row.w} V, ${row.d} N, ${row.l} D, $
 out(`Forme : ${form(g, me).join(' ') || '—'}`);
 out(`Tactique : ${club.tactic.formation} · ${STYLE_LABEL[club.tactic.style]} · ${MENTALITY_LABEL[club.tactic.mentality]}`);
 out(`Coupe : ${cupStatus(g)}`);
+out(`Coupe d'Europe : ${euroStatus(g)}`);
+for (const o of g.objectives) {
+  const st = objectiveStatus(g, o);
+  out(`Objectif ${st.state === 'ok' ? 'atteint' : st.state === 'ko' ? 'manqué' : 'en cours'} : ${o.text} (${st.progress}, prime ${fmtMoney(o.reward)})`);
+}
 
 out(`\nCaisse : ${fmtMoney(g.cash)} · salaires ${fmtMoney(wageBill(g))} et bâtiments/staff ${fmtMoney(upkeep(g))} par journée`);
 out(`Supporters : ${g.fans}/100 · rival : ${g.rivalId >= 0 ? g.clubs[g.rivalId].name : 'aucun'}`);

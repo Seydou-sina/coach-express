@@ -528,7 +528,8 @@ code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-si
   .table .pos-tag { width: 17px; height: 17px; font-size: 0.66rem; border-radius: 4px; }
   .table .btn-row { min-height: 18px; }
   .badge { padding: 4px 8px; }
-  .badges { gap: 4px; }
+  .badges { gap: 4px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); }
+  .badge span { font-size: 0.74rem; }
 }
 
 /* Fenêtre très basse : un cran plus petit encore. */
@@ -538,3 +539,16 @@ code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-si
   .chip { min-height: 36px; }
   .results li, .scorers li, .fixtures li, .history li { padding: 2px 0; }
 }
+
+/* Objectifs de la direction et Coupe d'Europe */
+.objectives { display: grid; gap: 4px; }
+.objective { display: grid; grid-template-columns: 1.4em minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid #1f3029; }
+.objective:last-child { border-bottom: 0; }
+.obj-mark { font-weight: 800; text-align: center; }
+.obj-ok .obj-mark { color: var(--good); }
+.obj-ko .obj-mark { color: var(--bad); }
+.obj-pending .obj-mark { color: var(--muted); }
+.obj-ko .obj-text { color: var(--muted); }
+.obj-reward { color: var(--warn); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.euro { border-color: #7cc4ff; background: linear-gradient(160deg, #14304a, var(--panel) 65%); }
+.cup-euro { border-color: #7cc4ff; background: #14304a; }

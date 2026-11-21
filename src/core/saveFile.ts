@@ -2,12 +2,14 @@
 // Aucun accès au navigateur ici : on ne fait que fabriquer et relire le contenu du fichier.
 
 import { emptyCup } from './cup';
+import { emptyEuro } from './euro';
+import { makeObjectives } from './objectives';
 import { initCareer } from './economy';
 import { initHooks } from './hooks';
 import type { Game } from './types';
 
 /** Version actuelle de la sauvegarde. À augmenter, avec une étape dans migrate(), dès que Game change. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 export const SAVE_APP = 'coach-express';
 
 export interface SaveState {
@@ -47,10 +49,18 @@ export function migrate(state: unknown, version: number): unknown {
   if (version < 4 && s?.game) {
     // Sauvegarde d'avant la coupe et le staff : la coupe commencera à la saison suivante.
     const g = s.game;
-    g.version = 4;
     g.cup = emptyCup();
     g.cupWins = [];
     g.staff = { adjoint: 0, recruteur: 0, kine: 0 };
+  }
+  if (version < 5 && s?.game) {
+    // Sauvegarde d'avant la Coupe d'Europe et les objectifs : la direction fixe tout de suite ceux de la saison en cours.
+    // La Coupe d'Europe commencera à la saison suivante, si le club finit dans les 2 premiers de Division 1.
+    const g = s.game;
+    g.version = 5;
+    g.euro = emptyEuro();
+    g.euroWins = [];
+    g.objectives = g.userClubId >= 0 ? makeObjectives(g) : [];
   }
   return s;
 }

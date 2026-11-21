@@ -7,7 +7,8 @@ import type { Game, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
 import { Crest, FormDots, ordinal, shortName, StyleDuel, TacticControls } from './bits';
-import { CupCard, FansMeter, MatchHype, RewardCard, StoryCard } from './hooksUi';
+import { EURO_ROUND_NAMES, EURO_SPOTS } from '../core/euro';
+import { CupCard, EuroCard, FansMeter, MatchHype, ObjectivesCard, RewardCard, StoryCard } from './hooksUi';
 import { LineupBoard } from './LineupBoard';
 import { OfferCard, Potential, ReportCard } from './manage';
 
@@ -117,10 +118,15 @@ export function ClubScreen() {
   const div = me.division;
   const uf = nextUserMatch(game);
   const cup = uf?.kind === 'cup';
+  const euro = uf?.kind === 'euro';
   const table = standings(game, div);
   const rank = (id: number): number => table.findIndex((r) => r.clubId === id) + 1;
-  // En coupe, l'adversaire peut venir d'une autre division : on affiche sa division plutôt que son rang.
-  const place = (id: number): string => (cup ? DIV_NAMES[game.clubs[id].division] : ordinal(rank(id)));
+  // En coupe, l'adversaire peut venir d'une autre division (ou d'un autre pays) : on l'indique plutôt que son rang.
+  const place = (id: number): string => {
+    const c = game.clubs[id];
+    if (c.country) return c.country;
+    return cup || euro ? DIV_NAMES[c.division] : ordinal(rank(id));
+  };
   const last = game.fixtures[div].filter((f) => f.round === game.round - 1);
   const scorers = topScorers(game, div, 5);
 
@@ -135,10 +141,15 @@ export function ClubScreen() {
         {!game.rewards && !game.story && uf && opp && (
           <section className="card next">
             <p className="kicker">
-              {cup ? `Coupe · ${CUP_ROUND_NAMES[game.cup.round]}` : `Journée ${game.round + 1} sur ${ROUNDS}`} ·{' '}
+              {euro
+                ? `Coupe d'Europe · ${EURO_ROUND_NAMES[game.euro.round]}`
+                : cup
+                  ? `Coupe · ${CUP_ROUND_NAMES[game.cup.round]}`
+                  : `Journée ${game.round + 1} sur ${ROUNDS}`}{' '}
+              ·{' '}
               {uf.side === 0 ? 'À domicile' : "À l'extérieur"}
             </p>
-            <MatchHype game={game} oppId={opp.id} cup={cup} />
+            <MatchHype game={game} oppId={opp.id} kind={uf.kind} />
             <div className="versus">
               <div className="versus-team">
                 <Crest club={game.clubs[uf.fixture.home]} size={44} />
@@ -154,10 +165,8 @@ export function ClubScreen() {
             </div>
             <dl className="facts">
               <div>
-                <dt>Forme de l'adversaire</dt>
-                <dd>
-                  <FormDots letters={form(game, opp.id)} />
-                </dd>
+                <dt>{opp.country ? "Pays de l'adversaire" : "Forme de l'adversaire"}</dt>
+                <dd>{opp.country ?? <FormDots letters={form(game, opp.id)} />}</dd>
               </div>
               <div>
                 <dt>Sa tactique habituelle</dt>
@@ -177,6 +186,7 @@ export function ClubScreen() {
             </div>
           </section>
         )}
+        <ObjectivesCard />
         <OfferCard />
       </div>
 
@@ -394,6 +404,7 @@ export function FixturesScreen() {
     </div>
     <div className="col">
       <CupCard />
+      <EuroCard />
     </div>
     </div>
   );
@@ -434,6 +445,9 @@ export function SeasonEnd() {
         <p>
           Prime de classement : <strong>+{fmtMoney(seasonPrize(game, out.position))}</strong>
         </p>
+        {out.division === 0 && out.position <= EURO_SPOTS && (
+          <p className="hype-line">Qualifié pour la Coupe d'Europe la saison prochaine !</p>
+        )}
         {best && best.goals > 0 && (
           <p>
             Meilleur buteur du club : <strong>{best.first} {best.last}</strong> ({best.goals} buts).
@@ -443,6 +457,7 @@ export function SeasonEnd() {
           Lancer la saison {game.season + 1}
         </button>
       </section>
+      <ObjectivesCard title="Bilan des objectifs" />
       </div>
       <div className="col">
       <section className="card">
