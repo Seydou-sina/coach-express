@@ -180,7 +180,7 @@ export const DIFFICULTY_LABEL: Record<Difficulty, string> = { facile: 'Facile', 
 export const DIFFICULTY: Record<Difficulty, { cash: number; income: number; opponents: number; text: string }> = {
   facile: { cash: 80, income: 1.2, opponents: 0.96, text: 'Caisse de départ 80 k€, recettes +20 %, adversaires −4 %.' },
   normal: { cash: 50, income: 1, opponents: 1, text: 'Le jeu tel qu’il est pensé : caisse de départ 50 k€.' },
-  difficile: { cash: 35, income: 0.85, opponents: 1.04, text: 'Caisse de départ 35 k€, recettes −15 %, adversaires +4 %.' },
+  difficile: { cash: 35, income: 0.9, opponents: 1.04, text: 'Caisse de départ 35 k€, recettes −10 %, adversaires +4 %.' },
 };
 export const difficultyOf = (g: Game): Difficulty => g.difficulty ?? 'normal';
 const income = (g: Game): number => DIFFICULTY[difficultyOf(g)].income;

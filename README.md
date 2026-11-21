@@ -68,7 +68,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
 ## Ce que contient le jeu
 
 - 3 niveaux de difficulté, choisis au début de la carrière : facile (caisse 80 k€, recettes +20 %, adversaires −4 %),
-  normal, difficile (caisse 35 k€, recettes −15 %, adversaires +4 %). Rappelés dans Gestion › Sauvegarde.
+  normal, difficile (caisse 35 k€, recettes −10 %, adversaires +4 %). Rappelés dans Gestion › Sauvegarde.
 - 4 divisions de 10 clubs inventés, 18 joueurs par club au départ, 4 notes par joueur. Ton effectif peut monter à 30.
 - Feuille de match : 11 titulaires et 7 remplaçants au plus ; les autres joueurs sont en réserve.
 - Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre médical, Centre de formation, Sauvegarde), Marché (Acheter, Libres,
