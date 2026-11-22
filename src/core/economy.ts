@@ -8,6 +8,7 @@ import { DIV_BASE, makePlayer } from './world';
 import { initScouting } from './scout';
 import { initContracts, signOn } from './contracts';
 import { buyerNear, initClubCash, initFreeAgents, SELL_ON_DISCOUNT, SELL_ON_PCT, sellToAi, spendable } from './mercato';
+import { haggleTurn, isElite, live, MAX_TRIES, type HaggleOutcome } from './haggle';
 import { pickStat } from './development';
 import { tell } from './inbox';
 import { gateFactor, loanPayment, seatUpkeep, startWorks, worksAfterRound } from './stadium';
@@ -294,7 +295,9 @@ function maybeOffer(g: Game, rng: Rng): void {
   // Un club très riche (plus de 4 fois la valeur du joueur en caisse) n'hésite pas à surpayer.
   const rich = (bidder.cash ?? 0) >= value * 4 ? 0.2 : 0;
   const amount = Math.round(value * (0.85 + rich + rnd(rng) * 0.5));
-  g.offer = { playerId: target.id, clubId: bidder.id, amount: Math.min(amount, Math.round(spendable(g, bidder.id))), countered: false };
+  const first = Math.min(amount, Math.round(spendable(g, bidder.id)));
+  g.offer = { playerId: target.id, clubId: bidder.id, amount: first, countered: false, open: first, limit: offerLimit(g, target, bidder.id, first) };
+  tell(g, `Offre reçue : ${bidder.name} propose ${fmtMoney(g.offer.amount)} pour ${target.first} ${target.last}. Réponds avant le prochain match.`);
 }
 
 export function removePlayer(g: Game, playerId: number): void {
@@ -324,6 +327,40 @@ export function initCareer(g: Game, clubId: number): void {
   const rng = makeRng(hashSeed(g.seed, clubId, 808));
   refreshMarket(g, rng);
   makeYouth(g, rng);
+}
+
+/** Le moins que le vendeur acceptera : 15 % sous son prix (5 % pour un joueur d'exception, très demandé). */
+export const sellerFloor = (p: Player, price: number): number => Math.max(1, Math.round(price * (isElite(p) ? 0.95 : 0.85)));
+
+/**
+ * Négocie un achat (marché ou rapport du scout) : tu proposes un prix, le vendeur accepte, baisse son prix, ou après
+ * 4 propositions refuse de négocier davantage (le prix affiché tient toujours). Un accord fixe le nouveau prix : il ne
+ * reste qu'à acheter (tout de suite, ou en plusieurs fois sur le marché).
+ */
+export function negotiateBuy(g: Game, source: 'market' | 'scout', index: number, ask: number): HaggleOutcome | null {
+  const item = source === 'market' ? g.market[index] : g.scouting.finds[index];
+  if (!item || item.noDeal || !isWindowOpen(g) || !(ask >= 1)) return null;
+  const { outcome, state } = haggleTurn(g, item.haggle, ask, item.price, sellerFloor(item.player, item.price), true);
+  if (outcome.kind === 'accord') {
+    item.price = Math.min(item.price, outcome.price);
+    item.haggle = null;
+    item.noDeal = true;
+  } else if (outcome.kind === 'contre') item.haggle = state;
+  else {
+    item.haggle = null;
+    item.noDeal = true;
+  }
+  return outcome;
+}
+
+/** Accepte le dernier prix du vendeur : il devient le prix d'achat. */
+export function acceptSellerPrice(g: Game, source: 'market' | 'scout', index: number): boolean {
+  const item = source === 'market' ? g.market[index] : g.scouting.finds[index];
+  if (!item || !live(g, item.haggle)) return false;
+  item.price = item.haggle.offer;
+  item.haggle = null;
+  item.noDeal = true;
+  return true;
 }
 
 export function buyListing(g: Game, index: number, split = false): boolean {
@@ -356,7 +393,8 @@ export function signYouth(g: Game, index: number): boolean {
 export const sellOnAmount = (amount: number): number => Math.round(amount * (1 - SELL_ON_DISCOUNT));
 
 export const QUICK_DECAY = 0.8;
-const saleWindow = (g: Game): string => `${g.season}-${g.round < 8 ? 'ete' : g.round <= 10 ? 'hiver' : 'fin'}`;
+/** La période de mercato en cours (été, hiver, fin de saison), pour les règles « une fois par mercato ». */
+export const saleWindow = (g: Game): string => `${g.season}-${g.round < 8 ? 'ete' : g.round <= 10 ? 'hiver' : 'fin'}`;
 /** Nombre de ventes immédiates déjà faites pendant cette période de mercato. */
 export const quickSalesDone = (g: Game): number => (g.quickSold?.window === saleWindow(g) ? g.quickSold.count : 0);
 export const quickSalePrice = (p: Player, g?: Game): number =>
@@ -380,6 +418,35 @@ export function sellNow(g: Game, playerId: number, sellOn = false): boolean {
   removePlayer(g, playerId);
   sellToAi(g, p, buyer, price);
   return true;
+}
+
+/**
+ * Le plus qu'un club paierait après négociation : 20 % de plus que son offre de départ ; pour un joueur d'exception
+ * (niveau 91 et plus), jusqu'à 35 % au-dessus de sa valeur. Dans la limite de ce qu'il peut dépenser.
+ */
+export function offerLimit(g: Game, p: Player, clubId: number, first: number): number {
+  const wanted = Math.max(first * 1.2, isElite(p) ? valueOf(p) * 1.35 : 0);
+  return Math.max(first, Math.round(Math.min(wanted, spendable(g, clubId))));
+}
+
+/** Négocie une offre reçue : tu demandes un prix, le club accepte, monte son offre ou la retire après 4 propositions. */
+export function negotiateOffer(g: Game, ask: number, sellOn = false): HaggleOutcome | null {
+  const o = g.offer;
+  const p = o ? g.players.find((x) => x.id === o.playerId) : undefined;
+  if (!o || !p || squad(g).length <= SQUAD_MIN || !(ask >= 1)) return null;
+  const open = o.open ?? o.amount;
+  const limit = o.limit ?? offerLimit(g, p, o.clubId, open);
+  const { outcome, state } = haggleTurn(g, o.haggle, ask, open, limit, false);
+  if (outcome.kind === 'accord') {
+    g.offer = { ...o, amount: outcome.price, haggle: null };
+    answerOffer(g, 'accept', sellOn);
+  } else if (outcome.kind === 'contre') {
+    g.offer = { ...o, amount: outcome.offer, open, limit, haggle: state };
+  } else {
+    g.offer = null;
+    tell(g, `${g.clubs[o.clubId].name} retire son offre pour ${p.first} ${p.last} : aucun accord après ${MAX_TRIES} propositions.`);
+  }
+  return outcome;
 }
 
 export function answerOffer(g: Game, answer: 'accept' | 'refuse' | 'counter', sellOn = false): boolean {

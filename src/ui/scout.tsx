@@ -20,6 +20,7 @@ const days = (n: number): string => `${n} journée${n > 1 ? 's' : ''}`;
 export function ScoutPage({ game }: { game: Game }) {
   const send = useStore((s) => s.sendScout);
   const sign = useStore((s) => s.signFind);
+  const openBuyHaggle = useStore((s) => s.openBuyHaggle);
   const drop = useStore((s) => s.dropFind);
   const sc = game.scouting;
   // Par défaut, le pays que le scout connaît le mieux.
@@ -157,6 +158,15 @@ export function ScoutPage({ game }: { game: Game }) {
                       aria-label={`${f.kind === 'pepite' ? 'Signer' : 'Acheter'} ${f.player.first} ${f.player.last} pour ${fmtMoney(f.price)}`}
                     >
                       {f.kind === 'pepite' ? 'Signer' : 'Acheter'} · {fmtMoney(f.price)}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      disabled={full || !isWindowOpen(game)}
+                      onClick={() => openBuyHaggle('scout', i)}
+                      aria-label={`Négocier le prix de ${f.player.first} ${f.player.last}`}
+                    >
+                      {f.noDeal ? 'Prix fixé' : 'Négocier'}
                     </button>
                     <button type="button" className="btn btn-quiet btn-small" onClick={() => drop(i)} aria-label={`Laisser filer ${f.player.first} ${f.player.last}`}>
                       Laisser filer

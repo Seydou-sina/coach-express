@@ -6,7 +6,7 @@ import {
 import { answerStory, applyReward, BADGES, hooksAfterRound, pickRival, refreshBadges } from './hooks';
 import { CUP_AT, CUP_PRIZE, CUP_ROUNDS, cupDue, cupStatus, tieWinner, userCupTie } from './cup';
 import { readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './saveFile';
-import { kindOf, markAllRead, tell, unread } from './inbox';
+import { isImportant, kindOf, markAllRead, markRead, MESSAGE_RULES, ruleOf, targetOf, tell, toHandle, unread } from './inbox';
 import { DIFFICULTY, sponsorIncome } from './economy';
 import { EURO_AT, EURO_ROUNDS, FOREIGN, drawEuro, euroDue, euroReached, inEuro } from './euro';
 import { makeObjectives, objectiveStatus } from './objectives';
@@ -14,7 +14,7 @@ import { jobOffers } from './jobs';
 import { applyChoice as answerMoment, MAX_MOMENTS, nextMoment as momentNow } from './moments';
 import { captainOf, penaltyTakers, takePenalty } from './match';
 import { DEFAULT_ORDERS, orderMods, ordersOf } from './orders';
-import type { Instructions } from './types';
+import type { Instructions, Player } from './types';
 import { available, BENCH_SIZE } from './ratings';
 import { WINTER_ROUND } from './hooks';
 import { clubLevel, completeEuroRound, targetBoost, topClubsRecruit } from './game';
@@ -25,14 +25,14 @@ import { makeRng, rnd } from './rng';
 import { autoLineup, FIRE_BONUS, FORMATION_IDS, levelAt, ovr, slotsOf } from './ratings';
 import { roundRobin } from './schedule';
 import { CLUBS_PER_DIV, createWorld, DIVISIONS, ROUNDS } from './world';
-import { canRenew, demandOf, endContracts, expiring, maxYears, PROMISE_DISCOUNT, renew, seasonRating } from './contracts';
+import { canRenew, contractsReminder, demandOf, endContracts, expiring, maxYears, PROMISE_DISCOUNT, renew, seasonRating } from './contracts';
 import { askBoard, boardAfterMatch, boardVerdict, nextSeasonTrust, trustOf } from './board';
 import { checkPromises, moraleAfterMatch, moraleBonus, moraleOf, talkTo } from './morale';
 import { firedOffer } from './jobs';
 import { borrow, earlyRepayment, gateFactor, LOAN_PLANS, loanMax, loanRemaining, repayLoan, startWorks, worksAfterRound, worksRefusal } from './stadium';
 import { homeGate } from './economy';
 import { finishingWord } from './stats';
-import { acceptNational, autoNationalSquad, nationalOffer, nationalPool, nationalSquad, picksRefusal, playNations, reputation, reputationWord, setNationalPicks } from './coach';
+import { acceptNational, autoNationalSquad, nationalOffer, nationalOffers, nationalPool, nationalSquad, nationOf, picksRefusal, playNations, reputation, reputationWord, rivalNations, setNationalPicks } from './coach';
 import { note } from './inbox';
 import { clauseRaids, payBonuses } from './perks';
 import { bonusAmount } from './contracts';
@@ -40,8 +40,12 @@ import type { MatchResult } from './match';
 import { borrowListing, debtPayments, endLoans, exerciseOption, isWindowOpen, lendPlayer, loanDestination, loanedIn, loanedOut, splitPlan, windowText } from './transfers';
 import { seasonOutcome } from './game';
 import { ABROAD, budgets, cashOf, FREE, freeBonus, freeWage, joinAiClub, logMove, mercatoAfterRound, SELL_ON_DISCOUNT, SELL_ON_PCT, sellOnPlayers, signFree, spendable } from './mercato';
-import { askValue, BENCH_FACTOR, isKeyPlayer, KEY_PREMIUM, offerValue, proposeSwap, SURPLUS_SHARE, SWAP_MARGIN, swapTargets, swapTerms, wouldPlay } from './swaps';
-import { marketWage, QUICK_DECAY, quickSaleBuyer, quickSalesDone, sellOnAmount } from './economy';
+import { cleanIdentity, contrast, identityOf, identityRefusal, setIdentity, suggestShort } from './identity';
+import { alreadyTried, answerCounter, buyerOf, clubView, isAbroad, pendingCounter, proposalClubs, proposeSale, WORLD_BUYERS } from './proposals';
+import { ensureForeignClubs } from './euro';
+import { askValue, BENCH_FACTOR, isKeyPlayer, KEY_PREMIUM, negotiateSwap, offerValue, proposeSwap, SURPLUS_SHARE, SWAP_MARGIN, swapBlocked, swapLimit, swapTargets, swapTerms, wouldPlay } from './swaps';
+import { acceptSellerPrice, marketWage, negotiateBuy, negotiateOffer, offerLimit, QUICK_DECAY, quickSaleBuyer, quickSalesDone, sellerFloor, sellOnAmount } from './economy';
+import { haggleTurn, MAX_TRIES } from './haggle';
 import { aiContractsSeasonEnd, aiSeasonFinances, aiWageBill, risingStars, statureOf } from './rivals';
 import { canRetrain, developmentAfterRound, levelIfRetrained, retrainRounds, setFocus, startRetrain, stopRetrain } from './development';
 import { COUNTRIES, knowledgeOf, maxMissions, missionCost, scoutPlayer, signFind, startMission } from './scout';
@@ -1712,9 +1716,12 @@ describe('la pression au sommet', () => {
 });
 
 describe('la boîte de réception', () => {
-  it('garde chaque message, avec sa journée, en plus de la bulle', () => {
+  it('garde chaque message, avec sa journée', () => {
     const g = createWorld(999);
     startCareer(g, 33);
+    // Le message de bienvenue mis à part.
+    expect(g.inbox!.at(-1)!.text).toMatch(/^Bienvenue à .* Gestion › Identité/);
+    g.inbox = [];
     tell(g, 'Premier message.', null, 'Second message : Dupont rejoint Avenir pour 12 k€.');
     expect(g.notice).toContain('Premier message.');
     expect(g.inbox!.map((m) => m.text)).toEqual(['Premier message.', 'Second message : Dupont rejoint Avenir pour 12 k€.']);
@@ -2441,5 +2448,519 @@ describe('les jeunes qui percent et le pourcentage à la revente', () => {
     expect(moved.sellOn).toBeUndefined();
     expect(g.cash).toBeGreaterThan(cash);
     expect(squadOf(g, seller.id)).toHaveLength(18);
+  });
+});
+
+describe('la boîte de réception, seul endroit des messages', () => {
+  const club = () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    return g;
+  };
+
+  it('garde les messages importants à traiter jusqu’à ce qu’on les marque comme lus', () => {
+    const g = club();
+    expect(isImportant('Hugo Pradel est blessé : 2 matchs d’absence.')).toBe(true);
+    expect(isImportant('Mercato : un transfert sans importance.')).toBe(false);
+    tell(g, 'Hugo Pradel est blessé : 2 matchs d’absence.', 'Les supporters chantent.');
+    expect(toHandle(g).map((m) => m.text)).toEqual(['Hugo Pradel est blessé : 2 matchs d’absence.']);
+    // Fermer la boîte : le reste est lu, le message important reste à traiter.
+    markAllRead(g, false);
+    expect(unread(g)).toBe(1);
+    markRead(g, toHandle(g)[0].id);
+    expect(toHandle(g)).toHaveLength(0);
+    expect(unread(g)).toBe(0);
+  });
+
+  it('ne jette jamais un message à traiter quand la boîte est pleine', () => {
+    const g = club();
+    tell(g, 'Hugo Pradel est blessé : 2 matchs d’absence.');
+    for (let i = 0; i < 200; i++) tell(g, `Message ordinaire ${i}.`);
+    expect(g.inbox!.length).toBeLessThanOrEqual(120);
+    expect(toHandle(g)).toHaveLength(1);
+  });
+
+  it('résume chaque match du club : résultat, classement, argent de la journée', () => {
+    const g = club();
+    for (let r = 0; r < 3; r++) completeRound(g);
+    const summaries = g.inbox!.filter((m) => m.summary && m.text.startsWith('Journée'));
+    expect(summaries).toHaveLength(3);
+    // Les matchs de coupe ont aussi leur résumé.
+    for (const m of g.inbox!.filter((x) => x.summary && x.text.startsWith('Coupe'))) expect(m.text).toMatch(/· (qualifié pour le tour suivant|éliminé).$/);
+    expect(summaries[0].text).toMatch(/^Journée 1 : (victoire|défaite|match nul) \d+-\d+ (contre|chez) .+ · \d+(er|e) du classement · caisse [+−]/);
+  });
+
+  it("annonce une offre reçue dans la boîte de réception", () => {
+    const g = club();
+    for (const c of g.clubs) if (c.id !== 33) c.cash = 100000;
+    for (let r = 0; r < 4 && !g.offer; r++) completeRound(g);
+    if (!g.offer) return;
+    const last = g.inbox!.filter((m) => m.text.startsWith('Offre reçue'));
+    expect(last.length).toBeGreaterThan(0);
+    expect(last.at(-1)!.important).toBe(true);
+  });
+});
+
+describe('les messages à traiter ne restent pas indéfiniment', () => {
+  it('redevient un message ordinaire après 2 journées, ou quand l’offre est réglée', () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    tell(g, 'Hugo Pradel est blessé : 1 match d’absence.');
+    expect(toHandle(g)).toHaveLength(1);
+    g.round += 3;
+    expect(toHandle(g)).toHaveLength(0);
+    markAllRead(g, false);
+    expect(unread(g)).toBe(0);
+    g.offer = { playerId: squadOf(g, 33)[5].id, clubId: 0, amount: 100, countered: false };
+    tell(g, 'Offre reçue : un club propose 100 k€ pour un joueur. Réponds avant le prochain match.');
+    expect(toHandle(g)).toHaveLength(1);
+    g.offer = null;
+    expect(toHandle(g)).toHaveLength(0);
+  });
+});
+
+describe('les règles des messages', () => {
+  /** Un exemple réel par règle, dans l'ordre de MESSAGE_RULES. */
+  const SAMPLES = [
+    'Offre reçue : Avenir Vauxclair propose 277 k€ pour Erwan Renard. Réponds avant le prochain match.',
+    "Hugo Pradel est blessé : 2 matchs d'absence.",
+    'Ultimatum de la direction : confiance 24/100. Sans redressement, tu seras remercié en fin de saison.',
+    'La direction te remercie (confiance 18/100). Tu rebondis à FC Lac-Vermeil.',
+    'Caisse dans le rouge : la direction vend Hugo Pradel pour 120 k€.',
+    'Avenir Montsérac paie la clause libératoire de Bilal Le Gall (900 k€) : il quitte le club.',
+    "Promesse non tenue : Erwan Renard (3 matchs sur 8 promis) t'en veut.",
+    'Contrats : 3 joueurs en fin de contrat (Pradel, Bamba, Renard). Prolonge-les avant la fin de la saison, sinon ils partiront libres.',
+    'Ton scout rentre du Brésil avec 4 joueurs à étudier (Marché › Scout).',
+    'Moussa Ferreira est suspendu pour le prochain match (3 cartons jaunes).',
+    'Fin de contrat : Pablo Lambert (niveau 81, 22 ans) quitte Stade Haute-Vigne libre. Marché › Libres.',
+    'Fin de contrat : Hugo Pradel, Amadou Bamba quittent le club libres.',
+    'Fin de contrat : Sofiane Kanouté (niveau 82) quitte Olympique Lormière et signe aussitôt à Avenir Montsérac.',
+    'Racing Lussange te souffle Diego Silva, repéré par ton scout.',
+    'Avenir Montsérac revend Sofiane Fournier : ton pourcentage à la revente (20 %) te rapporte 43 k€.',
+    'Échange conclu avec Avenir Montsérac : Seydou Picard arrive, Sofiane Fournier part (tu ajoutes 184 k€).',
+    'Erwan Renard est prêté à Racing Grisemont (Division 2) jusqu’à la fin de la saison.',
+    "Jules Barbier a fini sa reconversion : défenseur hier, milieu aujourd'hui (niveau 74).",
+    "Pour garder 16 joueurs, la direction a prolongé d'un an Bamba, Renard.",
+    'Trophée débloqué : Pépite !',
+    "Coupe d'Europe : tu élimines Real Brumal et te qualifies pour les quarts de finale. Prime : 200 k€.",
+    'Coupe : tu es éliminé en huitièmes de finale par Racing Lussange.',
+    'La France remporte la Coupe des nations ! Ta réputation grimpe.',
+    'Fin des travaux : le stade passe au niveau 4, toutes ses tribunes sont ouvertes.',
+    'La banque te prête 120 k€ : 7,4 k€ à rembourser à chaque journée pendant 18 journées.',
+    'La direction débloque un budget de 90 k€ pour les transferts. Elle attend des résultats en retour.',
+    'Objectifs de la direction : 2 sur 3 atteints, prime de 108 k€.',
+    'Nouveau rival cette saison : Racing Lussange.',
+    'Mercato : Pablo Lambert (niveau 81) quitte Stade Haute-Vigne pour Racing Lussange (520 k€).',
+    'Un jeune du centre de formation attire déjà les regards.',
+    'Bienvenue à US Saint-Aldric ! Tu peux personnaliser ton club (nom, couleurs, blason) dans Gestion › Identité.',
+  ];
+
+  it('a un exemple pour chaque règle, reconnu par cette règle et pas par une autre avant elle', () => {
+    expect(SAMPLES).toHaveLength(MESSAGE_RULES.length);
+    SAMPLES.forEach((text, i) => expect(ruleOf(text), text).toBe(MESSAGE_RULES[i]));
+  });
+
+  it('laisse les messages ordinaires sans bouton ni urgence', () => {
+    for (const text of ["Issa Carpentier apprécie l'attention, même si tout va bien pour lui.", 'Partie reprise depuis ton fichier de sauvegarde.']) {
+      expect(ruleOf(text)).toBeUndefined();
+      expect(isImportant(text)).toBe(false);
+    }
+  });
+
+  it('envoie les résumés de match vers le classement, la Coupe ou la Coupe d’Europe', () => {
+    const at = (text: string) => targetOf({ id: 1, season: 1, round: 0, text, read: false, summary: true });
+    expect(at('Journée 3 : victoire 2-0 contre X · 1er du classement.')).toBe('classement');
+    expect(at('Coupe, huitièmes de finale : 2-1 contre X · qualifié pour le tour suivant.')).toBe('coupe');
+    expect(at("Coupe d'Europe, quarts de finale : 0-1 chez X · éliminé.")).toBe('europe');
+  });
+
+  it('rappelle à la trêve les joueurs en fin de contrat', () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    const n = expiring(g).length;
+    const text = contractsReminder(g);
+    if (n === 0) expect(text).toBeNull();
+    else {
+      expect(text).toMatch(new RegExp(`^Contrats : ${n} joueur`));
+      expect(isImportant(text!)).toBe(true);
+    }
+  });
+});
+
+describe('les suspensions et la prime de fin de saison', () => {
+  it("ne met pas une suspension dans « à traiter », mais lui garde son bouton ; la prime mène aux finances", () => {
+    expect(isImportant('Moussa Ferreira est suspendu pour le prochain match (3 cartons jaunes).')).toBe(false);
+    expect(ruleOf('Moussa Ferreira est suspendu pour le prochain match (3 cartons jaunes).')?.target).toBe('compo');
+    expect(ruleOf('Prime de fin de saison : 240 k€.')?.target).toBe('finances');
+  });
+});
+
+describe("l'identité du club", () => {
+  const club = () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    return g;
+  };
+
+  it('change le nom, l’abréviation, les couleurs et le blason, et annonce le nouveau nom', () => {
+    const g = club();
+    const before = g.clubs[33].name;
+    const ok = setIdentity(g, 33, { name: '  Les   Aigles de Brume ', short: 'agb', colors: ['#1D428A', '#FFD100'], pattern: 'rayures' });
+    expect(ok).toBe(true);
+    expect(g.clubs[33]).toMatchObject({ name: 'Les Aigles de Brume', short: 'AGB', colors: ['#1d428a', '#ffd100'], pattern: 'rayures' });
+    expect(g.inbox!.at(-1)!.text).toBe(`${before} s'appelle désormais Les Aigles de Brume (AGB).`);
+    expect(identityOf(g.clubs[33]).pattern).toBe('rayures');
+  });
+
+  it('refuse un nom ou une abréviation déjà pris, trop courts, ou deux couleurs trop proches', () => {
+    const g = club();
+    const mine = identityOf(g.clubs[33]);
+    const other = g.clubs.find((c) => c.id !== 33 && !c.country)!;
+    expect(identityRefusal(g, 33, mine)).toBeNull();
+    expect(identityRefusal(g, 33, { ...mine, name: other.name.toUpperCase() })).toMatch(/déjà ce nom/);
+    expect(identityRefusal(g, 33, { ...mine, short: other.short })).toMatch(/abréviation/);
+    expect(identityRefusal(g, 33, { ...mine, name: 'AB' })).toMatch(/3 à 24/);
+    expect(identityRefusal(g, 33, { ...mine, short: 'A' })).toMatch(/2 à 4/);
+    expect(identityRefusal(g, 33, { ...mine, name: 'FC <script>' })).toMatch(/lettres/);
+    expect(identityRefusal(g, 33, { ...mine, colors: ['#ffffff', '#f5f5f5'] })).toMatch(/se ressemblent/);
+    expect(setIdentity(g, 33, { ...mine, colors: ['#ffffff', '#f5f5f5'] })).toBe(false);
+  });
+
+  it('accepte les couleurs de départ de tous les clubs, et propose une abréviation d’après le nom', () => {
+    const g = club();
+    for (const c of g.clubs.filter((x) => !x.country)) expect(contrast(c.colors[0], c.colors[1])).toBeGreaterThanOrEqual(2.2);
+    expect(suggestShort('Racing Club de Brumeval')).toBe('BRU');
+    expect(suggestShort('Les Aigles de Brume')).toBe('AB');
+    expect(cleanIdentity({ name: ' X  Y ', short: ' ab ', colors: ['#AAAAAA', '#000000'], pattern: 'uni' }).short).toBe('AB');
+  });
+});
+
+describe('proposer un joueur à un club', () => {
+  const club = () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    for (const c of g.clubs) if (c.id !== 33 && c.cash !== undefined) c.cash = 100000;
+    return g;
+  };
+  /** Un joueur du club, et un club où il serait titulaire. */
+  const setup = () => {
+    const g = club();
+    const p = [...squadOf(g, 33)].filter((x) => x.age < 31).sort((a, b) => ovr(b) - ovr(a))[0];
+    const buyer = proposalClubs(g).find((c) => clubView(g, p, c).interest === 'fort')!;
+    return { g, p, buyer, max: clubView(g, p, buyer).max };
+  };
+
+  it('dit l’intérêt de chaque club, et ce qu’il paierait au plus (sa valeur pour un titulaire)', () => {
+    const { g, p, buyer, max } = setup();
+    expect(buyer).toBeDefined();
+    expect(max).toBe(Math.floor(valueOf(p) * 0.9));
+    const weak = [...squadOf(g, 33)].sort((a, b) => ovr(a) - ovr(b))[0];
+    const top = proposalClubs(g).find((c) => c.division === 0)!;
+    expect(clubView(g, weak, top).interest).toBe('aucun');
+  });
+
+  it('accepte un prix raisonnable : l’argent arrive, le joueur part', () => {
+    const { g, p, buyer, max } = setup();
+    const cash = g.cash;
+    expect(proposeSale(g, p.id, buyer.id, max)).toEqual({ kind: 'accepte', amount: max });
+    expect(g.cash).toBeCloseTo(cash + max, 5);
+    expect(g.players.find((x) => x.id === p.id)!.clubId).toBe(buyer.id);
+    expect(g.inbox!.at(-1)!.text).toMatch(/après ta proposition/);
+  });
+
+  it('négocie : le club fait une offre qui monte à chaque tour, et l’on peut l’accepter', () => {
+    const { g, p, buyer, max } = setup();
+    const first = proposeSale(g, p.id, buyer.id, Math.round(max * 1.5));
+    expect(first).toEqual({ kind: 'contre', amount: Math.floor(max * 0.8), tries: 1, left: 3 });
+    const second = proposeSale(g, p.id, buyer.id, Math.round(max * 1.3));
+    expect(second).toEqual({ kind: 'contre', amount: Math.floor(max * 0.88), tries: 2, left: 2 });
+    expect(pendingCounter(g)!.history).toHaveLength(2);
+    const cash = g.cash;
+    expect(answerCounter(g, true)).toBe(true);
+    expect(g.cash).toBeCloseTo(cash + Math.floor(max * 0.88), 5);
+    expect(g.players.find((x) => x.id === p.id)!.clubId).toBe(buyer.id);
+  });
+
+  it('vend à ton prix dès qu’il tient dans ce que le club peut payer, même en cours de négociation', () => {
+    const { g, p, buyer, max } = setup();
+    proposeSale(g, p.id, buyer.id, Math.round(max * 1.4));
+    expect(proposeSale(g, p.id, buyer.id, max)).toEqual({ kind: 'accepte', amount: max });
+    expect(pendingCounter(g)).toBeNull();
+  });
+
+  it('rompt après 4 propositions sans accord, et le club ne revient pas pendant ce mercato', () => {
+    const { g, p, buyer, max } = setup();
+    for (let i = 0; i < 3; i++) expect(proposeSale(g, p.id, buyer.id, Math.round(max * 1.3)).kind).toBe('contre');
+    const last = proposeSale(g, p.id, buyer.id, Math.round(max * 1.2));
+    expect(last.kind).toBe('rupture');
+    expect(last.kind === 'rupture' && last.reason).toMatch(/4 propositions/);
+    expect(pendingCounter(g)).toBeNull();
+    const again = proposeSale(g, p.id, buyer.id, 1);
+    expect(again.kind === 'refuse' && again.reason).toMatch(/déjà reçu une proposition/);
+    // Au mercato suivant, on peut réessayer.
+    g.round = 8;
+    expect(alreadyTried(g, p.id, buyer.id)).toBe(false);
+  });
+
+  it('compte double un prix plus de deux fois trop haut', () => {
+    const { g, p, buyer, max } = setup();
+    expect(proposeSale(g, p.id, buyer.id, max * 3)).toMatchObject({ kind: 'contre', tries: 2, left: 2 });
+  });
+
+  it('laisse rompre les négociations', () => {
+    const { g, p, buyer, max } = setup();
+    proposeSale(g, p.id, buyer.id, Math.round(max * 1.3));
+    expect(answerCounter(g, false)).toBe(false);
+    expect(pendingCounter(g)).toBeNull();
+    expect(alreadyTried(g, p.id, buyer.id)).toBe(true);
+    expect(g.players.find((x) => x.id === p.id)!.clubId).toBe(33);
+  });
+
+  it('laisse expirer la contre-offre au match suivant', () => {
+    const { g, p, buyer, max } = setup();
+    proposeSale(g, p.id, buyer.id, Math.round(max * 1.15));
+    completeRound(g);
+    expect(pendingCounter(g)).toBeNull();
+    expect(answerCounter(g, true)).toBe(false);
+    expect(g.players.find((x) => x.id === p.id)!.clubId).toBe(33);
+  });
+});
+
+describe('le marché sature aussi pour les propositions', () => {
+  it('baisse le prix accepté au-delà de 2 ventes à ton initiative pendant le mercato', () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    for (const c of g.clubs) if (c.id !== 33 && c.cash !== undefined) c.cash = 100000;
+    const p = [...squadOf(g, 33)].filter((x) => x.age < 31).sort((a, b) => ovr(b) - ovr(a))[0];
+    const buyer = proposalClubs(g).find((c) => clubView(g, p, c).interest === 'fort')!;
+    const before = clubView(g, p, buyer).max;
+    g.quickSold = { window: `${g.season}-ete`, count: 2 };
+    expect(clubView(g, p, buyer).max).toBe(Math.floor(valueOf(p) * 0.9 * 0.8));
+    expect(clubView(g, p, buyer).max).toBeLessThan(before);
+  });
+});
+
+describe('proposer un joueur à l’étranger', () => {
+  const club = () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    ensureForeignClubs(g);
+    return g;
+  };
+
+  it('propose aussi les grands clubs étrangers et les clubs du bout du monde, au budget sans limite', () => {
+    const g = club();
+    const clubs = proposalClubs(g);
+    expect(clubs.some((c) => c.country && !WORLD_BUYERS.includes(c))).toBe(true);
+    expect(clubs.filter((c) => WORLD_BUYERS.includes(c))).toHaveLength(WORLD_BUYERS.length);
+    const p = squadOf(g, 33)[4];
+    const world = WORLD_BUYERS[0];
+    // Toujours preneur, à 70 % de la valeur au plus, quelle que soit sa caisse.
+    expect(clubView(g, p, world)).toMatchObject({ interest: 'moyen', max: Math.floor(valueOf(p) * (p.age >= 31 ? 0.7 * 0.8 : 0.7)) });
+  });
+
+  it('fait quitter le championnat au joueur vendu au bout du monde', () => {
+    const g = club();
+    const p = squadOf(g, 33)[4];
+    const world = WORLD_BUYERS[1];
+    const max = clubView(g, p, world).max;
+    const cash = g.cash;
+    expect(proposeSale(g, p.id, world.id, max)).toEqual({ kind: 'accepte', amount: max });
+    expect(g.cash).toBeCloseTo(cash + max, 5);
+    expect(g.players.some((x) => x.id === p.id)).toBe(false);
+    expect(g.inbox!.at(-1)!.text).toContain(`${world.name} (${world.country})`);
+    expect(buyerOf(g, world.id)).toBe(world);
+  });
+
+  it('fait entrer le joueur dans l’effectif d’un grand club étranger, sans gonfler les joueurs libres du pays', () => {
+    const g = club();
+    const p = [...squadOf(g, 33)].sort((a, b) => ovr(b) - ovr(a))[0];
+    p.att = p.def = p.phy = p.men = 95;
+    const foreign = proposalClubs(g).find((c) => isAbroad(c) && !WORLD_BUYERS.includes(c) && clubView(g, p, c).interest === 'fort')!;
+    expect(foreign).toBeDefined();
+    const size = squadOf(g, foreign.id).length;
+    const free = g.free.length;
+    const max = clubView(g, p, foreign).max;
+    expect(proposeSale(g, p.id, foreign.id, max).kind).toBe('accepte');
+    expect(g.players.find((x) => x.id === p.id)!.clubId).toBe(foreign.id);
+    expect(squadOf(g, foreign.id)).toHaveLength(size);
+    expect(g.free).toHaveLength(free);
+  });
+});
+
+describe('des sélections nationales qui varient', () => {
+  const famous = () => {
+    const g = createWorld(2222);
+    startCareer(g, 33);
+    for (let s = 1; s <= 3; s++) g.history.push({ season: s, division: 0, position: 1, points: 45, outcome: 'champion' });
+    return g;
+  };
+
+  it('propose une sélection qui change d’une saison à l’autre et suit la formation du club', () => {
+    const g = famous();
+    acceptNational(g);
+    const a = autoNationalSquad(g).map((p) => p.id);
+    g.season += 1;
+    const b = autoNationalSquad(g).map((p) => p.id);
+    expect(a).toHaveLength(18);
+    expect(new Set(a).size).toBe(18);
+    expect(a.filter((id) => !b.includes(id)).length).toBeGreaterThan(0);
+    // 4-3-3, 4-4-2… : au moins 1,6 joueur par poste de titulaire (arrondi en dessous).
+    const slots = slotsOf(g.clubs[33].tactic.formation).filter((x) => x !== 'G');
+    const squad = autoNationalSquad(g);
+    for (const pos of ['D', 'M', 'A'] as const) {
+      expect(squad.filter((p) => p.pos === pos).length).toBeGreaterThanOrEqual(Math.floor((slots.filter((x) => x === pos).length * 16) / slots.length));
+    }
+  });
+
+  it('fait appeler la France et un autre pays, qui change selon les saisons', () => {
+    const g = famous();
+    const seen = new Set<string>();
+    for (let s = 0; s < 8; s++) {
+      const offers = nationalOffers(g);
+      expect(offers[0].id).toBe('fr');
+      expect(offers).toHaveLength(2);
+      seen.add(offers[1].id);
+      g.season += 1;
+    }
+    expect(seen.size).toBeGreaterThan(1);
+  });
+
+  it('permet de diriger un autre pays, avec ses propres joueurs', () => {
+    const g = famous();
+    const other = nationalOffers(g)[1];
+    expect(acceptNational(g, other.id)).toBe(true);
+    expect(nationOf(g).id).toBe(other.id);
+    const squad = nationalSquad(g);
+    expect(squad).toHaveLength(18);
+    expect(squad.every((p) => p.nation === other.id || g.clubs[p.clubId]?.country === other.name)).toBe(true);
+    expect(playNations(g, playerMap(g))).toBe(true);
+    expect(g.national!.last!.games.length).toBeGreaterThanOrEqual(1);
+    expect(g.national!.last!.games.every((m) => m.opp !== other.name)).toBe(true);
+  });
+
+  it('tire les adversaires dans une trentaine de pays, et laisse une autre fédération te débaucher', () => {
+    const g = famous();
+    acceptNational(g);
+    const rivals = rivalNations(g);
+    expect(rivals.length).toBeGreaterThanOrEqual(25);
+    expect(rivals).not.toContain('France');
+    // Une saison sur trois environ, une autre fédération appelle.
+    let switched = false;
+    for (let s = 0; s < 12 && !switched; s++) {
+      const offers = nationalOffers(g);
+      if (offers.length) switched = acceptNational(g, offers[0].id);
+      else g.season += 1;
+    }
+    expect(switched).toBe(true);
+    expect(nationOf(g).id).not.toBe('fr');
+  });
+});
+
+describe('la négociation partout où il y a une vente', () => {
+  const club = () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    g.cash = 5000;
+    for (const c of g.clubs) if (c.id !== 33 && c.cash !== undefined) c.cash = 100000;
+    return g;
+  };
+  const elite = (p: Player) => {
+    p.att = p.def = p.phy = p.men = 96;
+    return p;
+  };
+
+  it('fait avancer l’autre partie vers sa limite, sans recul, et rompt après 4 propositions', () => {
+    const g = club();
+    // L'autre partie achète : elle offre 100 et ira jusqu'à 150.
+    let t = haggleTurn(g, null, 200, 100, 150, false);
+    expect(t.outcome).toEqual({ kind: 'contre', offer: 118, tries: 1, left: 3 });
+    t = haggleTurn(g, t.state, 190, 100, 150, false);
+    expect(t.outcome).toMatchObject({ kind: 'contre', offer: 133, tries: 2 });
+    expect(haggleTurn(g, t.state, 150, 100, 150, false).outcome).toEqual({ kind: 'accord', price: 150 });
+    t = haggleTurn(g, t.state, 180, 100, 150, false);
+    expect(haggleTurn(g, t.state, 180, 100, 150, false).outcome).toEqual({ kind: 'rupture' });
+    // Une demande démesurée compte double.
+    expect(haggleTurn(g, null, 400, 100, 150, false).outcome).toMatchObject({ tries: 2 });
+    // L'autre partie vend : son prix baisse vers sa limite.
+    expect(haggleTurn(g, null, 60, 100, 80, true).outcome).toEqual({ kind: 'contre', offer: 93, tries: 1, left: MAX_TRIES - 1 });
+  });
+
+  it('négocie une offre reçue : vente au-dessus de l’offre de départ, ou offre retirée après 4 propositions', () => {
+    const g = club();
+    const p = squadOf(g, 33)[6];
+    const limit = offerLimit(g, p, 20, 100);
+    expect(limit).toBe(120);
+    g.offer = { playerId: p.id, clubId: 20, amount: 100, countered: false, open: 100, limit };
+    expect(negotiateOffer(g, 140)).toMatchObject({ kind: 'contre', offer: 107 });
+    expect(g.offer!.amount).toBe(107);
+    const cash = g.cash;
+    expect(negotiateOffer(g, 118)).toEqual({ kind: 'accord', price: 118 });
+    expect(g.cash).toBeCloseTo(cash + 118, 5);
+    expect(g.offer).toBeNull();
+    const q = squadOf(g, 33)[7];
+    g.offer = { playerId: q.id, clubId: 20, amount: 100, countered: false, open: 100, limit: 120 };
+    for (let i = 0; i < 3; i++) expect(negotiateOffer(g, 160)!.kind).toBe('contre');
+    expect(negotiateOffer(g, 160)).toEqual({ kind: 'rupture' });
+    expect(g.offer).toBeNull();
+    expect(g.inbox!.at(-1)!.text).toMatch(/retire son offre/);
+  });
+
+  it('laisse la négociation dépasser la valeur d’un joueur d’exception (niveau 91 et plus)', () => {
+    const g = club();
+    const star = elite(squadOf(g, 33)[3]);
+    expect(offerLimit(g, star, 20, 100)).toBeGreaterThan(valueOf(star));
+    const buyer = proposalClubs(g).find((c) => clubView(g, star, c).interest === 'fort')!;
+    expect(clubView(g, star, buyer).max).toBe(Math.floor(valueOf(star) * 1.25));
+  });
+
+  it('négocie un achat : le vendeur baisse son prix ; un accord fixe le prix, une rupture garde le prix affiché', () => {
+    const g = club();
+    const l = g.market[0];
+    const price = l.price;
+    const floor = sellerFloor(l.player, price);
+    expect(negotiateBuy(g, 'market', 0, Math.round(price * 0.6))).toMatchObject({ kind: 'contre' });
+    expect(g.market[0].haggle!.offer).toBeLessThan(price);
+    expect(acceptSellerPrice(g, 'market', 0)).toBe(true);
+    expect(g.market[0].price).toBeLessThan(price);
+    expect(g.market[0].noDeal).toBe(true);
+    // Un autre : accord direct à son plancher.
+    const m = g.market[1];
+    const mFloor = sellerFloor(m.player, m.price);
+    expect(negotiateBuy(g, 'market', 1, mFloor)).toEqual({ kind: 'accord', price: mFloor });
+    expect(g.market[1].price).toBe(mFloor);
+    // Un troisième : rupture, le prix ne bouge pas.
+    const n = g.market[2];
+    const nPrice = n.price;
+    for (let i = 0; i < 3; i++) negotiateBuy(g, 'market', 2, Math.round(nPrice * 0.8));
+    expect(negotiateBuy(g, 'market', 2, Math.round(nPrice * 0.8))).toEqual({ kind: 'rupture' });
+    expect(g.market[2].price).toBe(nPrice);
+    expect(g.market[2].noDeal).toBe(true);
+    expect(negotiateBuy(g, 'market', 2, nPrice)).toBeNull();
+    expect(floor).toBeLessThan(price);
+  });
+
+  it('négocie le complément d’un échange : accord à ton complément, ou rupture pour ce mercato', () => {
+    const g = club();
+    const other = g.clubs.find((c) => c.id !== 33 && c.division === g.clubs[33].division)!;
+    const theirs = swapTargets(g, other.id).filter((p) => p.pos !== 'G')[6];
+    const mine = squadOf(g, 33).filter((p) => p.pos === theirs.pos).sort((a, b) => ovr(a) - ovr(b))[0];
+    const terms = swapTerms(g, theirs.id, mine.id);
+    const limit = swapLimit(g, theirs, mine, terms.cash);
+    expect(limit).toBeLessThan(terms.cash);
+    const cash = g.cash;
+    expect(negotiateSwap(g, theirs.id, mine.id, false, limit)).toEqual({ kind: 'accord', price: limit });
+    expect(g.cash).toBeCloseTo(cash - limit, 5);
+    expect(g.players.find((p) => p.id === theirs.id)!.clubId).toBe(33);
+    // Un autre échange : rupture après 4 propositions trop basses.
+    const theirs2 = swapTargets(g, other.id).filter((p) => p.pos !== 'G' && p.id !== mine.id)[7];
+    const mine2 = squadOf(g, 33).filter((p) => p.id !== theirs.id)[9];
+    const t2 = swapTerms(g, theirs2.id, mine2.id);
+    const low = swapLimit(g, theirs2, mine2, t2.cash) - 1;
+    for (let i = 0; i < 3; i++) negotiateSwap(g, theirs2.id, mine2.id, false, low);
+    expect(negotiateSwap(g, theirs2.id, mine2.id, false, low)).toEqual({ kind: 'rupture' });
+    expect(swapBlocked(g, theirs2.id, mine2.id)).toBe(true);
+    // Ses conditions de départ tiennent toujours.
+    expect(proposeSwap(g, theirs2.id, mine2.id)).toBe(true);
   });
 });

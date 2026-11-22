@@ -12,7 +12,7 @@ Jeu de manager de football, solo, dans le navigateur. Les 5 étapes du plan sont
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
 | `npm run preview` | Sert la version construite (dans `dist/`) sur http://localhost:4173, avec l'installation et le hors-connexion |
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
-| `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
+| `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
 
 ## Sauvegardes
@@ -55,6 +55,9 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
 - `src/core/transfers.ts` — périodes de mercato, prêts et achats en plusieurs fois.
 - `src/core/swaps.ts` — échanges de joueurs (le pourcentage à la revente est dans `mercato.ts`).
 - `src/core/rivals.ts` — salaires, recettes et contrats des clubs de l'ordinateur.
+- `src/core/identity.ts` — l'identité du club du joueur : nom, abréviation, couleurs, motif du blason.
+- `src/core/proposals.ts` — proposer un joueur à un club, à son prix (acceptation, négociation ou refus).
+- `src/core/haggle.ts` — la négociation commune : offres reçues, achats, échanges.
 - `src/core/stats.ts` — buts attendus et statistiques des joueurs et de l'équipe.
 - `src/core/perks.ts` — les primes de contrat et les clauses libératoires.
 - `src/core/coach.ts` — la réputation de l'entraîneur et l'équipe nationale.
@@ -78,8 +81,19 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   ceux des bases seulement pendant la première saison). On peut les masquer ou les revoir dans Gestion › Sauvegarde.
 - Boîte de réception (bouton Messages de l'en-tête, avec le nombre de messages non lus) : chaque message du club
   (transferts, blessures, contrats, primes, coupes, trophées) y est gardé, rangé par journée et filtrable par sujet.
+- Identité du club (Gestion › Identité) : nom (3 à 24 caractères), abréviation (2 à 4), deux couleurs (palette ou
+  couleur libre) et motif du blason (uni, rayures, moitiés, écharpe, chevron), avec un aperçu en direct. Nom et
+  abréviation uniques, et deux couleurs assez contrastées pour que le sigle reste lisible. Gratuit ; un nouveau nom est
+  annoncé dans la boîte de réception. Un message de bienvenue y mène dès le début de la carrière.
 - Pas de bulle à l'écran : tous les messages du club arrivent dans la boîte de réception. Tant qu'il y en a de non
   lus, le bouton Messages prend la couleur des messages et sa pastille pulse à chaque nouveau message.
+- Messages à traiter (blessure d'un de tes joueurs, direction inquiète, ultimatum, licenciement, caisse dans le rouge,
+  clause payée, promesse non tenue, offre reçue, retour du scout, et à la trêve le rappel des contrats qui se terminent) : en haut de la boîte, en couleur, jusqu'au clic sur « Vu » ou sur leur bouton ; ils
+  redeviennent ordinaires après 2 journées (une offre, dès qu'elle est réglée). Un résumé ouvre chaque journée (résultat,
+  classement, argent de la journée ; aussi en Coupe et en Coupe d'Europe). Les messages ont un bouton vers l'écran qui
+  les concerne (Centre médical, Composition, Direction, Finances, Joueurs libres, Scout, Contrats…), et la boîte un
+  bouton « Tout marquer comme lu ». Toutes les sortes de messages sont décrites dans une seule table,
+  `MESSAGE_RULES` (`src/core/inbox.ts`) : un nouveau message, c'est une ligne de plus (et un exemple dans les tests).
 - Informations à la demande : fiche joueur complète au clic sur un nom, détails repliables (recettes, règles),
   tableaux filtrés (feuille de match, réserve, tous).
 - Analyse : buts attendus (xG) de chaque tir, étalonnés sur les vrais buts (affichés en direct pendant le match) ;
@@ -131,6 +145,27 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   (35 % pour l'un de ses 3 meilleurs) ; ton joueur compte à 60 % s'il ne jouerait pas chez lui, à 70 % à 31 ans ou plus.
   Il manque de la valeur : tu ajoutes de l'argent ; il y en a trop : le club ajoute 80 % de la différence, dans la
   limite de sa caisse.
+- Négociation partout où il y a une vente (`src/core/haggle.ts`) : une offre reçue (bouton « Négocier »), un achat sur le
+  marché ou chez le scout (« Négocier », puis le prix fixé s'affiche), le complément d'un échange, et la proposition à un
+  club. Tu proposes ton prix ; si l'autre partie peut l'accepter, c'est l'accord, sinon elle fait un pas vers toi (35 %,
+  65 %, puis 85 % du chemin vers sa limite), sans recul. Après 4 propositions sans accord, elle rompt (l'offre reçue est
+  retirée ; le prix d'un achat et les conditions d'un échange tiennent toujours). Une proposition démesurée compte double.
+  Limites : un club qui t'a fait une offre monte de 20 % au plus ; un vendeur baisse de 15 % au plus ; un club cède 20 %
+  du complément d'un échange. Joueurs d'exception (niveau 91 et plus) : la négociation peut dépasser leur valeur (offre
+  jusqu'à 135 % de la valeur, proposition à un club jusqu'à 125 %, vendeur qui ne lâche que 5 %). La vente immédiate
+  reste instantanée, sans négociation.
+- Proposer un joueur à un club (Marché › Vendre › « À un club », pendant le mercato) : chaque club du pays dit son
+  intérêt (très intéressé s'il serait titulaire chez lui, intéressé pour sa rotation, peu intéressé si sa caisse est
+  juste, pas intéressé s'il serait remplaçant), sans dire son prix. Il paie au plus la valeur du joueur (85 % pour un
+  joueur de rotation, 20 % de moins à 31 ans ou plus), dans la limite de la moitié de sa caisse. Ton prix est en dessous :
+  vente. Au-dessus, on négocie : le club fait une offre qui monte à chaque tour (80 %, 88 %, puis 95 % de ce qu'il peut
+  payer), que l'on peut accepter, ou l'on propose un nouveau prix ; un prix plus de deux fois trop haut compte double.
+  Après 4 propositions sans accord, le club met fin aux négociations. Une seule négociation par club et par joueur à chaque
+  mercato ; elle tient jusqu'au prochain match.
+  Acheteurs : les clubs du pays, les grands clubs étrangers (budget sans limite, mais seulement pour des joueurs à leur
+  niveau ; créés à la première ouverture de la fenêtre) et 5 clubs du bout du monde (budget sans limite, toujours
+  preneurs, à 70 % de la valeur au plus). Un joueur vendu à l'étranger quitte le championnat. Les ventes à ton initiative
+  (immédiates ou proposées) saturent le marché : au-delà de 2 par mercato, chacune fait baisser le prix de 20 %.
 - Pourcentage à la revente : en acceptant une offre, en vendant tout de suite (case dans Marché › Vendre) ou en
   échangeant, tu peux garder 20 % de la prochaine revente du joueur (le club paie ou l'estime 10 % de moins). Ta part
   arrive dans la caisse quand il est revendu.
@@ -172,10 +207,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   match suivant, et la trêve hivernale après la 9e journée (3 choix).
 - Carrière de l'entraîneur (Palmarès) : une réputation de 0 à 100 tirée du palmarès (titres, montées, coupes, Europe,
   descentes, licenciements). Elle attire les grands clubs et fait baisser les demandes de salaire (à partir de 70). À 60,
-  la fédération propose la sélection nationale : chaque fin de saison, la Coupe des nations (8 sélections, élimination
-  directe), jouée avec la tactique du club. Le sélectionneur choisit ses 18 joueurs (au moins 2 gardiens) parmi les
-  meilleurs de chaque poste, ou garde la sélection automatique de la fédération (les 18 meilleurs, sans regarder les
-  postes) ; un joueur choisi blessé est remplacé à son poste. Les adversaires se calent sur les meilleurs joueurs du pays,
+  deux fédérations proposent leur sélection : la France et un autre pays, qui change chaque saison (une fois
+  sélectionneur, une autre fédération peut te débaucher, une saison sur trois). Chaque fin de saison, la Coupe des nations
+  (8 sélections, élimination directe, adversaires tirés parmi une trentaine de pays), jouée avec la tactique du club. Le sélectionneur choisit ses 18 joueurs (au moins 2 gardiens) parmi les
+  meilleurs de chaque poste, ou garde la sélection proposée par la fédération (niveau, forme de la saison, un peu de hasard, et
+  des postes selon ta formation : elle change d'une saison à l'autre) ; un joueur choisi blessé est remplacé à son poste. Les adversaires se calent sur les meilleurs joueurs du pays,
   et les joueurs du club sélectionnés reviennent avec le moral en hausse.
 - Actualités dans la boîte de réception, sans bulle : les transferts de ta division, les champions et le vainqueur de
   la Coupe.

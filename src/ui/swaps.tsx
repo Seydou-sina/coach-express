@@ -6,7 +6,8 @@ import { fmtMoney, valueOf } from '../core/economy';
 import { squadOf } from '../core/game';
 import { SELL_ON_DISCOUNT, SELL_ON_PCT, sellOnPlayers } from '../core/mercato';
 import { ovr, POS_LABEL } from '../core/ratings';
-import { askValue, isKeyPlayer, swapTargets, swapTerms, wouldPlay } from '../core/swaps';
+import { askValue, isKeyPlayer, swapBlocked, swapHaggle, swapTargets, swapTerms, wouldPlay } from '../core/swaps';
+import { HaggleBox, outcomeText } from './haggle';
 import { aiWageBill } from '../core/rivals';
 import { contractEnd } from '../core/contracts';
 import { isWindowOpen, windowText } from '../core/transfers';
@@ -168,6 +169,9 @@ export function SwapDialog() {
   const ref = useRef<HTMLDialogElement>(null);
   const [mineId, setMineId] = useState<number | null>(null);
   const [sellOn, setSellOn] = useState(false);
+  const [haggling, setHaggling] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const negotiateSwap = useStore((s) => s.negotiateSwap);
   const theirs = game && target !== null ? game.players.find((p) => p.id === target) : undefined;
 
   useEffect(() => {
@@ -180,6 +184,8 @@ export function SwapDialog() {
   const done = (): void => {
     setMineId(null);
     setSellOn(false);
+    setHaggling(false);
+    setSaid(null);
     close();
   };
 
@@ -190,6 +196,8 @@ export function SwapDialog() {
     .sort(byPos);
   const chosen = mine.find((p) => p.id === mineId) ?? null;
   const terms = chosen ? swapTerms(game, theirs.id, chosen.id, sellOn) : null;
+  const haggle = chosen ? swapHaggle(game, theirs.id, chosen.id) : null;
+  const blocked = chosen ? swapBlocked(game, theirs.id, chosen.id) : false;
 
   return (
     <dialog ref={ref} className="sheet swap" onClose={done} aria-labelledby="swap-title">
@@ -218,7 +226,10 @@ export function SwapDialog() {
             const on = p.id === mineId;
             return (
               <li key={p.id} className={on ? 'pick-row swap-row is-on' : 'pick-row swap-row'}>
-                <input type="radio" name="swap-mine" checked={on} onChange={() => setMineId(p.id)} aria-label={`Proposer ${p.first} ${p.last}`} />
+                <input type="radio" name="swap-mine" checked={on} onChange={() => {
+                    setMineId(p.id);
+                    setSaid(null);
+                  }} aria-label={`Proposer ${p.first} ${p.last}`} />
                 <span className="swap-name">
                   {p.first[0]}. {p.last}
                 </span>
@@ -255,7 +266,42 @@ export function SwapDialog() {
           >
             Conclure l'échange
           </button>
+          {chosen && terms && (!terms.refusal || terms.refusal.includes('caisse')) && !blocked && (
+            <button type="button" className="btn" onClick={() => setHaggling((h) => !h)} aria-expanded={haggling}>
+              Négocier le complément
+            </button>
+          )}
         </div>
+        {chosen && blocked && <p className="small money-bad">{club.name} ne négocie plus cet échange pendant ce mercato : ses conditions tiennent toujours.</p>}
+        {said && (
+          <p className="small" role="status">
+            {said}
+          </p>
+        )}
+        {chosen && terms && haggling && !blocked && (
+          <HaggleBox
+            key={`${chosen.id}-${haggle?.tries ?? 0}`}
+            state={haggle}
+            them={club.name}
+            askLabel="Complément (k€) : positif, tu ajoutes ; négatif, le club ajoute"
+            show={(n) => cashWords(n, club.short)}
+            defaultAsk={Math.round(haggle ? (haggle.history.at(-1)!.ask + haggle.offer) / 2 : terms.cash > 0 ? terms.cash * 0.75 : terms.cash * 1.3 - 5)}
+            onPropose={(ask) => {
+              const res = negotiateSwap(theirs.id, chosen.id, sellOn, ask);
+              setSaid(outcomeText(res, club.name, (n) => cashWords(n, club.short)));
+              if (res?.kind === 'accord') done();
+            }}
+            onAccept={
+              haggle
+                ? () => {
+                    swap(theirs.id, chosen.id, sellOn, haggle.offer);
+                    done();
+                  }
+                : undefined
+            }
+            acceptLabel={haggle ? `Conclure : ${cashWords(haggle.offer, club.short)}` : undefined}
+          />
+        )}
       </div>
     </dialog>
   );

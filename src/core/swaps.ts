@@ -3,11 +3,12 @@
 // Tu peux aussi garder un pourcentage à la revente sur le joueur qui part : le club l'estime alors un peu moins.
 
 import { signOn } from './contracts';
-import { removePlayer, valueOf } from './economy';
+import { removePlayer, valueOf, saleWindow } from './economy';
 import { tell } from './inbox';
 import { logMove, SELL_ON_DISCOUNT, SELL_ON_PCT, spendable, strip } from './mercato';
 import { ovr } from './ratings';
 import { isWindowOpen, windowText } from './transfers';
+import { haggleTurn, isElite, live, type HaggleOutcome } from './haggle';
 import type { Game, Player } from './types';
 import { DIVISIONS } from './world';
 
@@ -81,9 +82,64 @@ export function swapTerms(g: Game, theirId: number, myId: number, sellOn = false
 }
 
 /** Conclut l'échange aux conditions du club. Renvoie false si c'est impossible. */
-export function proposeSwap(g: Game, theirId: number, myId: number, sellOn = false): boolean {
+/**
+ * Le complément que le club accepterait au mieux, après négociation (positif : tu paies ; négatif : il paie). Il cède 20 %
+ * de son complément de départ (5 % de la valeur de son joueur au moins) ; il cède davantage pour un joueur d'exception
+ * (niveau 91 et plus) qu'il recevrait : 15 % de sa valeur en plus. Jamais au-delà de ce qu'il peut dépenser.
+ */
+export function swapLimit(g: Game, theirs: Player, mine: Player, cash: number): number {
+  const give = Math.max(Math.abs(cash) * 0.2, valueOf(theirs) * 0.05) + (isElite(mine) ? valueOf(mine) * 0.15 : 0);
+  return Math.round(Math.max(cash - give, -spendable(g, theirs.clubId)));
+}
+
+const swapKey = (theirId: number, myId: number): string => `${theirId}-${myId}`;
+/** Le club a-t-il rompu la négociation de cet échange pendant ce mercato ? */
+export const swapBlocked = (g: Game, theirId: number, myId: number): boolean =>
+  !!g.swapBlocked && g.swapBlocked.window === saleWindow(g) && g.swapBlocked.keys.includes(swapKey(theirId, myId));
+
+/** La négociation du complément en cours pour cet échange, s'il y en a une. */
+export function swapHaggle(g: Game, theirId: number, myId: number): NonNullable<Game['swapHaggle']> | null {
+  const h = g.swapHaggle;
+  return h && live(g, h) && h.theirId === theirId && h.myId === myId ? h : null;
+}
+
+/**
+ * Négocie le complément d'un échange (positif : ce que tu ajoutes ; négatif : ce que le club ajoute). Accord : l'échange
+ * se fait à ce complément. Sinon le club fait un pas ; après 4 propositions, il rompt pour ce mercato.
+ */
+export function negotiateSwap(g: Game, theirId: number, myId: number, sellOn: boolean, complement: number): HaggleOutcome | null {
   const terms = swapTerms(g, theirId, myId, sellOn);
-  if (terms.refusal) return false;
+  // Seul le manque d'argent se négocie (mercato fermé, joueur indisponible : non).
+  if (terms.refusal && !terms.refusal.includes('caisse')) return null;
+  if (swapBlocked(g, theirId, myId) || !Number.isFinite(complement)) return null;
+  const theirs = g.players.find((p) => p.id === theirId)!;
+  const mine = g.players.find((p) => p.id === myId)!;
+  const current = swapHaggle(g, theirId, myId);
+  const { outcome, state } = haggleTurn(g, current, complement, terms.cash, swapLimit(g, theirs, mine, terms.cash), true);
+  if (outcome.kind === 'accord') {
+    g.swapHaggle = null;
+    if (!proposeSwap(g, theirId, myId, sellOn, outcome.price)) return null;
+  } else if (outcome.kind === 'contre') g.swapHaggle = { ...state!, theirId, myId, sellOn };
+  else {
+    g.swapHaggle = null;
+    const w = saleWindow(g);
+    if (!g.swapBlocked || g.swapBlocked.window !== w) g.swapBlocked = { window: w, keys: [] };
+    g.swapBlocked.keys.push(swapKey(theirId, myId));
+  }
+  return outcome;
+}
+
+/**
+ * Conclut l'échange aux conditions du club (ou au complément négocié). Renvoie false si c'est impossible : ta caisse
+ * ne couvre pas ce que tu ajoutes, ou celle du club ce qu'il ajoute.
+ */
+export function proposeSwap(g: Game, theirId: number, myId: number, sellOn = false, complement?: number): boolean {
+  const base = swapTerms(g, theirId, myId, sellOn);
+  const cash = complement ?? base.cash;
+  // Avec un complément négocié, seul le manque d'argent ne bloque pas : il est vérifié juste après.
+  if (base.refusal && (complement === undefined || !base.refusal.includes('caisse'))) return false;
+  if (complement !== undefined && (cash > g.cash || (cash < 0 && -cash > spendable(g, g.players.find((p) => p.id === theirId)?.clubId ?? -1)))) return false;
+  const terms = { cash };
   const theirs = g.players.find((p) => p.id === theirId)!;
   const mine = g.players.find((p) => p.id === myId)!;
   const club = g.clubs[theirs.clubId];

@@ -179,6 +179,9 @@ export interface ScoutFind {
   /** Journées avant qu'il signe ailleurs. */
   left: number;
   country: string;
+  /** Négociation du prix : en cours, ou rompue (le prix affiché tient toujours). */
+  haggle?: Haggle | null;
+  noDeal?: boolean;
 }
 
 /** Niveau de difficulté, choisi au début de la carrière. */
@@ -191,6 +194,10 @@ export interface InboxItem {
   round: number;
   text: string;
   read: boolean;
+  /** À traiter : il reste en haut de la boîte tant qu'il n'est pas marqué comme lu. */
+  important?: boolean;
+  /** Le résumé d'un match du club (résultat, classement, argent de la journée). */
+  summary?: boolean;
 }
 
 /** Un joueur sans club, que les clubs (et toi) peuvent signer. */
@@ -262,15 +269,31 @@ export interface Listing {
   price: number;
   /** Prêt possible : indemnité de prêt et prix de l'option d'achat. */
   loan?: { fee: number; option: number };
+  /** Négociation du prix : en cours, ou rompue (le prix affiché tient toujours). */
+  haggle?: Haggle | null;
+  noDeal?: boolean;
 }
 
 /** Une offre d'un autre club pour l'un de tes joueurs. */
+/** Une négociation en cours : propositions faites, dernière position de l'autre partie, historique. */
+export interface Haggle {
+  tries: number;
+  offer: number;
+  season: number;
+  round: number;
+  history: { ask: number; offer: number }[];
+}
+
 export interface Offer {
   playerId: number;
   clubId: number;
   amount: number;
-  /** Tu as déjà demandé plus : l'offre ne montera pas davantage. */
+  /** Tu as déjà demandé plus : l'offre ne montera pas davantage (ancienne règle). */
   countered: boolean;
+  /** L'offre de départ du club, et le plus qu'il paierait (caché). */
+  open?: number;
+  limit?: number;
+  haggle?: Haggle | null;
 }
 
 /** Le bilan de la dernière journée : argent et progrès des joueurs. */
@@ -291,11 +314,16 @@ export interface Report {
   revealed: number[];
 }
 
+/** Le motif du blason d'un club. */
+export type CrestPattern = 'uni' | 'rayures' | 'moities' | 'echarpe' | 'chevron';
+
 export interface Club {
   id: number;
   name: string;
   short: string;
   colors: [string, string];
+  /** Motif du blason (uni si absent). */
+  pattern?: CrestPattern;
   /** 0 = Division 1 (la plus haute). Les clubs étrangers ont une valeur à part (FOREIGN, voir euro.ts). */
   division: number;
   /** Pays d'un club étranger. */
@@ -402,6 +430,8 @@ export interface Game {
   /** L'entraîneur est aussi sélectionneur : depuis quand, ses titres, et sa dernière Coupe des nations. */
   national?: {
     since: number;
+    /** Le pays de la sélection (la France si absent). */
+    country?: string;
     wins: number[];
     /** Les 18 joueurs choisis par le sélectionneur (sinon : sélection automatique). */
     picks?: number[];
@@ -419,6 +449,26 @@ export interface Game {
   debts?: { label: string; due: number; perRound: number; left: number }[];
   /** Emprunt en cours : montant prêté, reste à rembourser, échéance par journée, journées restantes. */
   loan?: { amount: number; total: number; perRound: number; left: number };
+  /** La négociation du complément d'un échange en cours. */
+  swapHaggle?: (Haggle & { theirId: number; myId: number; sellOn: boolean }) | null;
+  /** Les échanges dont le club a rompu la négociation pendant ce mercato. */
+  swapBlocked?: { window: string; keys: string[] };
+  /** Les propositions de vente déjà faites pendant ce mercato (un club, un joueur : une fois). */
+  saleTried?: { window: string; keys: string[] };
+  /** La contre-offre d'un club à ta proposition de vente, valable jusqu'au prochain match. */
+  saleCounter?: {
+    playerId: number;
+    clubId: number;
+    /** L'offre actuelle du club. */
+    amount: number;
+    sellOn: boolean;
+    season: number;
+    round: number;
+    /** Propositions déjà faites (4 au plus). */
+    tries?: number;
+    /** Tes prix et les offres du club, tour après tour. */
+    history?: { ask: number; offer: number }[];
+  } | null;
   /** Ventes immédiates de la période de mercato en cours (le prix baisse à chacune). */
   quickSold?: { window: string; count: number };
   /** La Coupe d'Europe de la saison : vide si le club ne s'est pas qualifié. */

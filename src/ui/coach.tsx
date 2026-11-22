@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  autoNationalSquad, lineupLevel, NATION_ROUNDS, NATIONAL_REP, NATIONAL_SIZE, nationalOffer, nationalPool, nationalSquad, picksRefusal,
-  reputation, reputationWord,
+  autoNationalSquad, coachOf, lineupLevel, NATION_ROUNDS, NATIONAL_REP, NATIONAL_SIZE, nationalOffers, nationalPool, nationalSquad, nationalTeamName, nationOf,
+  ofNation, picksRefusal, reputation, reputationWord, theNation, type Nation,
 } from '../core/coach';
 import { ovr, POS_LABEL, slotsOf } from '../core/ratings';
 import type { Game, Player, Pos } from '../core/types';
@@ -23,10 +23,10 @@ export function CareerCard({ game }: { game: Game }) {
       </p>
       <p className="muted small">
         {nat
-          ? `Sélectionneur de l'équipe de France depuis la saison ${nat.since}${nat.wins.length ? ` · ${nat.wins.length} Coupe${nat.wins.length > 1 ? 's' : ''} des nations` : ''}.`
+          ? `Sélectionneur ${coachOf(nationOf(game))} depuis la saison ${nat.since}${nat.wins.length ? ` · ${nat.wins.length} Coupe${nat.wins.length > 1 ? 's' : ''} des nations` : ''}.`
           : r >= NATIONAL_REP
-            ? 'La fédération te proposera la sélection nationale en fin de saison.'
-            : `À ${NATIONAL_REP}, la fédération te proposera la sélection nationale.`}
+            ? 'Des fédérations te proposeront leur sélection en fin de saison.'
+            : `À ${NATIONAL_REP}, des fédérations te proposeront leur sélection.`}
       </p>
       <details className="more">
         <summary>Ce qui construit la réputation</summary>
@@ -47,34 +47,40 @@ export function NationsCard({ game }: { game: Game }) {
   const openSheet = useStore((s) => s.openSheet);
   const [picking, setPicking] = useState(false);
   const nat = game.national;
-  if (!nat && !nationalOffer(game)) return null;
+  const offers = nationalOffers(game);
+  if (!nat && offers.length === 0) return null;
   if (!nat) {
     return (
       <section className="card offer">
-        <p className="kicker">La fédération t'appelle</p>
-        <h2>Deviens sélectionneur de l'équipe de France</h2>
+        <p className="kicker">Des fédérations t'appellent</p>
+        <h2>Deviens sélectionneur</h2>
         <p className="muted small">
-          Ta réputation ({reputation(game)}/100) a convaincu la fédération. Tu gardes ton club ; à chaque fin de saison, tu mènes la France à la
-          Coupe des nations.
+          Ta réputation ({reputation(game)}/100) a convaincu {offers.length > 1 ? 'deux fédérations' : 'une fédération'}. Tu gardes ton club ; à
+          chaque fin de saison, tu mènes ta sélection à la Coupe des nations. Une autre fédération pourra t'appeler plus tard.
         </p>
-        <div className="actions">
-          <button type="button" className="btn btn-primary" onClick={accept}>
-            Accepter la sélection
-          </button>
-        </div>
+        <NationOffers offers={offers} accept={accept} />
       </section>
     );
   }
+  const nation = nationOf(game);
   const squad = nationalSquad(game);
   const last = nat.last?.season === game.season ? nat.last : null;
   const formation = game.clubs[game.userClubId].tactic.formation;
   return (
     <section className="card euro">
-      <h2>Coupe des nations</h2>
+      <h2>Coupe des nations · {nation.name}</h2>
+      {!last && offers.length > 0 && (
+        <div className="nation-switch">
+          <p className="small">
+            {capitalize(ofNationPhrase(offers[0]))} voudrait te confier sa sélection. Tu garderais tes trophées, mais pas ta sélection actuelle.
+          </p>
+          <NationOffers offers={offers} accept={accept} verb="Changer pour" />
+        </div>
+      )}
       {!last ? (
         <>
           <p className="muted small">
-            {nat.picks ? 'Ta sélection' : 'La sélection automatique de la fédération (les 18 meilleurs, sans regarder les postes)'} : onze de
+            {nat.picks ? 'Ta sélection' : 'La sélection proposée par la fédération (selon le niveau, la forme de la saison et ta formation)'} : onze de
             départ de niveau <strong>{lineupLevel(squad, formation)}</strong> en {formation}. Elle joue avec la tactique de ton club, à
             élimination directe : quarts, demies, finale.
           </p>
@@ -82,9 +88,13 @@ export function NationsCard({ game }: { game: Game }) {
             {squad.slice(0, 11).map((p, i) => (
               <span key={p.id}>
                 {i > 0 ? ', ' : ''}
-                <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
-                  {p.last}
-                </button>
+                {game.players.some((x) => x.id === p.id) ? (
+                  <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
+                    {p.last}
+                  </button>
+                ) : (
+                  p.last
+                )}
               </span>
             ))}
             …
@@ -101,11 +111,17 @@ export function NationsCard({ game }: { game: Game }) {
         </>
       ) : (
         <>
-          <p className="hype-line">{last.champion ? 'La France est championne !' : `Éliminée en ${NATION_ROUNDS[last.games.length - 1].toLowerCase()}.`}</p>
+          <p className="hype-line">
+            {last.champion
+              ? `${capitalize(theNation(nation))} remporte la Coupe des nations !`
+              : `${capitalize(theNation(nation))} s'arrête en ${NATION_ROUNDS[last.games.length - 1].toLowerCase()}.`}
+          </p>
           <ul className="results">
             {last.games.map((m, i) => (
               <li key={i} className={m.hg > m.ag || (m.pens && m.pens[0] > m.pens[1]) ? 'is-me' : ''}>
-                <span className="res-home">{NATION_ROUNDS[i]} · France</span>
+                <span className="res-home">
+                  {NATION_ROUNDS[i]} · {nation.name}
+                </span>
                 <span className="res-score">
                   {m.hg} – {m.ag}
                   {m.aet ? ' a.p.' : ''}
@@ -118,6 +134,23 @@ export function NationsCard({ game }: { game: Game }) {
         </>
       )}
     </section>
+  );
+}
+
+const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+/** « la fédération du Brésil » */
+const ofNationPhrase = (n: Nation): string => `la fédération ${ofNation(n)}`;
+
+/** Les fédérations qui t'appellent : un bouton par pays. */
+function NationOffers({ offers, accept, verb = 'Accepter' }: { offers: Nation[]; accept: (id: string) => void; verb?: string }) {
+  return (
+    <div className="actions">
+      {offers.map((n, i) => (
+        <button key={n.id} type="button" className={i === 0 ? 'btn btn-primary' : 'btn'} onClick={() => accept(n.id)}>
+          {verb} {nationalTeamName(n)}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -190,6 +223,7 @@ function SelectionDialog({ game, onClose }: { game: Game; onClose: () => void })
           {shown.map((p) => {
             const on = chosenSet.has(p.id);
             const club = game.clubs[p.clubId];
+            const known = game.players.some((x) => x.id === p.id);
             return (
               <li key={p.id} className={on ? 'pick-row is-on' : 'pick-row'}>
                 <input
@@ -199,13 +233,21 @@ function SelectionDialog({ game, onClose }: { game: Game; onClose: () => void })
                   onChange={() => toggle(p)}
                   aria-label={`Sélectionner ${p.first} ${p.last}`}
                 />
-                <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
-                  {p.first[0]}. {p.last}
-                </button>
+                {known ? (
+                  <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
+                    {p.first[0]}. {p.last}
+                  </button>
+                ) : (
+                  <span title="Joue dans un championnat lointain">
+                    {p.first[0]}. {p.last}
+                  </span>
+                )}
                 <span className="muted small" title={POS_LABEL[p.pos]}>
                   {p.pos} · {p.age} ans
                 </span>
-                <span className={club.id === game.userClubId ? 'pick-club is-mine' : 'pick-club muted small'}>{club.short}</span>
+                <span className={club?.id === game.userClubId ? 'pick-club is-mine' : 'pick-club muted small'} title={club ? club.name : 'Championnat lointain'}>
+                  {club?.short ?? 'ÉTR'}
+                </span>
                 <strong className="pick-level">{ovr(p)}</strong>
               </li>
             );

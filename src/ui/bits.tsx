@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type React from 'react';
 import type { FormLetter } from '../core/game';
 import { BEATS, FORMATION_IDS, FORMATIONS, MENTALITIES, MENTALITY_LABEL, STYLE_LABEL, STYLES } from '../core/ratings';
@@ -6,12 +7,40 @@ import type { Club, FormationId, Player, Style, Tactic } from '../core/types';
 export const shortName = (p: Player): string => `${p.first[0]}. ${p.last}`;
 export const ordinal = (n: number): string => (n === 1 ? '1er' : `${n}e`);
 
+const SHIELD = 'M4 3h32v20c0 10-7 15-16 19C11 38 4 33 4 23z';
+
+/** Le motif du blason, dessiné dans la seconde couleur et découpé à la forme de l'écusson. */
+function crestPattern(pattern: Club['pattern'], color: string) {
+  switch (pattern) {
+    case 'rayures':
+      return [8, 16, 24, 32].map((x) => <rect key={x} x={x - 2} y="0" width="4" height="44" fill={color} />);
+    case 'moities':
+      return <rect x="20" y="0" width="20" height="44" fill={color} />;
+    case 'echarpe':
+      return <path d="M-2 9 L9 -2 L42 31 L31 42 Z" fill={color} />;
+    case 'chevron':
+      return <path d="M0 13 L20 25 L40 13 L40 21 L20 33 L0 21 Z" fill={color} />;
+    default:
+      return null;
+  }
+}
+
 export function Crest({ club, size = 36 }: { club: Club; size?: number }) {
   const [c1, c2] = club.colors;
+  const clip = `crest-${useId().replace(/:/g, '')}`;
+  const plain = !club.pattern || club.pattern === 'uni';
   return (
     <svg className="crest" viewBox="0 0 40 44" width={size} height={size * 1.1} aria-hidden="true">
-      <path d="M4 3h32v20c0 10-7 15-16 19C11 38 4 33 4 23z" fill={c1} stroke={c2} strokeWidth="3" />
-      <text x="20" y="25" textAnchor="middle" fontSize="11" fontWeight="800" fill={c2}>
+      <defs>
+        <clipPath id={clip}>
+          <path d={SHIELD} />
+        </clipPath>
+      </defs>
+      <path d={SHIELD} fill={c1} />
+      {!plain && <g clipPath={`url(#${clip})`}>{crestPattern(club.pattern, c2)}</g>}
+      <path d={SHIELD} fill="none" stroke={c2} strokeWidth="3" />
+      {/* Sur un motif, le sigle garde un contour de la couleur principale : il reste lisible. */}
+      <text x="20" y="25" textAnchor="middle" fontSize={club.short.length > 3 ? 9 : 11} fontWeight="800" fill={c2} stroke={plain ? 'none' : c1} strokeWidth={plain ? 0 : 3} paintOrder="stroke">
         {club.short}
       </text>
     </svg>

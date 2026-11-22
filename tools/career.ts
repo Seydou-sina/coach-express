@@ -23,6 +23,7 @@ import { SEAT_MAX, startWorks, worksCost } from '../src/core/stadium';
 import { aiWageBill } from '../src/core/rivals';
 import { freeBonus, signFree } from '../src/core/mercato';
 import { proposeSwap, swapTerms } from '../src/core/swaps';
+import { alreadyTried, answerCounter, clubView, proposalClubs, proposeSale } from '../src/core/proposals';
 import { isWindowOpen } from '../src/core/transfers';
 import { acceptNational, nationalOffer, playNations, reputation } from '../src/core/coach';
 
@@ -55,10 +56,12 @@ const NO_FREE = !!process.env.NO_FREE;
 const NO_SWAPS = !!process.env.NO_SWAPS;
 /** NO_QUICK_PCT=1 : pas de pourcentage à la revente sur les ventes immédiates. */
 const NO_QUICK_PCT = !!process.env.NO_QUICK_PCT;
+/** NO_PROPOSE=1 : pas de propositions de vente aux clubs (ventes immédiates seulement). */
+const NO_PROPOSE = !!process.env.NO_PROPOSE;
 /** Bilan de la carrière : échanges (nombre, argent versé ou reçu), joueurs libres signés, pourcentages touchés. */
 /** D'où viennent les joueurs libres signés (FREE_ORIGINS=1). */
 const freeOrigins: Record<string, number> = {};
-const moves = { swaps: 0, swapCash: 0, free: 0, freeBonus: 0, sellOn: 0, sellOnCash: 0 };
+const moves = { proposed: 0, proposedCash: 0, swaps: 0, swapCash: 0, free: 0, freeBonus: 0, sellOn: 0, sellOnCash: 0 };
 /** Au plus 2 échanges par saison. */
 let swapsThisSeason = 0;
 const SWAPS_PER_SEASON = 2;
@@ -212,6 +215,26 @@ function manage(g: Game): void {
     if (!out) break;
     // Un jeune prometteur vendu : garder 20 % de sa prochaine revente (prix −10 %).
     const keep = !SIMPLE && !NO_QUICK_PCT && out.age <= 21 && out.pot + (out.hidden ?? 0) >= ovr(out) + 6;
+    // D'abord le proposer, à sa valeur, à un club qui en a besoin (et accepter une contre-offre).
+    if (!SIMPLE && !NO_PROPOSE && isWindowOpen(g)) {
+      const order = { fort: 0, moyen: 1, faible: 2, aucun: 3 } as const;
+      const target = proposalClubs(g)
+        .map((c) => ({ c, v: clubView(g, out, c, keep) }))
+        .filter((x) => (x.v.interest === 'fort' || x.v.interest === 'moyen') && !alreadyTried(g, out.id, x.c.id))
+        .sort((a, b) => order[a.v.interest] - order[b.v.interest])[0];
+      if (target) {
+        const before = g.cash;
+        const res = proposeSale(g, out.id, target.c.id, Math.round(valueOf(out)), keep);
+        if (res.kind === 'contre') answerCounter(g, true);
+        // (Le pilote ne négocie pas : il prend la première offre du club.)
+        if (!g.players.some((p) => p.id === out.id && p.clubId === g.userClubId)) {
+          moves.proposed++;
+          moves.proposedCash += g.cash - before;
+          if (keep) moves.sellOn++;
+          continue;
+        }
+      }
+    }
     const price = keep ? sellOnAmount(quickSalePrice(out, g)) : quickSalePrice(out, g);
     if (!sellNow(g, out.id, keep)) break;
     if (keep) moves.sellOn++;
@@ -307,7 +330,7 @@ for (const c of CAREERS) {
   const b = g.buildings;
   console.log(
     `  Fin : caisse ${Math.round(g.cash)} k€, bâtiments ${b.stade}/${b.entrainement}/${b.formation}/${b.medical}, staff ${g.staff.adjoint}/${g.staff.recruteur}/${g.staff.kine}/${g.staff.scout}, ` +
-      `échanges ${moves.swaps} (${moves.swapCash >= 0 ? 'payé' : 'reçu'} ${Math.abs(Math.round(moves.swapCash))} k€), libres ${moves.free} (primes ${Math.round(moves.freeBonus)} k€), revente ${moves.sellOn} (touché ${Math.round(moves.sellOnCash)} k€), ` +
+      `propositions ${moves.proposed} (${Math.round(moves.proposedCash)} k€), échanges ${moves.swaps} (${moves.swapCash >= 0 ? 'payé' : 'reçu'} ${Math.abs(Math.round(moves.swapCash))} k€), libres ${moves.free} (primes ${Math.round(moves.freeBonus)} k€), revente ${moves.sellOn} (touché ${Math.round(moves.sellOnCash)} k€), ` +
       `seats ${g.seats?.vip ?? 0}/${g.seats?.loges ?? 0}, trophées ${g.badges.length}, nations ${g.national?.wins.length ?? '-'}, coupes ${g.cupWins.length}, Europe ${g.euroWins.length}, valeur de l'effectif ${Math.round(mine(g).reduce((s, p) => s + valueOf(p), 0))} k€ (vente rapide ${Math.round(mine(g).reduce((s, p) => s + quickSalePrice(p), 0))})`,
   );
 }

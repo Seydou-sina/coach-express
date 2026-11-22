@@ -1,0 +1,240 @@
+// Proposer un joueur à un club : tu choisis le club et ton prix. Le club regarde s'il en a besoin (titulaire chez lui ?
+// joueur de rotation ? simple remplaçant ?), son âge et sa caisse ; il accepte, ou l'on négocie : il fait une offre qui
+// monte à chaque tour, et après 4 propositions sans accord, il met fin aux négociations.
+// Une seule proposition par club et par joueur à chaque période de mercato : on ne peut pas sonder son prix limite.
+// Les acheteurs : les clubs du pays (leur caisse compte), les grands clubs étrangers (budget sans limite, mais ils ne
+// veulent que des joueurs à leur niveau), et quelques clubs du bout du monde, au budget sans limite, toujours preneurs
+// mais qui paient moins. Un joueur vendu à l'étranger quitte le championnat.
+
+import { QUICK_DECAY, quickSalesDone, removePlayer, saleWindow, sellOnAmount, SQUAD_MIN, valueOf } from './economy';
+import { tell } from './inbox';
+import { ABROAD, logMove, SELL_ON_PCT, sellToAi, spendable, strip } from './mercato';
+import { ensureForeignClubs, FOREIGN } from './euro';
+import { isElite } from './haggle';
+import { ovr, slotsOf } from './ratings';
+import { isWindowOpen, windowText } from './transfers';
+import type { Club, Game, Player } from './types';
+import { DIVISIONS } from './world';
+
+export type Interest = 'fort' | 'moyen' | 'faible' | 'aucun';
+
+export const INTEREST_LABEL: Record<Interest, string> = {
+  fort: 'Très intéressé',
+  moyen: 'Intéressé',
+  faible: 'Peu intéressé',
+  aucun: 'Pas intéressé',
+};
+
+/** Ce que le club paierait au plus : 90 % de la valeur s'il serait titulaire chez lui, 75 % pour un joueur de rotation. */
+const STARTER_SHARE = 0.9;
+const ROTATION_SHARE = 0.75;
+/** Un joueur de 31 ans ou plus vaut 20 % de moins pour lui. */
+const VETERAN_SHARE = 0.8;
+/** Les clubs du bout du monde paient au plus 70 % de la valeur, quel que soit le joueur. */
+const WORLD_SHARE = 0.7;
+/** Pour un joueur d'exception (niveau 91 et plus) : jusqu'à 125 % de sa valeur s'il serait titulaire, 105 % en rotation, 90 % au bout du monde. */
+const ELITE_STARTER = 1.25;
+const ELITE_ROTATION = 1.05;
+const ELITE_WORLD = 0.9;
+
+const WORLD_TACTIC: Club['tactic'] = { formation: '4-4-2', style: 'possession', mentality: 'equilibre' };
+/** Des clubs du bout du monde, inventés : budget sans limite, toujours preneurs. Ils ne jouent aucune compétition. */
+export const WORLD_BUYERS: Club[] = [
+  { id: 90001, name: "Sable d'Or FC", short: 'SDO', country: 'Émirats', colors: ['#c9a227', '#ffffff'], division: FOREIGN, tactic: WORLD_TACTIC, lineup: [] },
+  { id: 90002, name: 'Dragons de Jade', short: 'DJA', country: 'Chine', colors: ['#0f7b5f', '#f2d16b'], division: FOREIGN, tactic: WORLD_TACTIC, lineup: [] },
+  { id: 90003, name: 'Club Sierra Azul', short: 'CSA', country: 'Mexique', colors: ['#1d4ed8', '#ffffff'], division: FOREIGN, tactic: WORLD_TACTIC, lineup: [] },
+  { id: 90004, name: 'Fjordhavn IF', short: 'FJH', country: 'Norvège', colors: ['#b91c1c', '#ffffff'], division: FOREIGN, tactic: WORLD_TACTIC, lineup: [] },
+  { id: 90005, name: 'Kōkai Marines', short: 'KOM', country: 'Japon', colors: ['#0b2545', '#e0e7ff'], division: FOREIGN, tactic: WORLD_TACTIC, lineup: [] },
+];
+export const isWorldBuyer = (c: Club): boolean => c.id >= 90000;
+/** Un club étranger (de Coupe d'Europe) ou du bout du monde. */
+export const isAbroad = (c: Club): boolean => c.division >= DIVISIONS;
+
+/** Le club acheteur : du pays, étranger, ou du bout du monde. */
+export const buyerOf = (g: Game, id: number): Club | undefined => (id >= 90000 ? WORLD_BUYERS.find((c) => c.id === id) : g.clubs[id]);
+
+const squadOf = (g: Game, clubId: number): Player[] => g.players.filter((p) => p.clubId === clubId && !p.loanOut);
+
+/** Les clubs du pays à qui l'on peut proposer un joueur. */
+export const proposalClubs = (g: Game): Club[] => [
+  ...g.clubs.filter((c) => c.id !== g.userClubId && ((c.division < DIVISIONS && c.cash !== undefined) || (c.division === FOREIGN && !!c.country))),
+  ...WORLD_BUYERS,
+];
+
+/** Le joueur serait-il titulaire chez lui ? Ou au moins dans ses 14 meilleurs ? */
+function roleThere(g: Game, p: Player, c: Club): 'titulaire' | 'rotation' | 'remplacant' {
+  const squad = squadOf(g, c.id).sort((a, b) => ovr(b) - ovr(a));
+  const need = slotsOf(c.tactic.formation).filter((x) => x === p.pos).length;
+  const atPos = squad.filter((x) => x.pos === p.pos);
+  const weakestStarter = atPos[Math.max(0, Math.min(need, atPos.length) - 1)];
+  if (!weakestStarter || ovr(p) > ovr(weakestStarter) + 1) return 'titulaire';
+  const fourteenth = squad[Math.min(13, squad.length - 1)];
+  return !fourteenth || ovr(p) >= ovr(fourteenth) ? 'rotation' : 'remplacant';
+}
+
+export interface ClubView {
+  interest: Interest;
+  /** Pourquoi, en une phrase. */
+  reason: string;
+  /** Ce qu'il paierait au plus (caché au joueur : il ne voit que l'intérêt). */
+  max: number;
+}
+
+/** L'intérêt d'un club pour ton joueur, et ce qu'il paierait au plus (avec ou sans pourcentage à la revente). */
+export function clubView(g: Game, p: Player, c: Club, sellOn = false): ClubView {
+  if (isWorldBuyer(c)) {
+    const share = (isElite(p) ? ELITE_WORLD : WORLD_SHARE) * (p.age >= 31 ? VETERAN_SHARE : 1) * QUICK_DECAY ** Math.max(0, quickSalesDone(g) - 1);
+    const max = Math.floor(sellOn ? sellOnAmount(valueOf(p) * share) : valueOf(p) * share);
+    return max < 1
+      ? { interest: 'aucun', reason: 'Il ne les intéresse pas.', max: 0 }
+      : { interest: 'moyen', reason: 'Budget sans limite : toujours preneur, mais à 70 % de sa valeur au plus.', max };
+  }
+  const role = roleThere(g, p, c);
+  if (role === 'remplacant') return { interest: 'aucun', reason: 'Il ne jouerait pas chez eux.', max: 0 };
+  // Un joueur d'exception (niveau 91 et plus) : le club peut payer plus que sa valeur.
+  let share = isElite(p) ? (role === 'titulaire' ? ELITE_STARTER : ELITE_ROTATION) : role === 'titulaire' ? STARTER_SHARE : ROTATION_SHARE;
+  if (p.age >= 31) share *= VETERAN_SHARE;
+  // Le marché sature : au-delà de 2 ventes à ton initiative pendant ce mercato, chacune fait baisser le prix de 20 %.
+  const wanted = valueOf(p) * share * QUICK_DECAY ** Math.max(0, quickSalesDone(g) - 1);
+  const max = Math.floor(Math.min(sellOn ? sellOnAmount(wanted) : wanted, spendable(g, c.id)));
+  if (max < 1) return { interest: 'aucun', reason: 'Leur caisse est vide.', max: 0 };
+  // La caisse limite l'offre : le club reste intéressé, mais ne peut pas suivre.
+  if (max < wanted * 0.7) return { interest: 'faible', reason: 'Ils le voudraient, mais leur caisse est juste.', max };
+  return role === 'titulaire'
+    ? { interest: 'fort', reason: p.age >= 31 ? 'Il serait titulaire, malgré son âge.' : 'Il serait titulaire chez eux.', max }
+    : { interest: 'moyen', reason: 'Il ferait partie de leur rotation.', max };
+}
+
+const triedKey = (playerId: number, clubId: number): string => `${playerId}-${clubId}`;
+
+/** Ce club a-t-il déjà reçu une proposition pour ce joueur pendant ce mercato ? */
+export function alreadyTried(g: Game, playerId: number, clubId: number): boolean {
+  const t = g.saleTried;
+  return !!t && t.window === saleWindow(g) && t.keys.includes(triedKey(playerId, clubId));
+}
+
+function markTried(g: Game, playerId: number, clubId: number): void {
+  const w = saleWindow(g);
+  if (!g.saleTried || g.saleTried.window !== w) g.saleTried = { window: w, keys: [] };
+  g.saleTried.keys.push(triedKey(playerId, clubId));
+}
+
+/** Pourquoi on ne peut pas proposer ce joueur à ce club (null si on peut). */
+export function proposalRefusal(g: Game, playerId: number, clubId: number, price: number): string | null {
+  const p = g.players.find((x) => x.id === playerId && x.clubId === g.userClubId);
+  const c = buyerOf(g, clubId);
+  if (!p) return 'Ce joueur n’est plus au club.';
+  if (p.loanIn) return 'Un joueur emprunté ne peut pas être vendu.';
+  if (!c || !proposalClubs(g).some((x) => x.id === c.id)) return 'Choisis un club.';
+  if (!isWindowOpen(g)) return `${windowText(g)}. Les ventes se font pendant le mercato.`;
+  if (squadOf(g, g.userClubId).length <= SQUAD_MIN) return `Tu ne peux pas descendre sous ${SQUAD_MIN} joueurs.`;
+  if (alreadyTried(g, playerId, clubId)) return 'Ce club a déjà reçu une proposition pour lui pendant ce mercato.';
+  if (!Number.isFinite(price) || price < 1) return 'Indique un prix.';
+  return null;
+}
+
+export type ProposalResult =
+  | { kind: 'accepte'; amount: number }
+  | { kind: 'contre'; amount: number; tries: number; left: number }
+  | { kind: 'rupture'; reason: string }
+  | { kind: 'refuse'; reason: string };
+
+/** La vente elle-même : l'argent, le pourcentage à la revente, le départ du joueur. */
+function sell(g: Game, p: Player, c: Club, amount: number, sellOn: boolean): void {
+  g.quickSold = { window: saleWindow(g), count: quickSalesDone(g) + 1 };
+  g.cash = Math.round((g.cash + amount) * 10) / 10;
+  if (sellOn) p.sellOn = { clubId: g.userClubId, pct: SELL_ON_PCT };
+  const where = isAbroad(c) ? `${c.name} (${c.country ?? 'étranger'})` : c.name;
+  tell(g, `${p.first} ${p.last} rejoint ${where} pour ${amount} k€, après ta proposition${sellOn ? ` (tu gardes ${Math.round(SELL_ON_PCT * 100)} % de sa prochaine revente)` : ''}.`);
+  removePlayer(g, p.id);
+  if (isWorldBuyer(c)) {
+    // Le bout du monde : il quitte le jeu.
+    logMove(g, p, g.userClubId, ABROAD, amount, { ex: true });
+  } else if (isAbroad(c)) {
+    // Un grand club étranger : il rejoint son effectif, dont le plus faible joueur au même poste s'en va (hors du jeu).
+    logMove(g, p, g.userClubId, c.id, amount, { ex: true });
+    const out = squadOf(g, c.id)
+      .filter((x) => x.pos === p.pos)
+      .sort((a, b) => ovr(a) - ovr(b))[0];
+    g.players = g.players.filter((x) => x.id !== out?.id);
+    g.players.push({ ...strip(p), clubId: c.id });
+    c.lineup = [];
+  } else sellToAi(g, p, c.id, amount);
+}
+
+/** Une négociation : 4 propositions au plus ; sans accord, le club y met fin. */
+export const MAX_TRIES = 4;
+/** Les offres du club montent à chaque tour : 80 %, 88 %, puis 95 % de ce qu'il peut payer. */
+const CLUB_STEPS = [0.8, 0.88, 0.95];
+/** Un prix plus de deux fois trop haut agace le club : il compte pour deux propositions. */
+const INSULT = 2;
+
+/** La négociation en cours (elle tient jusqu'au prochain match), ou null. */
+export function pendingCounter(g: Game): NonNullable<Game['saleCounter']> | null {
+  const k = g.saleCounter;
+  if (!k || k.season !== g.season || k.round !== g.round || !isWindowOpen(g)) return null;
+  return g.players.some((p) => p.id === k.playerId && p.clubId === g.userClubId) ? k : null;
+}
+
+/** La négociation en cours avec ce club pour ce joueur, s'il y en a une. */
+const ongoing = (g: Game, playerId: number, clubId: number) => {
+  const k = pendingCounter(g);
+  return k && k.playerId === playerId && k.clubId === clubId ? k : null;
+};
+
+/**
+ * Propose un joueur à un club, à ton prix, ou continue la négociation en cours. Le club accepte si ton prix tient dans
+ * ce qu'il peut payer ; sinon il fait une offre (qui monte à chaque tour). Après 4 propositions sans accord, il rompt.
+ */
+export function proposeSale(g: Game, playerId: number, clubId: number, price: number, sellOn = false): ProposalResult {
+  ensureForeignClubs(g);
+  const current = ongoing(g, playerId, clubId);
+  // Une négociation en cours continue, même si le club est déjà marqué comme sollicité.
+  const refusal = current ? (Number.isFinite(price) && price >= 1 ? null : 'Indique un prix.') : proposalRefusal(g, playerId, clubId, price);
+  if (refusal) return { kind: 'refuse', reason: refusal };
+  const p = g.players.find((x) => x.id === playerId)!;
+  const c = buyerOf(g, clubId)!;
+  const keep = current ? current.sellOn : sellOn;
+  const view = clubView(g, p, c, keep);
+  markTried(g, playerId, clubId);
+  if (view.interest === 'aucun') {
+    g.saleCounter = null;
+    return { kind: 'refuse', reason: `${c.name} refuse : ${view.reason.charAt(0).toLowerCase()}${view.reason.slice(1)}` };
+  }
+  const amount = Math.round(price);
+  if (amount <= view.max) {
+    g.saleCounter = null;
+    sell(g, p, c, amount, keep);
+    return { kind: 'accepte', amount };
+  }
+  const tries = Math.min(MAX_TRIES, (current?.tries ?? 0) + (amount > view.max * INSULT ? 2 : 1));
+  if (tries >= MAX_TRIES) {
+    g.saleCounter = null;
+    return { kind: 'rupture', reason: `${c.name} met fin aux négociations : aucun accord après ${MAX_TRIES} propositions.` };
+  }
+  // Le club fait un pas vers toi à chaque tour, sans jamais redescendre.
+  const offer = Math.max(current?.amount ?? 0, Math.floor(view.max * CLUB_STEPS[tries - 1]));
+  g.saleCounter = {
+    playerId,
+    clubId,
+    amount: offer,
+    sellOn: keep,
+    season: g.season,
+    round: g.round,
+    tries,
+    history: [...(current?.history ?? []), { ask: amount, offer }],
+  };
+  return { kind: 'contre', amount: offer, tries, left: MAX_TRIES - tries };
+}
+
+/** Accepte l'offre du club, ou romps les négociations. */
+export function answerCounter(g: Game, accept: boolean): boolean {
+  const k = pendingCounter(g);
+  g.saleCounter = null;
+  if (!k || !accept) return false;
+  const p = g.players.find((x) => x.id === k.playerId)!;
+  const c = buyerOf(g, k.clubId)!;
+  if (spendable(g, c.id) < k.amount || squadOf(g, g.userClubId).length <= SQUAD_MIN) return false;
+  sell(g, p, c, k.amount, k.sellOn);
+  return true;
+}

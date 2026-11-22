@@ -11,14 +11,19 @@ import { setFocus, startRetrain, stopRetrain } from './core/development';
 import { dropFind, signFind, startMission } from './core/scout';
 import { contractEnd, renew, type RenewOptions } from './core/contracts';
 import { signFree } from './core/mercato';
-import { markAllRead, tell } from './core/inbox';
+import { markAllRead, markRead, tell } from './core/inbox';
 import { ordersOf } from './core/orders';
 import { askBoard, type BoardRequest } from './core/board';
 import { talkTo } from './core/morale';
 import { borrowListing, exerciseOption, lendPlayer } from './core/transfers';
 import { borrow, repayLoan, startWorks, type WorksKind } from './core/stadium';
 import { acceptNational, playNations, setNationalPicks } from './core/coach';
-import { proposeSwap } from './core/swaps';
+import { negotiateSwap, proposeSwap } from './core/swaps';
+import { acceptSellerPrice, negotiateBuy, negotiateOffer } from './core/economy';
+import type { HaggleOutcome } from './core/haggle';
+import { setIdentity, type Identity } from './core/identity';
+import { answerCounter, proposeSale, type ProposalResult } from './core/proposals';
+import { ensureForeignClubs } from './core/euro';
 import { isStarted, listCareers, newCareerId, removeCareer, storeCareer, takeCareer, type CareerMeta } from './careers';
 import { createWorld, ROUNDS } from './core/world';
 
@@ -66,7 +71,7 @@ interface Store {
   sell: (playerId: number, sellOn?: boolean) => void;
   answerOffer: (answer: 'accept' | 'refuse' | 'counter', sellOn?: boolean) => void;
   /** Échange un de tes joueurs contre celui d'un autre club, aux conditions du club. */
-  swap: (theirId: number, myId: number, sellOn: boolean) => void;
+  swap: (theirId: number, myId: number, sellOn: boolean, complement?: number) => void;
   /** Le joueur visé par la fenêtre d'échange (null : fermée). */
   swapTarget: number | null;
   openSwap: (playerId: number) => void;
@@ -80,7 +85,7 @@ interface Store {
   /** Entretien individuel avec un joueur. */
   talk: (playerId: number) => void;
   /** Accepte de devenir sélectionneur national. */
-  acceptNational: () => void;
+  acceptNational: (countryId?: string) => void;
   /** Joue la Coupe des nations de fin de saison. */
   playNations: () => void;
   /** Le sélectionneur choisit ses 18 joueurs (liste vide : sélection automatique). */
@@ -109,6 +114,30 @@ interface Store {
   inboxOpen: boolean;
   openInbox: () => void;
   closeInbox: () => void;
+  /** Négocie l'offre reçue ; renvoie la réponse du club. */
+  negotiateOffer: (ask: number, sellOn: boolean) => HaggleOutcome | null;
+  /** L'achat que l'on négocie (marché ou scout ; null : fenêtre fermée). */
+  buyHaggle: { source: 'market' | 'scout'; index: number } | null;
+  openBuyHaggle: (source: 'market' | 'scout', index: number) => void;
+  closeBuyHaggle: () => void;
+  negotiateBuy: (source: 'market' | 'scout', index: number, ask: number) => HaggleOutcome | null;
+  acceptSellerPrice: (source: 'market' | 'scout', index: number) => void;
+  /** Négocie le complément d'un échange (positif : tu ajoutes ; négatif : le club ajoute). */
+  negotiateSwap: (theirId: number, myId: number, sellOn: boolean, complement: number) => HaggleOutcome | null;
+  /** Le joueur que l'on propose à un club (null : fenêtre fermée). */
+  saleTarget: number | null;
+  openSale: (playerId: number) => void;
+  closeSale: () => void;
+  /** Propose un joueur à un club, à ton prix ; renvoie la réponse du club. */
+  proposeSale: (playerId: number, clubId: number, price: number, sellOn: boolean) => ProposalResult | null;
+  /** Accepte ou refuse la contre-offre du club. */
+  answerCounter: (accept: boolean) => void;
+  /** Change le nom, l'abréviation, les couleurs et le blason du club. */
+  setIdentity: (id: Identity) => void;
+  /** Marque un message comme lu (et le retire des messages à traiter). */
+  readMessage: (id: number) => void;
+  /** Marque tous les messages comme lus, y compris ceux à traiter. */
+  readAll: () => void;
   pickReward: (index: number) => void;
   answerStory: (choice: 'a' | 'b' | 'c') => void;
   /** Le contenu du fichier à télécharger et son nom. */
@@ -236,7 +265,7 @@ export const useStore = create<Store>()(
           }),
         sell: (playerId, sellOn) => update((g) => void sellNow(g, playerId, sellOn)),
         answerOffer: (answer, sellOn) => update((g) => void answerOffer(g, answer, sellOn)),
-        swap: (theirId, myId, sellOn) => update((g) => void proposeSwap(g, theirId, myId, sellOn)),
+        swap: (theirId, myId, sellOn, complement) => update((g) => void proposeSwap(g, theirId, myId, sellOn, complement)),
         swapTarget: null,
         openSwap: (playerId) => set({ swapTarget: playerId, sheet: null }),
         closeSwap: () => set({ swapTarget: null }),
@@ -248,7 +277,7 @@ export const useStore = create<Store>()(
         treat: (playerId) => update((g) => void treatPlayer(g, playerId)),
         talk: (playerId) => update((g) => void tell(g, talkTo(g, playerId))),
         askBoard: (what) => update((g) => void askBoard(g, what)),
-        acceptNational: () => update((g) => void acceptNational(g)),
+        acceptNational: (countryId) => update((g) => void acceptNational(g, countryId)),
         playNations: () => update((g) => void playNations(g, playerMap(g))),
         pickNational: (ids) => update((g) => void setNationalPicks(g, ids)),
         build: (kind) =>
@@ -293,8 +322,52 @@ export const useStore = create<Store>()(
         openInbox: () => set({ inboxOpen: true }),
         closeInbox: () => {
           set({ inboxOpen: false });
-          update((g) => markAllRead(g));
+          // Les messages à traiter restent à traiter : seul un clic sur « Vu » ou sur leur action les retire.
+          update((g) => markAllRead(g, false));
         },
+        readMessage: (id) => update((g) => markRead(g, id)),
+        setIdentity: (id) => update((g) => void setIdentity(g, g.userClubId, id)),
+        negotiateOffer: (ask, sellOn) => {
+          let res = null as HaggleOutcome | null;
+          update((g) => {
+            res = negotiateOffer(g, ask, sellOn);
+          });
+          return res;
+        },
+        buyHaggle: null,
+        openBuyHaggle: (source, index) => set({ buyHaggle: { source, index }, sheet: null }),
+        closeBuyHaggle: () => set({ buyHaggle: null }),
+        negotiateBuy: (source, index, ask) => {
+          let res = null as HaggleOutcome | null;
+          update((g) => {
+            res = negotiateBuy(g, source, index, ask);
+          });
+          return res;
+        },
+        acceptSellerPrice: (source, index) => update((g) => void acceptSellerPrice(g, source, index)),
+        negotiateSwap: (theirId, myId, sellOn, complement) => {
+          let res = null as HaggleOutcome | null;
+          update((g) => {
+            res = negotiateSwap(g, theirId, myId, sellOn, complement);
+          });
+          return res;
+        },
+        saleTarget: null,
+        openSale: (playerId) => {
+          // Les grands clubs étrangers existent dès qu'on veut leur proposer un joueur.
+          update((g) => ensureForeignClubs(g));
+          set({ saleTarget: playerId, sheet: null });
+        },
+        closeSale: () => set({ saleTarget: null }),
+        proposeSale: (playerId, clubId, price, sellOn) => {
+          let res = null as ProposalResult | null;
+          update((g) => {
+            res = proposeSale(g, playerId, clubId, price, sellOn);
+          });
+          return res;
+        },
+        answerCounter: (accept) => update((g) => void answerCounter(g, accept)),
+        readAll: () => update((g) => markAllRead(g)),
         exportSave: () => {
           const { game, sound } = get();
           return { name: saveFileName(game), text: JSON.stringify(toSaveFile({ game, sound }), null, 1) };

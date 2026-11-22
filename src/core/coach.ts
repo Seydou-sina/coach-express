@@ -5,10 +5,12 @@ import { tell } from './inbox';
 import { moraleOf } from './morale';
 import { createMatch, simulate, type PlayerMap, type TeamInit } from './match';
 import { autoBench, autoLineup, levelAt, ovr, slotsOf } from './ratings';
-import { gauss, hashSeed, makeRng, rint, shuffle, type Rng } from './rng';
+import { gauss, hashSeed, makeRng, rint, rnd, shuffle, type Rng } from './rng';
 import { COUNTRIES } from './scout';
 import type { Game, Player, Pos } from './types';
-import { DIVISIONS, makePlayer } from './world';
+import { DIV_BASE, DIVISIONS, makePlayer } from './world';
+import { foreignize } from './euro';
+import { seasonRating } from './contracts';
 
 // ---------- Réputation ----------
 
@@ -43,7 +45,46 @@ export const FAMOUS_REP = 70;
 
 // ---------- Équipe nationale ----------
 
-/** Les sélections adverses : les pays des clubs étrangers de la Coupe d'Europe. */
+/** Un pays qui peut te confier sa sélection : la France, ou l'un de ceux que connaît le scout. */
+export interface Nation {
+  id: string;
+  name: string;
+  /** De −1 (sélection modeste) à 2 (grande nation). */
+  strength: number;
+}
+export const FRANCE: Nation = { id: 'fr', name: 'France', strength: 2 };
+let nationsCache: Nation[] | null = null;
+/** Les pays (calculés au premier usage : la liste du scout n'est pas encore chargée quand ce module s'initialise). */
+export const nations = (): Nation[] => (nationsCache ??= [FRANCE, ...COUNTRIES.map((c) => ({ id: c.id, name: c.name, strength: c.strength }))]);
+
+/** « la France », « le Brésil », « les Pays-Bas »… puis « de France », « du Brésil », « des Pays-Bas »… */
+const ARTICLES: Record<string, [string, string]> = {
+  fr: ['la France', 'de France'], es: ["l'Espagne", "d'Espagne"], it: ["l'Italie", "d'Italie"], de: ["l'Allemagne", "d'Allemagne"],
+  en: ["l'Angleterre", "d'Angleterre"], pt: ['le Portugal', 'du Portugal'], nl: ['les Pays-Bas', 'des Pays-Bas'], be: ['la Belgique', 'de Belgique'],
+  tr: ['la Turquie', 'de Turquie'], br: ['le Brésil', 'du Brésil'], ar: ["l'Argentine", "d'Argentine"], sn: ['le Sénégal', 'du Sénégal'],
+  jp: ['le Japon', 'du Japon'],
+};
+export const theNation = (n: Nation): string => ARTICLES[n.id]?.[0] ?? n.name;
+export const ofNation = (n: Nation): string => ARTICLES[n.id]?.[1] ?? `de ${n.name}`;
+/** « l'équipe de France », « la sélection du Brésil » */
+export const nationalTeamName = (n: Nation): string => (n.id === 'fr' ? "l'équipe de France" : `la sélection ${ofNation(n)}`);
+/** « sélectionneur de l'équipe de France », « sélectionneur du Brésil », « de l'Allemagne », « des Pays-Bas » */
+export function coachOf(n: Nation): string {
+  if (n.id === 'fr') return "de l'équipe de France";
+  const the = theNation(n);
+  if (the.startsWith('le ')) return `du ${the.slice(3)}`;
+  if (the.startsWith('les ')) return `des ${the.slice(4)}`;
+  return `de ${the}`;
+}
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** D'autres adversaires possibles en Coupe des nations, en plus des pays du scout et des clubs étrangers. */
+const EXTRA_RIVALS = ['Croatie', 'Maroc', 'Mexique', 'Corée du Sud', 'États-Unis', 'Uruguay', 'Colombie', 'Danemark', 'Suisse', 'Pologne', 'Nigeria', 'Cameroun', 'Écosse', 'Suède'];
+
+/** Le pays dont tu es le sélectionneur (la France pour une ancienne partie). */
+export const nationOf = (g: Game): Nation => nations().find((n) => n.id === (g.national?.country ?? 'fr')) ?? FRANCE;
+
+/** Les pays des clubs étrangers de la Coupe d'Europe. */
 export function nationsOf(g: Game): string[] {
   return [...new Set(g.clubs.filter((c) => c.country).map((c) => c.country!))];
 }
@@ -52,38 +93,93 @@ export function nationsOf(g: Game): string[] {
 export const NATIONAL_SIZE = 18;
 export const NATIONAL_KEEPERS = 2;
 
-/** Les joueurs sélectionnables : ceux des clubs du pays, sans les joueurs venus de l'étranger ni les blessés. */
+const codeOf = (id: string): number => id.charCodeAt(0) * 256 + (id.charCodeAt(1) || 0);
+
+/**
+ * Les joueurs d'un pays étranger qui n'apparaissent pas dans le jeu (ils jouent dans des championnats qu'on ne simule
+ * pas) : 36 joueurs au niveau du pays, les mêmes toute la saison.
+ */
+function hiddenNationals(g: Game, n: Nation): Player[] {
+  const rng = makeRng(hashSeed(g.seed, g.season, 7300, codeOf(n.id)));
+  const posts: [Pos, number][] = [['G', 5], ['D', 11], ['M', 11], ['A', 9]];
+  const level = DIV_BASE[0] + 3 + n.strength * 2;
+  let i = 0;
+  return posts.flatMap(([pos, count]) =>
+    Array.from({ length: count }, () => {
+      const p = makePlayer(rng, 2_050_000_000 + codeOf(n.id) * 100 + i++, -1, pos, level + gauss(rng) * 3.5, rint(rng, 20, 32));
+      foreignize(rng, p);
+      p.nation = n.id;
+      return p;
+    }),
+  );
+}
+
+/**
+ * Les joueurs sélectionnables. Pour la France : ceux des clubs du pays, sans les joueurs venus de l'étranger. Pour un
+ * autre pays : ses joueurs des clubs étrangers et du championnat (recrutés par un scout), et ceux des championnats lointains.
+ * Jamais les blessés.
+ */
 export function eligible(g: Game): Player[] {
-  return g.players.filter((p) => {
+  const n = nationOf(g);
+  if (n.id === 'fr') {
+    return g.players.filter((p) => {
+      const c = g.clubs[p.clubId];
+      return c && c.division < DIVISIONS && !p.nation && !(p.out ?? 0);
+    });
+  }
+  const real = g.players.filter((p) => {
     const c = g.clubs[p.clubId];
-    return c && c.division < DIVISIONS && !p.nation && !(p.out ?? 0);
+    return c && !(p.out ?? 0) && (p.nation === n.id || c.country === n.name);
   });
+  return [...real, ...hiddenNationals(g, n)];
 }
 
 const byLevel = (a: Player, b: Player): number => ovr(b) - ovr(a);
 
-/** La sélection automatique de la fédération : les 2 meilleurs gardiens, puis les 16 meilleurs joueurs, sans regarder les postes. */
+/** Le regard de la fédération sur un joueur : son niveau, sa forme de la saison (±3), et un peu d'appréciation (±1,5). */
+function federationScore(g: Game, p: Player): number {
+  const rating = seasonRating(p);
+  const form = rating === null ? 0 : Math.max(-3, Math.min(3, (rating - 6.5) * 2));
+  const taste = (rnd(makeRng(hashSeed(g.seed, g.season, p.id, 7400))) - 0.5) * 3;
+  return ovr(p) + form + taste;
+}
+
+/**
+ * La sélection proposée par la fédération : 2 gardiens, puis des défenseurs, milieux et attaquants selon la formation
+ * de ton club (1,6 joueur par poste de titulaire), les meilleurs d'après leur niveau, leur forme et l'avis de la
+ * fédération. Elle change d'une saison à l'autre.
+ */
 export function autoNationalSquad(g: Game): Player[] {
   const pool = eligible(g);
-  const keepers = pool.filter((p) => p.pos === 'G').sort(byLevel).slice(0, NATIONAL_KEEPERS);
-  const field = pool.filter((p) => p.pos !== 'G').sort(byLevel).slice(0, NATIONAL_SIZE - NATIONAL_KEEPERS);
+  const score = new Map(pool.map((p) => [p.id, federationScore(g, p)]));
+  const best = (a: Player, b: Player): number => score.get(b.id)! - score.get(a.id)!;
+  const keepers = pool.filter((p) => p.pos === 'G').sort(best).slice(0, NATIONAL_KEEPERS);
+  const formation = g.clubs[g.userClubId]?.tactic.formation ?? '4-4-2';
+  const slots = slotsOf(formation).filter((x) => x !== 'G');
+  const field: Player[] = [];
+  for (const pos of ['D', 'M', 'A'] as Pos[]) {
+    const quota = Math.floor((slots.filter((x) => x === pos).length * (NATIONAL_SIZE - NATIONAL_KEEPERS)) / slots.length);
+    field.push(...pool.filter((p) => p.pos === pos).sort(best).slice(0, quota));
+  }
+  const taken = new Set(field.map((p) => p.id));
+  field.push(...pool.filter((p) => p.pos !== 'G' && !taken.has(p.id)).sort(best).slice(0, NATIONAL_SIZE - NATIONAL_KEEPERS - field.length));
   return [...keepers, ...field];
 }
 
-/** Les joueurs proposés au sélectionneur : les meilleurs de chaque poste. */
+/** Les joueurs proposés au sélectionneur : les meilleurs de chaque poste, et ceux de la sélection proposée. */
 export function nationalPool(g: Game): Player[] {
   const pool = eligible(g);
   const per: Record<Pos, number> = { G: 6, D: 14, M: 14, A: 12 };
-  const picks = new Set(g.national?.picks ?? []);
+  const keep = new Set([...(g.national?.picks ?? []), ...autoNationalSquad(g).map((p) => p.id)]);
   const best = (['G', 'D', 'M', 'A'] as Pos[]).flatMap((pos) => pool.filter((p) => p.pos === pos).sort(byLevel).slice(0, per[pos]));
-  // Un joueur déjà choisi reste proposé, même s'il n'est plus parmi les meilleurs.
+  // Un joueur déjà choisi (ou proposé) reste dans la liste, même s'il n'est plus parmi les meilleurs.
   const ids = new Set(best.map((p) => p.id));
-  return [...best, ...pool.filter((p) => picks.has(p.id) && !ids.has(p.id))];
+  return [...best, ...pool.filter((p) => keep.has(p.id) && !ids.has(p.id))];
 }
 
 /**
  * La sélection qui jouera : celle du sélectionneur s'il l'a choisie. Un joueur choisi qui n'est plus sélectionnable
- * (blessé, parti à l'étranger, retraité) est remplacé par le meilleur joueur disponible à son poste.
+ * (blessé, parti, retraité) est remplacé par le meilleur joueur disponible à son poste.
  */
 export function nationalSquad(g: Game): Player[] {
   const picks = g.national?.picks;
@@ -113,16 +209,16 @@ export function nationalSquad(g: Game): Player[] {
 
 /** Pourquoi une sélection n'est pas valable (null si elle l'est). */
 export function picksRefusal(g: Game, ids: number[]): string | null {
-  const ok = new Set(eligible(g).map((p) => p.id));
+  const pool = new Map(eligible(g).map((p) => [p.id, p]));
   const set = new Set(ids);
   if (set.size !== NATIONAL_SIZE) return `Il faut choisir ${NATIONAL_SIZE} joueurs (${set.size} pour l'instant).`;
-  if ([...set].some((id) => !ok.has(id))) return "Un des joueurs choisis n'est pas sélectionnable.";
-  const keepers = g.players.filter((p) => set.has(p.id) && p.pos === 'G').length;
+  if ([...set].some((id) => !pool.has(id))) return "Un des joueurs choisis n'est pas sélectionnable.";
+  const keepers = [...set].filter((id) => pool.get(id)!.pos === 'G').length;
   if (keepers < NATIONAL_KEEPERS) return `Il faut au moins ${NATIONAL_KEEPERS} gardiens.`;
   return null;
 }
 
-/** Le sélectionneur choisit ses 18 joueurs ; une liste vide revient à la sélection automatique. */
+/** Le sélectionneur choisit ses 18 joueurs ; une liste vide revient à la sélection proposée. */
 export function setNationalPicks(g: Game, ids: number[]): boolean {
   const nat = g.national;
   if (!nat || nat.last?.season === g.season) return false;
@@ -144,14 +240,14 @@ export function lineupLevel(squad: Player[], formation: Game['clubs'][number]['t
   return Math.round(on.reduce((s, id, i) => s + levelAt(byId.get(id)!, slots[i]), 0) / on.length);
 }
 
-/** Une sélection étrangère : les joueurs de ses clubs de Coupe d'Europe, ou une sélection inventée pour l'occasion. */
+/** Une sélection adverse : les joueurs de ses clubs de Coupe d'Europe, ou une sélection inventée pour l'occasion. */
 function foreignSquad(g: Game, country: string, rng: Rng, pm: Map<number, Player>, level: number, k: number): Player[] {
   const ids = new Set(g.clubs.filter((c) => c.country === country).map((c) => c.id));
   const real = g.players.filter((p) => ids.has(p.clubId)).sort((a, b) => ovr(b) - ovr(a)).slice(0, 18);
   if (real.length >= 14) return real;
   const posts: Pos[] = ['G', 'G', 'D', 'D', 'D', 'D', 'D', 'D', 'M', 'M', 'M', 'M', 'M', 'M', 'A', 'A', 'A', 'A'];
   return posts.map((pos, i) => {
-    // Une sélection inventée, à peu près du niveau de la France : un vrai match à chaque tour.
+    // Une sélection inventée, à peu près du niveau de la tienne : un vrai match à chaque tour.
     const p = makePlayer(rng, 2_000_000_000 + k * 100 + i, -1, pos, level + gauss(rng) * 3, rint(rng, 22, 31));
     pm.set(p.id, p);
     return p;
@@ -166,21 +262,28 @@ function teamOf(name: string, squad: Player[], tactic: Game['clubs'][number]['ta
 
 export const NATION_ROUNDS = ['Quarts de finale', 'Demi-finales', 'Finale'];
 
+/** Les adversaires possibles : une trentaine de pays (sans le tien). */
+export function rivalNations(g: Game): string[] {
+  const mine = nationOf(g).name;
+  return [...new Set([...nationsOf(g), ...nations().map((n) => n.name), ...EXTRA_RIVALS])].filter((x) => x !== mine);
+}
+
 /**
- * La Coupe des nations de fin de saison : 8 sélections, à élimination directe. La sélection du joueur, avec la tactique
- * de son club, affronte des sélections étrangères tirées au sort. Joué une fois par saison.
+ * La Coupe des nations de fin de saison : 8 sélections, à élimination directe. Ta sélection, avec la tactique de ton
+ * club, affronte des sélections tirées au sort chaque saison. Jouée une fois par saison.
  */
 export function playNations(g: Game, pm: PlayerMap): boolean {
   const nat = g.national;
   if (!nat || nat.last?.season === g.season) return false;
   const rng = makeRng(hashSeed(g.seed, g.season, 9393));
-  // Les pays des clubs étrangers de Coupe d'Europe, ou à défaut ceux que connaît le scout.
-  const known = nationsOf(g);
-  const rivals = shuffle(rng, known.length >= NATION_ROUNDS.length ? known : COUNTRIES.map((c) => c.name)).slice(0, NATION_ROUNDS.length);
+  const rivals = shuffle(rng, rivalNations(g)).slice(0, NATION_ROUNDS.length);
   const map = new Map(pm);
   const STYLE_OF = ['possession', 'contre', 'pressing'] as const;
+  const nation = nationOf(g);
   const squad = nationalSquad(g);
-  const mine = teamOf('France', squad, g.clubs[g.userClubId].tactic);
+  // Les joueurs des championnats lointains n'existent que le temps de la compétition.
+  for (const p of squad) if (!map.has(p.id)) map.set(p.id, p);
+  const mine = teamOf(nation.name, squad, g.clubs[g.userClubId].tactic);
   const level = squadLevel(autoNationalSquad(g));
   const games: { opp: string; hg: number; ag: number; pens: [number, number] | null; aet: boolean }[] = [];
   let won = true;
@@ -206,9 +309,9 @@ export function playNations(g: Game, pm: PlayerMap): boolean {
   tell(
     g,
     champion
-      ? 'La France remporte la Coupe des nations ! Ta réputation grimpe.'
-      : `Coupe des nations : la France s'arrête en ${NATION_ROUNDS[games.length - 1].toLowerCase()} contre ${games[games.length - 1]?.opp ?? '?'}.`,
-    proud.length ? `${proud.length} de tes joueurs ont porté le maillot de la France : leur moral grimpe.` : null,
+      ? `${capital(theNation(nation))} remporte la Coupe des nations ! Ta réputation grimpe.`
+      : `Coupe des nations : ${theNation(nation)} s'arrête en ${NATION_ROUNDS[games.length - 1].toLowerCase()} contre ${games[games.length - 1]?.opp ?? '?'}.`,
+    proud.length ? `${proud.length} de tes joueurs ont porté le maillot ${ofNation(nation)} : leur moral grimpe.` : null,
   );
   return true;
 }
@@ -216,10 +319,38 @@ export function playNations(g: Game, pm: PlayerMap): boolean {
 /** La fédération propose la sélection à un entraîneur réputé (en plus de son club). */
 export const nationalOffer = (g: Game): boolean => g.userClubId >= 0 && !g.national && reputation(g) >= NATIONAL_REP;
 
-export function acceptNational(g: Game): boolean {
-  if (!nationalOffer(g)) return false;
-  g.national = { since: g.season, wins: [] };
-  tell(g, 'Tu deviens aussi sélectionneur de l’équipe de France : rendez-vous à la Coupe des nations, en fin de saison.');
+/** Une fois sélectionneur, une autre fédération t'appelle une saison sur trois. */
+const SWITCH_CHANCE = 1 / 3;
+
+/**
+ * Les fédérations qui t'appellent cette saison : la France et un autre pays (qui change chaque saison) ; une fois
+ * sélectionneur, parfois un autre pays qui voudrait te débaucher.
+ */
+export function nationalOffers(g: Game): Nation[] {
+  if (g.userClubId < 0 || reputation(g) < NATIONAL_REP) return [];
+  const rng = makeRng(hashSeed(g.seed, g.season, 7500));
+  const others = nations().filter((n) => n.id !== 'fr');
+  if (!g.national) return [FRANCE, others[rint(rng, 0, others.length - 1)]];
+  // Pas la saison même où tu as pris le poste, ni après la Coupe des nations de la saison.
+  if (g.national.since >= g.season || g.national.last?.season === g.season || rnd(rng) >= SWITCH_CHANCE) return [];
+  const current = nationOf(g).id;
+  const choices = nations().filter((n) => n.id !== current);
+  return [choices[rint(rng, 0, choices.length - 1)]];
+}
+
+/** Devient sélectionneur du pays choisi (ou change de sélection) : la France par défaut. */
+export function acceptNational(g: Game, countryId = 'fr'): boolean {
+  const n = nationalOffers(g).find((x) => x.id === countryId);
+  if (!n) return false;
+  if (g.national) {
+    g.national.country = n.id;
+    g.national.since = g.season;
+    delete g.national.picks;
+    tell(g, `Tu deviens sélectionneur ${coachOf(n)} : rendez-vous à la Coupe des nations.`);
+  } else {
+    g.national = { since: g.season, wins: [], country: n.id };
+    tell(g, `Tu deviens aussi sélectionneur ${coachOf(n)} : rendez-vous à la Coupe des nations, en fin de saison.`);
+  }
   return true;
 }
 

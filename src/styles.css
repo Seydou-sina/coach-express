@@ -379,8 +379,11 @@ code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-si
 .top-cash { margin-left: auto; }
 .nav { order: 10; flex: 1 1 100%; }
 @media (min-width: 1100px) {
-  .nav { order: 0; flex: 0 1 auto; border-bottom: 0; }
-  .top-text { flex: 0 1 240px; }
+  /* Une seule ligne : le nom du club (avec points de suspension) et le menu rétrécissent plutôt que de passer à la ligne. */
+  .top { flex-wrap: nowrap; }
+  .nav { order: 0; flex: 0 1 auto; min-width: 0; border-bottom: 0; }
+  .top-text { flex: 0 1 220px; }
+  .top > .btn, .top-cash { flex: none; }
 }
 
 
@@ -989,3 +992,59 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
   .swap-row { grid-template-columns: auto minmax(0, 1fr) 2em 4.6em; }
   .swap-row > .muted { display: none; }
 }
+
+/* Boîte de réception : les messages à traiter, les résumés de match et les boutons d'action. */
+.inbox-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.inbox-item { grid-template-columns: 7.5em minmax(0, 1fr) auto; align-items: center; }
+.inbox-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.inbox-item.is-summary { background: #16261f; border-left: 3px solid var(--accent); font-weight: 600; }
+.inbox-urgent ul { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 4px; }
+.inbox-urgent .sub { color: var(--warn); margin: 0 0 4px; }
+.inbox-item.is-urgent { background: #2a2410; border-left: 3px solid var(--warn); font-weight: 600; }
+@media (max-width: 700px) {
+  .inbox-item { grid-template-columns: 1fr; }
+  .inbox-actions { justify-content: flex-start; }
+}
+
+/* Gestion › Identité : nom, abréviation, couleurs, motif du blason, aperçu. */
+.field input[type='text'] { font: inherit; font-weight: 400; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-height: 38px; }
+.field input[type='text']:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.field .input-short { width: 6.5em; text-transform: uppercase; letter-spacing: 0.08em; }
+.field-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.color-picker, .pattern-picker { border: 0; margin: 8px 0 0; padding: 0; }
+.color-picker legend, .pattern-picker legend { font-weight: 600; margin-bottom: 4px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatch { width: 32px; height: 32px; border-radius: 8px; border: 2px solid #ffffff33; cursor: pointer; padding: 0; }
+.swatch.is-on { outline: 3px solid var(--accent); outline-offset: 2px; }
+.swatch:focus-visible { outline: 3px solid var(--warn); outline-offset: 2px; }
+.swatch-custom { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; border: 2px dashed #ffffff55; cursor: pointer; overflow: hidden; }
+.swatch-custom input { width: 40px; height: 40px; border: 0; padding: 0; background: none; cursor: pointer; }
+.patterns { display: flex; flex-wrap: wrap; gap: 6px; }
+.pattern { display: grid; justify-items: center; gap: 2px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; font-size: 0.8rem; cursor: pointer; min-width: 64px; }
+.pattern.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.identity-hero { display: flex; gap: 16px; align-items: center; margin: 6px 0 12px; }
+.identity-name { font-size: 1.35rem; font-weight: 800; margin: 0; overflow-wrap: anywhere; }
+.identity-scoreline { display: flex; gap: 10px; align-items: center; font-size: 1.1rem; }
+
+/* Proposer un joueur à un club. */
+.sale { width: min(680px, calc(100% - 24px)); }
+.sale-row { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+.sale-row.is-off { opacity: 0.55; }
+.sale-club { display: grid; min-width: 0; }
+.sale-club-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sale-club .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.input-price { width: 7em; font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-height: 38px; }
+.sale-result { display: grid; gap: 8px; }
+@media (max-width: 700px) {
+  .sale-row { grid-template-columns: auto auto minmax(0, 1fr); }
+  .sale-row .tag { grid-column: 3; justify-self: start; }
+}
+
+/* Une autre fédération voudrait te débaucher. */
+.nation-switch { border: 1px dashed var(--warn); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
+.nation-switch .actions { margin-top: 4px; }
+
+/* La négociation d'une vente. */
+.nego { display: grid; gap: 8px; }
+.nego-history { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; font-size: 0.9rem; }
+.nego-history .muted { margin-right: 6px; }

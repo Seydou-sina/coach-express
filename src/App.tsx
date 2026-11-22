@@ -17,6 +17,8 @@ import { InstallButton } from './ui/InstallCard';
 import { InboxButton, InboxDialog } from './ui/Inbox';
 import { CoachTip } from './ui/tips';
 import { SwapDialog } from './ui/swaps';
+import { SaleDialog } from './ui/proposals';
+import { BuyHaggleDialog } from './ui/haggle';
 
 const TABS: { id: Screen; label: string }[] = [
   { id: 'club', label: 'Club' },
@@ -124,6 +126,8 @@ export default function App() {
       <InboxDialog />
       <PlayerSheet />
       <SwapDialog />
+      <SaleDialog />
+      <BuyHaggleDialog />
     </div>
   );
 }

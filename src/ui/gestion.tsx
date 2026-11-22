@@ -20,9 +20,10 @@ import { CareersCard } from './Careers';
 import { TipsCard } from './tips';
 import { BoardPage } from './board';
 import { LoanCard, WorksCard } from './stadium';
+import { IdentityPage } from './identity';
 import { trustOf, ULTIMATUM } from '../core/board';
 
-type Tab = 'direction' | 'finances' | 'stade' | 'entrainement' | 'medical' | 'formation' | 'sauvegarde';
+type Tab = 'direction' | 'finances' | 'stade' | 'entrainement' | 'medical' | 'formation' | 'identite' | 'sauvegarde';
 
 export function ManageScreen() {
   const game = useStore((s) => s.game)!;
@@ -35,6 +36,7 @@ export function ManageScreen() {
     { id: 'entrainement', label: 'Entraînement' },
     { id: 'medical', label: 'Centre médical', dot: canTreat(game) },
     { id: 'formation', label: 'Centre de formation', dot: game.youth.length > 0 },
+    { id: 'identite', label: 'Identité' },
     { id: 'sauvegarde', label: 'Sauvegarde' },
   ];
   return (
@@ -46,6 +48,8 @@ export function ManageScreen() {
       {tab === 'entrainement' && <Training game={game} />}
       {tab === 'medical' && <Medical game={game} />}
       {tab === 'formation' && <Academy game={game} />}
+      {/* Une page neuve à chaque club (après un changement de club, le formulaire repart de son identité). */}
+      {tab === 'identite' && <IdentityPage key={game.userClubId} game={game} />}
       {tab === 'sauvegarde' && (
         <div className="screen screen-save">
           <div className="col">

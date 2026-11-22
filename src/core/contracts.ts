@@ -53,6 +53,15 @@ export const contractEnd = (g: Game, p: Player): number => g.season + Math.max(1
 export const canRenew = (p: Player): boolean => !p.loanIn && (p.contract ?? 0) >= 1 && (p.contract ?? 0) <= RENEW_FROM;
 /** Joueurs du club en dernière année de contrat. */
 export const expiring = (g: Game): Player[] => mine(g).filter((p) => (p.contract ?? 0) === 1 && !p.loanIn);
+
+/** À la trêve : les joueurs en fin de contrat, à prolonger avant la fin de la saison. */
+export function contractsReminder(g: Game): string | null {
+  const list = expiring(g);
+  if (list.length === 0) return null;
+  const names = list.slice(0, 4).map((p) => p.last).join(', ') + (list.length > 4 ? `, et ${list.length - 4} autre${list.length > 5 ? 's' : ''}` : '');
+  const n = list.length;
+  return `Contrats : ${n} joueur${n > 1 ? 's' : ''} en fin de contrat (${names}). Prolonge${n > 1 ? '-les' : '-le'} avant la fin de la saison, sinon ${n > 1 ? 'ils partiront' : 'il partira'} libre${n > 1 ? 's' : ''}.`;
+}
 /** Durée maximale d'une prolongation, selon l'âge. */
 export const maxYears = (p: Player): number => (p.age >= 31 ? 1 : p.age >= 29 ? 2 : 4);
 

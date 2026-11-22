@@ -1,8 +1,8 @@
 // La saison : préparer les équipes, jouer une journée, tenir le classement, passer à la saison suivante.
 
-import { advanceCup, cupDue, drawCup, tieWinner, userCupTie } from './cup';
-import { adjointBoost, afterRound, careInMatch, DIFFICULTY, difficultyOf, valueOf, initCareer, kineDrain, seasonIntake, seasonMoney } from './economy';
-import { advanceEuro, drawEuro, emptyEuro, EURO_BASE, EURO_SPOTS, euroDue, euroTieWinner, foreignize, FOREIGN, userEuroTie } from './euro';
+import { advanceCup, CUP_ROUND_NAMES, cupDue, drawCup, tieWinner, userCupTie } from './cup';
+import { adjointBoost, afterRound, careInMatch, DIFFICULTY, difficultyOf, fmtMoney, valueOf, initCareer, kineDrain, seasonIntake, seasonMoney } from './economy';
+import { advanceEuro, drawEuro, emptyEuro, EURO_BASE, EURO_ROUND_NAMES, EURO_SPOTS, euroDue, euroTieWinner, foreignize, FOREIGN, userEuroTie } from './euro';
 import { hooksAfterRound, hooksSeasonEnd, initHooks, WINTER_ROUND } from './hooks';
 import { firedOffer, jobOffers, switchClub } from './jobs';
 import { makeObjectives, settleObjectives } from './objectives';
@@ -12,10 +12,10 @@ import { autoBench, autoLineup, available, BENCH_SIZE, levelAt, ovr, repairLineu
 import type { Club, Difficulty, Fixture, Game, Player, SeasonSummary, Tactic } from './types';
 import { DIV_BASE, DIVISIONS, makeFixtures, makePlayer, MOVES, ROUNDS , DIV_NAMES } from './world';
 import { scoutAfterRound } from './scout';
-import { endContracts, fillContracts } from './contracts';
+import { endContracts, fillContracts, contractsReminder } from './contracts';
 import { ABROAD, logMove, mercatoAfterRound, mercatoSeasonEnd } from './mercato';
 import { developmentAfterRound } from './development';
-import { note, tell } from './inbox';
+import { note, tell, summarize } from './inbox';
 import { boardAfterMatch, boardVerdict, nextSeasonTrust, winterWarning } from './board';
 import { checkPromises, moraleAfterMatch } from './morale';
 import { endLoans } from './transfers';
@@ -99,6 +99,7 @@ export function startCareer(g: Game, clubId: number, difficulty: Difficulty = 'n
   g.euro = emptyEuro();
   g.euroWins = [];
   g.objectives = makeObjectives(g);
+  note(g, `Bienvenue à ${g.clubs[clubId].name} ! Tu peux personnaliser ton club (nom, couleurs, blason) dans Gestion › Identité.`);
 }
 
 const matchSeed = (g: Game, div: number, idx: number): number => hashSeed(g.seed, g.season, div, idx, 13);
@@ -203,6 +204,26 @@ function applyIncidents(g: Game, r: MatchResult, pm: PlayerMap): string[] {
 
 function addNotes(g: Game, notes: string[]): void {
   tell(g, ...notes);
+}
+
+const resultWord = (gf: number, ga: number): string => (gf > ga ? 'victoire' : gf < ga ? 'défaite' : 'match nul');
+
+/** L'argent de la journée (billets, sponsor, primes, moins salaires, entretien, emprunt et primes de contrat). */
+function roundMoney(g: Game): string {
+  const r = g.report;
+  if (!r || r.season !== g.season || r.round !== g.round) return '';
+  const net = Math.round(r.tickets + r.sponsor + r.bonus - r.wages - r.upkeep - (r.loan ?? 0) - (r.primes ?? 0));
+  return ` · caisse ${net >= 0 ? '+' : '−'}${fmtMoney(Math.abs(net))}`;
+}
+
+/** Le résumé d'un match de coupe : score (prolongation, tirs au but) et qualification. */
+function cupSummary(g: Game, label: string, tie: { home: number; away: number; hg?: number | null; ag?: number | null; pens?: [number, number] | null; aet?: boolean }, qualified: boolean): string {
+  const home = tie.home === g.userClubId;
+  const [gf, ga] = home ? [tie.hg ?? 0, tie.ag ?? 0] : [tie.ag ?? 0, tie.hg ?? 0];
+  const pens = tie.pens ? (home ? tie.pens : [tie.pens[1], tie.pens[0]]) : null;
+  const opp = g.clubs[home ? tie.away : tie.home];
+  const extra = pens ? ` (t.a.b. ${pens[0]}-${pens[1]})` : tie.aet ? ' a.p.' : '';
+  return `${label} : ${gf}-${ga}${extra} ${home ? 'contre' : 'chez'} ${opp?.name ?? '?'} · ${qualified ? 'qualifié pour le tour suivant' : 'éliminé'}.`;
 }
 
 function buildCupMatch(g: Game, round: number, idx: number): MatchState {
@@ -316,6 +337,10 @@ export function completeCupRound(g: Game, user?: { idx: number; result: MatchRes
     hooksAfterRound(g, tie, result, { kind: 'cup', round: k, qualified: tieWinner(tie) === g.userClubId });
   }
   addNotes(g, notes);
+  if (mine) {
+    const { tie } = mine as { tie: Game['cup']['rounds'][number][number] };
+    summarize(g, cupSummary(g, `Coupe, ${CUP_ROUND_NAMES[k].toLowerCase()}`, tie, tieWinner(tie) === g.userClubId));
+  }
 }
 
 /** Joue le tour de Coupe d'Europe en cours : le match du joueur (s'il en a un) et tous les autres. */
@@ -358,6 +383,10 @@ export function completeEuroRound(g: Game, user?: { idx: number; result: MatchRe
     hooksAfterRound(g, tie, result, { kind: 'euro', round: k, qualified: euroTieWinner(tie) === g.userClubId });
   }
   addNotes(g, notes);
+  if (mine) {
+    const { tie } = mine as { tie: Game['euro']['rounds'][number][number] };
+    summarize(g, cupSummary(g, `Coupe d'Europe, ${EURO_ROUND_NAMES[k].toLowerCase()}`, tie, euroTieWinner(tie) === g.userClubId));
+  }
 }
 
 function applyResult(f: Fixture, r: MatchResult, pm: PlayerMap, played: Set<number>): void {
@@ -436,8 +465,15 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
     if (primes > 0 && g.report) g.report.primes = primes;
   }
   addNotes(g, notes);
+  if (mine && mr) {
+    const home = mine.home === g.userClubId;
+    const [gf, ga] = home ? [mr.hg, mr.ag] : [mr.ag, mr.hg];
+    const opp = g.clubs[home ? mine.away : mine.home];
+    const position = standings(g, g.clubs[g.userClubId].division).findIndex((r) => r.clubId === g.userClubId) + 1;
+    summarize(g, `Journée ${g.round + 1} : ${resultWord(gf, ga)} ${gf}-${ga} ${home ? 'contre' : 'chez'} ${opp.name} · ${position}${position === 1 ? 'er' : 'e'} du classement${roundMoney(g)}.`);
+  }
   g.round++;
-  if (g.round === WINTER_ROUND && g.userClubId >= 0) addNotes(g, [winterWarning(g)].filter((x): x is string => !!x));
+  if (g.round === WINTER_ROUND && g.userClubId >= 0) addNotes(g, [winterWarning(g), contractsReminder(g)].filter((x): x is string => !!x));
   if (g.round === WINTER_ROUND && g.userClubId >= 0 && g.clubs[g.userClubId].division === 0 && standings(g, 0)[0].clubId === g.userClubId) {
     const winter = topClubsRecruit(g, true);
     if (winter.length > 0) addNotes(g, [`Mercato d'hiver : pour te rattraper, ${winter.join(' et ')} recrutent une star.`]);

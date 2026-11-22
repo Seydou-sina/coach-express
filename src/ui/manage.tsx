@@ -13,6 +13,8 @@ import { LoansPage } from './loans';
 import { borrowRefusal, CLOSED, isWindowOpen, lendRefusal, loanedIn, loanedOut, splitPlan, windowText } from '../core/transfers';
 import { SwapsPage } from './swaps';
 import { SELL_ON_DISCOUNT, SELL_ON_PCT } from '../core/mercato';
+import { HaggleBox, outcomeText } from './haggle';
+import { isElite, live } from '../core/haggle';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
@@ -84,6 +86,9 @@ function weakestStarters(g: Game): Record<Pos, number> {
 export function OfferCard({ short }: { short?: boolean }) {
   const game = useStore((s) => s.game)!;
   const answer = useStore((s) => s.answerOffer);
+  const negotiate = useStore((s) => s.negotiateOffer);
+  const [haggling, setHaggling] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
   const goSub = useStore((s) => s.goSub);
   const o = game.offer;
   const p = o ? game.players.find((x) => x.id === o.playerId) : null;
@@ -112,7 +117,7 @@ export function OfferCard({ short }: { short?: boolean }) {
       <p className="muted">
         {POS_LABEL[p.pos]}, {p.age} ans, niveau {ovr(p)}. Sa valeur est estimée à {fmtMoney(value)} :{' '}
         {o.amount >= value ? "l'offre est au-dessus." : "l'offre est en dessous."}
-        {o.countered ? " Le club a déjà amélioré son offre : il n'ira pas plus haut." : ''}
+        {isElite(p) ? ' Joueur d’exception : la négociation peut dépasser sa valeur.' : ''}
       </p>
       <div className="actions">
         <button type="button" className="btn btn-primary" disabled={tooFew} onClick={() => answer('accept')}>
@@ -121,15 +126,28 @@ export function OfferCard({ short }: { short?: boolean }) {
         <button type="button" className="btn" disabled={tooFew} onClick={() => answer('accept', true)} title={`Le club paie ${Math.round(SELL_ON_DISCOUNT * 100)} % de moins, mais tu touches ${Math.round(SELL_ON_PCT * 100)} % du prix s'il le revend`}>
           {fmtMoney(sellOnAmount(o.amount))} + {Math.round(SELL_ON_PCT * 100)} % à la revente
         </button>
-        {!o.countered && (
-          <button type="button" className="btn" onClick={() => answer('counter')}>
-            Demander 20 % de plus
-          </button>
-        )}
+        <button type="button" className="btn" disabled={tooFew} onClick={() => setHaggling((h) => !h)} aria-expanded={haggling}>
+          Négocier
+        </button>
         <button type="button" className="btn btn-quiet" onClick={() => answer('refuse')}>
           Refuser l'offre
         </button>
       </div>
+      {said && (
+        <p className="small" role="status">
+          {said}
+        </p>
+      )}
+      {haggling && !tooFew && (
+        <HaggleBox
+          key={live(game, o.haggle) ? o.haggle.tries : 0}
+          state={live(game, o.haggle) ? o.haggle : null}
+          them={game.clubs[o.clubId].name}
+          askLabel="Ton prix (k€)"
+          defaultAsk={Math.round(live(game, o.haggle) ? (o.haggle.history.at(-1)!.ask + o.amount) / 2 : o.amount * 1.25)}
+          onPropose={(ask) => setSaid(outcomeText(negotiate(ask, false), game.clubs[o.clubId].name))}
+        />
+      )}
       {tooFew ? (
         <p className="muted small">Tu ne peux pas vendre : il te faut au moins {SQUAD_MIN} joueurs.</p>
       ) : (
@@ -138,7 +156,7 @@ export function OfferCard({ short }: { short?: boolean }) {
           <p>
             {o.countered
               ? "L'offre disparaît après le prochain match."
-              : "Demander plus : une fois sur deux le club accepte, sinon il retire son offre. L'offre disparaît après le prochain match."}
+              : "Négocier : tu proposes ton prix, le club accepte ou monte son offre ; après 4 propositions sans accord, il la retire. L'offre disparaît après le prochain match."}
           </p>
         </details>
       )}
@@ -246,6 +264,8 @@ export function MarketScreen() {
 
   const open = isWindowOpen(game);
   const lend = useStore((s) => s.lend);
+  const openSale = useStore((s) => s.openSale);
+  const openBuyHaggle = useStore((s) => s.openBuyHaggle);
   const borrowPlayer = useStore((s) => s.borrowPlayer);
   const confirmSale = (p: Player): void => {
     const done = quickSalesDone(game);
@@ -317,6 +337,15 @@ export function MarketScreen() {
                     >
                       En plusieurs fois
                     </button>
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      disabled={full || !open}
+                      onClick={() => openBuyHaggle('market', i)}
+                      title={l.noDeal ? 'Prix déjà négocié (ou négociation rompue)' : 'Proposer ton prix au vendeur'}
+                    >
+                      {l.noDeal ? 'Prix fixé' : 'Négocier'}
+                    </button>
                     {l.loan && (
                       <button
                         type="button"
@@ -356,7 +385,7 @@ export function MarketScreen() {
           ))}
         </div>
         <p className="muted small">
-          Vente immédiate à 60 % de la valeur, à un club qui peut payer (bouton grisé sinon) ; au-delà de 2 par mercato, le prix baisse de 20 % à chaque vente. Les offres des autres clubs paient mieux. Minimum {SQUAD_MIN} joueurs.
+          Vente immédiate à 60 % de la valeur, à un club qui peut payer (bouton grisé sinon) ; au-delà de 2 par mercato, le prix baisse de 20 % à chaque vente. Pour mieux vendre : propose le joueur à un club qui en a besoin, à ton prix. Minimum {SQUAD_MIN} joueurs.
         </p>
         <label className="small swap-sellon">
           <input type="checkbox" checked={keepPct} onChange={(e) => setKeepPct(e.target.checked)} /> Garder {Math.round(SELL_ON_PCT * 100)} % de leur prochaine revente
@@ -373,6 +402,7 @@ export function MarketScreen() {
                 <th scope="col" className="num">Valeur</th>
                 <th scope="col" className="num">Salaire</th>
                 <th scope="col">Vendre</th>
+                <th scope="col">Proposer</th>
                 <th scope="col">Prêter</th>
               </tr>
             </thead>
@@ -396,6 +426,18 @@ export function MarketScreen() {
                   <td>
                     <button type="button" className="btn btn-small btn-row" disabled={!open || squad.length <= SQUAD_MIN || quickSaleBuyer(game, p) < 0} title={quickSaleBuyer(game, p) < 0 ? "Aucun club ne peut payer ce joueur pour l'instant" : undefined} onClick={() => confirmSale(p)} aria-label={`Vendre ${p.first} ${p.last} pour ${fmtMoney(salePrice(p))}`}>
                       {fmtMoney(salePrice(p))}
+                    </button>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-row"
+                      disabled={!open || squad.length <= SQUAD_MIN || !!p.loanIn}
+                      title={!open ? 'Mercato fermé' : undefined}
+                      onClick={() => openSale(p.id)}
+                      aria-label={`Proposer ${p.first} ${p.last} à un club`}
+                    >
+                      À un club
                     </button>
                   </td>
                   <td>
