@@ -372,7 +372,7 @@ export interface Objective {
 }
 
 export interface Game {
-  version: 12;
+  version: 13;
   seed: number;
   season: number;
   /** Prochaine journée à jouer (0 à 17). 18 = saison terminée. */

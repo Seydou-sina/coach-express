@@ -62,7 +62,7 @@ const ARTICLES: Record<string, [string, string]> = {
   fr: ['la France', 'de France'], es: ["l'Espagne", "d'Espagne"], it: ["l'Italie", "d'Italie"], de: ["l'Allemagne", "d'Allemagne"],
   en: ["l'Angleterre", "d'Angleterre"], pt: ['le Portugal', 'du Portugal'], nl: ['les Pays-Bas', 'des Pays-Bas'], be: ['la Belgique', 'de Belgique'],
   tr: ['la Turquie', 'de Turquie'], br: ['le Brésil', 'du Brésil'], ar: ["l'Argentine", "d'Argentine"], sn: ['le Sénégal', 'du Sénégal'],
-  jp: ['le Japon', 'du Japon'],
+  ml: ['le Mali', 'du Mali'], jp: ['le Japon', 'du Japon'],
 };
 export const theNation = (n: Nation): string => ARTICLES[n.id]?.[0] ?? n.name;
 export const ofNation = (n: Nation): string => ARTICLES[n.id]?.[1] ?? `de ${n.name}`;

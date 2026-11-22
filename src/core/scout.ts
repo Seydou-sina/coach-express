@@ -101,6 +101,12 @@ export const COUNTRIES: Country[] = [
     last: ['Diop', 'Ndiaye', 'Sarr', 'Faye', 'Gueye', 'Diallo', 'Mbaye', 'Cissé', 'Seck', 'Thiam'],
   },
   {
+    id: 'ml', name: 'Mali', profile: 'Milieux infatigables, à petit prix', trip: 3, cost: 4, strength: -1, youth: 5, price: 0.65,
+    posts: [1, 3, 5, 3], boost: { phy: 2, men: 2 },
+    first: ['Adama', 'Bakary', 'Souleymane', 'Boubacar', 'Modibo', 'Amadou', 'Hamari', 'Yacouba'],
+    last: ['Traoré', 'Coulibaly', 'Keïta', 'Diarra', 'Konaté', 'Sissoko', 'Doumbia', 'Dembélé', 'Kanouté', 'Samassa'],
+  },
+  {
     id: 'jp', name: 'Japon', profile: 'Milieux disciplinés et rapides', trip: 4, cost: 5, strength: -1, youth: 3, price: 0.8,
     posts: [1, 2, 5, 2], boost: { men: 2, phy: 1 },
     first: ['Takumi', 'Daichi', 'Kaoru', 'Ritsu', 'Hiroki', 'Kenta', 'Yuto', 'Sota'],

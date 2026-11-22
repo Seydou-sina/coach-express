@@ -24,7 +24,7 @@ import { applyChoice, LATE_MINUTE, nextMoment } from './moments';
 import { makeRng, rnd } from './rng';
 import { autoLineup, FIRE_BONUS, FORMATION_IDS, levelAt, ovr, slotsOf } from './ratings';
 import { roundRobin } from './schedule';
-import { CLUBS_PER_DIV, createWorld, DIVISIONS, ROUNDS } from './world';
+import { CLUBS_PER_DIV, createWorld, DIV_BASE, DIVISIONS, ROUNDS } from './world';
 import { canRenew, contractsReminder, demandOf, endContracts, expiring, maxYears, PROMISE_DISCOUNT, renew, seasonRating } from './contracts';
 import { askBoard, boardAfterMatch, boardVerdict, nextSeasonTrust, trustOf } from './board';
 import { checkPromises, moraleAfterMatch, moraleBonus, moraleOf, talkTo } from './morale';
@@ -41,14 +41,15 @@ import { borrowListing, debtPayments, endLoans, exerciseOption, isWindowOpen, le
 import { seasonOutcome } from './game';
 import { ABROAD, budgets, cashOf, FREE, freeBonus, freeWage, joinAiClub, logMove, mercatoAfterRound, SELL_ON_DISCOUNT, SELL_ON_PCT, sellOnPlayers, signFree, spendable } from './mercato';
 import { cleanIdentity, contrast, identityOf, identityRefusal, setIdentity, suggestShort } from './identity';
-import { alreadyTried, answerCounter, buyerOf, clubView, isAbroad, pendingCounter, proposalClubs, proposeSale, WORLD_BUYERS } from './proposals';
+import { alreadyTried, answerCounter, buyerOf, clubView, isAbroad, pendingCounter, proposalClubs, proposeSale, WORLD_BUYERS, worldAppetite } from './proposals';
 import { ensureForeignClubs } from './euro';
 import { askValue, BENCH_FACTOR, isKeyPlayer, KEY_PREMIUM, negotiateSwap, offerValue, proposeSwap, SURPLUS_SHARE, SWAP_MARGIN, swapBlocked, swapLimit, swapTargets, swapTerms, wouldPlay } from './swaps';
+import { makeOneYouth, saturation, SATURATION_FLOOR, squadRef, youthCap, youthLevel } from './economy';
 import { acceptSellerPrice, marketWage, negotiateBuy, negotiateOffer, offerLimit, QUICK_DECAY, quickSaleBuyer, quickSalesDone, sellerFloor, sellOnAmount } from './economy';
 import { haggleTurn, MAX_TRIES } from './haggle';
 import { aiContractsSeasonEnd, aiSeasonFinances, aiWageBill, risingStars, statureOf } from './rivals';
 import { canRetrain, developmentAfterRound, levelIfRetrained, retrainRounds, setFocus, startRetrain, stopRetrain } from './development';
-import { COUNTRIES, knowledgeOf, maxMissions, missionCost, scoutPlayer, signFind, startMission } from './scout';
+import { COUNTRIES, countryOf, knowledgeOf, maxMissions, missionCost, scoutPlayer, signFind, startMission } from './scout';
 
 describe('hasard', () => {
   it('donne la même suite pour la même graine', () => {
@@ -812,6 +813,22 @@ describe('fichier de sauvegarde', () => {
     expect(back.game.staff.scout).toBe(0);
     expect(Object.keys(back.game.scouting.knowledge)).toHaveLength(COUNTRIES.length);
     completeRound(back.game);
+  });
+
+  it("fait découvrir le Mali au scout d'une sauvegarde d'avant", () => {
+    const g = played();
+    const before = { ...g.scouting.knowledge };
+    delete g.scouting.knowledge.ml;
+    const back = readSaveFile(JSON.stringify({ state: { game: g }, version: 12 }));
+    const k = back.game.scouting.knowledge;
+    expect(k.ml).toBeGreaterThanOrEqual(5);
+    expect(k.ml).toBeLessThanOrEqual(20);
+    for (const c of COUNTRIES) if (c.id !== 'ml') expect(k[c.id]).toBe(before[c.id]);
+    expect(back.game.version).toBe(SAVE_VERSION);
+    // Une mission au Mali rapporte des joueurs maliens.
+    const rng = makeRng(42);
+    const find = scoutPlayer(back.game, rng, 'ml', null, 'pepites');
+    expect(countryOf('ml').last).toContain(find.player.last);
   });
 
   it("refuse proprement ce qui n'est pas une sauvegarde", () => {
@@ -2755,8 +2772,12 @@ describe('proposer un joueur à l’étranger', () => {
     expect(clubs.filter((c) => WORLD_BUYERS.includes(c))).toHaveLength(WORLD_BUYERS.length);
     const p = squadOf(g, 33)[4];
     const world = WORLD_BUYERS[0];
-    // Toujours preneur, à 70 % de la valeur au plus, quelle que soit sa caisse.
-    expect(clubView(g, p, world)).toMatchObject({ interest: 'moyen', max: Math.floor(valueOf(p) * (p.age >= 31 ? 0.7 * 0.8 : 0.7)) });
+    // Toujours preneur, quelle que soit sa caisse : de 85 % à 135 % de la valeur (moins pour un joueur de 31 ans ou plus).
+    const view = clubView(g, p, world);
+    const age = p.age >= 31 ? 0.8 : 1;
+    expect(['fort', 'moyen']).toContain(view.interest);
+    expect(view.max).toBeGreaterThanOrEqual(Math.floor(valueOf(p) * 0.85 * age));
+    expect(view.max).toBeLessThanOrEqual(Math.floor(valueOf(p) * 1.35 * age));
   });
 
   it('fait quitter le championnat au joueur vendu au bout du monde', () => {
@@ -2962,5 +2983,70 @@ describe('la négociation partout où il y a une vente', () => {
     expect(swapBlocked(g, theirs2.id, mine2.id)).toBe(true);
     // Ses conditions de départ tiennent toujours.
     expect(proposeSwap(g, theirs2.id, mine2.id)).toBe(true);
+  });
+});
+
+describe('le centre de formation suit le niveau du club', () => {
+  it('donne à un club d’exception des jeunes proches de son niveau, et ne change rien pour un club ordinaire', () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    g.buildings.formation = 5;
+    const div = g.clubs[33].division;
+    // Club ordinaire : la règle de la division.
+    expect(youthLevel(g, 5)).toBe(DIV_BASE[div] - 12 + 10);
+    // Club d'exception : tout l'effectif à 92 ou plus.
+    for (const p of squadOf(g, 33)) p.att = p.def = p.phy = p.men = 96;
+    const ref = squadRef(g);
+    expect(ref).toBeGreaterThanOrEqual(91);
+    expect(youthLevel(g, 5)).toBe(Math.round(ref - 6));
+    expect(youthCap(g)).toBe(Math.min(99, Math.round(ref) + 6));
+    const rng = makeRng(77);
+    const youths = Array.from({ length: 40 }, () => makeOneYouth(g, rng));
+    const avg = youths.reduce((t, p) => t + ovr(p), 0) / youths.length;
+    expect(avg).toBeGreaterThan(ref - 10);
+    expect(avg).toBeLessThan(ref - 2);
+    expect(youths.some((p) => p.pot >= ref)).toBe(true);
+    expect(youths.every((p) => p.pot <= 99)).toBe(true);
+  });
+});
+
+describe('les clubs du bout du monde peuvent payer plus que la valeur', () => {
+  it('a un appétit de 85 % à 135 % de la valeur, qui change d’un club et d’un mercato à l’autre', () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    const players = squadOf(g, 33).filter((p) => p.age < 31).slice(0, 8);
+    const appetites = players.flatMap((p) => WORLD_BUYERS.map((c) => worldAppetite(g, c, p)));
+    expect(Math.min(...appetites)).toBeGreaterThanOrEqual(0.85);
+    expect(Math.max(...appetites)).toBeLessThanOrEqual(1.35);
+    // Certains paient plus que la valeur, et le disent.
+    const keen = players.flatMap((p) => WORLD_BUYERS.map((c) => ({ p, c, v: clubView(g, p, c) }))).find((x) => x.v.max > valueOf(x.p));
+    expect(keen).toBeDefined();
+    expect(keen!.v.interest).toBe('fort');
+    // Accord au-dessus de la valeur.
+    const cash = g.cash;
+    expect(proposeSale(g, keen!.p.id, keen!.c.id, keen!.v.max)).toEqual({ kind: 'accepte', amount: keen!.v.max });
+    expect(g.cash - cash).toBeGreaterThan(valueOf(keen!.p));
+    // Au mercato suivant, l'appétit a changé.
+    const p = players.find((x) => x.id !== keen!.p.id)!;
+    const before = worldAppetite(g, WORLD_BUYERS[0], p);
+    g.round = 8;
+    expect(worldAppetite(g, WORLD_BUYERS[0], p)).not.toBe(before);
+  });
+});
+
+describe('la saturation du marché épargne les joueurs d’exception', () => {
+  it('garde le prix fort d’un joueur de niveau 91 et plus, et ne descend jamais sous 60 % pour les autres', () => {
+    const g = createWorld(2525);
+    startCareer(g, 33);
+    const [star, other] = squadOf(g, 33).slice(2, 4);
+    star.att = star.def = star.phy = star.men = 96;
+    const fresh = WORLD_BUYERS.map((c) => clubView(g, star, c).max);
+    // Six ventes déjà faites pendant ce mercato.
+    g.quickSold = { window: `${g.season}-ete`, count: 6 };
+    expect(saturation(g, star)).toBe(1);
+    expect(WORLD_BUYERS.map((c) => clubView(g, star, c).max)).toEqual(fresh);
+    expect(saturation(g, other)).toBe(SATURATION_FLOOR);
+    g.quickSold = { window: `${g.season}-ete`, count: 2 };
+    expect(saturation(g, other)).toBeCloseTo(0.8, 5);
   });
 });

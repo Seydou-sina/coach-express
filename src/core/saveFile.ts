@@ -7,14 +7,14 @@ import { makeObjectives } from './objectives';
 import { initCareer } from './economy';
 import { initHooks } from './hooks';
 import type { Game } from './types';
-import { emptyScouting, initScouting } from './scout';
+import { COUNTRIES, emptyScouting, initScouting } from './scout';
 import { initContracts } from './contracts';
 import { initClubCash, initFreeAgents } from './mercato';
 import { initStatures } from './rivals';
-import { hashSeed, makeRng } from './rng';
+import { hashSeed, makeRng, rint } from './rng';
 
 /** Version actuelle de la sauvegarde. À augmenter, avec une étape dans migrate(), dès que Game change. */
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 export const SAVE_APP = 'coach-express';
 
 export interface SaveState {
@@ -110,8 +110,16 @@ export function migrate(state: unknown, version: number): unknown {
   if (version < 12 && s?.game) {
     // Sauvegarde d'avant les salaires des clubs rivaux : contrats de leurs joueurs, et taille de chaque club.
     const g = s.game;
-    g.version = 12;
     if (g.userClubId >= 0) initStatures(g, makeRng(hashSeed(g.seed, g.season, 7171)));
+  }
+  if (version < 13 && s?.game) {
+    // Sauvegarde d'avant le Mali (et tout pays ajouté au scout) : le scout le connaît à peine.
+    const g = s.game;
+    g.version = 13;
+    if (g.scouting?.knowledge) {
+      const rng = makeRng(hashSeed(g.seed, g.season, 6262));
+      for (const c of COUNTRIES) if (g.scouting.knowledge[c.id] === undefined) g.scouting.knowledge[c.id] = rint(rng, 5, 20);
+    }
   }
   return s;
 }

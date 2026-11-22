@@ -136,10 +136,24 @@ export function hireStaff(g: Game, key: StaffKey): boolean {
 }
 
 export const ticketIncome = (g: Game, level: number): number => Math.round(TICKETS[level - 1] * Math.pow(scale(g), 0.6));
-/** Les jeunes du centre arrivent un peu sous le niveau de la division, même avec le meilleur centre de formation. */
-const youthLevel = (g: Game, level: number): number => DIV_BASE[g.clubs[g.userClubId].division] - 12 + 2 * level;
-/** Potentiel maximal d'un jeune du centre : 20 points au-dessus du niveau moyen de la division. */
-const youthCap = (g: Game): number => Math.min(95, DIV_BASE[g.clubs[g.userClubId].division] + 20);
+/** Le niveau de référence de l'effectif : la moyenne de ses 16 meilleurs joueurs. */
+export function squadRef(g: Game): number {
+  const best = squad(g)
+    .map(ovr)
+    .sort((a, b) => b - a)
+    .slice(0, 16);
+  return best.length ? best.reduce((t, x) => t + x, 0) / best.length : 0;
+}
+
+/**
+ * Le niveau des jeunes du centre. D'ordinaire, un peu sous le niveau de la division. Mais un club bien au-dessus de sa
+ * division attire de meilleurs jeunes : 14 points sous ses 16 meilleurs joueurs avec un centre de niveau 1, 6 points
+ * sous avec un centre de niveau 5.
+ */
+export const youthLevel = (g: Game, level: number): number =>
+  Math.max(DIV_BASE[g.clubs[g.userClubId].division] - 12 + 2 * level, Math.round(squadRef(g) - 16 + 2 * level));
+/** Potentiel maximal d'un jeune du centre : 20 points au-dessus du niveau de la division, ou 6 au-dessus de l'effectif (99 au plus). */
+export const youthCap = (g: Game): number => Math.min(99, Math.max(DIV_BASE[g.clubs[g.userClubId].division] + 20, Math.round(squadRef(g)) + 6));
 
 export function fmtMoney(k: number): string {
   const abs = Math.abs(k);
@@ -268,7 +282,7 @@ export function makeOneYouth(g: Game, rng: Rng): Player {
   const L = g.buildings.formation;
   // makePlayer retire 6 points de niveau aux très jeunes joueurs : on vise donc 6 points plus haut.
   const p = makePlayer(rng, g.nextPlayerId++, -1, pick(rng, MARKET_POS), youthLevel(g, L) + 6 + gauss(rng) * 3, rint(rng, 16, 18));
-  p.pot = Math.max(ovr(p) + 2, Math.min(youthCap(g), ovr(p) + rint(rng, 3 + L, 8 + 3 * L)));
+  p.pot = Math.min(99, Math.max(ovr(p) + 2, Math.min(youthCap(g), ovr(p) + rint(rng, 3 + L, 8 + 3 * L))));
   const noise = rint(rng, -5, 5);
   if (g.staff.recruteur === 0) p.hidden = noise;
   return p;
@@ -397,8 +411,18 @@ export const QUICK_DECAY = 0.8;
 export const saleWindow = (g: Game): string => `${g.season}-${g.round < 8 ? 'ete' : g.round <= 10 ? 'hiver' : 'fin'}`;
 /** Nombre de ventes immédiates déjà faites pendant cette période de mercato. */
 export const quickSalesDone = (g: Game): number => (g.quickSold?.window === saleWindow(g) ? g.quickSold.count : 0);
+/** Le marché ne descend jamais sous 60 % du prix normal, quel que soit le nombre de ventes. */
+export const SATURATION_FLOOR = 0.6;
+/**
+ * Ce qu'il reste du prix une fois le marché saturé : −20 % par vente au-delà de 2 pendant ce mercato, 60 % au moins.
+ * Un joueur d'exception (niveau 91 et plus) y échappe : il trouve toujours preneur au prix fort.
+ */
+export function saturation(g: Game, p?: Player): number {
+  if (p && isElite(p)) return 1;
+  return Math.max(SATURATION_FLOOR, QUICK_DECAY ** Math.max(0, quickSalesDone(g) - 1));
+}
 export const quickSalePrice = (p: Player, g?: Game): number =>
-  Math.max(1, Math.round(valueOf(p) * 0.6 * (g ? QUICK_DECAY ** Math.max(0, quickSalesDone(g) - 1) : 1)));
+  Math.max(1, Math.round(valueOf(p) * 0.6 * (g ? saturation(g, p) : 1)));
 
 /** Le club qui achèterait tout de suite ce joueur, ou -2 (ABROAD) si aucun club ne peut payer : la vente est alors impossible. */
 export const quickSaleBuyer = (g: Game, p: Player): number =>

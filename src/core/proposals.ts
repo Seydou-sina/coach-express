@@ -6,12 +6,13 @@
 // veulent que des joueurs à leur niveau), et quelques clubs du bout du monde, au budget sans limite, toujours preneurs
 // mais qui paient moins. Un joueur vendu à l'étranger quitte le championnat.
 
-import { QUICK_DECAY, quickSalesDone, removePlayer, saleWindow, sellOnAmount, SQUAD_MIN, valueOf } from './economy';
+import { quickSalesDone, removePlayer, saleWindow, saturation, sellOnAmount, SQUAD_MIN, valueOf } from './economy';
 import { tell } from './inbox';
 import { ABROAD, logMove, SELL_ON_PCT, sellToAi, spendable, strip } from './mercato';
 import { ensureForeignClubs, FOREIGN } from './euro';
 import { isElite } from './haggle';
 import { ovr, slotsOf } from './ratings';
+import { hashSeed, makeRng, rnd } from './rng';
 import { isWindowOpen, windowText } from './transfers';
 import type { Club, Game, Player } from './types';
 import { DIVISIONS } from './world';
@@ -31,11 +32,24 @@ const ROTATION_SHARE = 0.75;
 /** Un joueur de 31 ans ou plus vaut 20 % de moins pour lui. */
 const VETERAN_SHARE = 0.8;
 /** Les clubs du bout du monde paient au plus 70 % de la valeur, quel que soit le joueur. */
-const WORLD_SHARE = 0.7;
-/** Pour un joueur d'exception (niveau 91 et plus) : jusqu'à 125 % de sa valeur s'il serait titulaire, 105 % en rotation, 90 % au bout du monde. */
+/**
+ * L'appétit d'un club du bout du monde, pour un joueur, à un mercato : de 85 % à 135 % de sa valeur (10 % de plus pour un
+ * joueur d'exception). Il change d'un club à l'autre et d'un mercato à l'autre : certains paient plus que la valeur.
+ */
+const WORLD_MIN = 0.85;
+const WORLD_SPREAD = 0.5;
+const ELITE_WORLD_BONUS = 0.1;
+/** Au-dessus de sa valeur : le club se dit très intéressé. */
+const WORLD_KEEN = 1;
+/** Pour un joueur d'exception (niveau 91 et plus) : jusqu'à 125 % de sa valeur s'il serait titulaire, 105 % en rotation. */
 const ELITE_STARTER = 1.25;
 const ELITE_ROTATION = 1.05;
-const ELITE_WORLD = 0.9;
+
+const windowCode = (g: Game): number => (g.round < 8 ? 0 : g.round <= 10 ? 1 : 2);
+export function worldAppetite(g: Game, c: Club, p: Player): number {
+  const r = rnd(makeRng(hashSeed(g.seed, g.season, windowCode(g), c.id, p.id, 9191)));
+  return WORLD_MIN + WORLD_SPREAD * r + (isElite(p) ? ELITE_WORLD_BONUS : 0);
+}
 
 const WORLD_TACTIC: Club['tactic'] = { formation: '4-4-2', style: 'possession', mentality: 'equilibre' };
 /** Des clubs du bout du monde, inventés : budget sans limite, toujours preneurs. Ils ne jouent aucune compétition. */
@@ -83,19 +97,22 @@ export interface ClubView {
 /** L'intérêt d'un club pour ton joueur, et ce qu'il paierait au plus (avec ou sans pourcentage à la revente). */
 export function clubView(g: Game, p: Player, c: Club, sellOn = false): ClubView {
   if (isWorldBuyer(c)) {
-    const share = (isElite(p) ? ELITE_WORLD : WORLD_SHARE) * (p.age >= 31 ? VETERAN_SHARE : 1) * QUICK_DECAY ** Math.max(0, quickSalesDone(g) - 1);
+    const appetite = worldAppetite(g, c, p);
+    const share = appetite * (p.age >= 31 ? VETERAN_SHARE : 1) * saturation(g, p);
     const max = Math.floor(sellOn ? sellOnAmount(valueOf(p) * share) : valueOf(p) * share);
-    return max < 1
-      ? { interest: 'aucun', reason: 'Il ne les intéresse pas.', max: 0 }
-      : { interest: 'moyen', reason: 'Budget sans limite : toujours preneur, mais à 70 % de sa valeur au plus.', max };
+    if (max < 1) return { interest: 'aucun', reason: 'Il ne les intéresse pas.', max: 0 };
+    return appetite >= WORLD_KEEN
+      ? { interest: 'fort', reason: 'Budget sans limite : prêt à payer plus que sa valeur.', max }
+      : { interest: 'moyen', reason: 'Budget sans limite, mais il compte ses sous.', max };
   }
   const role = roleThere(g, p, c);
   if (role === 'remplacant') return { interest: 'aucun', reason: 'Il ne jouerait pas chez eux.', max: 0 };
   // Un joueur d'exception (niveau 91 et plus) : le club peut payer plus que sa valeur.
   let share = isElite(p) ? (role === 'titulaire' ? ELITE_STARTER : ELITE_ROTATION) : role === 'titulaire' ? STARTER_SHARE : ROTATION_SHARE;
   if (p.age >= 31) share *= VETERAN_SHARE;
-  // Le marché sature : au-delà de 2 ventes à ton initiative pendant ce mercato, chacune fait baisser le prix de 20 %.
-  const wanted = valueOf(p) * share * QUICK_DECAY ** Math.max(0, quickSalesDone(g) - 1);
+  // Le marché sature : au-delà de 2 ventes à ton initiative pendant ce mercato, chacune fait baisser le prix de 20 %
+  // (60 % du prix au moins ; un joueur d'exception y échappe).
+  const wanted = valueOf(p) * share * saturation(g, p);
   const max = Math.floor(Math.min(sellOn ? sellOnAmount(wanted) : wanted, spendable(g, c.id)));
   if (max < 1) return { interest: 'aucun', reason: 'Leur caisse est vide.', max: 0 };
   // La caisse limite l'offre : le club reste intéressé, mais ne peut pas suivre.

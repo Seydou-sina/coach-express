@@ -269,7 +269,7 @@ export function MarketScreen() {
   const borrowPlayer = useStore((s) => s.borrowPlayer);
   const confirmSale = (p: Player): void => {
     const done = quickSalesDone(game);
-    const glut = done >= 2 ? ` Le marché sature : ${done} ventes immédiates déjà pendant ce mercato, le prix baisse de 20 % à chaque nouvelle vente.` : '';
+    const glut = done >= 2 && !isElite(p) ? ` Le marché sature : ${done} ventes immédiates déjà pendant ce mercato, le prix baisse de 20 % à chaque nouvelle vente (jusqu’à 60 % du prix normal).` : '';
     const pctText = keepPct ? ` Tu gardes ${Math.round(SELL_ON_PCT * 100)} % de sa prochaine revente.` : '';
     if (window.confirm(`Vendre ${p.first} ${p.last} tout de suite pour ${fmtMoney(salePrice(p))} ? Il quittera le club définitivement.${pctText}${glut}`)) sell(p.id, keepPct);
   };
@@ -385,7 +385,7 @@ export function MarketScreen() {
           ))}
         </div>
         <p className="muted small">
-          Vente immédiate à 60 % de la valeur, à un club qui peut payer (bouton grisé sinon) ; au-delà de 2 par mercato, le prix baisse de 20 % à chaque vente. Pour mieux vendre : propose le joueur à un club qui en a besoin, à ton prix. Minimum {SQUAD_MIN} joueurs.
+          Vente immédiate à 60 % de la valeur, à un club qui peut payer (bouton grisé sinon) ; au-delà de 2 par mercato, le prix baisse de 20 % à chaque vente (60 % du prix normal au plus bas ; les joueurs de niveau 91 et plus y échappent). Pour mieux vendre : propose le joueur à un club qui en a besoin, à ton prix. Minimum {SQUAD_MIN} joueurs.
         </p>
         <label className="small swap-sellon">
           <input type="checkbox" checked={keepPct} onChange={(e) => setKeepPct(e.target.checked)} /> Garder {Math.round(SELL_ON_PCT * 100)} % de leur prochaine revente

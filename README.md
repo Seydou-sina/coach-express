@@ -61,7 +61,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
 - `src/core/stats.ts` — buts attendus et statistiques des joueurs et de l'équipe.
 - `src/core/perks.ts` — les primes de contrat et les clauses libératoires.
 - `src/core/coach.ts` — la réputation de l'entraîneur et l'équipe nationale.
-- `src/core/scout.ts` — le scout : les 12 pays, les missions, les rapports.
+- `src/core/scout.ts` — le scout : les 13 pays, les missions, les rapports.
 - `src/core/jobs.ts` — les offres d'emploi de fin de saison et le changement de club.
 - `src/core/hooks.ts` — le rival, les supporters, les cartes de récompense, les petites histoires, les records et les trophées.
 - `src/ui/` — les écrans React. `tips.tsx` contient les conseils du guide des premiers pas. `Pitch2D.tsx` dessine le terrain animé, `sfx.ts` fabrique les sons.
@@ -152,7 +152,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   retirée ; le prix d'un achat et les conditions d'un échange tiennent toujours). Une proposition démesurée compte double.
   Limites : un club qui t'a fait une offre monte de 20 % au plus ; un vendeur baisse de 15 % au plus ; un club cède 20 %
   du complément d'un échange. Joueurs d'exception (niveau 91 et plus) : la négociation peut dépasser leur valeur (offre
-  jusqu'à 135 % de la valeur, proposition à un club jusqu'à 125 %, vendeur qui ne lâche que 5 %). La vente immédiate
+  jusqu'à 135 % de la valeur, proposition à un club jusqu'à 125 %, vendeur qui ne lâche que 5 %, clubs du bout du monde +10 %). La vente immédiate
   reste instantanée, sans négociation.
 - Proposer un joueur à un club (Marché › Vendre › « À un club », pendant le mercato) : chaque club du pays dit son
   intérêt (très intéressé s'il serait titulaire chez lui, intéressé pour sa rotation, peu intéressé si sa caisse est
@@ -164,8 +164,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   mercato ; elle tient jusqu'au prochain match.
   Acheteurs : les clubs du pays, les grands clubs étrangers (budget sans limite, mais seulement pour des joueurs à leur
   niveau ; créés à la première ouverture de la fenêtre) et 5 clubs du bout du monde (budget sans limite, toujours
-  preneurs, à 70 % de la valeur au plus). Un joueur vendu à l'étranger quitte le championnat. Les ventes à ton initiative
-  (immédiates ou proposées) saturent le marché : au-delà de 2 par mercato, chacune fait baisser le prix de 20 %.
+  preneurs ; leur appétit va de 85 % à 135 % de la valeur, +10 % pour un joueur d'exception, et change d'un club et
+  d'un mercato à l'autre : « très intéressé » quand il dépasse la valeur). Un joueur vendu à l'étranger quitte le championnat. Les ventes à ton initiative
+  (immédiates ou proposées) saturent le marché : au-delà de 2 par mercato, chacune fait baisser le prix de 20 %, sans descendre sous 60 % du prix normal ; les joueurs
+  d'exception (niveau 91 et plus) y échappent : les clubs se les arrachent quel que soit le nombre de ventes.
 - Pourcentage à la revente : en acceptant une offre, en vendant tout de suite (case dans Marché › Vendre) ou en
   échangeant, tu peux garder 20 % de la prochaine revente du joueur (le club paie ou l'estime 10 % de moins). Ta part
   arrive dans la caisse quand il est revendu.
@@ -193,6 +195,9 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   année vaut 20 % de moins.
 - Marché de 6 joueurs renouvelé à chaque journée, offres des autres clubs, vente immédiate.
 - 3 jeunes par saison, au potentiel d'abord estimé puis révélé après 5 matchs.
+  Leur niveau suit la division, et pour un club bien au-dessus de sa division, son effectif : de 14 points sous ses
+  16 meilleurs joueurs (centre de niveau 1) à 6 points sous (niveau 5) ; potentiel jusqu'à 6 points au-dessus de
+  l'effectif (99 au plus).
 - Travaux au stade (Gestion › Stade) : agrandir le stade, des places VIP (+6 % de recette par niveau) et des loges
   (+10 %), 3 niveaux chacune. Chaque chantier se paie au départ et dure de 2 à 6 journées, pendant lesquelles une partie
   du stade est fermée (75 % ouvert pour un agrandissement, 90 % pour des places). Un chantier à la fois.
@@ -225,7 +230,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   au but, ou remobiliser les jambes), puis les tirs au but. Environ la moitié des prolongations se décide avant.
 - 4 postes de staff à 3 niveaux : adjoint (contrôle du jeu), recruteur (potentiel exact, prix en baisse), kiné (fatigue,
   blessures) et scout.
-- Le scout (Marché › Scout) part en mission dans 12 pays : tu choisis le pays, le poste et l'âge (pépites, espoirs,
+- Le scout (Marché › Scout) part en mission dans 13 pays : tu choisis le pays, le poste et l'âge (pépites, espoirs,
   confirmés). Il revient au bout de 2 à 4 journées avec 2 à 4 joueurs : des pépites à signer contre une prime, des
   joueurs à acheter. Plus il connaît le pays, meilleurs et moins chers sont les joueurs, et plus son avis sur leur
   potentiel est juste (sinon, gare aux fausses pépites). Chaque mission lui apprend le pays. Un joueur du rapport
