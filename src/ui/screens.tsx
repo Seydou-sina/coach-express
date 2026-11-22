@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { fmtMoney, seasonPrize } from '../core/economy';
 import { CUP_ROUND_NAMES } from '../core/cup';
 import { form, nextUserMatch, playerMap, seasonOutcome, squadOf, standings, topScorers, validBench, validLineup, type Row } from '../core/game';
-import { BENCH_SIZE, ovr, POS_LABEL, STYLE_LABEL } from '../core/ratings';
+import { BENCH_SIZE, levelAt, ovr, POS_LABEL, slotsOf, STYLE_LABEL } from '../core/ratings';
 import type { Game, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
@@ -49,6 +49,7 @@ export function Standings({ game, div, compact }: { game: Game; div: number; com
             {!compact && <th scope="col" className="num wide" title="Buts encaissés">BC</th>}
             <th scope="col" className="num" title="Différence de buts">Diff</th>
             <th scope="col" className="num">Pts</th>
+            {!compact && <th scope="col" className="wide form-th" title="Les 5 derniers matchs, du plus ancien au plus récent">Forme</th>}
           </tr>
         </thead>
         <tbody>
@@ -72,6 +73,11 @@ export function Standings({ game, div, compact }: { game: Game; div: number; com
                 {!compact && <td className="num wide">{r.ga}</td>}
                 <td className="num">{diff > 0 ? `+${diff}` : diff}</td>
                 <td className="num pts">{r.pts}</td>
+                {!compact && (
+                  <td className="wide form-td">
+                    <FormDots letters={form(game, r.clubId)} />
+                  </td>
+                )}
               </tr>
             );
           })}
@@ -302,6 +308,54 @@ function ClubPulse({ game }: { game: Game }) {
   );
 }
 
+/**
+ * Un onze de départ, sur un terrain : le tien (écran Club), ou celui du prochain adversaire (écran Composition).
+ * Un clic sur un joueur ouvre sa fiche.
+ */
+function StartingEleven({ game, clubId, title, toLineup, compact }: { game: Game; clubId: number; title: string; toLineup?: boolean; compact?: boolean }) {
+  const goSub = useStore((s) => s.goSub);
+  const openSheet = useStore((s) => s.openSheet);
+  const club = game.clubs[clubId];
+  const pm = useMemo(() => playerMap(game), [game]);
+  const on = validLineup(game, club);
+  // Un club étranger n'a pas d'effectif en dehors de ses matchs : rien à montrer.
+  if (on.length < 11) return null;
+  const slots = slotsOf(club.tactic.formation);
+  const level = Math.round(on.reduce((s, id, i) => s + (pm.get(id) ? levelAt(pm.get(id)!, slots[i]) : 0), 0) / Math.max(1, on.length));
+  return (
+    <section className={compact ? "card eleven eleven-compact" : "card eleven"} aria-label={title}>
+      <div className="card-head">
+        <h2>{title}</h2>
+        {toLineup && (
+          <button type="button" className="btn btn-small" onClick={() => goSub('squad', 'compo')}>
+            Composition →
+          </button>
+        )}
+      </div>
+      <p className="muted small eleven-line">
+        {toLineup ? "" : `${club.name} · `}{club.tactic.formation} · {STYLE_LABEL[club.tactic.style]} · niveau moyen <strong>{level}</strong>
+      </p>
+      <div className="pitch pitch-view">
+        {(['A', 'M', 'D', 'G'] as Pos[]).map((row) => (
+          <div className="pitch-row" key={row}>
+            {slots.map((s, i) => {
+              if (s !== row) return null;
+              const p = pm.get(on[i]);
+              if (!p) return null;
+              return (
+                <button key={p.id} type="button" className={`chip chip-view pos-${p.pos}${p.fire ? ' is-fire' : ''}`} onClick={() => openSheet(p.id)} title={`${p.first} ${p.last} : voir sa fiche`}>
+                  <span className="chip-lvl">{Math.round(levelAt(p, s))}</span>
+                  <span className="chip-name">{shortName(p)}</span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 // ---------- Tableau de bord du club ----------
 
 export function ClubScreen() {
@@ -378,6 +432,7 @@ export function ClubScreen() {
             </div>
           </section>
         )}
+        <StartingEleven game={game} clubId={me.id} title="Ton onze" toLineup />
       </div>
 
       {/* Colonne 2 : la division */}
@@ -501,14 +556,7 @@ function LineupPage() {
       <section className="card">
         <h2>Tactique</h2>
         <TacticControls value={club.tactic} onChange={setTactic} />
-        {opp && (
-          <>
-            <p className="muted">
-              Prochain adversaire : {opp.name} ({opp.tactic.formation} · {STYLE_LABEL[opp.tactic.style]})
-            </p>
-            <StyleDuel mine={club.tactic.style} theirs={opp.tactic.style} />
-          </>
-        )}
+        {opp && <StyleDuel mine={club.tactic.style} theirs={opp.tactic.style} />}
         <p className="muted small">
           Pressing, défense, largeur, jeu de passes, capitaine et tireur : onglet <strong>Consignes</strong>.
         </p>
@@ -517,6 +565,7 @@ function LineupPage() {
           <p>Le pressing étouffe la possession, la possession use la contre-attaque, la contre-attaque punit le pressing.</p>
         </details>
       </section>
+      {opp && <StartingEleven game={game} clubId={opp.id} title="Leur onze probable" compact />}
       </div>
 
       <div className="col">
@@ -707,6 +756,11 @@ export function FixturesScreen() {
             <dd>{ROUNDS - row.p}</dd>
           </div>
         </dl>
+      </section>
+      <section className="card">
+        <h2>{DIV_NAMES[div]}</h2>
+        <Standings game={game} div={div} compact />
+        <Legend div={div} />
       </section>
     </div>
     </div>

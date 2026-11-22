@@ -77,6 +77,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
 - Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre médical, Centre de formation, Sauvegarde), Marché (Acheter, Libres,
   Vendre, Scout, Mercato, Offre reçue), Classements (Classement, Buteurs), Calendrier (Championnat, Coupe, Coupe d'Europe), Palmarès (Vitrine,
   Trophées, Records). L'écran Club résume le reste et renvoie à la bonne page.
+- Ambiance stade : pelouse tondue en bandes sous les projecteurs, ligne médiane et rond central à la craie, en-tête en
+  tableau d'affichage, titres et chiffres en police condensée (Barlow Condensed, livrée avec le jeu : elle marche sans
+  connexion). Sur ordinateur, chaque colonne descend jusqu'en bas de l'écran : ton onze sur un terrain (écran Club),
+  le onze probable de l'adversaire (Composition), les notes des joueurs à vendre (Marché), la forme des 5 derniers
+  matchs (Classement), le classement à côté du calendrier, le parcours du club saison après saison (Palmarès).
 - Guide des premiers pas : une bulle de conseil explique chaque écran la première fois qu'on y vient (19 conseils ;
   ceux des bases seulement pendant la première saison). On peut les masquer ou les revoir dans Gestion › Sauvegarde.
 - Boîte de réception (bouton Messages de l'en-tête, avec le nombre de messages non lus) : chaque message du club

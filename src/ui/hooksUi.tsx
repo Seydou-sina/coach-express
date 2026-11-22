@@ -13,6 +13,75 @@ import { Crest, ordinal, SubTabs } from './bits';
 import { boardMood, trustOf } from '../core/board';
 import { CareerCard } from './coach';
 
+/**
+ * Le parcours du club, saison après saison : une seule courbe, du bas de la Division 4 (40e) au sommet de la
+ * Division 1 (1er). Chaque bande est une division ; la saison en cours est un point creux, relié en pointillé.
+ */
+function SeasonPath({ game }: { game: Game }) {
+  const me = game.clubs[game.userClubId];
+  const table = standings(game, me.division);
+  const now = { season: game.season, division: me.division, position: table.findIndex((r) => r.clubId === me.id) + 1 };
+  const done = game.history.map((h) => ({ season: h.season, division: h.division, position: h.position, outcome: h.outcome, points: h.points }));
+  if (done.length === 0) return null;
+  const W = 600;
+  const H = 250;
+  const L = 34;
+  const R = 88;
+  const T = 8;
+  const B = 24;
+  const n = done.length + 1;
+  const ranks = DIVISIONS * 10;
+  const x = (i: number): number => L + (n === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (n - 1));
+  const y = (division: number, position: number): number => T + ((division * 10 + position - 0.5) / ranks) * (H - T - B);
+  const band = (H - T - B) / DIVISIONS;
+  const pts = done.map((d, i) => ({ ...d, x: x(i), y: y(d.division, d.position) }));
+  const cur = { x: x(done.length), y: y(now.division, now.position) };
+  const last = pts[pts.length - 1];
+  const every = n > 12 ? 2 : 1;
+  return (
+    <figure className="season-path">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Parcours du club : ${done.map((d) => `saison ${d.season}, ${ordinal(d.position)} de ${DIV_NAMES[d.division]}`).join(' ; ')}`}>
+        {Array.from({ length: DIVISIONS }, (_, d) => (
+          <g key={d}>
+            <rect x={L} y={T + d * band} width={W - L - R} height={band} fill={d % 2 ? 'rgba(255,255,255,0.025)' : 'rgba(255,255,255,0.055)'} />
+            <text x={L - 8} y={T + d * band + band / 2 + 4} textAnchor="end" className="sp-axis">
+              D{d + 1}
+            </text>
+          </g>
+        ))}
+        <polyline points={pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        <line x1={last.x} y1={last.y} x2={cur.x} y2={cur.y} stroke="var(--accent)" strokeWidth="2" strokeDasharray="4 4" opacity="0.7" />
+        {pts.map((p, i) => (
+          <g key={p.season} className="sp-point">
+            <title>{`Saison ${p.season} : ${ordinal(p.position)} de ${DIV_NAMES[p.division]}, ${p.points} points${p.outcome === 'champion' ? ' · champion' : p.outcome === 'promu' ? ' · montée' : p.outcome === 'relegue' ? ' · descente' : ''}`}</title>
+            <circle cx={p.x} cy={p.y} r="12" fill="transparent" />
+            <circle cx={p.x} cy={p.y} r={p.outcome === 'champion' ? 6 : 4.5} fill={p.outcome === 'champion' ? 'var(--warn)' : 'var(--accent)'} stroke="#0e1c16" strokeWidth="2" />
+            {i % every === 0 && (
+              <text x={p.x} y={H - 6} textAnchor="middle" className="sp-axis">
+                S{p.season}
+              </text>
+            )}
+          </g>
+        ))}
+        <g className="sp-point">
+          <title>{`Saison ${now.season}, en cours : ${ordinal(now.position)} de ${DIV_NAMES[now.division]}`}</title>
+          <circle cx={cur.x} cy={cur.y} r="12" fill="transparent" />
+          <circle cx={cur.x} cy={cur.y} r="4.5" fill="#0e1c16" stroke="var(--accent)" strokeWidth="2" />
+          <text x={cur.x} y={H - 6} textAnchor="middle" className="sp-axis">
+            S{now.season}
+          </text>
+          <text x={cur.x + 10} y={cur.y + 4} className="sp-label">
+            {ordinal(now.position)} · en cours
+          </text>
+        </g>
+      </svg>
+      <figcaption className="muted small">
+        Ton parcours : une bande par division, la Division 1 en haut. <span className="sp-key sp-key-gold" aria-hidden="true" /> titre de champion · point creux : la saison en cours.
+      </figcaption>
+    </figure>
+  );
+}
+
 const points = (n: number): string => (n <= 1 ? `${n} point` : `${n} points`);
 const matches = (n: number): string => (n <= 1 ? `${n} match` : `${n} matchs`);
 
@@ -385,6 +454,7 @@ export function TrophyScreen() {
       {/* Après de nombreuses saisons, seule cette liste défile : le reste de l'écran ne bouge pas. */}
       <section className="card fill">
         <h2>Tes saisons</h2>
+        <SeasonPath game={game} />
         {game.history.length === 0 ? (
           <p className="muted">Ta première saison est en cours.</p>
         ) : (

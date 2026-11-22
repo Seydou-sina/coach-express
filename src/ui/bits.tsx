@@ -5,6 +5,32 @@ import { BEATS, FORMATION_IDS, FORMATIONS, MENTALITIES, MENTALITY_LABEL, STYLE_L
 import type { Club, FormationId, Player, Style, Tactic } from '../core/types';
 
 export const shortName = (p: Player): string => `${p.first[0]}. ${p.last}`;
+
+const STAT_ABBR = [
+  ['att', 'ATT', 'Attaque'],
+  ['def', 'DÉF', 'Défense'],
+  ['phy', 'PHY', 'Physique'],
+  ['men', 'MEN', 'Mental'],
+] as const;
+
+/** Les quatre notes d'un joueur (attaque, défense, physique, mental), chacune avec sa barre. */
+export function StatBars({ p }: { p: Player }) {
+  return (
+    <dl className="stat-bars">
+      {STAT_ABBR.map(([k, abbr, label]) => (
+        <div key={k} className="stat-bar-row">
+          <dt title={label}>{abbr}</dt>
+          <dd>
+            <span className="sbar" aria-hidden="true">
+              <span style={{ width: `${Math.min(100, p[k])}%` }} className={p[k] >= 80 ? 'sbar-top' : p[k] < 50 ? 'sbar-low' : ''} />
+            </span>
+            <strong>{p[k]}</strong>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 export const ordinal = (n: number): string => (n === 1 ? '1er' : `${n}e`);
 
 const SHIELD = 'M4 3h32v20c0 10-7 15-16 19C11 38 4 33 4 23z';

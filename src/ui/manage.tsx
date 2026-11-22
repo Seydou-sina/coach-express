@@ -6,7 +6,7 @@ import { squadOf, validBench, validLineup } from '../core/game';
 import { levelAt, ovr, POS_LABEL, slotsOf, stars } from '../core/ratings';
 import type { Game, Player, Pos, StatKey } from '../core/types';
 import { useStore } from '../store';
-import { Stars, SubTabs } from './bits';
+import { StatBars, Stars, SubTabs } from './bits';
 import { ScoutPage } from './scout';
 import { FreeAgentsPage, MercatoPage } from './mercato';
 import { LoansPage } from './loans';
@@ -38,7 +38,7 @@ export function Potential({ p }: { p: Player }) {
 }
 
 /** L'essentiel d'un joueur ; le détail (notes, valeur, salaire) est dans sa fiche, au clic sur son nom. */
-export function PlayerLine({ p }: { p: Player }) {
+export function PlayerLine({ p, stats }: { p: Player; stats?: boolean }) {
   const openSheet = useStore((s) => s.openSheet);
   return (
     <>
@@ -59,6 +59,7 @@ export function PlayerLine({ p }: { p: Player }) {
           Potentiel <Potential p={p} />
         </span>
       </p>
+      {stats && <StatBars p={p} />}
     </>
   );
 }
@@ -318,7 +319,7 @@ export function MarketScreen() {
               const boost = ovr(l.player) > weakest[l.player.pos];
               return (
                 <li key={l.player.id} className="pcard">
-                  <PlayerLine p={l.player} />
+                  <PlayerLine p={l.player} stats />
                   {boost && (
                     <p className="tag tag-good pcard-tag" title="Meilleur que ton titulaire le plus faible à ce poste">
                       Renfort pour ton onze

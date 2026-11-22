@@ -38,7 +38,7 @@ export function FreeAgentsPage({ game }: { game: Game }) {
               const exMine = a.from === game.userClubId;
               return (
                 <li key={a.player.id} className="pcard">
-                  <PlayerLine p={a.player} />
+                  <PlayerLine p={a.player} stats />
                   <p className="find-meta">
                     {exMine ? <span className="tag tag-mid">ton ancien joueur</span> : null}
                     <span className="muted small">

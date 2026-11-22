@@ -181,8 +181,7 @@ function Finances({ game }: { game: Game }) {
   // Une estimation simple : un match sur deux à domicile, une victoire sur deux.
   const perRound = Math.round((sponsor + gate / 2 + win / 2 - wages - staff - buildings - loan) * 10) / 10;
   const topWages = squadOf(game, me)
-    .sort((a, b) => wageOf(b) - wageOf(a))
-    .slice(0, 6);
+    .sort((a, b) => wageOf(b) - wageOf(a));
 
   return (
     <div className="screen screen-fin">
@@ -235,9 +234,9 @@ function Finances({ game }: { game: Game }) {
       </div>
 
       <div className="col">
-        <section className="card">
+        <section className="card fill">
           <h2>Masse salariale</h2>
-          <p className="muted small">Les plus gros salaires de l'effectif ({squadOf(game, me).length} joueurs).</p>
+          <p className="muted small">Les salaires de l'effectif ({topWages.length} joueurs), du plus gros au plus petit : {fmtMoney(Math.round(topWages.reduce((s, p) => s + wageOf(p), 0) * 10) / 10)} par journée.</p>
           <ol className="scorers">
             {topWages.map((p) => (
               <li key={p.id}>
