@@ -370,6 +370,7 @@ export interface Game {
   offer: Offer | null;
   report: Report | null;
   /** Un message à lire sur l'écran du club (offre retirée, prime de fin de saison…). */
+  /** Les derniers messages du club (ils ne s'affichent plus : on les lit dans la boîte de réception). */
   notice: string | null;
   /** Le club ennemi : les derbys comptent double pour les supporters. -1 = aucun. */
   rivalId: number;

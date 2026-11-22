@@ -1,7 +1,7 @@
 // Marché des transferts (acheter, vendre), offres reçues, bilan de la journée, et petites pièces partagées.
 
 import { fmtMoney, quickSalePrice, quickSaleBuyer, quickSalesDone, REVEAL_APPS, sellOnAmount, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/economy';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { squadOf, validBench, validLineup } from '../core/game';
 import { levelAt, ovr, POS_LABEL, slotsOf, stars } from '../core/ratings';
 import type { Game, Player, Pos, StatKey } from '../core/types';
@@ -77,66 +77,6 @@ function weakestStarters(g: Game): Record<Pos, number> {
 // ---------- Cartes de l'écran du club ----------
 
 /** Message du club (trophée, vente, prime…) : une bulle en bas de l'écran, qui ne prend pas de place dans la page. */
-/** Le temps d'affichage d'un message : 4 secondes, plus le temps de le lire (10 secondes au plus). */
-export const toastDuration = (text: string): number => Math.min(10000, 4000 + text.length * 35);
-
-/**
- * Le message du club : une bulle qui disparaît toute seule après quelques secondes (une barre montre le temps qui
- * reste). Elle attend tant que la souris est dessus ou qu'un de ses boutons a le focus. Le message reste dans la
- * boîte de réception.
- */
-export function NoticeToast() {
-  const notice = useStore((s) => s.game?.notice);
-  const dismiss = useStore((s) => s.dismissNotice);
-  const openInbox = useStore((s) => s.openInbox);
-  const [paused, setPaused] = useState(false);
-  // Chaque reprise relance le compte à rebours (et la barre) depuis le début.
-  const [run, setRun] = useState(0);
-  const duration = notice ? toastDuration(notice) : 0;
-
-  useEffect(() => {
-    if (!notice || paused) return;
-    const timer = window.setTimeout(dismiss, duration);
-    return () => window.clearTimeout(timer);
-  }, [notice, paused, duration, dismiss, run]);
-
-  if (!notice) return null;
-  const hold = (): void => setPaused(true);
-  const resume = (): void => {
-    setPaused(false);
-    setRun((r) => r + 1);
-  };
-  return (
-    <section
-      className={paused ? 'toast is-paused' : 'toast'}
-      role="status"
-      aria-live="polite"
-      onMouseEnter={hold}
-      onMouseLeave={resume}
-      onFocus={hold}
-      onBlur={resume}
-    >
-      <p>{notice}</p>
-      <div className="toast-actions">
-        <button
-          type="button"
-          className="linklike small"
-          onClick={() => {
-            dismiss();
-            openInbox();
-          }}
-        >
-          Tous les messages
-        </button>
-        <button type="button" className="toast-close" onClick={dismiss} aria-label="Fermer le message" title="Fermer le message">
-          ×
-        </button>
-      </div>
-      <span key={`${notice}-${run}`} className="toast-timer" style={{ animationDuration: `${duration}ms` }} aria-hidden="true" />
-    </section>
-  );
-}
-
 /**
  * Offre reçue pour un de tes joueurs. En version courte (écran Club), une seule ligne et un bouton vers le Marché,
  * où l'offre est détaillée.

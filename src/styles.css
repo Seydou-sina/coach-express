@@ -383,32 +383,6 @@ code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-si
   .top-text { flex: 0 1 240px; }
 }
 
-/* Message du club : une bulle en bas de l'écran. */
-.toast {
-  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 20; overflow: hidden;
-  width: min(680px, calc(100% - 32px)); display: flex; gap: 12px; align-items: center; justify-content: space-between;
-  background: #2a2410; border: 1px solid var(--warn); border-radius: 12px; padding: 10px 14px 12px; box-shadow: 0 8px 30px #000a;
-  animation: toast-in 220ms ease-out;
-}
-.toast p { margin: 0; }
-@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
-/* La barre du temps qui reste : elle se vide, puis la bulle disparaît. */
-.toast-timer {
-  position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--warn); opacity: 0.7;
-  transform-origin: left; animation-name: toast-timer; animation-timing-function: linear; animation-fill-mode: forwards;
-}
-.toast.is-paused .toast-timer { animation-play-state: paused; opacity: 0.35; }
-@keyframes toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
-.toast-close {
-  width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; border: 1px solid #ffffff22;
-  background: transparent; color: var(--text); font-size: 1.2rem; line-height: 1; cursor: pointer;
-}
-.toast-close:hover { border-color: var(--warn); color: var(--warn); }
-.toast-close:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) {
-  .toast { animation: none; }
-  .toast-timer { animation-name: none; }
-}
 
 .verdict { font-size: 1.8rem; margin: 0; }
 .name-td { max-width: 14em; overflow: hidden; text-overflow: ellipsis; }
@@ -793,7 +767,6 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
   .screen, .col { gap: 8px; }
   .pcards, .screen-buy .pcards, .screen-scout .pcards { grid-template-columns: 1fr; }
   .countries { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .toast { bottom: calc(8px + env(safe-area-inset-bottom)); flex-direction: column; align-items: stretch; }
   .flow { grid-template-columns: minmax(0, 1fr) 4.5em; }
   .flow-bar { grid-column: 1 / -1; grid-row: 2; }
   .pulse li { grid-template-columns: minmax(0, 1fr) auto; }
@@ -823,10 +796,8 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 .coach-tip p { margin: 0 0 6px; font-size: 0.9rem; line-height: 1.45; }
 .coach-tip .actions { margin-top: 8px; align-items: center; }
 .coach-tip .linklike { color: var(--muted); }
-.coach-tip.with-toast { bottom: 96px; }
 @media (max-width: 700px) {
   .coach-tip { right: 8px; left: 8px; width: auto; bottom: calc(8px + env(safe-area-inset-bottom)); }
-  .coach-tip.with-toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .coach-tip { animation: none; }
@@ -868,6 +839,11 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 
 /* Boîte de réception */
 .inbox-btn { position: relative; }
+/* Des messages non lus : le bouton prend la couleur des messages, et pulse une fois quand il en arrive. */
+.inbox-btn.has-new { border-color: var(--warn); color: var(--warn); }
+.inbox-btn.has-new .inbox-count { animation: inbox-ping 900ms ease-out; }
+@keyframes inbox-ping { 0% { transform: scale(1); box-shadow: 0 0 0 0 #f2c14e99; } 40% { transform: scale(1.25); } 100% { transform: scale(1); box-shadow: 0 0 0 10px #f2c14e00; } }
+@media (prefers-reduced-motion: reduce) { .inbox-btn.has-new .inbox-count { animation: none; } }
 .inbox-count {
   display: inline-block; min-width: 1.5em; margin-left: 6px; padding: 0 5px; border-radius: 999px;
   background: var(--warn); color: #241c05; font-size: 0.75rem; font-weight: 800; text-align: center; line-height: 1.5;
@@ -883,10 +859,8 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 .kind-transferts { color: #7cc4ff; }
 .kind-argent { color: var(--warn); }
 .kind-competitions { color: var(--accent); }
-.toast-actions { display: flex; flex-direction: row; align-items: center; gap: 10px; flex: none; }
 @media (max-width: 700px) {
   .inbox-item { grid-template-columns: 1fr; gap: 2px; }
-  .toast-actions { flex-direction: row; align-items: center; justify-content: space-between; }
 }
 
 /* Mes carrières */

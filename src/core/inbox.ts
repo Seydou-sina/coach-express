@@ -1,12 +1,12 @@
-// La boîte de réception : chaque message du club (transfert, blessure, contrat, prime, trophée…) y est gardé,
-// en plus de la bulle qui s'affiche sur le moment. On la relit quand on veut.
+// La boîte de réception : chaque message du club (transfert, blessure, contrat, prime, trophée…) y est rangé.
+// C'est le seul endroit où on les lit : il n'y a plus de bulle à l'écran.
 
 import type { Game, InboxItem } from './types';
 
 /** On garde les 120 derniers messages. */
 const INBOX_MAX = 120;
 
-/** Un ou plusieurs messages du club : affichés dans la bulle, et rangés dans la boîte de réception. */
+/** Un ou plusieurs messages du club, rangés dans la boîte de réception (et gardés dans g.notice, le dernier message). */
 export function tell(g: Game, ...texts: (string | null | undefined)[]): void {
   const list = texts.map((t) => t?.trim()).filter((t): t is string => !!t);
   if (list.length === 0) return;
@@ -18,7 +18,7 @@ export function tell(g: Game, ...texts: (string | null | undefined)[]): void {
   if (inbox.length > INBOX_MAX) inbox.splice(0, inbox.length - INBOX_MAX);
 }
 
-/** Une actualité : rangée dans la boîte de réception, sans bulle à l'écran. */
+/** Une actualité : rangée dans la boîte de réception, sans toucher g.notice. */
 export function note(g: Game, ...texts: (string | null | undefined)[]): void {
   if (g.userClubId < 0) return;
   const inbox = (g.inbox ??= []);

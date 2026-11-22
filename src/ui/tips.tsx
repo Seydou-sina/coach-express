@@ -182,7 +182,7 @@ export function CoachTip({ where }: { where?: Where }) {
   const tip = TIPS.find((t) => !seen.includes(t.id) && t.when(ctx));
   if (!tip) return null;
   return (
-    <aside className={`coach-tip${game.notice ? ' with-toast' : ''}`} aria-labelledby={`tip-${tip.id}`}>
+    <aside className="coach-tip" aria-labelledby={`tip-${tip.id}`}>
       <p className="kicker">Conseil</p>
       <h2 id={`tip-${tip.id}`}>{tip.title}</h2>
       <p>{tip.text}</p>

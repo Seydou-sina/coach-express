@@ -105,7 +105,6 @@ interface Store {
   signFind: (index: number) => void;
   /** Laisse filer un joueur du rapport du scout. */
   dropFind: (index: number) => void;
-  dismissNotice: () => void;
   /** La boîte de réception ouverte (affichage seulement). Le fermer marque tous les messages comme lus. */
   inboxOpen: boolean;
   openInbox: () => void;
@@ -290,7 +289,6 @@ export const useStore = create<Store>()(
             hireStaff(g, key);
             refreshBadges(g);
           }),
-        dismissNotice: () => update((g) => void (g.notice = null)),
         inboxOpen: false,
         openInbox: () => set({ inboxOpen: true }),
         closeInbox: () => {
@@ -306,9 +304,9 @@ export const useStore = create<Store>()(
           // La carrière en cours n'est pas perdue : elle part dans Mes carrières.
           const err = shelve();
           if (err) throw new SaveError(err);
-          // Le jeu revient sur l'écran du club : le message de réussite s'y affiche.
+          // Le jeu revient sur l'écran du club ; le message de réussite arrive dans la boîte de réception.
           if (game.userClubId >= 0) {
-            game.notice = 'Partie reprise depuis ton fichier de sauvegarde.';
+            tell(game, 'Partie reprise depuis ton fichier de sauvegarde.');
             // Un trophée oublié par une ancienne version du jeu se débloque à la reprise.
             refreshBadges(game);
           }

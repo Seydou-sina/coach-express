@@ -1,5 +1,6 @@
 // La boîte de réception : un bouton dans l'en-tête (avec le nombre de messages non lus) et une fenêtre
 // qui range tous les messages du club, du plus récent au plus ancien, filtrables par sujet.
+// Les messages ne s'affichent plus en bulle : c'est ici qu'on les lit.
 
 import { useEffect, useRef, useState } from 'react';
 import { KIND_LABEL, kindOf, unread, type InboxKind } from '../core/inbox';
@@ -13,9 +14,14 @@ export function InboxButton() {
   if (!game) return null;
   const n = unread(game);
   return (
-    <button type="button" className="btn btn-small inbox-btn" onClick={open} aria-label={n ? `Messages, ${n} non lus` : 'Messages'}>
+    <button type="button" className={n ? 'btn btn-small inbox-btn has-new' : 'btn btn-small inbox-btn'} onClick={open} aria-label={n ? `Messages, ${n} non lu${n > 1 ? 's' : ''}` : 'Messages'}>
       Messages
-      {n > 0 && <span className="inbox-count">{n > 99 ? '99+' : n}</span>}
+      {/* La pastille change de clé avec le nombre : elle pulse à chaque nouveau message. */}
+      {n > 0 && (
+        <span key={n} className="inbox-count">
+          {n > 99 ? '99+' : n}
+        </span>
+      )}
     </button>
   );
 }
