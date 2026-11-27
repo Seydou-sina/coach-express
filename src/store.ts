@@ -6,7 +6,7 @@ import { answerStory, applyReward, refreshBadges } from './core/hooks';
 import type { MatchResult } from './core/match';
 import { autoLineup } from './core/ratings';
 import { migrate, readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './core/saveFile';
-import type { BuildingKey, Difficulty, Game, Pos, ScoutBand, StaffKey, StatKey, Tactic } from './core/types';
+import type { BuildingKey, DelegateKey, Difficulty, Game, Pos, ScoutBand, StaffKey, StatKey, Tactic } from './core/types';
 import { setFocus, startRetrain, stopRetrain } from './core/development';
 import { dropFind, signFind, startMission } from './core/scout';
 import { contractEnd, renew, type RenewOptions } from './core/contracts';
@@ -17,7 +17,8 @@ import { askBoard, type BoardRequest } from './core/board';
 import { talkTo } from './core/morale';
 import { borrowListing, exerciseOption, lendPlayer } from './core/transfers';
 import { borrow, repayLoan, startWorks, type WorksKind } from './core/stadium';
-import { acceptNational, playNations, setNationalPicks } from './core/coach';
+import { acceptNational, completeNationsMatch, nationsRunning, playNations, setNationalPicks } from './core/coach';
+import { assistantPrepare, setDelegate } from './core/assistant';
 import { negotiateSwap, proposeSwap } from './core/swaps';
 import { acceptSellerPrice, negotiateBuy, negotiateOffer } from './core/economy';
 import type { HaggleOutcome } from './core/haggle';
@@ -27,7 +28,7 @@ import { ensureForeignClubs } from './core/euro';
 import { isStarted, listCareers, newCareerId, removeCareer, storeCareer, takeCareer, type CareerMeta } from './careers';
 import { createWorld, ROUNDS } from './core/world';
 
-export type Screen = 'club' | 'squad' | 'market' | 'manage' | 'table' | 'fixtures' | 'trophy' | 'match' | 'season';
+export type Screen = 'club' | 'squad' | 'market' | 'manage' | 'table' | 'fixtures' | 'trophy' | 'match' | 'season' | 'nations';
 
 interface Store {
   game: Game | null;
@@ -86,8 +87,12 @@ interface Store {
   talk: (playerId: number) => void;
   /** Accepte de devenir sélectionneur national. */
   acceptNational: (countryId?: string) => void;
-  /** Joue la Coupe des nations de fin de saison. */
+  /** Simule la Coupe des nations de fin de saison (ou ce qu'il en reste à jouer). */
   playNations: () => void;
+  /** Enregistre le match de Coupe des nations que le joueur vient de diriger, et revient au bilan de la saison. */
+  commitNations: (result: MatchResult) => void;
+  /** Confie une tâche à l'adjoint, ou la reprend. */
+  setDelegate: (key: DelegateKey, on: boolean) => void;
   /** Le sélectionneur choisit ses 18 joueurs (liste vide : sélection automatique). */
   pickNational: (ids: number[]) => void;
   /** Lance un chantier au stade. */
@@ -177,6 +182,8 @@ export const useStore = create<Store>()(
         if (!cur) return;
         const g = structuredClone(cur);
         fn(g);
+        // L'adjoint tient à jour ce qu'on lui a confié (tactique, composition) après chaque action.
+        assistantPrepare(g);
         set(screen ? { game: g, screen: screen(g) } : { game: g });
       };
 
@@ -235,6 +242,8 @@ export const useStore = create<Store>()(
         nextSeason: (newClubId) =>
           update(
             (g) => {
+              // Une Coupe des nations commencée se termine avant de tourner la page de la saison.
+              if (nationsRunning(g)) playNations(g, playerMap(g));
               endSeason(g, { newClubId });
               g.clubs[g.userClubId].lineup = validLineup(g, g.clubs[g.userClubId]);
             },
@@ -279,6 +288,12 @@ export const useStore = create<Store>()(
         askBoard: (what) => update((g) => void askBoard(g, what)),
         acceptNational: (countryId) => update((g) => void acceptNational(g, countryId)),
         playNations: () => update((g) => void playNations(g, playerMap(g))),
+        commitNations: (result) =>
+          update(
+            (g) => void completeNationsMatch(g, result),
+            () => 'season',
+          ),
+        setDelegate: (key, on) => update((g) => void setDelegate(g, key, on)),
         pickNational: (ids) => update((g) => void setNationalPicks(g, ids)),
         build: (kind) =>
           update((g) => {

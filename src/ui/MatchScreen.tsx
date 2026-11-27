@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createNationsMatch, NATION_ROUND_NAME, NATION_ROUNDS, nationKit, nationOf } from '../core/coach';
 import { CUP_ROUND_NAMES } from '../core/cup';
 import { EURO_ROUND_NAMES } from '../core/euro';
-import { createUserMatch, type UserFixture } from '../core/game';
+import { createUserMatch, playerMap } from '../core/game';
 import {
-  controlShare, FULL_TIME, maxSubs, rateMatch, resultOf, setTactic, stepMinute, substitute, swapSlots,
-  type MatchEvent, type MatchState, type PlayerMap,
+  controlShare, FULL_TIME, maxSubs, rateMatch, resultOf, setTactic, stepMinute, substitute, swapBeforeKickoff, swapSlots,
+  type MatchEvent, type MatchResult, type MatchState, type PlayerMap,
 } from '../core/match';
 import { applyChoice, nextMoment } from '../core/moments';
-import { STYLE_LABEL } from '../core/ratings';
-import type { Game, Tactic } from '../core/types';
+import { levelAt, STYLE_LABEL, slotsOf } from '../core/ratings';
+import { crowdOf } from '../core/stadium';
+import { MatchHype } from './hooksUi';
+import type { Club, Player, Pos, Tactic } from '../core/types';
 import { useStore } from '../store';
 import { Crest, EventIcon, fmtRating, ratingClass, StyleDuel, TacticControls, TeamTag } from './bits';
 import { LineupBoard } from './LineupBoard';
@@ -25,32 +28,204 @@ const isShot = (e: MatchEvent): boolean => SHOT_TYPES.includes(e.type);
 /** Les occasions importantes sont jouées sur le terrain ; les tirs lointains ratés ne le sont pas. */
 const isStaged = (e: MatchEvent): boolean => isShot(e) && e.weight >= 1 && e.side !== -1;
 
+const LINE_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
+
+/**
+ * Avant le coup d'envoi, la sortie du tunnel : les deux onze face à face (numéro, poste, niveau), l'affluence et l'enjeu.
+ * « Entrer sur le terrain » laisse place au terrain et au coup d'envoi.
+ */
+function Tunnel({ m, pm, clubs, me, info, onEnter }: { m: MatchState; pm: PlayerMap; clubs: readonly [Club, Club]; me: 0 | 1; info: ReactNode; onEnter: () => void }) {
+  const lineOf = (s: 0 | 1): { p: Player; slot: Pos }[] => {
+    const team = m.teams[s];
+    const slots = slotsOf(team.tactic.formation);
+    return team.on
+      .map((id, i) => ({ p: pm.get(id)!, slot: slots[i] }))
+      .filter((x) => x.p)
+      .sort((a, b) => LINE_ORDER.indexOf(a.slot) - LINE_ORDER.indexOf(b.slot));
+  };
+  return (
+    <div className="tunnel">
+      <div className="tunnel-teams">
+        {([0, 1] as const).map((s) => {
+          const list = lineOf(s);
+          const avg = Math.round(list.reduce((t, x) => t + levelAt(x.p, x.slot), 0) / Math.max(1, list.length));
+          const team = m.teams[s];
+          return (
+            <section
+              key={s}
+              className={`tunnel-team${s === me ? ' is-mine' : ''}`}
+              style={{ '--club-1': clubs[s].colors[0], '--club-2': clubs[s].colors[1] } as CSSProperties}
+              aria-label={`Le onze de ${clubs[s].name}`}
+            >
+              <header className="tunnel-head">
+                <Crest club={clubs[s]} size={32} />
+                <div>
+                  <strong>{clubs[s].name}</strong>
+                  <span className="muted small">
+                    {team.tactic.formation} · {STYLE_LABEL[team.tactic.style]} · niveau {avg}
+                  </span>
+                </div>
+              </header>
+              <ol className="tunnel-list">
+                {list.map(({ p, slot }, i) => (
+                  <li key={p.id}>
+                    <span className="tunnel-num">{i + 1}</span>
+                    <span className={`pos-tag pos-${slot}`}>{slot}</span>
+                    <span className="tunnel-name">
+                      {p.first[0]}. {p.last}
+                    </span>
+                    <span className="tunnel-lvl">{Math.round(levelAt(p, slot))}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          );
+        })}
+      </div>
+      <div className="tunnel-info">{info}</div>
+      <button type="button" className="btn btn-primary btn-big tunnel-go" onClick={onEnter}>
+        Entrer sur le terrain
+      </button>
+    </div>
+  );
+}
+
+/** Tout ce que l'écran de match doit savoir du match à jouer : un match du club, ou un match de la sélection. */
+interface MatchSetup {
+  match: MatchState;
+  pm: PlayerMap;
+  /** Le camp du joueur : 0 s'il reçoit, 1 sinon. */
+  me: 0 | 1;
+  clubs: readonly [Club, Club];
+  /** La compétition et le tour, au-dessus du score. */
+  title: string;
+  derby: boolean;
+  /** Élimination directe : on parle de qualification, pas de victoire. */
+  knockout: boolean;
+  /** Une finale : le vainqueur soulève le trophée. */
+  final: boolean;
+  /** Avant le coup d'envoi, sous les deux onze : l'affluence, l'enjeu. */
+  tunnelInfo: ReactNode;
+  /** Avant le coup d'envoi, échanger un titulaire et un remplaçant ne coûte pas de changement (la sélection se compose ici). */
+  freeLineup: boolean;
+  doneLabel: string;
+  onDone: (result: MatchResult) => void;
+  backLabel: string;
+  onBack: () => void;
+}
+
+function NoMatch({ label, onBack }: { label: string; onBack: () => void }) {
+  return (
+    <main className="page">
+      <section className="card">
+        <p>Aucun match à jouer pour le moment.</p>
+        <button type="button" className="btn btn-primary" onClick={onBack}>
+          {label}
+        </button>
+      </section>
+    </main>
+  );
+}
+
 export function MatchScreen() {
   const game = useStore((s) => s.game)!;
   const go = useStore((s) => s.go);
+  const commitRound = useStore((s) => s.commitRound);
   // Le match est créé une seule fois : il vit ensuite en dehors de la sauvegarde jusqu'au coup de sifflet final.
   const [init] = useState(() => createUserMatch(game));
-  if (!init) {
-    return (
-      <main className="page">
-        <section className="card">
-          <p>Aucun match à jouer pour le moment.</p>
-          <button type="button" className="btn btn-primary" onClick={() => go('club')}>
-            Revenir au club
-          </button>
-        </section>
-      </main>
-    );
-  }
-  return <LiveMatch game={game} match={init.match} pm={init.pm} uf={init.uf} />;
+  if (!init) return <NoMatch label="Revenir au club" onBack={() => go('club')} />;
+  const { match, pm, uf } = init;
+  const me = uf.side;
+  const clubs = [game.clubs[match.teams[0].clubId], game.clubs[match.teams[1].clubId]] as const;
+  const opp = clubs[me === 0 ? 1 : 0];
+  const derby = opp.id === game.rivalId;
+  const crowd = crowdOf(game, me === 0, derby);
+  return (
+    <LiveMatch
+      setup={{
+        match,
+        pm,
+        me,
+        clubs,
+        title:
+          uf.kind === 'euro'
+            ? `Coupe d'Europe · ${EURO_ROUND_NAMES[game.euro.round]}`
+            : uf.kind === 'cup'
+              ? `Coupe · ${CUP_ROUND_NAMES[game.cup.round]}`
+              : `Journée ${game.round + 1}`,
+        derby,
+        knockout: uf.kind !== 'league',
+        final: false,
+        tunnelInfo: (
+          <>
+            <p className="tunnel-crowd">
+              <strong>{crowd.toLocaleString('fr-FR')}</strong>{' '}
+              {me === 0 ? `spectateurs dans ton stade${derby ? ', à guichets fermés pour le derby' : ''}` : `de tes supporters ont fait le déplacement`}
+            </p>
+            <MatchHype game={game} oppId={opp.id} kind={uf.kind} />
+          </>
+        ),
+        freeLineup: false,
+        doneLabel: 'Voir les autres résultats',
+        onDone: (result) => commitRound(uf, result),
+        backLabel: 'Revenir au club',
+        onBack: () => go('club'),
+      }}
+    />
+  );
 }
 
-function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; pm: PlayerMap; uf: UserFixture }) {
-  const commitRound = useStore((s) => s.commitRound);
+/** Un match de la Coupe des nations, dirigé par le sélectionneur : la sélection joue comme un club le temps du match. */
+export function NationsMatchScreen() {
+  const game = useStore((s) => s.game)!;
   const go = useStore((s) => s.go);
+  const commitNations = useStore((s) => s.commitNations);
+  const [init] = useState(() => createNationsMatch(game, playerMap(game)));
+  if (!init) return <NoMatch label="Revenir au bilan de la saison" onBack={() => go('season')} />;
+  const { match, pm, side, round, opp } = init;
+  const names = side === 0 ? [nationOf(game).name, opp] : [opp, nationOf(game).name];
+  const asClub = (name: string, i: number): Club => ({ id: -10 - i, name, division: -1, tactic: match.teams[i].tactic, lineup: [], ...nationKit(name) });
+  const clubs = [asClub(names[0], 0), asClub(names[1], 1)] as const;
+  return (
+    <LiveMatch
+      setup={{
+        match,
+        pm,
+        me: side,
+        clubs,
+        title: `Coupe des nations · ${NATION_ROUND_NAME[round]}`,
+        derby: false,
+        knockout: true,
+        final: round === NATION_ROUNDS.length - 1,
+        tunnelInfo: (
+          <>
+            <p className="tunnel-crowd">
+              <strong>{NATION_ROUND_NAME[round]}</strong> de la Coupe des nations
+            </p>
+            <div className="hype">
+              <p className="hype-tags">
+                <span className="tag tag-mid">Élimination directe : prolongation, puis tirs au but</span>
+              </p>
+              <p className="muted small">
+                Avant le coup d'envoi, compose ton onze dans « Tactique et changements » : les échanges avec le banc sont libres.
+              </p>
+            </div>
+          </>
+        ),
+        freeLineup: true,
+        doneLabel: 'Revenir au bilan de la saison',
+        onDone: commitNations,
+        backLabel: 'Revenir au bilan de la saison',
+        onBack: () => go('season'),
+      }}
+    />
+  );
+}
+
+function LiveMatch({ setup }: { setup: MatchSetup }) {
+  const { match: m, pm, me, clubs } = setup;
   const sound = useStore((s) => s.sound);
   const toggleSound = useStore((s) => s.toggleSound);
-  const me = uf.side;
   const them: 0 | 1 = me === 0 ? 1 : 0;
 
   const [, setTick] = useState(0);
@@ -62,6 +237,9 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
   /** Nombre d'événements déjà montrés au joueur : le score ne change qu'une fois l'action jouée. */
   const [revealed, setRevealed] = useState(0);
   const [scene, setScene] = useState<Scene | null>(null);
+  /** Avant le coup d'envoi : la sortie du tunnel, avant de montrer le terrain. */
+  const [tunnelOpen, setTunnel] = useState(m.minute === 0);
+  const tunnel = tunnelOpen && m.minute === 0 && !m.finished;
   const sceneCount = useRef(0);
   const momentRef = useRef<HTMLElement>(null);
   const bump = (): void => setTick((t) => t + 1);
@@ -130,7 +308,6 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
   });
 
   const [home, away] = m.teams;
-  const clubs = [game.clubs[home.clubId], game.clubs[away.clubId]] as const;
   const mine = m.teams[me];
   const theirs = m.teams[them];
   const seen = m.events.slice(0, revealed);
@@ -139,6 +316,10 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
   const shots = (side: 0 | 1, onTarget = false): number =>
     seen.filter((e) => e.side === side && (onTarget ? e.type === 'goal' || e.type === 'save' : isShot(e))).length;
   const shown = seen.filter((e) => e.weight >= 1).reverse();
+  // Les expulsés quittent le terrain 2D dès que leur carton rouge est annoncé.
+  const sentOffSeen = ([0, 1] as const).map((s) => seen.filter((e) => e.type === 'red' && e.side === s && e.playerId !== undefined).map((e) => e.playerId!)) as [number[], number[]];
+  /** Avant le coup d'envoi d'un match de la sélection, on compose encore l'équipe : pas de changement compté. */
+  const composing = setup.freeLineup && m.minute === 0;
   const over = m.finished && caughtUp;
   const halftime = m.minute === 45 && !running && caughtUp;
   const beforeExtra = m.aet && m.minute === FULL_TIME && !running && caughtUp;
@@ -168,14 +349,22 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
           ? 'Lancer la prolongation'
           : 'Reprendre le match';
 
+  const enter = (): void => {
+    sfx.unlock();
+    sfx.cheer();
+    setTunnel(false);
+  };
+
   const toggleRun = (): void => {
     sfx.unlock();
+    setTunnel(false);
     if (!running && (m.minute === 0 || halftime || beforeExtra)) sfx.whistle();
     setPanel(false);
     setRunning(!running);
   };
 
   const skipToEnd = (): void => {
+    setTunnel(false);
     while (!m.finished) stepMinute(m, pm);
     setScene(null);
     setRevealed(m.events.length);
@@ -198,9 +387,10 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
   const swap = (a: number, b: number): void => {
     const ia = mine.on.indexOf(a);
     const ib = mine.on.indexOf(b);
+    const change = composing ? swapBeforeKickoff : substitute;
     if (ia >= 0 && ib >= 0) swapSlots(m, me, ia, ib);
-    else if (ia >= 0) substitute(m, me, a, b, pm);
-    else if (ib >= 0) substitute(m, me, b, a, pm);
+    else if (ia >= 0) change(m, me, a, b, pm);
+    else if (ib >= 0) change(m, me, b, a, pm);
     bump();
   };
 
@@ -215,15 +405,20 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
   // Les notes ne se calculent qu'une fois le match fini.
   const rated = over ? rateMatch(m, pm) : null;
   const outcome = score[me] !== score[them] ? score[me] - score[them] : pens ? pens[me] - pens[them] : 0;
-  const verdict = pens
+  const how = pens ? ' aux tirs au but' : m.aet ? ' en prolongation' : '';
+  const verdict = setup.final
     ? outcome > 0
-      ? 'Qualifié aux tirs au but !'
-      : 'Éliminé aux tirs au but'
-    : outcome > 0
-      ? uf.kind !== 'league' ? (m.aet ? 'Qualifié en prolongation !' : 'Qualifié !') : 'Victoire !'
-      : outcome < 0
-        ? uf.kind !== 'league' ? (m.aet ? 'Éliminé en prolongation' : 'Éliminé') : 'Défaite'
-        : 'Match nul';
+      ? `Vainqueur${how} !`
+      : `Battu en finale${how}`
+    : setup.knockout
+      ? outcome > 0
+        ? `Qualifié${how} !`
+        : `Éliminé${how}`
+      : outcome > 0
+        ? 'Victoire !'
+        : outcome < 0
+          ? 'Défaite'
+          : 'Match nul';
 
   const tacticOpen = panel && !over && !moment;
 
@@ -234,13 +429,8 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
       <div className="col">
       <section className="card score fill" aria-label="Score">
         <p className="kicker center">
-          {clubs[them].id === game.rivalId ? 'Derby · ' : ''}
-          {uf.kind === 'euro'
-            ? `Coupe d'Europe · ${EURO_ROUND_NAMES[game.euro.round]}`
-            : uf.kind === 'cup'
-              ? `Coupe · ${CUP_ROUND_NAMES[game.cup.round]}`
-              : `Journée ${game.round + 1}`}{' '}
-          · <span aria-live="polite">{status}</span>
+          {setup.derby ? 'Derby · ' : ''}
+          {setup.title} · <span aria-live="polite">{status}</span>
         </p>
         <div className="score-row">
           <div className="score-team">
@@ -269,7 +459,8 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
         </div>
 
         {/* Le terrain reste monté pendant la pause tactique : il reprend là où il en était. */}
-        <div className={`stage${goalFlash ? (goalFlash.side === me ? ' stage-good' : ' stage-bad') : ''}`} hidden={tacticOpen}>
+        {tunnel && !tacticOpen && <Tunnel m={m} pm={pm} clubs={clubs} me={me} info={setup.tunnelInfo} onEnter={enter} />}
+        <div className={`stage${goalFlash ? (goalFlash.side === me ? ' stage-good' : ' stage-bad') : ''}`} hidden={tacticOpen || tunnel}>
           <Pitch2D
             m={m}
             pm={pm}
@@ -279,6 +470,7 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
             speed={speed}
             share={m.minute > 0 ? controlShare(m, pm) : 0.5}
             me={me}
+            off={sentOffSeen}
           />
           {goalFlash && (
             <p key={scene!.id} className={`goal-banner ${goalFlash.side === me ? 'goal-good' : 'goal-bad'}`}>
@@ -286,7 +478,7 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
             </p>
           )}
         </div>
-        {!tacticOpen && (
+        {!tacticOpen && !tunnel && (
           <p className="live-line" aria-live="polite">
             {shown[0] ? (
               <>
@@ -313,7 +505,8 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
               </div>
             </div>
             <p className="muted small">
-              Le match est en pause. En face : {theirs.tactic.formation} · {STYLE_LABEL[theirs.tactic.style]}.
+              {composing ? 'Compose ton onze : avant le coup d’envoi, les échanges avec le banc sont libres.' : 'Le match est en pause.'} En face :{' '}
+              {theirs.tactic.formation} · {STYLE_LABEL[theirs.tactic.style]}.
             </p>
             <StyleDuel mine={mine.tactic.style} theirs={theirs.tactic.style} />
             <TacticControls value={mine.tactic} onChange={changeTactic} row />
@@ -327,7 +520,7 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
               pm={pm}
               onSwap={swap}
               energy={mine.energy}
-              benchTitle={`Remplaçants · ${mine.subs} changement${mine.subs > 1 ? 's' : ''} sur ${maxSubs(m)}`}
+              benchTitle={composing ? 'Remplaçants · échanges libres avant le coup d’envoi' : `Remplaçants · ${mine.subs} changement${mine.subs > 1 ? 's' : ''} sur ${maxSubs(m)}`}
               benchLocked={mine.subs >= maxSubs(m)}
               sentOff={mine.sentOff}
               hurt={mine.hurt}
@@ -370,8 +563,8 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
                 ))}
             </ul>
           )}
-          <button type="button" className="btn btn-primary btn-big" onClick={() => commitRound(uf, resultOf(m, pm))}>
-            Voir les autres résultats
+          <button type="button" className="btn btn-primary btn-big" onClick={() => setup.onDone(resultOf(m, pm))}>
+            {setup.doneLabel}
           </button>
         </section>
       ) : moment ? (
@@ -413,8 +606,8 @@ function LiveMatch({ game, match: m, pm, uf }: { game: Game; match: MatchState; 
               Aller au coup de sifflet final
             </button>
             {m.minute === 0 && (
-              <button type="button" className="btn btn-quiet" onClick={() => go('club')}>
-                Revenir au club
+              <button type="button" className="btn btn-quiet" onClick={setup.onBack}>
+                {setup.backLabel}
               </button>
             )}
           </div>

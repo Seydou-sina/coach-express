@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { fmtMoney, seasonPrize } from '../core/economy';
 import { CUP_ROUND_NAMES } from '../core/cup';
 import { form, nextUserMatch, playerMap, seasonOutcome, squadOf, standings, topScorers, validBench, validLineup, type Row } from '../core/game';
@@ -19,6 +19,8 @@ import { DevelopmentPage } from './progression';
 import { OrdersPage } from './orders';
 import { StatsPage } from './stats';
 import { NationsCard } from './coach';
+import { delegated } from '../core/assistant';
+import { assistantBrief, DelegateToggle } from './assistant';
 import { expiring } from '../core/contracts';
 import { WINTER_ROUND } from '../core/hooks';
 import { OfferCard, Potential } from './manage';
@@ -323,7 +325,7 @@ function StartingEleven({ game, clubId, title, toLineup, compact }: { game: Game
   const slots = slotsOf(club.tactic.formation);
   const level = Math.round(on.reduce((s, id, i) => s + (pm.get(id) ? levelAt(pm.get(id)!, slots[i]) : 0), 0) / Math.max(1, on.length));
   return (
-    <section className={compact ? "card eleven eleven-compact" : "card eleven"} aria-label={title}>
+    <section className={compact ? "card eleven eleven-compact" : "card eleven"} aria-label={title} style={{ "--club-1": club.colors[0], "--club-2": club.colors[1] } as CSSProperties}>
       <div className="card-head">
         <h2>{title}</h2>
         {toLineup && (
@@ -422,6 +424,12 @@ export function ClubScreen() {
               </div>
             </dl>
             <StyleDuel mine={me.tactic.style} theirs={opp.tactic.style} />
+            {assistantBrief(game) && (
+              <p className="muted small">
+                Ton adjoint a préparé ce match : {assistantBrief(game)}
+                {delegated(game, 'lineup') ? ', et il a composé l’équipe' : ''}.
+              </p>
+            )}
             <div className="actions">
               <button type="button" className="btn btn-primary btn-big" onClick={() => go('match')}>
                 Jouer le match
@@ -555,8 +563,9 @@ function LineupPage() {
       <div className="col">
       <section className="card">
         <h2>Tactique</h2>
-        <TacticControls value={club.tactic} onChange={setTactic} />
+        <TacticControls value={club.tactic} onChange={setTactic} assistant={delegated(game, 'tactic')} />
         {opp && <StyleDuel mine={club.tactic.style} theirs={opp.tactic.style} />}
+        <DelegateToggle game={game} task="tactic" label="Laisser l'adjoint régler la tactique avant chaque match" />
         <p className="muted small">
           Pressing, défense, largeur, jeu de passes, capitaine et tireur : onglet <strong>Consignes</strong>.
         </p>
@@ -572,10 +581,13 @@ function LineupPage() {
       <section className="card">
         <div className="card-head">
           <h2>Composition</h2>
-          <button type="button" className="btn btn-small" onClick={() => setMatchSquad([], [])}>
-            Meilleur onze et meilleur banc
-          </button>
+          {!delegated(game, 'lineup') && (
+            <button type="button" className="btn btn-small" onClick={() => setMatchSquad([], [])}>
+              Meilleur onze et meilleur banc
+            </button>
+          )}
         </div>
+        <DelegateToggle game={game} task="lineup" label="Laisser l'adjoint composer l'équipe avant chaque match" />
         <LineupBoard
           formation={club.tactic.formation}
           on={on}
@@ -584,6 +596,7 @@ function LineupPage() {
           pm={pm}
           onSwap={swap}
           benchTitle={`Remplaçants (${bench.length} sur ${BENCH_SIZE})`}
+          readOnly={delegated(game, 'lineup')}
         />
       </section>
       </div>

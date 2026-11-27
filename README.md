@@ -4,6 +4,10 @@ Jeu de manager de football, solo, dans le navigateur. Les 5 étapes du plan sont
 
 ## Commandes
 
+Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première fois, il installe ce dont le jeu a besoin
+(`npm install`), puis propose : jouer (`npm run dev`, le navigateur s'ouvre tout seul), installer l'application
+(`npm run build` puis `npm run preview`), ou lancer les tests.
+
 | Commande | Effet |
 |---|---|
 | `npm run dev` | Lance le jeu sur http://localhost:5173 |
@@ -34,7 +38,7 @@ menu Partager › « Sur l'écran d'accueil » sur iPhone. Gestion › Sauvegard
 Une fois installé, il se lance et se joue sans connexion (`public/sw.js`). Sur iPhone, l'application installée a sa
 propre sauvegarde : exporter la partie dans le navigateur, puis la reprendre dans l'application.
 
-Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent en haut de l'écran.
+Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont dans une barre fixe en bas de l'écran.
 
 ## Organisation
 
@@ -82,6 +86,18 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   connexion). Sur ordinateur, chaque colonne descend jusqu'en bas de l'écran : ton onze sur un terrain (écran Club),
   le onze probable de l'adversaire (Composition), les notes des joueurs à vendre (Marché), la forme des 5 derniers
   matchs (Classement), le classement à côté du calendrier, le parcours du club saison après saison (Palmarès).
+- Tes couleurs partout : onglet actif, boutons principaux, liseré de l'en-tête et col des maillots sur le terrain
+  prennent les couleurs choisies dans Gestion › Identité (éclaircies si besoin pour rester lisibles).
+- Sur téléphone, les 7 onglets sont dans une barre fixe en bas de l'écran, avec un pictogramme chacun.
+- Avant-match : la sortie du tunnel, les deux onze face à face (numéro, poste, niveau), l'affluence et l'enjeu ;
+  « Entrer sur le terrain » laisse place au coup d'envoi. Places du stade selon son niveau (2 500 à 30 000).
+- Stade : la foule remplit les tribunes selon l'humeur des supporters, sous les projecteurs ; places et affluence.
+  Entraînement : le terrain des ateliers (Attaque, Défense, Physique, Mental, Collectif). Centre médical : les
+  disponibles poste par poste. Scout : la carte des voyages (un clic choisit le pays).
+- Composition : à la souris, on glisse un joueur sur un autre pour les échanger (au doigt, on touche l'un puis
+  l'autre) ; un joueur hors de son poste est entouré de rouge.
+- Petites animations (coupées si le système demande de réduire les animations) : la caisse défile jusqu'au nouveau
+  montant, une étoile s'allume pour chaque joueur qui progresse, le dernier trophée descend dans la vitrine.
 - Guide des premiers pas : une bulle de conseil explique chaque écran la première fois qu'on y vient (19 conseils ;
   ceux des bases seulement pendant la première saison). On peut les masquer ou les revoir dans Gestion › Sauvegarde.
 - Boîte de réception (bouton Messages de l'en-tête, avec le nombre de messages non lus) : chaque message du club
@@ -110,6 +126,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   Classements › Buteurs et notes. Une excellente saison fait monter la demande de salaire, une saison ratée la baisse.
 - Match minute par minute avec commentaires, pause à la mi-temps, vitesses ×1, ×2 et ×4.
 - Terrain 2D vu du dessus : les occasions sont jouées à l'écran, le score ne change qu'une fois l'action finie.
+  Un joueur expulsé quitte la pelouse avec son carton rouge : son équipe n'a plus que 10 joueurs à l'écran (9 de champ).
 - Jusqu'à 3 décisions par match, tirées d'un éventail de 10 situations : causerie, coup franc, consigne de fin de match,
   match en main, adversaire qui change de plan, dernier corner, penalty (choix du tireur), blessure, joueur sur les nerfs,
   expulsion adverse.
@@ -219,7 +236,9 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   descentes, licenciements). Elle attire les grands clubs et fait baisser les demandes de salaire (à partir de 70). À 60,
   deux fédérations proposent leur sélection : la France et un autre pays, qui change chaque saison (une fois
   sélectionneur, une autre fédération peut te débaucher, une saison sur trois). Chaque fin de saison, la Coupe des nations
-  (8 sélections, élimination directe, adversaires tirés parmi une trentaine de pays), jouée avec la tactique du club. Le sélectionneur choisit ses 18 joueurs (au moins 2 gardiens) parmi les
+  (8 sélections, élimination directe, adversaires tirés parmi une trentaine de pays), jouée avec la tactique du club : tu diriges
+  chaque match depuis le banc (quart, demie, finale ; avant le coup d'envoi, le onze se compose librement), ou tu laisses simuler
+  tout ou partie de la compétition. Le sélectionneur choisit ses 18 joueurs (au moins 2 gardiens) parmi les
   meilleurs de chaque poste, ou garde la sélection proposée par la fédération (niveau, forme de la saison, un peu de hasard, et
   des postes selon ta formation : elle change d'une saison à l'autre) ; un joueur choisi blessé est remplacé à son poste. Les adversaires se calent sur les meilleurs joueurs du pays,
   et les joueurs du club sélectionnés reviennent avec le moral en hausse.
@@ -235,6 +254,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets restent
   au but, ou remobiliser les jambes), puis les tirs au but. Environ la moitié des prolongations se décide avant.
 - 4 postes de staff à 3 niveaux : adjoint (contrôle du jeu), recruteur (potentiel exact, prix en baisse), kiné (fatigue,
   blessures) et scout.
+- Déléguer à l'adjoint (Gestion › Entraînement, ou la case à cocher dans Équipe) : la tactique match après match (le style
+  qui contre l'adversaire, l'état d'esprit selon le rapport de force, les consignes conseillées ; la formation reste la
+  tienne), la composition (meilleur onze et meilleur banc disponibles) et les changements pendant le match (joueurs épuisés).
+  Il faut un adjoint ; chaque tâche se reprend en décochant.
 - Le scout (Marché › Scout) part en mission dans 13 pays : tu choisis le pays, le poste et l'âge (pépites, espoirs,
   confirmés). Il revient au bout de 2 à 4 journées avec 2 à 4 joueurs : des pépites à signer contre une prime, des
   joueurs à acheter. Plus il connaît le pays, meilleurs et moins chers sont les joueurs, et plus son avis sur leur

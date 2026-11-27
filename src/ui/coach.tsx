@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  autoNationalSquad, coachOf, lineupLevel, NATION_ROUNDS, NATIONAL_REP, NATIONAL_SIZE, nationalOffers, nationalPool, nationalSquad, nationalTeamName, nationOf,
-  ofNation, picksRefusal, reputation, reputationWord, theNation, type Nation,
+  autoNationalSquad, coachOf, lineupLevel, NATION_ROUND_ONE, NATION_ROUNDS, NATIONAL_REP, NATIONAL_SIZE, nationalOffers, nationalPool, nationalSquad,
+  nationalTeamName, nationOf, nationsFixture, nationsRunning, ofNation, picksRefusal, reputation, reputationWord, theNation, type Nation,
 } from '../core/coach';
 import { ovr, POS_LABEL, slotsOf } from '../core/ratings';
-import type { Game, Player, Pos } from '../core/types';
+import type { Game, NationsGame, Player, Pos } from '../core/types';
 import { useStore } from '../store';
 
 export function CareerCard({ game }: { game: Game }) {
@@ -44,6 +44,7 @@ export function CareerCard({ game }: { game: Game }) {
 export function NationsCard({ game }: { game: Game }) {
   const accept = useStore((s) => s.acceptNational);
   const play = useStore((s) => s.playNations);
+  const go = useStore((s) => s.go);
   const openSheet = useStore((s) => s.openSheet);
   const [picking, setPicking] = useState(false);
   const nat = game.national;
@@ -66,6 +67,10 @@ export function NationsCard({ game }: { game: Game }) {
   const squad = nationalSquad(game);
   const last = nat.last?.season === game.season ? nat.last : null;
   const formation = game.clubs[game.userClubId].tactic.formation;
+  // Le prochain match à jouer, et les tours déjà passés si la compétition est commencée.
+  const next = nationsFixture(game);
+  const played = nationsRunning(game) ? nat.run!.games : [];
+  const nextRound = next ? NATION_ROUND_ONE[next.round] : '';
   return (
     <section className="card euro">
       <h2>Coupe des nations · {nation.name}</h2>
@@ -77,13 +82,33 @@ export function NationsCard({ game }: { game: Game }) {
           <NationOffers offers={offers} accept={accept} verb="Changer pour" />
         </div>
       )}
-      {!last ? (
+      {!last && played.length > 0 && next ? (
+        <>
+          <p className="hype-line">
+            {capitalize(theNation(nation))} est en {NATION_ROUNDS[next.round].toLowerCase()} : {nextRound} se joue contre <strong>{next.opp}</strong>.
+          </p>
+          <NationsResults nation={nation} games={played} />
+          <div className="actions">
+            <button type="button" className="btn btn-primary" onClick={() => go('nations')}>
+              Jouer {nextRound}
+            </button>
+            <button type="button" className="btn" onClick={play}>
+              Simuler la suite
+            </button>
+          </div>
+        </>
+      ) : !last ? (
         <>
           <p className="muted small">
             {nat.picks ? 'Ta sélection' : 'La sélection proposée par la fédération (selon le niveau, la forme de la saison et ta formation)'} : onze de
             départ de niveau <strong>{lineupLevel(squad, formation)}</strong> en {formation}. Elle joue avec la tactique de ton club, à
-            élimination directe : quarts, demies, finale.
+            élimination directe : quarts, demies, finale. Tu diriges chaque match depuis le banc, ou tu laisses simuler.
           </p>
+          {next && (
+            <p className="small">
+              Tirage au sort : {nextRound} contre <strong>{next.opp}</strong>.
+            </p>
+          )}
           <p className="small selection">
             {squad.slice(0, 11).map((p, i) => (
               <span key={p.id}>
@@ -103,8 +128,11 @@ export function NationsCard({ game }: { game: Game }) {
             <button type="button" className="btn" onClick={() => setPicking(true)}>
               Choisir ma sélection
             </button>
-            <button type="button" className="btn btn-primary" onClick={play}>
-              Jouer la Coupe des nations
+            <button type="button" className="btn btn-primary" onClick={() => go('nations')}>
+              Jouer {nextRound || 'la Coupe des nations'}
+            </button>
+            <button type="button" className="btn btn-quiet" onClick={play}>
+              Simuler toute la Coupe
             </button>
           </div>
           {picking && <SelectionDialog game={game} onClose={() => setPicking(false)} />}
@@ -116,24 +144,31 @@ export function NationsCard({ game }: { game: Game }) {
               ? `${capitalize(theNation(nation))} remporte la Coupe des nations !`
               : `${capitalize(theNation(nation))} s'arrête en ${NATION_ROUNDS[last.games.length - 1].toLowerCase()}.`}
           </p>
-          <ul className="results">
-            {last.games.map((m, i) => (
-              <li key={i} className={m.hg > m.ag || (m.pens && m.pens[0] > m.pens[1]) ? 'is-me' : ''}>
-                <span className="res-home">
-                  {NATION_ROUNDS[i]} · {nation.name}
-                </span>
-                <span className="res-score">
-                  {m.hg} – {m.ag}
-                  {m.aet ? ' a.p.' : ''}
-                  {m.pens ? ` (t.a.b. ${m.pens[0]}-${m.pens[1]})` : ''}
-                </span>
-                <span className="res-away">{m.opp}</span>
-              </li>
-            ))}
-          </ul>
+          <NationsResults nation={nation} games={last.games} />
         </>
       )}
     </section>
+  );
+}
+
+/** Les matchs de la sélection dans la Coupe des nations de la saison, tour après tour. */
+function NationsResults({ nation, games }: { nation: Nation; games: NationsGame[] }) {
+  return (
+    <ul className="results">
+      {games.map((m, i) => (
+        <li key={i} className={m.hg > m.ag || (m.pens && m.pens[0] > m.pens[1]) ? 'is-me' : ''}>
+          <span className="res-home">
+            {NATION_ROUNDS[i]} · {nation.name}
+          </span>
+          <span className="res-score">
+            {m.hg} – {m.ag}
+            {m.aet ? ' a.p.' : ''}
+            {m.pens ? ` (t.a.b. ${m.pens[0]}-${m.pens[1]})` : ''}
+          </span>
+          <span className="res-away">{m.opp}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

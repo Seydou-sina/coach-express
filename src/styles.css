@@ -886,6 +886,16 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 .orders-compact .seg-btn { min-height: 26px; padding: 2px 9px; font-size: 0.82rem; }
 .check { display: flex; gap: 8px; align-items: center; font-weight: 600; cursor: pointer; }
 .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+/* Les tâches confiées à l'adjoint */
+.check.delegate { margin: 8px 0 4px; font-size: 0.9rem; }
+.delegate-hint { margin: 8px 0 4px; }
+.delegate-list { display: grid; gap: 10px; margin: 6px 0; padding: 0; list-style: none; }
+.delegate-list li { padding: 8px 10px; border-radius: 8px; background: var(--panel-2); }
+.delegate-list p { margin: 4px 0 0 26px; }
+.seg:disabled .seg-btn { cursor: not-allowed; }
+.seg:disabled .seg-btn:not(.is-on) { opacity: 0.45; }
+.seg:disabled .seg-btn:not(.is-on):hover { border-color: var(--line); }
+.board.is-readonly .chip { cursor: default; }
 .field { display: grid; gap: 4px; margin: 6px 0 2px; font-weight: 600; }
 .field select { font: inherit; font-weight: 400; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 36px; }
 .opp-line { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; flex-wrap: wrap; }
@@ -932,7 +942,7 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 .loan-form { display: grid; grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr); gap: 8px; }
 .loan-form .field { margin: 2px 0; }
 @media (min-width: 1100px) and (min-height: 560px) {
-  .screen-stade .stadium { max-height: calc(100dvh - 430px); }
+  .screen-stade .stadium { max-height: calc(100dvh - 330px); max-width: none; }
 }
 
 /* Transferts : état du mercato, achats en plusieurs fois et prêts */
@@ -1219,13 +1229,13 @@ h2 { font-size: 1.2rem; font-weight: 700; text-transform: uppercase; letter-spac
 }
 @media (min-width: 1100px) and (min-height: 560px) {
   /* Le bas d'une carte étirée : la surface de réparation et les six mètres, tracés à la craie, à peine visibles. */
-  .col > .card:last-child:not(.fill):not(.eleven) { position: relative; }
-  .col > .card:last-child:not(.fill):not(.eleven)::before,
-  .col > .card:last-child:not(.fill):not(.eleven)::after {
+  .col > .card:last-child:not(.fill):not(.eleven):not(.training-card):not(.scout-map-card) { position: relative; }
+  .col > .card:last-child:not(.fill):not(.eleven):not(.training-card):not(.scout-map-card)::before,
+  .col > .card:last-child:not(.fill):not(.eleven):not(.training-card):not(.scout-map-card)::after {
     content: ''; position: absolute; bottom: 0; pointer-events: none; border: 2px solid rgba(255, 255, 255, 0.06); border-bottom: 0;
   }
-  .col > .card:last-child:not(.fill):not(.eleven)::before { left: 26%; right: 26%; height: min(96px, 24%); }
-  .col > .card:last-child:not(.fill):not(.eleven)::after { left: 40%; right: 40%; height: min(36px, 9%); }
+  .col > .card:last-child:not(.fill):not(.eleven):not(.training-card):not(.scout-map-card)::before { left: 26%; right: 26%; height: min(96px, 24%); }
+  .col > .card:last-child:not(.fill):not(.eleven):not(.training-card):not(.scout-map-card)::after { left: 40%; right: 40%; height: min(36px, 9%); }
 }
 
 /* Palmarès : le parcours du club, saison après saison. */
@@ -1242,3 +1252,195 @@ h2 { font-size: 1.2rem; font-weight: 700; text-transform: uppercase; letter-spac
   .pitch-view { min-height: 210px; padding: 8px 6px; gap: 4px; }
   .chip-view { min-height: 38px; }
 }
+
+/* ======================================================================
+   Les couleurs du club : onglets, boutons principaux, liseré de l'en-tête et maillots.
+   Les variables sont posées par l'application (clubTheme) ; sans club, on garde le vert du jeu.
+   ====================================================================== */
+:root { --club: var(--accent); --club-ink: var(--accent-ink); --club-glow: rgba(61, 220, 132, 0.5); --club-1: #3ddc84; --club-2: #ffffff; }
+.top {
+  background:
+    linear-gradient(90deg, var(--club-1) 0 50%, var(--club-2) 50% 100%) bottom / 100% 3px no-repeat,
+    linear-gradient(180deg, #0b1812, #050c08);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+.nav-btn.is-on { border-bottom-color: var(--club); text-shadow: 0 0 12px var(--club-glow); }
+.btn-primary { background: var(--club); color: var(--club-ink); border-color: var(--club); }
+.btn-primary:hover { background: var(--club); filter: brightness(1.12); }
+.subtab.is-on, .seg-btn.is-on { background: var(--club); color: var(--club-ink); border-color: var(--club); }
+.subtab.is-on .nav-dot { background: var(--club-ink); }
+.kicker { color: var(--club); }
+.table tr.is-me td { background: color-mix(in srgb, var(--club) 16%, #10201a); }
+.table tr.is-me .club-name { color: #fff; }
+/* Les maillots : un col aux deux couleurs du club en haut de chaque joueur sur le terrain. */
+.pitch .chip {
+  background:
+    linear-gradient(90deg, var(--club-1) 0 50%, var(--club-2) 50% 100%) top / 100% 5px no-repeat,
+    #07120ddd;
+}
+.pitch .chip.is-sel { background: var(--warn); }
+
+/* Onglets : un pictogramme, visible seulement dans la barre du bas sur téléphone. */
+.nav-icon { display: none; }
+@media (max-width: 700px) {
+  /* Téléphone : les 7 onglets dans une barre fixe en bas de l'écran, à portée du pouce. */
+  .nav {
+    position: fixed; left: 0; right: 0; top: auto; bottom: 0; z-index: 20; margin: 0; padding: 4px 2px calc(4px + env(safe-area-inset-bottom));
+    display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; overflow: visible;
+    background:
+      linear-gradient(90deg, var(--club-1) 0 50%, var(--club-2) 50% 100%) top / 100% 2px no-repeat,
+      #050c08f2;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
+  }
+  .nav-btn {
+    position: relative; display: grid; justify-items: center; align-content: center; gap: 1px; padding: 6px 0 4px; min-height: 52px; min-width: 0;
+    border-bottom: 0; font-size: 0.66rem; letter-spacing: 0.01em; text-transform: uppercase;
+  }
+  .nav-icon { display: block; }
+  .nav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav-btn.is-on { color: var(--club); text-shadow: none; }
+  .nav-btn.is-on::before { content: ''; position: absolute; top: -4px; left: 22%; right: 22%; height: 3px; border-radius: 0 0 3px 3px; background: var(--club); }
+  .nav-btn .nav-dot { position: absolute; top: 6px; right: calc(50% - 16px); margin: 0; }
+  /* La page laisse la place de la barre. */
+  .shell { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .coach-tip { bottom: calc(72px + env(safe-area-inset-bottom)); }
+}
+.nav-short { display: none; }
+@media (max-width: 700px) {
+  .nav-label, .nav-short { font-size: 0.6rem; letter-spacing: 0; }
+  .nav-btn:has(.nav-short) .nav-label { display: none; }
+  .nav-short { display: block; }
+}
+
+/* Avant-match : la sortie du tunnel, les deux onze face à face. */
+.tunnel { display: grid; gap: 12px; margin-top: 12px; padding: 14px; border-radius: 12px; border: 1px solid var(--line);
+  background: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(255, 248, 220, 0.08), transparent 70%), linear-gradient(180deg, #0a1610, #050c08); }
+.tunnel-teams { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.tunnel-team { display: grid; gap: 8px; align-content: start; padding: 10px; border-radius: 10px; background: #0e1c16;
+  border-top: 4px solid var(--club-1); box-shadow: inset 0 -3px 0 var(--club-2); }
+.tunnel-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tunnel-head > div { display: grid; min-width: 0; }
+.tunnel-head strong { font-family: var(--display); font-size: 1.2rem; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tunnel-list { display: grid; gap: 2px; }
+.tunnel-list li { display: grid; grid-template-columns: 1.8em auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 3px 4px; border-bottom: 1px solid #1f3029; }
+.tunnel-num { font-family: var(--display); font-weight: 800; color: var(--muted); text-align: right; }
+.tunnel-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tunnel-lvl { font-family: var(--display); font-weight: 800; font-size: 1.05rem; }
+.tunnel-team.is-mine .tunnel-lvl { color: var(--club); }
+.tunnel-info { display: grid; gap: 6px; text-align: center; justify-items: center; }
+.tunnel-crowd strong { font-family: var(--display); font-size: 1.5rem; font-weight: 800; color: var(--warn); }
+.tunnel-info .hype-tags { justify-content: center; }
+.tunnel-go { justify-self: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .tunnel-team { animation: tunnel-in 420ms ease-out both; }
+  .tunnel-team + .tunnel-team { animation-delay: 120ms; }
+}
+@keyframes tunnel-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (max-width: 560px) {
+  .tunnel { padding: 10px; }
+  .tunnel-teams { gap: 6px; }
+  .tunnel-team { padding: 6px; }
+  .tunnel-list li { grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px; font-size: 0.8rem; }
+  .tunnel-num { display: none; }
+  .tunnel-list .pos-tag { width: 18px; height: 18px; font-size: 0.66rem; }
+}
+@media (min-width: 1100px) and (min-height: 560px) {
+  .screen-match .tunnel { flex: 1 1 auto; align-content: space-between; overflow: auto; min-height: 0; }
+}
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Stade : les chiffres sous la vue du dessus. */
+.stadium-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 28px; margin: 0 0 6px; text-align: center; }
+.stadium-facts dt { color: var(--muted); font-size: 0.8rem; }
+.stadium-facts dd { margin: 0; font-family: var(--display); font-size: 1.35rem; font-weight: 800; color: var(--warn); }
+
+/* Entraînement : les ateliers posés sur un terrain. */
+.training-card { display: flex; flex-direction: column; }
+.training {
+  flex: 1 1 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px; border-radius: 8px;
+  border: 2px solid var(--chalk); min-height: 220px;
+  background: repeating-linear-gradient(90deg, #23864c 0 10%, #1d7542 10% 20%);
+}
+.workshop { background: #07120dcc; border-radius: 8px; padding: 6px 8px; display: grid; align-content: start; gap: 4px; border-top: 3px solid var(--muted); }
+.workshop-att { border-top-color: #ff9b9b; }
+.workshop-def { border-top-color: #7cc4ff; }
+.workshop-phy { border-top-color: #ffc857; }
+.workshop-men { border-top-color: #c4a5ff; }
+.workshop-collectif { grid-column: 1 / -1; border-top-color: var(--club); }
+.workshop h3 { font-family: var(--display); font-size: 1rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.workshop ul { display: flex; flex-wrap: wrap; gap: 4px; }
+.trainee { font: inherit; font-size: 0.8rem; color: var(--text); background: #0b1712; border: 1px solid var(--pos, var(--line)); border-radius: 999px; padding: 1px 8px; cursor: pointer; }
+.trainee:hover { background: #12241c; }
+
+/* Centre médical : le tableau des disponibilités. */
+.avail { display: grid; gap: 8px; }
+.avail-head { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.avail-head strong { margin-left: auto; font-family: var(--display); font-size: 1.1rem; }
+.avail-players { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.avail-chip { font: inherit; font-size: 0.8rem; color: var(--text); background: #12301f; border: 1px solid #2f6b4a; border-radius: 999px; padding: 1px 8px; cursor: pointer; }
+.avail-chip.is-out { background: #3a1d1d; border-color: var(--bad); color: #ffb3b3; text-decoration: line-through; }
+
+/* Scout : la carte des voyages. */
+.scout-map-card { display: flex; flex-direction: column; }
+.scout-map { display: block; width: 100%; height: auto; flex: none; border-radius: 8px; background: radial-gradient(ellipse at 40% 40%, #0f2a3a, #07131c); }
+.map-grid { stroke: rgba(255, 255, 255, 0.05); stroke-width: 1; }
+.map-equator { stroke: rgba(255, 255, 255, 0.12); stroke-width: 1; stroke-dasharray: 3 4; }
+.map-trip { fill: none; stroke: var(--warn); stroke-width: 1.6; stroke-dasharray: 4 4; }
+.map-home circle { fill: var(--club); stroke: #fff; stroke-width: 1; }
+.map-home text, .map-pt text { fill: var(--text); font: 700 12px var(--display); letter-spacing: 0.03em; pointer-events: none; }
+.map-hit { fill: transparent; }
+.map-pt { cursor: pointer; outline: none; }
+.map-dot { fill: #7cc4ff; stroke: #07131c; stroke-width: 1; }
+.map-pt:hover .map-dot, .map-pt:focus-visible .map-dot { fill: #fff; }
+.map-pt:focus-visible .map-hit { stroke: var(--warn); stroke-width: 1.5; }
+.map-pt.is-away .map-dot { fill: var(--warn); }
+.map-pt.is-on .map-dot { fill: var(--club); stroke: #fff; stroke-width: 1.5; }
+@media (min-width: 1100px) and (min-height: 560px) {
+  /* Le tableau des disponibilités occupe sa colonne : une ligne de terrain par poste. */
+  .screen-med .col:last-child > .card { display: flex; flex-direction: column; }
+  .screen-med .avail { flex: 1 1 auto; align-content: space-around; }
+  .screen-med .avail li { padding: 8px 0; border-bottom: 1px solid #1f3029; }
+}
+.map-home-label { fill: var(--club) !important; }
+.map-pt.is-on text { fill: var(--club); }
+
+/* Composition : le joueur qu'on glisse suit la souris ; celui qu'il remplacera s'allume. */
+.chip { cursor: grab; }
+.chip:disabled { cursor: not-allowed; }
+.chip.is-drag { position: relative; z-index: 5; cursor: grabbing; pointer-events: none; opacity: 0.92; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.6); transition: none; }
+.chip.is-target { outline: 3px solid var(--warn); outline-offset: 2px; transform: scale(1.06); }
+/* Hors de son poste : bordure en tirets et mention en rouge, pour que ça se voie d'un coup d'œil. */
+.chip.is-off { border-style: dashed; box-shadow: 0 0 0 2px rgba(255, 123, 123, 0.55), 0 4px 10px rgba(0, 0, 0, 0.35); }
+.chip.is-off .chip-meta { color: var(--bad); opacity: 1; font-weight: 700; }
+
+/* ---------- Petites animations de récompense (aucune si le système demande de réduire les animations) ---------- */
+.count { display: inline-block; font-variant-numeric: tabular-nums; }
+.gain-star { color: var(--warn); display: inline-block; }
+@media (prefers-reduced-motion: no-preference) {
+  /* La caisse : verte quand elle monte, rouge quand elle descend, le temps du décompte. */
+  .count-up { color: var(--good); text-shadow: 0 0 14px rgba(61, 220, 132, 0.6); }
+  .count-down { color: var(--bad); text-shadow: 0 0 14px rgba(255, 123, 123, 0.5); }
+  /* Les progrès : une étoile s'allume pour chaque joueur, l'une après l'autre. */
+  .gains li { animation: gain-in 360ms ease-out both; }
+  .gains li .gain-star { animation: star-on 700ms ease-out both; }
+  .gains li:nth-child(2), .gains li:nth-child(2) .gain-star { animation-delay: 90ms; }
+  .gains li:nth-child(3), .gains li:nth-child(3) .gain-star { animation-delay: 180ms; }
+  .gains li:nth-child(4), .gains li:nth-child(4) .gain-star { animation-delay: 270ms; }
+  .gains li:nth-child(5), .gains li:nth-child(5) .gain-star { animation-delay: 360ms; }
+  .gains li:nth-child(6), .gains li:nth-child(6) .gain-star { animation-delay: 450ms; }
+  .gains li:nth-child(n + 7), .gains li:nth-child(n + 7) .gain-star { animation-delay: 540ms; }
+  /* La vitrine : le dernier trophée descend du plafond et brille. */
+  .cup.is-new { animation: trophy-drop 900ms cubic-bezier(0.25, 1.4, 0.45, 1) both, trophy-shine 1.6s 0.9s ease-out; }
+}
+@keyframes gain-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes star-on {
+  0% { transform: scale(0) rotate(-90deg); text-shadow: none; }
+  60% { transform: scale(1.6) rotate(10deg); text-shadow: 0 0 12px var(--warn); }
+  100% { transform: scale(1) rotate(0); text-shadow: 0 0 6px rgba(255, 200, 87, 0.6); }
+}
+@keyframes trophy-drop { from { opacity: 0; transform: translateY(-120px) scale(0.85); } to { opacity: 1; transform: none; } }
+@keyframes trophy-shine { 0% { box-shadow: 0 0 0 0 rgba(255, 200, 87, 0.8); } 100% { box-shadow: 0 0 0 14px rgba(255, 200, 87, 0); } }
+/* Les listes déroulantes à options longues (capitaine, clause, durée d'emprunt) tiennent dans leur colonne sur téléphone. */
+.field { min-width: 0; }
+.field select { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }

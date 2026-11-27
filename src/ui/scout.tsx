@@ -17,6 +17,82 @@ const POS_CHOICES: (Pos | null)[] = [null, 'G', 'D', 'M', 'A'];
 const BANDS: ScoutBand[] = ['pepites', 'espoirs', 'confirmes'];
 const days = (n: number): string => `${n} journée${n > 1 ? 's' : ''}`;
 
+/**
+ * Une carte schématique : chaque pays à peu près à sa place (l'Europe au centre, l'Afrique dessous, l'Amérique du Sud à
+ * gauche, le Japon à droite), mais assez espacé pour que tous les noms se lisent.
+ */
+const PLACES: Record<string, [number, number]> = {
+  en: [140, 40], nl: [215, 30], be: [205, 72], de: [290, 55], fr: [150, 108], pt: [55, 132], es: [100, 165], it: [262, 125],
+  tr: [372, 118], sn: [160, 205], ml: [232, 212], br: [40, 196], ar: [95, 238], jp: [425, 88],
+};
+const MAP = { w: 460, h: 262 };
+
+/**
+ * La carte des voyages du scout : un point par pays (plus il est gros, mieux le scout le connaît), le trajet des missions
+ * en cours depuis la France, et le pays choisi entouré. Un clic sur un point choisit le pays de la prochaine mission.
+ */
+function ScoutMap({ game, country, onPick }: { game: Game; country: string; onPick: (id: string) => void }) {
+  const [hx, hy] = PLACES.fr;
+  const away = new Set(game.scouting.missions.map((m) => m.country));
+  return (
+    <section className="card scout-map-card">
+      <h2>Carte des voyages</h2>
+      <svg className="scout-map" viewBox={`0 0 ${MAP.w} ${MAP.h}`} role="group" aria-label="Carte des pays du scout">
+        {/* Le quadrillage des méridiens et des parallèles. */}
+        {Array.from({ length: 10 }, (_, k) => (
+          <line key={`v${k}`} x1={(k * MAP.w) / 9} y1="0" x2={(k * MAP.w) / 9} y2={MAP.h} className="map-grid" />
+        ))}
+        {Array.from({ length: 6 }, (_, k) => (
+          <line key={`h${k}`} x1="0" y1={(k * MAP.h) / 5} x2={MAP.w} y2={(k * MAP.h) / 5} className="map-grid" />
+        ))}
+        {/* Les missions en cours : un trajet en pointillé depuis la France. */}
+        {[...away].map((id) => {
+          const [x, y] = PLACES[id] ?? PLACES.fr;
+          const mx = (hx + x) / 2;
+          const my = Math.min(hy, y) - Math.abs(x - hx) * 0.25 - 10;
+          return <path key={id} d={`M${hx},${hy} Q${mx},${my} ${x},${y}`} className="map-trip" />;
+        })}
+        <g className="map-home">
+          <circle cx={hx} cy={hy} r="5" />
+          <text x={hx} y={hy - 9} textAnchor="middle" className="map-home-label">
+            Ton club
+          </text>
+        </g>
+        {COUNTRIES.map((c) => {
+          const [x, y] = PLACES[c.id] ?? PLACES.fr;
+          const k = knowledgeOf(game, c.id);
+          const on = c.id === country;
+          return (
+            <g
+              key={c.id}
+              className={`map-pt${on ? ' is-on' : ''}${away.has(c.id) ? ' is-away' : ''}`}
+              role="button"
+              tabIndex={0}
+              aria-pressed={on}
+              aria-label={`${c.name}, connu à ${k} %`}
+              onClick={() => onPick(c.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onPick(c.id);
+                }
+              }}
+            >
+              <title>{`${c.name} · connu à ${k} %`}</title>
+              <circle cx={x} cy={y} r="11" className="map-hit" />
+              <circle cx={x} cy={y} r={3 + (k / 100) * 5} className="map-dot" />
+              <text x={x} y={y + 18} textAnchor="middle">
+                {c.name}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <p className="muted small">Plus le point est gros, mieux ton scout connaît le pays. Touche un pays pour le choisir.</p>
+    </section>
+  );
+}
+
 export function ScoutPage({ game }: { game: Game }) {
   const send = useStore((s) => s.sendScout);
   const sign = useStore((s) => s.signFind);
@@ -127,6 +203,7 @@ export function ScoutPage({ game }: { game: Game }) {
       </div>
 
       <div className="col">
+        <ScoutMap game={game} country={country} onPick={setCountry} />
         <section className="card fill">
           <div className="card-head">
             <h2>Rapports du scout</h2>

@@ -100,3 +100,38 @@ export function setIdentity(g: Game, clubId: number, raw: Identity): boolean {
   if (renamed) tell(g, `${before} s'appelle désormais ${id.name} (${id.short}).`);
   return true;
 }
+
+/** Les couleurs de l'interface tirées de celles du club : une couleur vive lisible sur le fond sombre, et l'encre posée dessus. */
+export interface ClubTheme {
+  /** Les deux couleurs du club, telles quelles (liserés, maillots). */
+  c1: string;
+  c2: string;
+  /** La couleur d'accent : la plus vive des deux, éclaircie si besoin pour se détacher du fond. */
+  accent: string;
+  /** Le texte posé sur l'accent : sombre ou blanc. */
+  ink: string;
+  /** L'accent en transparence, pour les halos. */
+  glow: string;
+}
+
+const PANEL = '#10201a';
+const rgbOf = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+const hexOf = (rgb: number[]): string => `#${rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`;
+const chroma = (hex: string): number => {
+  const v = rgbOf(hex);
+  return (Math.max(...v) - Math.min(...v)) / 255;
+};
+
+export function clubTheme(colors: [string, string]): ClubTheme {
+  const [c1, c2] = colors.map((c) => (/^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : '#3ddc84'));
+  // La plus vive des deux (à égalité, la première) ; un club noir et blanc prend le blanc.
+  let accent = chroma(c2) > chroma(c1) + 0.15 ? c2 : chroma(c1) < 0.15 && chroma(c2) < 0.15 ? (contrast(c1, PANEL) >= contrast(c2, PANEL) ? c1 : c2) : c1;
+  // Éclaircie pas à pas jusqu'à se détacher nettement du fond.
+  for (let i = 0; i < 10 && contrast(accent, PANEL) < 3.6; i++) accent = hexOf(rgbOf(accent).map((v) => v + (255 - v) * 0.15));
+  // Le texte des boutons doit se lire sur l'accent : sinon, l'accent s'éclaircit encore (l'encre sombre gagne en contraste).
+  const best = (c: string): number => Math.max(contrast(c, '#06120c'), contrast(c, '#ffffff'));
+  for (let i = 0; i < 10 && best(accent) < 4.5; i++) accent = hexOf(rgbOf(accent).map((v) => v + (255 - v) * 0.12));
+  const ink = contrast(accent, '#06120c') >= contrast(accent, '#ffffff') ? '#06120c' : '#ffffff';
+  const [r, g, b] = rgbOf(accent);
+  return { c1, c2, accent, ink, glow: `rgba(${r}, ${g}, ${b}, 0.5)` };
+}

@@ -72,6 +72,8 @@ export interface TeamInit {
   medical?: number;
   /** Centre médical : risque de blessure (1 = normal) et matchs d'absence en moins. */
   care?: { risk: number; cut: number };
+  /** Équipe du joueur : l'adjoint remplace lui-même les joueurs épuisés (tâche déléguée). */
+  autoSubs?: boolean;
 }
 
 export interface MatchTeam extends TeamInit {
@@ -559,6 +561,22 @@ export function substitute(m: MatchState, side: 0 | 1, outId: number, inId: numb
   return true;
 }
 
+/**
+ * Avant le coup d'envoi, un remplaçant prend la place d'un titulaire sans compter comme un changement :
+ * c'est encore la composition d'équipe. Renvoie false une fois le match commencé.
+ */
+export function swapBeforeKickoff(m: MatchState, side: 0 | 1, outId: number, inId: number): boolean {
+  const t = m.teams[side];
+  const slot = t.on.indexOf(outId);
+  const b = t.bench.indexOf(inId);
+  if (m.minute !== 0 || slot < 0 || b < 0) return false;
+  t.on[slot] = inId;
+  t.bench[b] = outId;
+  delete t.energy[outId];
+  t.energy[inId] = 100;
+  return true;
+}
+
 /** Change la tactique en cours de match. Si la formation change, les 11 joueurs sont replacés. */
 export function setTactic(m: MatchState, side: 0 | 1, tactic: Tactic, pm: PlayerMap): void {
   const t = m.teams[side];
@@ -586,7 +604,16 @@ function aiThink(m: MatchState, side: 0 | 1, pm: PlayerMap): void {
   if (min >= 65 && diff < 0) t.tactic.mentality = 'offensif';
   else if (min >= 75 && diff > 0) t.tactic.mentality = 'defensif';
   else t.tactic.mentality = t.baseMentality;
+  autoSub(m, side, pm);
+}
 
+/**
+ * Les changements faits sans l'entraîneur (l'ordinateur, ou l'adjoint à qui on les a délégués) : à heures fixes,
+ * le joueur de champ le plus fatigué sort si un remplaçant ferait mieux que lui à son poste.
+ */
+function autoSub(m: MatchState, side: 0 | 1, pm: PlayerMap): void {
+  const t = m.teams[side];
+  const min = m.minute;
   if ((min === 60 || min === 68 || min === 76 || min === 95 || min === 106) && t.subs < maxSubs(m)) {
     const slots = slotsOf(t.tactic.formation);
     let worst = -1;
@@ -749,6 +776,7 @@ export function stepMinute(m: MatchState, pm: PlayerMap): MatchEvent[] {
   }
   for (const side of [0, 1] as const) {
     if (m.teams[side].ai) aiThink(m, side, pm);
+    else if (m.teams[side].autoSubs) autoSub(m, side, pm);
   }
   // Décision prévue : l'adversaire change de style pour contrer celui du joueur.
   if (m.plan.oppswitch === min) {

@@ -10,6 +10,7 @@ import {
 import { squadOf, standings } from '../core/game';
 import { ovr, POS_LABEL } from '../core/ratings';
 import type { BuildingKey, Game, StaffKey } from '../core/types';
+import { DelegateCard } from './assistant';
 import { useStore } from '../store';
 import { ordinal, SubTabs } from './bits';
 import { FansMeter } from './hooksUi';
@@ -20,6 +21,9 @@ import { CareersCard } from './Careers';
 import { TipsCard } from './tips';
 import { BoardPage } from './board';
 import { LoanCard, WorksCard } from './stadium';
+import { capacityOf, crowdOf } from '../core/stadium';
+import { STAT_LABEL, STATS } from '../core/development';
+import type { Player, Pos, StatKey } from '../core/types';
 import { IdentityPage } from './identity';
 import { trustOf, ULTIMATUM } from '../core/board';
 
@@ -274,24 +278,56 @@ function StadiumView({ game }: { game: Game }) {
     { x: 166, y: 40, w: 15, h: 50 },
   ];
   const built = [2, 4, 5, 6, 8][level - 1];
-  const crowd = 0.25 + 0.75 * (game.fans / 100);
+  // La part des sièges occupés un jour de match : elle suit l'humeur des supporters.
+  const fill = Math.min(1, 0.4 + 0.55 * (game.fans / 100));
+  const seat = (i: number, k: number): number => ((i * 7919 + k * 104729) % 1000) / 1000;
+  const fans = [c1, c2, '#ffffff', c1];
   return (
-    <svg className="stadium" viewBox="0 0 200 130" role="img" aria-label={`Stade de niveau ${level} sur ${MAX_LEVEL}, supporters à ${game.fans} sur 100`}>
+    <svg className="stadium" viewBox="0 0 200 130" role="img" aria-label={`Stade de niveau ${level} sur ${MAX_LEVEL}, rempli à ${Math.round(fill * 100)} % un jour de match`}>
+      <defs>
+        <radialGradient id="flood" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#fff8dc" stopOpacity="0.55" />
+          <stop offset="100%" stopColor="#fff8dc" stopOpacity="0" />
+        </radialGradient>
+      </defs>
       {stands.map((s, i) =>
         i === built && game.works?.kind === 'stade' ? (
           <rect key={i} x={s.x} y={s.y} width={s.w} height={s.h} rx="2" fill="#ffc85733" stroke="#ffc857" strokeDasharray="4 2" strokeWidth="1.2" />
         ) : i < built ? (
           <g key={i}>
-            <rect x={s.x} y={s.y} width={s.w} height={s.h} rx="2" fill={c1} stroke={c2} strokeWidth="1" />
-            <rect x={s.x + 2} y={s.y + 2} width={s.w - 4} height={s.h - 4} rx="1" fill={c2} opacity={crowd * 0.55} />
+            <rect x={s.x} y={s.y} width={s.w} height={s.h} rx="2" fill="#16241d" stroke={c1} strokeWidth="1" />
+            {/* Les spectateurs : un point par groupe de sièges, aux couleurs du club. */}
+            {Array.from({ length: Math.floor((s.w - 3) / 2.6) * Math.floor((s.h - 3) / 2.6) }, (_, k) => {
+              const cols = Math.floor((s.w - 3) / 2.6);
+              if (seat(i, k) > fill) return null;
+              return <circle key={k} cx={s.x + 2.8 + (k % cols) * 2.6} cy={s.y + 2.8 + Math.floor(k / cols) * 2.6} r="0.95" fill={fans[(i + k) % 4]} opacity="0.85" />;
+            })}
           </g>
         ) : (
           <rect key={i} x={s.x} y={s.y} width={s.w} height={s.h} rx="2" fill="none" stroke="#ffffff33" strokeDasharray="3 3" />
         ),
       )}
-      <rect x="55" y="40" width="90" height="50" rx="2" fill="#1f7a45" stroke="#ffffff88" strokeWidth="0.8" />
-      <line x1="100" y1="40" x2="100" y2="90" stroke="#ffffff88" strokeWidth="0.8" />
-      <circle cx="100" cy="65" r="8" fill="none" stroke="#ffffff88" strokeWidth="0.8" />
+      {/* La pelouse tondue en bandes, et ses lignes. */}
+      {Array.from({ length: 10 }, (_, k) => (
+        <rect key={k} x={55 + k * 9} y="40" width="9" height="50" fill={k % 2 ? '#1d7542' : '#23864c'} />
+      ))}
+      <rect x="55" y="40" width="90" height="50" rx="1" fill="none" stroke="#ffffffaa" strokeWidth="0.8" />
+      <line x1="100" y1="40" x2="100" y2="90" stroke="#ffffffaa" strokeWidth="0.8" />
+      <circle cx="100" cy="65" r="8" fill="none" stroke="#ffffffaa" strokeWidth="0.8" />
+      <rect x="55" y="54" width="12" height="22" fill="none" stroke="#ffffffaa" strokeWidth="0.8" />
+      <rect x="133" y="54" width="12" height="22" fill="none" stroke="#ffffffaa" strokeWidth="0.8" />
+      {/* Les quatre pylônes d'éclairage. */}
+      {[
+        [10, 6],
+        [190, 6],
+        [10, 124],
+        [190, 124],
+      ].map(([x, y]) => (
+        <g key={`${x}-${y}`}>
+          <circle cx={x} cy={y} r="16" fill="url(#flood)" />
+          <rect x={x - 3} y={y - 2} width="6" height="4" rx="1" fill="#fff8dc" />
+        </g>
+      ))}
     </svg>
   );
 }
@@ -304,11 +340,30 @@ function Stadium({ game }: { game: Game }) {
         <section className="card">
           <h2>{game.clubs[game.userClubId].name} : ton stade</h2>
           <StadiumView game={game} />
+          <dl className="stadium-facts">
+            <div>
+              <dt>Places</dt>
+              <dd>{capacityOf(game).toLocaleString('fr-FR')}</dd>
+            </div>
+            <div>
+              <dt>Prochain match à domicile</dt>
+              <dd>{crowdOf(game, true, false).toLocaleString('fr-FR')} spectateurs</dd>
+            </div>
+            {rival && (
+              <div>
+                <dt>Derby</dt>
+                <dd>{crowdOf(game, true, true).toLocaleString('fr-FR')}</dd>
+              </div>
+            )}
+          </dl>
           <p className="muted small">
             Les pointillés montrent les tribunes que tu peux encore construire
             {game.works?.kind === 'stade' ? ', la tribune orange est en travaux' : ''}.
           </p>
         </section>
+      </div>
+      <div className="col">
+        <WorksCard game={game} />
         <section className="card">
           <h2>Supporters</h2>
           <FansMeter game={game} />
@@ -326,14 +381,52 @@ function Stadium({ game }: { game: Game }) {
           </dl>
         </section>
       </div>
-      <div className="col">
-        <WorksCard game={game} />
-      </div>
     </div>
   );
 }
 
 // ---------- Entraînement ----------
+
+/** Le terrain d'entraînement : chaque joueur dans l'atelier de la note qu'il travaille en priorité, les autres au collectif. */
+function Workshops({ game }: { game: Game }) {
+  const openSheet = useStore((s) => s.openSheet);
+  const goSub = useStore((s) => s.goSub);
+  const squad = squadOf(game, game.userClubId).sort((a, b) => ovr(b) - ovr(a));
+  const groups: { key: StatKey | 'collectif'; label: string; players: Player[] }[] = [
+    ...STATS.map((k) => ({ key: k, label: STAT_LABEL[k], players: squad.filter((p) => p.focus === k) })),
+    { key: 'collectif' as const, label: 'Collectif', players: squad.filter((p) => !p.focus) },
+  ];
+  return (
+    <section className="card training-card">
+      <div className="card-head">
+        <h2>Le terrain d'entraînement</h2>
+        <button type="button" className="btn btn-small" onClick={() => goSub('squad', 'progression')}>
+          Choisir les ateliers →
+        </button>
+      </div>
+      <p className="muted small">Chaque joueur travaille la note choisie dans Équipe › Progression ; sans choix, il suit le collectif.</p>
+      <div className="training">
+        {groups.map((g) => (
+          <div key={g.key} className={`workshop workshop-${g.key}`}>
+            <h3>
+              {g.label} <span className="muted">· {g.players.length}</span>
+            </h3>
+            <ul>
+              {g.players.map((p) => (
+                <li key={p.id}>
+                  <button type="button" className={`trainee pos-${p.pos}`} onClick={() => openSheet(p.id)} title={`${p.first} ${p.last}, niveau ${ovr(p)}`}>
+                    {p.first[0]}. {p.last}
+                  </button>
+                </li>
+              ))}
+              {g.players.length === 0 && <li className="muted small">Personne</li>}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 function Training({ game }: { game: Game }) {
   const openSheet = useStore((s) => s.openSheet);
@@ -347,8 +440,7 @@ function Training({ game }: { game: Game }) {
       <div className="col">
         <BuildingCard game={game} kind="entrainement" />
         <StaffCard game={game} kind="adjoint" />
-      </div>
-      <div className="col">
+        <DelegateCard game={game} />
         <section className="card">
           <h2>Derniers progrès</h2>
           {!r || r.gains.length === 0 ? (
@@ -357,7 +449,7 @@ function Training({ game }: { game: Game }) {
             <ul className="gains">
               {r.gains.map((x) => (
                 <li key={x.playerId}>
-                  <span aria-hidden="true">▲</span>{' '}
+                  <span aria-hidden="true" className="gain-star">★</span>{' '}
                   <button type="button" className="linklike" onClick={() => openSheet(x.playerId)}>
                     {name(x.playerId)}
                   </button>{' '}
@@ -376,11 +468,57 @@ function Training({ game }: { game: Game }) {
           </details>
         </section>
       </div>
+      <div className="col">
+        <Workshops game={game} />
+      </div>
     </div>
   );
 }
 
 // ---------- Centre médical ----------
+
+const LINES: [Pos, string][] = [
+  ['G', 'Gardiens'],
+  ['D', 'Défenseurs'],
+  ['M', 'Milieux'],
+  ['A', 'Attaquants'],
+];
+
+/** Le tableau des disponibilités : par ligne, qui peut jouer le prochain match et qui manque. */
+function Availability({ game }: { game: Game }) {
+  const openSheet = useStore((s) => s.openSheet);
+  const squad = squadOf(game, game.userClubId).sort((a, b) => ovr(b) - ovr(a));
+  const out = (p: Player): string | null => ((p.out ?? 0) > 0 ? `blessé ${p.out} m.` : (p.banned ?? 0) > 0 ? 'suspendu' : null);
+  return (
+    <section className="card">
+      <h2>Disponibles pour le prochain match</h2>
+      <ul className="avail">
+        {LINES.map(([pos, label]) => {
+          const line = squad.filter((p) => p.pos === pos);
+          const ok = line.filter((p) => !out(p)).length;
+          return (
+            <li key={pos}>
+              <p className="avail-head">
+                <span className={`pos-tag pos-${pos}`}>{pos}</span> {label}{' '}
+                <strong className={ok < line.length ? 'money-bad' : 'money-good'}>
+                  {ok}/{line.length}
+                </strong>
+              </p>
+              <p className="avail-players">
+                {line.map((p) => (
+                  <button key={p.id} type="button" className={`avail-chip${out(p) ? ' is-out' : ''}`} onClick={() => openSheet(p.id)} title={out(p) ?? 'disponible'}>
+                    {p.first[0]}. {p.last}
+                    {out(p) ? <span className="sr-only"> ({out(p)})</span> : null}
+                  </button>
+                ))}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
 /** Un blessé peut être soigné tout de suite : sert à signaler la page. */
 const canTreat = (g: Game): boolean =>
@@ -460,8 +598,6 @@ function Medical({ game }: { game: Game }) {
             </p>
           </details>
         </section>
-      </div>
-      <div className="col">
         <section className="card">
           <h2>Suspensions</h2>
           {banned.length === 0 ? (
@@ -490,6 +626,9 @@ function Medical({ game }: { game: Game }) {
             </button>
           </div>
         </section>
+      </div>
+      <div className="col">
+        <Availability game={game} />
       </div>
     </div>
   );

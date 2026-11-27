@@ -29,7 +29,7 @@ import { canRenew, contractsReminder, demandOf, endContracts, expiring, maxYears
 import { askBoard, boardAfterMatch, boardVerdict, nextSeasonTrust, trustOf } from './board';
 import { checkPromises, moraleAfterMatch, moraleBonus, moraleOf, talkTo } from './morale';
 import { firedOffer } from './jobs';
-import { borrow, earlyRepayment, gateFactor, LOAN_PLANS, loanMax, loanRemaining, repayLoan, startWorks, worksAfterRound, worksRefusal } from './stadium';
+import { borrow, capacityOf, crowdOf, earlyRepayment, gateFactor, LOAN_PLANS, loanMax, loanRemaining, repayLoan, startWorks, worksAfterRound, worksRefusal } from './stadium';
 import { homeGate } from './economy';
 import { finishingWord } from './stats';
 import { acceptNational, autoNationalSquad, nationalOffer, nationalOffers, nationalPool, nationalSquad, nationOf, picksRefusal, playNations, reputation, reputationWord, rivalNations, setNationalPicks } from './coach';
@@ -40,7 +40,7 @@ import type { MatchResult } from './match';
 import { borrowListing, debtPayments, endLoans, exerciseOption, isWindowOpen, lendPlayer, loanDestination, loanedIn, loanedOut, splitPlan, windowText } from './transfers';
 import { seasonOutcome } from './game';
 import { ABROAD, budgets, cashOf, FREE, freeBonus, freeWage, joinAiClub, logMove, mercatoAfterRound, SELL_ON_DISCOUNT, SELL_ON_PCT, sellOnPlayers, signFree, spendable } from './mercato';
-import { cleanIdentity, contrast, identityOf, identityRefusal, setIdentity, suggestShort } from './identity';
+import { cleanIdentity, clubTheme, contrast, identityOf, identityRefusal, setIdentity, suggestShort } from './identity';
 import { alreadyTried, answerCounter, buyerOf, clubView, isAbroad, pendingCounter, proposalClubs, proposeSale, WORLD_BUYERS, worldAppetite } from './proposals';
 import { ensureForeignClubs } from './euro';
 import { askValue, BENCH_FACTOR, isKeyPlayer, KEY_PREMIUM, negotiateSwap, offerValue, proposeSwap, SURPLUS_SHARE, SWAP_MARGIN, swapBlocked, swapLimit, swapTargets, swapTerms, wouldPlay } from './swaps';
@@ -3048,5 +3048,32 @@ describe('la saturation du marché épargne les joueurs d’exception', () => {
     expect(saturation(g, other)).toBe(SATURATION_FLOOR);
     g.quickSold = { window: `${g.season}-ete`, count: 2 };
     expect(saturation(g, other)).toBeCloseTo(0.8, 5);
+  });
+});
+
+describe("l'interface aux couleurs du club", () => {
+  it('tire de chaque paire de couleurs un accent lisible sur le fond sombre, et une encre lisible sur l’accent', () => {
+    const g = createWorld(2024);
+    const pairs = [...new Set(g.clubs.map((c) => c.colors.join(',')))].map((x) => x.split(',') as [string, string]);
+    pairs.push(['#ffffff', '#000000'], ['#111827', '#0b1f33'], ['#ffd100', '#1d428a']);
+    for (const pair of pairs) {
+      const t = clubTheme(pair);
+      expect(contrast(t.accent, '#10201a')).toBeGreaterThanOrEqual(3.6);
+      expect(contrast(t.ink, t.accent)).toBeGreaterThanOrEqual(4.5);
+      expect([t.c1, t.c2]).toEqual(pair.map((c) => c.toLowerCase()));
+    }
+  });
+
+  it('compte les spectateurs : jamais plus que les places, plus pour un derby, plus de places avec un plus grand stade', () => {
+    const g = createWorld(2024);
+    initCareer(g, 33);
+    const small = capacityOf(g);
+    expect(crowdOf(g, true, false)).toBeLessThanOrEqual(small);
+    expect(crowdOf(g, true, true)).toBeGreaterThanOrEqual(crowdOf(g, true, false));
+    expect(crowdOf(g, false, true)).toBeGreaterThan(crowdOf(g, false, false));
+    g.buildings.stade += 1;
+    expect(capacityOf(g)).toBeGreaterThan(small);
+    g.fans = 100;
+    expect(crowdOf(g, true, true)).toBe(capacityOf(g));
   });
 });

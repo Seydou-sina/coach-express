@@ -134,3 +134,23 @@ export function repayLoan(g: Game): boolean {
   tell(g, `Emprunt remboursé en avance : ${cost} k€.`);
   return true;
 }
+
+/** Places du stade selon son niveau (pour l'affichage : la recette se calcule ailleurs). */
+const CAPACITY = [2500, 4500, 8000, 13000, 20000, 30000];
+
+/** Le nombre de places du stade, travaux compris (une partie des tribunes est fermée pendant un chantier). */
+export function capacityOf(g: Game): number {
+  const level = Math.max(0, Math.min(MAX_LEVEL, g.buildings.stade));
+  const s = seatsOf(g);
+  return Math.round((CAPACITY[level] + 300 * s.vip + 100 * s.loges) * worksFactor(g));
+}
+
+/**
+ * L'affluence d'un match : à domicile, le stade se remplit selon l'humeur des supporters (plein pour un derby) ;
+ * à l'extérieur, le nombre de tes supporters qui font le déplacement.
+ */
+export function crowdOf(g: Game, home: boolean, derby: boolean): number {
+  if (!home) return Math.round((150 + 12 * g.fans) * (derby ? 2 : 1) / 50) * 50;
+  const fill = Math.min(1, 0.4 + 0.55 * (g.fans / 100) + (derby ? 0.25 : 0));
+  return Math.round((capacityOf(g) * fill) / 50) * 50;
+}

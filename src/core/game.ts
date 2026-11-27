@@ -148,6 +148,7 @@ function userMods(g: Game, m: MatchState, f: { home: number; away: number }, lea
     t.boosts.push({ att, def, ctl, until: 90 });
   }
   if (g.staff.adjoint > 0) t.boosts.push({ att: 1, def: 1, ctl: adjointBoost(g), until: 90 });
+  if (g.staff.adjoint > 0 && g.delegate?.subs) t.autoSubs = true;
   if (g.staff.kine > 0) t.drain = kineDrain(g);
   t.medical = g.staff.kine;
   t.care = careInMatch(g);

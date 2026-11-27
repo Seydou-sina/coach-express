@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type React from 'react';
 import type { FormLetter } from '../core/game';
 import { BEATS, FORMATION_IDS, FORMATIONS, MENTALITIES, MENTALITY_LABEL, STYLE_LABEL, STYLES } from '../core/ratings';
@@ -32,6 +32,45 @@ export function StatBars({ p }: { p: Player }) {
   );
 }
 export const ordinal = (n: number): string => (n === 1 ? '1er' : `${n}e`);
+
+const reducedMotion = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/** La dernière valeur montrée par chaque compteur : l'en-tête est recréé après un match, le décompte part de l'ancienne caisse. */
+const lastShown = new Map<string, number>();
+
+/**
+ * Un nombre qui défile jusqu'à sa nouvelle valeur (la caisse après un match, une vente…), en moins d'une seconde.
+ * Sans animation si le système demande de les réduire.
+ */
+export function CountUp({ id, value, format }: { id: string; value: number; format: (n: number) => string }) {
+  const [shown, setShown] = useState(() => lastShown.get(id) ?? value);
+  const from = useRef(lastShown.get(id) ?? value);
+  const [dir, setDir] = useState<'up' | 'down' | null>(null);
+  useEffect(() => {
+    const start = from.current;
+    from.current = value;
+    lastShown.set(id, value);
+    if (start === value) return;
+    if (reducedMotion()) {
+      setShown(value);
+      return;
+    }
+    setDir(value > start ? 'up' : 'down');
+    const t0 = performance.now();
+    const ms = 900;
+    let raf = 0;
+    const step = (t: number): void => {
+      const k = Math.min(1, (t - t0) / ms);
+      const eased = 1 - (1 - k) ** 3;
+      setShown(Math.round((start + (value - start) * eased) * 10) / 10);
+      if (k < 1) raf = requestAnimationFrame(step);
+      else setDir(null);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <span className={dir ? `count count-${dir}` : 'count'}>{format(shown)}</span>;
+}
 
 const SHIELD = 'M4 3h32v20c0 10-7 15-16 19C11 38 4 33 4 23z';
 
@@ -130,10 +169,15 @@ function Segmented<T extends string>(props: {
   label: (o: T) => string;
   value: T;
   onChange: (o: T) => void;
+  /** Réglage géré par l'adjoint : on voit le choix, on ne le change pas. */
+  disabled?: boolean;
 }) {
   return (
-    <fieldset className="seg">
-      <legend>{props.legend}</legend>
+    <fieldset className="seg" disabled={props.disabled}>
+      <legend>
+        {props.legend}
+        {props.disabled && <span className="muted"> · réglé par l'adjoint</span>}
+      </legend>
       <div className="seg-row">
         {props.options.map((o) => (
           <button
@@ -151,7 +195,8 @@ function Segmented<T extends string>(props: {
   );
 }
 
-export function TacticControls({ value, onChange, row }: { value: Tactic; onChange: (t: Tactic) => void; row?: boolean }) {
+/** `assistant` : le style et l'état d'esprit sont réglés par l'adjoint (la formation reste à l'entraîneur). */
+export function TacticControls({ value, onChange, row, assistant }: { value: Tactic; onChange: (t: Tactic) => void; row?: boolean; assistant?: boolean }) {
   return (
     <div className={row ? 'tactic tactic-row' : 'tactic'}>
       <Segmented<FormationId>
@@ -167,6 +212,7 @@ export function TacticControls({ value, onChange, row }: { value: Tactic; onChan
         label={(s) => STYLE_LABEL[s]}
         value={value.style}
         onChange={(style) => onChange({ ...value, style })}
+        disabled={assistant}
       />
       <Segmented
         legend="État d'esprit"
@@ -174,6 +220,7 @@ export function TacticControls({ value, onChange, row }: { value: Tactic; onChan
         label={(m) => MENTALITY_LABEL[m]}
         value={value.mentality}
         onChange={(mentality) => onChange({ ...value, mentality })}
+        disabled={assistant}
       />
     </div>
   );

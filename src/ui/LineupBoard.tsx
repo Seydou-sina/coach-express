@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { PlayerMap } from '../core/match';
 import { levelAt, ovr, POS_LABEL, slotsOf } from '../core/ratings';
 import type { FormationId, Player, Pos } from '../core/types';
@@ -22,23 +22,89 @@ interface Props {
   hurt?: number[];
   /** Joueurs hors de la feuille de match : affichés à la demande, sous les remplaçants. */
   reserve?: number[];
+  /** L'adjoint compose l'équipe : on regarde, on n'échange pas. */
+  readOnly?: boolean;
 }
 
 const ROWS: Pos[] = ['A', 'M', 'D', 'G'];
 
-/** Terrain vu du dessus : on touche un joueur, puis un autre, pour les échanger. */
-export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTitle, benchLocked, sentOff, hurt, reserve }: Props) {
+/** Distance (en pixels) à partir de laquelle un appui devient un glisser. */
+const DRAG_START = 6;
+
+/**
+ * Terrain vu du dessus : on touche un joueur, puis un autre, pour les échanger. À la souris, on peut aussi glisser un joueur
+ * sur un autre. Au doigt, le toucher-toucher reste la règle : la page doit pouvoir défiler.
+ */
+export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTitle, benchLocked, sentOff, hurt, reserve, readOnly }: Props) {
   const [sel, setSel] = useState<number | null>(null);
+  const [drag, setDrag] = useState<{ id: number; dx: number; dy: number; over: number | null } | null>(null);
+  const start = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
+  /** Un glisser vient de se terminer : le clic qui suit ne doit pas sélectionner le joueur. */
+  const justDragged = useRef(false);
   const slots = slotsOf(formation);
 
+  const group = (x: number): string => (on.includes(x) ? 'on' : bench.includes(x) ? 'bench' : 'reserve');
+  /** Deux remplaçants, ou deux joueurs de la réserve : rien à échanger. */
+  const swappable = (a: number, b: number): boolean => a !== b && !(group(a) === group(b) && group(a) !== 'on');
+
   const choose = (id: number): void => {
+    if (readOnly) return;
+    if (justDragged.current) {
+      justDragged.current = false;
+      return;
+    }
     if (sel === null) return setSel(id);
     if (sel === id) return setSel(null);
-    // Deux remplaçants, ou deux joueurs de la réserve : rien à échanger, on change simplement de sélection.
-    const group = (x: number): string => (on.includes(x) ? 'on' : bench.includes(x) ? 'bench' : 'reserve');
-    if (group(sel) === group(id) && group(id) !== 'on') return setSel(id);
+    if (!swappable(sel, id)) return setSel(id);
     onSwap(sel, id);
     setSel(null);
+  };
+
+  /** Le joueur (activable) sous le pointeur, en ignorant celui qu'on glisse. */
+  const targetAt = (x: number, y: number): number | null => {
+    const el = document.elementFromPoint(x, y)?.closest<HTMLButtonElement>('[data-pid]');
+    if (!el || el.disabled) return null;
+    return Number(el.dataset.pid);
+  };
+
+  // Le glisser se suit sur toute la fenêtre : le pointeur peut quitter le joueur.
+  useEffect(() => {
+    const move = (e: PointerEvent): void => {
+      const st = start.current;
+      if (!st) return;
+      const dx = e.clientX - st.x;
+      const dy = e.clientY - st.y;
+      if (!st.moved && Math.hypot(dx, dy) < DRAG_START) return;
+      st.moved = true;
+      const over = targetAt(e.clientX, e.clientY);
+      setDrag({ id: st.id, dx, dy, over: over !== null && swappable(st.id, over) ? over : null });
+    };
+    const up = (e: PointerEvent): void => {
+      const st = start.current;
+      start.current = null;
+      if (!st || !st.moved) return;
+      justDragged.current = true;
+      setDrag(null);
+      const over = targetAt(e.clientX, e.clientY);
+      if (over !== null && swappable(st.id, over)) {
+        setSel(null);
+        onSwap(st.id, over);
+      }
+      // Le clic qui suit un glisser arrive tout de suite ; s'il n'arrive pas (relâché hors d'un joueur), on oublie.
+      setTimeout(() => (justDragged.current = false), 0);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+  });
+
+  const grab = (e: ReactPointerEvent<HTMLButtonElement>, id: number): void => {
+    // Au doigt, pas de glisser : le toucher-toucher suffit, et la page reste libre de défiler.
+    if (readOnly || e.pointerType === 'touch' || e.button !== 0) return;
+    start.current = { id, x: e.clientX, y: e.clientY, moved: false };
   };
 
   const chip = (p: Player, slot: Pos | null) => {
@@ -54,9 +120,13 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
       <button
         key={p.id}
         type="button"
-        className={`chip pos-${p.pos}${sel === p.id ? ' is-sel' : ''}${off ? ' is-off' : ''}${p.fire ? ' is-fire' : ''}${red || absent ? ' is-out' : ''}${hurtNow ? ' is-hurt' : ''}`}
+        className={`chip pos-${p.pos}${sel === p.id ? ' is-sel' : ''}${off ? ' is-off' : ''}${p.fire ? ' is-fire' : ''}${red || absent ? ' is-out' : ''}${hurtNow ? ' is-hurt' : ''}${drag?.id === p.id ? ' is-drag' : ''}${drag?.over === p.id ? ' is-target' : ''}`}
         aria-pressed={sel === p.id}
+        aria-disabled={readOnly || undefined}
         disabled={locked}
+        data-pid={p.id}
+        style={drag?.id === p.id ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` } : undefined}
+        onPointerDown={(e) => grab(e, p.id)}
         onClick={() => choose(p.id)}
         title={off ? `${POS_LABEL[p.pos]} aligné hors de son poste` : POS_LABEL[p.pos]}
       >
@@ -86,10 +156,12 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
   const reservePlayers = reserve ? sortPlayers(reserve) : [];
 
   return (
-    <div className="board">
+    <div className={readOnly ? 'board is-readonly' : 'board'}>
       <p className="hint" aria-live="polite">
-        {sel === null
-          ? 'Touche un joueur, puis un autre, pour les échanger.'
+        {readOnly
+          ? 'Ton adjoint compose l’équipe avant chaque match : le meilleur onze disponible et le meilleur banc.'
+          : sel === null
+          ? 'Touche un joueur, puis un autre, pour les échanger (ou glisse-le sur l’autre à la souris).'
           : `${pm.get(sel) ? shortName(pm.get(sel)!) : ''} sélectionné : touche le joueur à échanger avec lui.`}
       </p>
       <div className="pitch">

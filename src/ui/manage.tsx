@@ -201,7 +201,7 @@ export function ReportCard() {
           <ul className="gains">
             {r.gains.map((x) => (
               <li key={x.playerId}>
-                <span aria-hidden="true">▲</span> {name(x.playerId)} <span className="muted">· {STAT_LABEL[x.stat]}</span> <strong>+1</strong>
+                <span aria-hidden="true" className="gain-star">★</span> {name(x.playerId)} <span className="muted">· {STAT_LABEL[x.stat]}</span> <strong>+1</strong>
               </li>
             ))}
           </ul>

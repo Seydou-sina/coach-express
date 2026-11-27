@@ -3,11 +3,12 @@ import { fmtMoney } from './core/economy';
 import { standings } from './core/game';
 import { DIV_NAMES, ROUNDS } from './core/world';
 import { useStore, type Screen } from './store';
-import { Crest, ordinal } from './ui/bits';
+import { CountUp, Crest, ordinal } from './ui/bits';
 import { TrophyScreen } from './ui/hooksUi';
 import { ManageScreen } from './ui/gestion';
 import { MarketScreen } from './ui/manage';
-import { MatchScreen } from './ui/MatchScreen';
+import { MatchScreen, NationsMatchScreen } from './ui/MatchScreen';
+import { nationsFixture } from './core/coach';
 import { PlayerSheet } from './ui/PlayerSheet';
 import { ClubScreen, FixturesScreen, SeasonEnd, SquadScreen, TableScreen } from './ui/screens';
 import { Start } from './ui/Start';
@@ -19,13 +20,48 @@ import { CoachTip } from './ui/tips';
 import { SwapDialog } from './ui/swaps';
 import { SaleDialog } from './ui/proposals';
 import { BuyHaggleDialog } from './ui/haggle';
+import { clubTheme } from './core/identity';
 
-const TABS: { id: Screen; label: string }[] = [
+/** Les couleurs du club habillent toute l'interface (onglets, boutons, liseré de l'en-tête, maillots). */
+function useClubColors(colors: [string, string] | undefined): void {
+  const key = colors?.join(',');
+  useEffect(() => {
+    const root = document.documentElement.style;
+    const names = ['--club', '--club-ink', '--club-glow', '--club-1', '--club-2'];
+    if (!colors) {
+      for (const n of names) root.removeProperty(n);
+      return;
+    }
+    const t = clubTheme(colors);
+    [t.accent, t.ink, t.glow, t.c1, t.c2].forEach((v, i) => root.setProperty(names[i], v));
+  }, [key]);
+}
+
+/** Les pictogrammes des onglets (barre du bas sur téléphone), tracés au trait. */
+const NAV_ICONS: Record<string, string> = {
+  club: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  squad: 'M8 4l-5 3 2 4 2-1v10h10V10l2 1 2-4-5-3c-1 2-2.5 3-4 3S9 6 8 4z',
+  market: 'M4 8h13l-3-3M20 16H7l3 3',
+  manage: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  table: 'M4 6h16M4 12h16M4 18h16M8 3v18',
+  fixtures: 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4',
+  trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8',
+};
+
+function NavIcon({ id }: { id: string }) {
+  return (
+    <svg className="nav-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d={NAV_ICONS[id]} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const TABS: { id: Screen; label: string; short?: string }[] = [
   { id: 'club', label: 'Club' },
   { id: 'squad', label: 'Équipe' },
   { id: 'market', label: 'Marché' },
   { id: 'manage', label: 'Gestion' },
-  { id: 'table', label: 'Classements' },
+  { id: 'table', label: 'Classements', short: 'Classement' },
   { id: 'fixtures', label: 'Calendrier' },
   { id: 'trophy', label: 'Palmarès' },
 ];
@@ -37,6 +73,7 @@ export default function App() {
   const newCareer = useStore((s) => s.newCareer);
   const round = game?.round;
   const mainRef = useRef<HTMLElement>(null);
+  useClubColors(game && game.userClubId >= 0 ? game.clubs[game.userClubId].colors : undefined);
 
   // Chaque nouvel écran s'ouvre en haut.
   useEffect(() => {
@@ -45,6 +82,15 @@ export default function App() {
   }, [screen, round]);
 
   if (!game || game.userClubId < 0) return <Start />;
+  // Fin de saison : un match de la Coupe des nations, dirigé par le sélectionneur.
+  if (game.round >= ROUNDS && screen === 'nations' && nationsFixture(game)) {
+    return (
+      <>
+        <NationsMatchScreen />
+        <CoachTip />
+      </>
+    );
+  }
   if (game.round >= ROUNDS) {
     return (
       <>
@@ -91,7 +137,9 @@ export default function App() {
               aria-current={t.id === current ? 'page' : undefined}
               onClick={() => go(t.id)}
             >
-              {t.label}
+              <NavIcon id={t.id} />
+              <span className="nav-label">{t.label}</span>
+              {t.short && <span className="nav-short">{t.short}</span>}
               {((t.id === 'market' && (game.offer || game.scouting.finds.length > 0)) ||
                 (t.id === 'squad' && game.round >= WINTER_ROUND && expiring(game).length > 0) || (t.id === 'manage' && game.youth.length > 0) || (t.id === 'club' && (game.rewards || game.story))) && (
                 <span
@@ -105,7 +153,9 @@ export default function App() {
         </nav>
         <p className="top-cash" title="La caisse du club">
           <span className="muted small">Caisse</span>
-          <strong className={game.cash < 0 ? 'money-bad' : 'cash'}>{fmtMoney(game.cash)}</strong>
+          <strong className={game.cash < 0 ? 'money-bad' : 'cash'}>
+            <CountUp id="caisse" value={game.cash} format={fmtMoney} />
+          </strong>
         </p>
         <InboxButton />
         <InstallButton />

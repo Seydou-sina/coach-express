@@ -1,9 +1,9 @@
 // La carrière de l'entraîneur : une réputation (0 à 100) tirée de son palmarès, qui ouvre les portes des grands clubs
 // et de l'équipe nationale ; et la Coupe des nations, jouée chaque fin de saison par le sélectionneur.
 
-import { tell } from './inbox';
+import { note, tell } from './inbox';
 import { moraleOf } from './morale';
-import { createMatch, simulate, type PlayerMap, type TeamInit } from './match';
+import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMap, type TeamInit } from './match';
 import { autoBench, autoLineup, levelAt, ovr, slotsOf } from './ratings';
 import { gauss, hashSeed, makeRng, rint, rnd, shuffle, type Rng } from './rng';
 import { COUNTRIES } from './scout';
@@ -221,7 +221,8 @@ export function picksRefusal(g: Game, ids: number[]): string | null {
 /** Le sélectionneur choisit ses 18 joueurs ; une liste vide revient à la sélection proposée. */
 export function setNationalPicks(g: Game, ids: number[]): boolean {
   const nat = g.national;
-  if (!nat || nat.last?.season === g.season) return false;
+  // Ni après la Coupe des nations de la saison, ni pendant : on ne change pas de joueurs entre deux tours.
+  if (!nat || nat.last?.season === g.season || nationsRunning(g)) return false;
   if (ids.length === 0) {
     delete nat.picks;
     return true;
@@ -261,6 +262,9 @@ function teamOf(name: string, squad: Player[], tactic: Game['clubs'][number]['ta
 }
 
 export const NATION_ROUNDS = ['Quarts de finale', 'Demi-finales', 'Finale'];
+export const NATION_ROUND_NAME = ['Quart de finale', 'Demi-finale', 'Finale'];
+/** « le quart de finale », « la demi-finale », « la finale » */
+export const NATION_ROUND_ONE = ['le quart de finale', 'la demi-finale', 'la finale'];
 
 /** Les adversaires possibles : une trentaine de pays (sans le tien). */
 export function rivalNations(g: Game): string[] {
@@ -268,52 +272,138 @@ export function rivalNations(g: Game): string[] {
   return [...new Set([...nationsOf(g), ...nations().map((n) => n.name), ...EXTRA_RIVALS])].filter((x) => x !== mine);
 }
 
-/**
- * La Coupe des nations de fin de saison : 8 sélections, à élimination directe. Ta sélection, avec la tactique de ton
- * club, affronte des sélections tirées au sort chaque saison. Jouée une fois par saison.
- */
-export function playNations(g: Game, pm: PlayerMap): boolean {
+/** La Coupe des nations de la saison est commencée, mais pas finie. */
+export const nationsRunning = (g: Game): boolean => g.national?.run?.season === g.season;
+
+/** Les trois adversaires de la saison, un par tour : tirés au sort, puis gardés tant que la compétition est en cours. */
+function nationsRivals(g: Game): string[] {
+  if (nationsRunning(g)) return g.national!.run!.rivals;
+  return shuffle(makeRng(hashSeed(g.seed, g.season, 9393)), rivalNations(g)).slice(0, NATION_ROUNDS.length);
+}
+
+export interface NationsFixture {
+  /** 0 = quart de finale, 1 = demi-finale, 2 = finale. */
+  round: number;
+  opp: string;
+  /** 0 si ta sélection reçoit, 1 sinon. */
+  side: 0 | 1;
+}
+
+/** Le prochain match de ta sélection en Coupe des nations ; null si tu n'es pas sélectionneur, ou si elle est finie pour toi. */
+export function nationsFixture(g: Game): NationsFixture | null {
   const nat = g.national;
-  if (!nat || nat.last?.season === g.season) return false;
-  const rng = makeRng(hashSeed(g.seed, g.season, 9393));
-  const rivals = shuffle(rng, rivalNations(g)).slice(0, NATION_ROUNDS.length);
+  if (!nat || g.userClubId < 0 || nat.last?.season === g.season) return null;
+  const round = nationsRunning(g) ? nat.run!.games.length : 0;
+  const opp = nationsRivals(g)[round];
+  if (round >= NATION_ROUNDS.length || !opp) return null;
+  return { round, opp, side: round % 2 === 0 ? 0 : 1 };
+}
+
+export interface NationsMatch extends NationsFixture {
+  match: MatchState;
+  /** Les joueurs du jeu, plus ceux des sélections qui n'existent que le temps de la compétition. */
+  pm: PlayerMap;
+}
+
+const STYLE_OF = ['possession', 'contre', 'pressing'] as const;
+
+/**
+ * Prépare le prochain match de la Coupe des nations : ta sélection, avec la tactique de ton club, contre une sélection
+ * tirée au sort. Par défaut c'est toi qui la diriges ; avec `ai`, l'ordinateur la dirige (match simulé).
+ */
+export function createNationsMatch(g: Game, pm: PlayerMap, opts: { ai?: boolean } = {}): NationsMatch | null {
+  const fx = nationsFixture(g);
+  if (!fx) return null;
+  const k = fx.round;
   const map = new Map(pm);
-  const STYLE_OF = ['possession', 'contre', 'pressing'] as const;
   const nation = nationOf(g);
   const squad = nationalSquad(g);
   // Les joueurs des championnats lointains n'existent que le temps de la compétition.
   for (const p of squad) if (!map.has(p.id)) map.set(p.id, p);
-  const mine = teamOf(nation.name, squad, g.clubs[g.userClubId].tactic);
+  // Le capitaine et le tireur du club ne sont pas forcément sélectionnés : la sélection désigne les siens.
+  const tactic = { ...g.clubs[g.userClubId].tactic };
+  delete tactic.captain;
+  delete tactic.taker;
+  const auto = teamOf(nation.name, squad, tactic);
+  const mine: TeamInit = opts.ai ? auto : { ...auto, ai: false, tactic: { ...tactic } };
   const level = squadLevel(autoNationalSquad(g));
-  const games: { opp: string; hg: number; ag: number; pens: [number, number] | null; aet: boolean }[] = [];
-  let won = true;
-  for (let k = 0; k < rivals.length && won; k++) {
-    const opp = rivals[k];
-    const theirs = foreignSquad(g, opp, rng, map, level - 3 + k, k);
-    const tactic = g.clubs.find((c) => c.country === opp)?.tactic ?? { formation: '4-3-3' as const, style: STYLE_OF[k % 3], mentality: 'equilibre' as const };
-    const ourSide = k % 2 === 0;
-    const home = ourSide ? mine : teamOf(opp, theirs, tactic);
-    const away = ourSide ? teamOf(opp, theirs, tactic) : mine;
-    const r = simulate(createMatch(hashSeed(g.seed, g.season, 9400 + k), home, away, { cup: true }), map);
-    const [us, them] = ourSide ? [r.hg, r.ag] : [r.ag, r.hg];
-    const pens = r.pens ? ((ourSide ? r.pens : [r.pens[1], r.pens[0]]) as [number, number]) : null;
-    games.push({ opp, hg: us, ag: them, pens, aet: !!r.aet });
-    won = us > them || (us === them && !!pens && pens[0] > pens[1]);
+  const rng = makeRng(hashSeed(g.seed, g.season, 9393, k + 1));
+  const theirs = foreignSquad(g, fx.opp, rng, map, level - 3 + k, k);
+  const theirTactic = g.clubs.find((c) => c.country === fx.opp)?.tactic ?? { formation: '4-3-3' as const, style: STYLE_OF[k % 3], mentality: 'equilibre' as const };
+  const them = teamOf(fx.opp, theirs, theirTactic);
+  const match = createMatch(hashSeed(g.seed, g.season, 9400 + k), fx.side === 0 ? mine : them, fx.side === 0 ? them : mine, { cup: true });
+  return { ...fx, match, pm: map };
+}
+
+/**
+ * Enregistre le résultat du match de Coupe des nations en cours (joué ou simulé). Une victoire mène au tour suivant ;
+ * une élimination ou la finale clôt la compétition : palmarès, moral des sélectionnés, message.
+ */
+export function completeNationsMatch(g: Game, result: MatchResult): boolean {
+  const nat = g.national;
+  const fx = nationsFixture(g);
+  if (!nat || !fx) return false;
+  if (!nationsRunning(g)) nat.run = { season: g.season, rivals: nationsRivals(g), games: [] };
+  const run = nat.run!;
+  const home = fx.side === 0;
+  const [us, them] = home ? [result.hg, result.ag] : [result.ag, result.hg];
+  const pens = result.pens ? ((home ? result.pens : [result.pens[1], result.pens[0]]) as [number, number]) : null;
+  run.games.push({ opp: fx.opp, hg: us, ag: them, pens, aet: !!result.aet });
+  const won = us > them || (us === them && !!pens && pens[0] > pens[1]);
+  const nation = nationOf(g);
+  if (won && run.games.length < NATION_ROUNDS.length) {
+    note(g, `Coupe des nations : ${theNation(nation)} bat ${fx.opp} et se qualifie pour ${NATION_ROUND_ONE[run.games.length]}.`);
+    return true;
   }
-  const champion = won && games.length === NATION_ROUNDS.length;
-  nat.last = { season: g.season, games, champion };
-  if (champion) nat.wins.push(g.season);
+  const games = run.games;
+  nat.last = { season: g.season, games, champion: won };
+  delete nat.run;
+  if (won) nat.wins.push(g.season);
   // Tes joueurs sélectionnés reviennent fiers (encore plus avec le titre).
-  const proud = squad.filter((p) => p.clubId === g.userClubId);
-  for (const p of proud) p.morale = Math.min(100, moraleOf(p) + (champion ? 12 : 6));
+  const proud = nationalSquad(g).filter((p) => p.clubId === g.userClubId);
+  for (const p of proud) p.morale = Math.min(100, moraleOf(p) + (won ? 12 : 6));
   tell(
     g,
-    champion
+    won
       ? `${capital(theNation(nation))} remporte la Coupe des nations ! Ta réputation grimpe.`
-      : `Coupe des nations : ${theNation(nation)} s'arrête en ${NATION_ROUNDS[games.length - 1].toLowerCase()} contre ${games[games.length - 1]?.opp ?? '?'}.`,
+      : `Coupe des nations : ${theNation(nation)} s'arrête en ${NATION_ROUNDS[games.length - 1].toLowerCase()} contre ${fx.opp}.`,
     proud.length ? `${proud.length} de tes joueurs ont porté le maillot ${ofNation(nation)} : leur moral grimpe.` : null,
   );
   return true;
+}
+
+/**
+ * La Coupe des nations de fin de saison : 8 sélections, à élimination directe (quart, demie, finale), une fois par saison.
+ * Tu peux jouer chaque match toi-même ; cette fonction simule tous ceux qu'il te reste.
+ */
+export function playNations(g: Game, pm: PlayerMap): boolean {
+  if (!nationsFixture(g)) return false;
+  for (let nm = createNationsMatch(g, pm, { ai: true }); nm; nm = createNationsMatch(g, pm, { ai: true })) {
+    completeNationsMatch(g, simulate(nm.match, nm.pm));
+  }
+  return true;
+}
+
+/** Les couleurs et le sigle d'une sélection, pour l'afficher comme un club pendant ses matchs. */
+const NATION_KITS: Record<string, [string, string, string]> = {
+  France: ['FRA', '#1d3b8b', '#ffffff'], Espagne: ['ESP', '#c8102e', '#ffd100'], Italie: ['ITA', '#1560bd', '#ffffff'],
+  Allemagne: ['ALL', '#ffffff', '#111827'], Angleterre: ['ANG', '#f8fafc', '#c8102e'], Portugal: ['POR', '#a50f2d', '#0b6b3a'],
+  'Pays-Bas': ['PBS', '#f36c21', '#ffffff'], Belgique: ['BEL', '#c8102e', '#111827'], Turquie: ['TUR', '#e30a17', '#ffffff'],
+  Brésil: ['BRE', '#f7d417', '#0b7a3b'], Argentine: ['ARG', '#75aadb', '#ffffff'], Sénégal: ['SEN', '#ffffff', '#0b7a3b'],
+  Mali: ['MLI', '#fcd116', '#0b7a3b'], Japon: ['JAP', '#1b2a6b', '#ffffff'], Croatie: ['CRO', '#ffffff', '#d91e2e'],
+  Maroc: ['MAR', '#c1272d', '#0b6b3a'], Mexique: ['MEX', '#0b6b3a', '#ffffff'], 'Corée du Sud': ['COR', '#d91e2e', '#1b2a6b'],
+  'États-Unis': ['USA', '#1b2a6b', '#d91e2e'], Uruguay: ['URU', '#6cb4e4', '#111827'], Colombie: ['COL', '#fcd116', '#1b2a6b'],
+  Danemark: ['DAN', '#c8102e', '#ffffff'], Suisse: ['SUI', '#d52b1e', '#ffffff'], Pologne: ['POL', '#ffffff', '#d4213d'],
+  Nigeria: ['NGA', '#0b8a4b', '#ffffff'], Cameroun: ['CMR', '#0b6b3a', '#fcd116'], Écosse: ['ECO', '#1b2a6b', '#ffffff'],
+  Suède: ['SUE', '#fcd116', '#1b4f9c'], Serbie: ['SRB', '#c6363c', '#1b2a6b'],
+};
+const SPARE_KITS: [string, string][] = [['#7c3aed', '#ffffff'], ['#0f766e', '#ffffff'], ['#b45309', '#111827'], ['#be185d', '#ffffff']];
+
+export function nationKit(name: string): { short: string; colors: [string, string] } {
+  const kit = NATION_KITS[name];
+  if (kit) return { short: kit[0], colors: [kit[1], kit[2]] };
+  const plain = name.normalize('NFD').replace(/[^A-Za-z]/g, '');
+  return { short: plain.slice(0, 3).toUpperCase(), colors: SPARE_KITS[hashSeed(...[...name].map((c) => c.charCodeAt(0))) % SPARE_KITS.length] };
 }
 
 /** La fédération propose la sélection à un entraîneur réputé (en plus de son club). */
@@ -331,8 +421,8 @@ export function nationalOffers(g: Game): Nation[] {
   const rng = makeRng(hashSeed(g.seed, g.season, 7500));
   const others = nations().filter((n) => n.id !== 'fr');
   if (!g.national) return [FRANCE, others[rint(rng, 0, others.length - 1)]];
-  // Pas la saison même où tu as pris le poste, ni après la Coupe des nations de la saison.
-  if (g.national.since >= g.season || g.national.last?.season === g.season || rnd(rng) >= SWITCH_CHANCE) return [];
+  // Pas la saison même où tu as pris le poste, ni pendant ou après la Coupe des nations de la saison.
+  if (g.national.since >= g.season || g.national.last?.season === g.season || nationsRunning(g) || rnd(rng) >= SWITCH_CHANCE) return [];
   const current = nationOf(g).id;
   const choices = nations().filter((n) => n.id !== current);
   return [choices[rint(rng, 0, choices.length - 1)]];

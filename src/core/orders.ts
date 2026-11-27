@@ -51,6 +51,8 @@ const STYLE_ORDERS: Record<Style, Instructions> = {
 };
 
 export const ordersOf = (t: Tactic): Instructions => t.orders ?? STYLE_ORDERS[t.style];
+/** Les consignes habituelles d'un style de jeu. */
+export const styleOrders = (style: Style): Instructions => ({ ...STYLE_ORDERS[style] });
 
 export interface OrderMods {
   att: number;

@@ -8,6 +8,8 @@ import { autoLineup, ovr, POS_LABEL, slotsOf, STYLE_LABEL } from '../core/rating
 import type { Game, Instructions, Player } from '../core/types';
 import { useStore } from '../store';
 import { Crest, FormDots, StyleDuel } from './bits';
+import { delegated } from '../core/assistant';
+import { DelegateToggle } from './assistant';
 
 type Key = 'press' | 'line' | 'width' | 'passing';
 const ROWS: { key: Key; legend: string; options: readonly string[] }[] = [
@@ -18,11 +20,11 @@ const ROWS: { key: Key; legend: string; options: readonly string[] }[] = [
 ];
 
 /** Les cinq consignes d'équipe. En version compacte (pendant le match), sans les explications. */
-export function OrdersControls({ value, onChange, compact }: { value: Instructions; onChange: (o: Instructions) => void; compact?: boolean }) {
+export function OrdersControls({ value, onChange, compact, disabled }: { value: Instructions; onChange: (o: Instructions) => void; compact?: boolean; disabled?: boolean }) {
   return (
     <div className={compact ? 'orders orders-compact' : 'orders'}>
       {ROWS.map((r) => (
-        <fieldset key={r.key} className="seg">
+        <fieldset key={r.key} className="seg" disabled={disabled}>
           <legend>{r.legend}</legend>
           <div className="seg-row">
             {r.options.map((o) => (
@@ -41,7 +43,7 @@ export function OrdersControls({ value, onChange, compact }: { value: Instructio
         </fieldset>
       ))}
       <label className="check">
-        <input type="checkbox" checked={value.trap} onChange={(e) => onChange({ ...value, trap: e.target.checked })} />
+        <input type="checkbox" checked={value.trap} disabled={disabled} onChange={(e) => onChange({ ...value, trap: e.target.checked })} />
         Piège du hors-jeu
       </label>
       {!compact && <p className="muted small order-help">{ORDER_HELP.trap}</p>}
@@ -62,6 +64,8 @@ export function OrdersPage({ game }: { game: Game }) {
   const byId = new Map(squad.map((p) => [p.id, p]));
   const sheet = [...on, ...bench].map((id) => byId.get(id)!).filter(Boolean);
   const setOrders = (o: Instructions): void => setTactic({ ...tactic, orders: o });
+  // L'adjoint règle les consignes avant chaque match : on les voit, on ne les change pas.
+  const byAssistant = delegated(game, 'tactic');
 
   // Le prochain adversaire : ses consignes, et la vitesse de ses attaquants face à tes défenseurs (et l'inverse).
   const uf = nextUserMatch(game);
@@ -88,7 +92,9 @@ export function OrdersPage({ game }: { game: Game }) {
       <div className="col">
         <section className="card fill">
           <h2>Consignes d'équipe</h2>
-          <OrdersControls value={orders} onChange={setOrders} />
+          <DelegateToggle game={game} task="tactic" label="Laisser l'adjoint régler la tactique et les consignes avant chaque match" />
+          {byAssistant && <p className="muted small">Ton adjoint a choisi ces consignes pour le prochain adversaire. Décoche la case pour reprendre la main.</p>}
+          <OrdersControls value={orders} onChange={setOrders} disabled={byAssistant} />
         </section>
       </div>
 
@@ -184,7 +190,7 @@ export function OrdersPage({ game }: { game: Game }) {
                     <li key={a.text}>
                       <span>{a.text}</span>
                       {a.set &&
-                        (done ? (
+                        (done || byAssistant ? (
                           <span className="tag tag-good">appliqué</span>
                         ) : (
                           <button type="button" className="btn btn-small" onClick={() => setOrders({ ...orders, ...a.set })}>
@@ -195,7 +201,7 @@ export function OrdersPage({ game }: { game: Game }) {
                   );
                 })}
               </ul>
-              {Object.keys(allAdvice).length > 1 && (
+              {!byAssistant && Object.keys(allAdvice).length > 1 && (
                 <div className="actions">
                   <button type="button" className="btn btn-primary btn-small" onClick={() => setOrders({ ...orders, ...allAdvice })}>
                     Appliquer tous les conseils

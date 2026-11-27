@@ -1,5 +1,6 @@
 // Cartes de récompense, petites histoires, enjeu du prochain match et onglet Palmarès.
 
+import { useState } from 'react';
 import { CUP_PRIZE, CUP_ROUND_NAMES, cupStatus, tieWinner } from '../core/cup';
 import { fanFactor, fmtMoney } from '../core/economy';
 import { EURO_AT, EURO_PRIZE, EURO_ROUND_NAMES, euroStatus, euroTieWinner, inEuro } from '../core/euro';
@@ -381,6 +382,20 @@ export function TrophyScreen() {
   const game = useStore((s) => s.game)!;
   const rec = game.records;
   const titles = game.history.filter((h) => h.outcome === 'champion' || h.outcome === 'promu');
+  // Un trophée gagné depuis la dernière visite de la vitrine y descend en s'animant (une seule fois).
+  const won = (game.national?.wins.length ?? 0) + game.euroWins.length + game.cupWins.length + titles.length;
+  const newest = Math.max(0, ...(game.national?.wins ?? []), ...game.euroWins, ...game.cupWins, ...titles.map((h) => h.season));
+  const [fresh] = useState(() => {
+    try {
+      const key = `coach-express-vitrine-${game.seed}`;
+      const seen = Number(localStorage.getItem(key) ?? '-1');
+      localStorage.setItem(key, String(won));
+      return seen >= 0 && won > seen ? newest : null;
+    } catch {
+      return null;
+    }
+  });
+  const drop = (season: number): string => (season === fresh ? ' is-new' : '');
   const rival = game.rivalId >= 0 ? game.clubs[game.rivalId] : null;
   const scorers = [...game.legends].filter((l) => l.goals > 0).sort((a, b) => b.goals - a.goals || a.apps - b.apps).slice(0, 8);
   const loyal = [...game.legends].sort((a, b) => b.apps - a.apps).slice(0, 5);
@@ -409,25 +424,25 @@ export function TrophyScreen() {
         ) : (
           <ul className="cups">
             {(game.national?.wins ?? []).map((season) => (
-              <li key={`nations-${season}`} className="cup cup-gold cup-euro">
+              <li key={`nations-${season}`} className={`cup cup-gold cup-euro${drop(season)}`}>
                 <strong>Coupe des nations (France)</strong>
                 <span className="muted">Saison {season}</span>
               </li>
             ))}
             {game.euroWins.map((season) => (
-              <li key={`europe-${season}`} className="cup cup-gold cup-euro">
+              <li key={`europe-${season}`} className={`cup cup-gold cup-euro${drop(season)}`}>
                 <strong>Champion d'Europe</strong>
                 <span className="muted">Saison {season}</span>
               </li>
             ))}
             {game.cupWins.map((season) => (
-              <li key={`coupe-${season}`} className="cup cup-gold">
+              <li key={`coupe-${season}`} className={`cup cup-gold${drop(season)}`}>
                 <strong>Vainqueur de la Coupe</strong>
                 <span className="muted">Saison {season}</span>
               </li>
             ))}
             {titles.map((h) => (
-              <li key={h.season} className={h.outcome === 'champion' ? 'cup cup-gold' : 'cup'}>
+              <li key={h.season} className={`${h.outcome === 'champion' ? 'cup cup-gold' : 'cup'}${drop(h.season)}`}>
                 <strong>{h.outcome === 'champion' ? `Champion de ${DIV_NAMES[h.division]}` : `Montée en ${DIV_NAMES[h.division - 1]}`}</strong>
                 <span className="muted">
                   Saison {h.season} · {h.points} points

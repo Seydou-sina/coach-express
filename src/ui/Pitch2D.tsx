@@ -27,6 +27,8 @@ interface Props {
   share: number;
   /** Camp du joueur : ses buts déclenchent les confettis. */
   me: 0 | 1;
+  /** Les joueurs expulsés de chaque camp (une fois le carton montré) : ils quittent le terrain. */
+  off: [number[], number[]];
 }
 
 interface Pt {
@@ -83,6 +85,22 @@ interface Sim {
   confetti: Particle[];
   burst: boolean;
   last: number;
+  /** Les expulsés en train de sortir : de 1 (encore sur la pelouse) à 0 (sorti, il n'est plus dessiné). */
+  leaving: Map<number, number>;
+}
+
+/** Temps que met un expulsé à regagner la ligne de touche, en secondes. */
+const LEAVE_S = 2.4;
+
+/** Les rangs (dans la formation) des joueurs de champ encore sur le terrain. */
+const fieldLive = (on: readonly number[], off: readonly number[]): number[] =>
+  on.map((_, i) => i).filter((i) => i > 0 && !off.includes(on[i]));
+
+/** Le rang voulu s'il est encore sur le terrain ; sinon le dernier joueur de champ présent. */
+function liveIdx(on: readonly number[], off: readonly number[], want: number): number {
+  if (want >= 0 && want < on.length && !off.includes(on[want])) return want;
+  const live = fieldLive(on, off);
+  return live.length > 0 ? live[live.length - 1] : Math.max(0, Math.min(want, on.length - 1));
 }
 
 /** Position de base d'un joueur dans sa formation (l'équipe à domicile attaque vers la droite). */
@@ -111,20 +129,22 @@ function kits(colors: Props['colors']): [[string, string], [string, string]] {
   return d < 110 ? [colors[0], [colors[1][1], colors[1][0]]] : colors;
 }
 
-function buildScript(ev: MatchEvent, m: MatchState, pm: PlayerMap, ball: Pt): Script {
+function buildScript(ev: MatchEvent, m: MatchState, pm: PlayerMap, ball: Pt, off: readonly number[]): Script {
   const side = (ev.side === 1 ? 1 : 0) as 0 | 1;
   const dir = side === 0 ? 1 : -1;
   const gx = side === 0 ? W : 0;
   const t = m.teams[side];
   const r = Math.random;
+  // Un expulsé ne participe plus aux actions : ni tireur, ni passeur.
+  const field = fieldLive(t.on, off);
   let shooter = ev.playerId !== undefined ? t.on.indexOf(ev.playerId) : -1;
-  if (shooter < 1) shooter = t.on.length - 1;
+  if (shooter < 1 || off.includes(t.on[shooter])) shooter = liveIdx(t.on, off, t.on.length - 1);
   const kind = ev.kind ?? 1;
   const direct = kind === 3 || kind === 4;
   let passer = ev.assistId !== undefined ? t.on.indexOf(ev.assistId) : -1;
-  if (passer < 1 || passer === shooter) {
-    do passer = 1 + Math.floor(r() * (t.on.length - 1));
-    while (passer === shooter);
+  if (passer < 1 || passer === shooter || off.includes(t.on[passer])) {
+    const others = field.filter((i) => i !== shooter);
+    passer = others.length > 0 ? others[Math.floor(r() * others.length)] : shooter;
   }
 
   const reach = kind === 0 ? 25 + r() * 5 : kind === 2 ? 6 + r() * 5 : kind === 3 ? 11 : kind === 4 ? 21 + r() * 3 : 14 + r() * 6;
@@ -162,12 +182,12 @@ function buildScript(ev: MatchEvent, m: MatchState, pm: PlayerMap, ball: Pt): Sc
   };
 }
 
-export function Pitch2D({ m, pm, colors, scene, active, speed, share, me }: Props) {
+export function Pitch2D({ m, pm, colors, scene, active, speed, share, me, off }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const simRef = useRef<Sim | null>(null);
   // Les valeurs lues par la boucle d'animation, toujours à jour sans relancer la boucle.
-  const live = useRef({ m, pm, colors, scene, active, speed, share, me });
-  live.current = { m, pm, colors, scene, active, speed, share, me };
+  const live = useRef({ m, pm, colors, scene, active, speed, share, me, off });
+  live.current = { m, pm, colors, scene, active, speed, share, me, off };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -191,7 +211,7 @@ export function Pitch2D({ m, pm, colors, scene, active, speed, share, me }: Prop
       ball: { x: W / 2, y: H / 2 },
       from: { x: W / 2, y: H / 2 },
       pass: 1,
-      carrier: { side: 0, idx: start.teams[0].on.length - 1 },
+      carrier: { side: 0, idx: liveIdx(start.teams[0].on, live.current.off[0], start.teams[0].on.length - 1) },
       nextPass: 0.6,
       sceneId: -1,
       sceneAt: 0,
@@ -200,6 +220,8 @@ export function Pitch2D({ m, pm, colors, scene, active, speed, share, me }: Prop
       confetti: [],
       burst: false,
       last: performance.now(),
+      // Un joueur déjà expulsé quand le terrain s'affiche n'y est plus.
+      leaving: new Map(live.current.off.flat().map((id) => [id, 0])),
     });
 
     let raf = 0;
@@ -214,7 +236,7 @@ export function Pitch2D({ m, pm, colors, scene, active, speed, share, me }: Prop
       if (L.scene && L.scene.id !== sim.sceneId) {
         sim.sceneId = L.scene.id;
         sim.sceneAt = now;
-        sim.script = buildScript(L.scene.ev, L.m, L.pm, sim.ball);
+        sim.script = buildScript(L.scene.ev, L.m, L.pm, sim.ball, L.off[L.scene.ev.side === 1 ? 1 : 0]);
         sim.trail = [];
         sim.burst = false;
       } else if (!L.scene && sim.script) {
@@ -224,7 +246,8 @@ export function Pitch2D({ m, pm, colors, scene, active, speed, share, me }: Prop
         sim.trail = [];
         const other = (sc.side === 0 ? 1 : 0) as 0 | 1;
         // Après un but : engagement au centre. Sinon : le gardien relance.
-        sim.carrier = goal ? { side: other, idx: L.m.teams[other].on.length - 1 } : { side: other, idx: 0 };
+        const theirs = L.m.teams[other].on;
+        sim.carrier = { side: other, idx: liveIdx(theirs, L.off[other], goal ? theirs.length - 1 : 0) };
         if (goal) sim.ball = { x: W / 2, y: H / 2 };
         sim.from = { ...sim.ball };
         sim.pass = 0;
@@ -277,7 +300,8 @@ export function Pitch2D({ m, pm, colors, scene, active, speed, share, me }: Prop
         sim.ball = { x: W / 2, y: H / 2 };
       } else {
         const team = L.m.teams[sim.carrier.side];
-        if (sim.carrier.idx >= team.on.length) sim.carrier.idx = team.on.length - 1;
+        // Le porteur du ballon vient d'être expulsé (ou de sortir) : un coéquipier reprend le ballon.
+        sim.carrier.idx = liveIdx(team.on, L.off[sim.carrier.side], sim.carrier.idx);
         const holder = sim.pos[sim.carrier.side][sim.carrier.idx];
         const dir = sim.carrier.side === 0 ? 1 : -1;
         const target = { x: holder.x + dir * 1.3, y: holder.y };
@@ -299,6 +323,8 @@ export function Pitch2D({ m, pm, colors, scene, active, speed, share, me }: Prop
             let bestScore = -Infinity;
             sim.pos[side].forEach((p, i) => {
               if (i === 0 || (side === sim.carrier.side && i === sim.carrier.idx)) return;
+              const mates = L.m.teams[side].on;
+              if (i >= mates.length || L.off[side].includes(mates[i])) return;
               const near = side === sim.carrier.side ? 1 / (1 + dist(p, sim.ball) / 18) : 1 / (1 + dist(p, sim.ball) / 6);
               // Plus l'équipe est haut sur le terrain, plus elle ressort le ballon vers l'arrière.
               const forward = (p.x - sim.ball.x) * d2 * (depth > 0.72 ? -0.02 : 0.012);
@@ -325,7 +351,17 @@ export function Pitch2D({ m, pm, colors, scene, active, speed, share, me }: Prop
         let presser = -1;
         let pressDist = Infinity;
         const hasBall = sc ? sc.side === s : sim.carrier.side === s;
-        team.on.forEach((_, i) => {
+        team.on.forEach((id, i) => {
+          if (L.off[s].includes(id)) {
+            // Expulsé : il regagne la ligne de touche, côté bancs, puis disparaît. Son équipe joue avec un joueur de moins.
+            const left = calm ? 0 : Math.max(0, (sim.leaving.get(id) ?? 1) - dt / LEAVE_S);
+            sim.leaving.set(id, left);
+            const q = sim.pos[s][i];
+            const out = 1 - Math.exp(-dt * 1.6);
+            q.x = lerp(q.x, W / 2 + (s === 0 ? -7 : 7), out);
+            q.y = lerp(q.y, H + 1, out);
+            return;
+          }
           const base = basePos(s, slots, i);
           const f = FOLLOW[slots[i]];
           let tx = base.x + (sim.ball.x - W / 2) * f + (hasBall ? (s === 0 ? 4 : -4) * (slots[i] === 'G' ? 0 : 1) : 0);
@@ -442,7 +478,13 @@ function draw(g: CanvasRenderingContext2D, canvas: HTMLCanvasElement, sim: Sim, 
   for (const s of [0, 1] as const) {
     sim.pos[s].forEach((p, i) => {
       if (i >= L.m.teams[s].on.length) return;
-      const star = sc && sc.side === s && i === sc.shooter;
+      const id = L.m.teams[s].on[i];
+      const sent = L.off[s].includes(id);
+      const left = sent ? (sim.leaving.get(id) ?? 1) : 1;
+      // Un expulsé sorti du terrain n'est plus dessiné : on ne voit plus que ses coéquipiers.
+      if (left <= 0) return;
+      g.globalAlpha = Math.min(1, left * 2.5);
+      const star = !sent && sc && sc.side === s && i === sc.shooter;
       if (star) {
         g.beginPath();
         g.arc(p.x, p.y, radius + 1.1 + Math.sin(u * 20) * 0.25, 0, Math.PI * 2);
@@ -457,6 +499,12 @@ function draw(g: CanvasRenderingContext2D, canvas: HTMLCanvasElement, sim: Sim, 
       g.lineWidth = Math.max(0.35, 2 * px);
       g.strokeStyle = i === 0 ? kit[s][0] : kit[s][1];
       g.stroke();
+      if (sent) {
+        // Le carton rouge l'accompagne jusqu'à la sortie.
+        g.fillStyle = '#e11d48';
+        g.fillRect(p.x + radius * 0.5, p.y - radius * 2.1, radius * 0.9, radius * 1.3);
+      }
+      g.globalAlpha = 1;
     });
   }
 

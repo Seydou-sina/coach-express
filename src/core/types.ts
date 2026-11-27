@@ -156,6 +156,16 @@ export interface Records {
 export type StatKey = 'att' | 'def' | 'phy' | 'men';
 export type BuildingKey = 'stade' | 'entrainement' | 'formation' | 'medical';
 export type StaffKey = 'adjoint' | 'recruteur' | 'kine' | 'scout';
+/** Les tâches que l'on peut confier à l'adjoint (voir assistant.ts). */
+export type DelegateKey = 'tactic' | 'lineup' | 'subs';
+/** Un match de Coupe des nations, vu de ta sélection (hg : tes buts). */
+export interface NationsGame {
+  opp: string;
+  hg: number;
+  ag: number;
+  pens: [number, number] | null;
+  aet: boolean;
+}
 /** Tranche d'âge visée par une mission du scout. */
 export type ScoutBand = 'pepites' | 'espoirs' | 'confirmes';
 
@@ -435,8 +445,12 @@ export interface Game {
     wins: number[];
     /** Les 18 joueurs choisis par le sélectionneur (sinon : sélection automatique). */
     picks?: number[];
-    last?: { season: number; champion: boolean; games: { opp: string; hg: number; ag: number; pens: [number, number] | null; aet: boolean }[] };
+    last?: { season: number; champion: boolean; games: NationsGame[] };
+    /** La Coupe des nations en cours : les adversaires tirés au sort (un par tour) et les matchs déjà joués. */
+    run?: { season: number; rivals: string[]; games: NationsGame[] };
   };
+  /** Les tâches confiées à l'adjoint (il en faut un) : tactique d'avant-match, composition, changements en match. */
+  delegate?: Partial<Record<DelegateKey, boolean>>;
   /** Niveau de difficulté (normal pour les vieilles sauvegardes). */
   difficulty?: Difficulty;
   /** La direction : sa confiance (0 à 100) et la saison de la dernière demande. */
