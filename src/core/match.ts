@@ -102,6 +102,22 @@ export type EventType = 'kickoff' | 'goal' | 'save' | 'miss' | 'post' | 'half' |
 /** Type de tir : 0 lointain, 1 occasion, 2 grosse occasion, 3 penalty, 4 coup franc direct. */
 export type ShotKind = 0 | 1 | 2 | 3 | 4;
 
+/**
+ * La façon dont une occasion est amenée. Elle ne change rien au résultat : elle choisit le texte du fil du match
+ * et la mise en scène sur le terrain 2D.
+ * combo : action collective · solo : exploit individuel · cross : centre de l'aile · farpost : centre à ras de terre au
+ * second poteau · through : ballon en profondeur, face-à-face · long : frappe de loin · corner · freekick : coup franc
+ * direct · fkcross : coup franc centré · penalty.
+ */
+export type Play = 'combo' | 'solo' | 'cross' | 'farpost' | 'through' | 'long' | 'corner' | 'freekick' | 'fkcross' | 'penalty';
+
+/** Les façons de se créer une occasion, selon sa qualité : lointaine, occasion, grosse occasion. */
+const PLAYS: Record<0 | 1 | 2, Play[]> = {
+  0: ['long', 'long', 'freekick', 'long'],
+  1: ['combo', 'solo', 'cross', 'corner', 'farpost', 'solo', 'combo'],
+  2: ['through', 'cross', 'corner', 'farpost', 'through'],
+};
+
 /** Effet temporaire d'une décision de l'entraîneur sur les forces de son équipe. */
 export interface Boost {
   att: number;
@@ -122,6 +138,8 @@ export interface MatchEvent {
   playerId?: number;
   assistId?: number;
   kind?: ShotKind;
+  /** Comment l'occasion est amenée (texte et mise en scène). */
+  play?: Play;
   /** Buts attendus de ce tir : la chance de but d'une telle occasion, pour un tireur et un gardien moyens. */
   xg?: number;
 }
@@ -323,29 +341,65 @@ export function powers(m: MatchState, side: 0 | 1, pm: PlayerMap): Powers {
 
 const name = (pm: PlayerMap, id: number): string => pm.get(id)?.last ?? '?';
 
-const GOAL_TEXT = [
-  'BUT ! {p} conclut une belle action collective{a}.',
-  "BUT ! {p} trompe le gardien d'une frappe croisée{a}.",
-  'BUT ! {p} surgit au second poteau et marque{a}.',
-  'BUT ! {p} ne tremble pas devant le gardien{a}.',
-  'BUT ! Tête imparable de {p}{a}.',
-];
-const FAR_GOAL_TEXT = [
-  'BUT ! Quelle frappe de {p}, des 25 mètres, en pleine lucarne !',
-  'BUT ! {p} tente sa chance de loin… et ça rentre !',
-];
-const SAVE_TEXT = [
-  "{p} frappe, mais {k} s'interpose.",
-  'Belle parade de {k} devant {p}.',
-  '{k} capte le ballon sur la tentative de {p}.',
-];
-const BIG_SAVE_TEXT = [
-  'Face-à-face ! {k} sort vainqueur devant {p}.',
-  'Arrêt réflexe incroyable de {k} sur la reprise de {p} !',
-];
-const MISS_TEXT = ['{p} manque le cadre.', 'La frappe de {p} passe au-dessus.', '{p} croise trop sa frappe.'];
-const BIG_MISS_TEXT = ["Énorme occasion ! {p} manque l'immanquable.", 'Seul face au but, {p} tire à côté !'];
-const POST_TEXT = ['Le poteau repousse la frappe de {p} !', 'La barre transversale sauve le gardien sur le tir de {p} !'];
+/** Ce que raconte le fil du match, selon la façon dont l'occasion est amenée. {p} tireur, {k} gardien, {a} passeur. */
+const PLAY_TEXT: Record<Exclude<Play, 'penalty' | 'fkcross'>, { goal: string[]; save: string[]; miss: string[]; post: string[]; assist: string }> = {
+  combo: {
+    goal: ['BUT ! {p} conclut une belle action collective{a}.', 'BUT ! Une-deux à l’entrée de la surface, et {p} marque{a}.'],
+    save: ["{p} frappe, mais {k} s'interpose.", 'Belle parade de {k} devant {p}, au bout d’une belle action.'],
+    miss: ['{p} manque le cadre.', 'Belle combinaison, mais la frappe de {p} passe au-dessus.'],
+    post: ['Le poteau repousse la frappe de {p} !'],
+    assist: ', sur une passe de {n}',
+  },
+  solo: {
+    goal: ["BUT ! {p} trompe le gardien d'une frappe croisée{a}.", 'BUT ! {p} élimine son défenseur et ajuste {k}{a}.'],
+    save: ['{k} capte le ballon sur la tentative de {p}.', '{p} repique dans l’axe et frappe : {k} repousse.'],
+    miss: ['{p} croise trop sa frappe.', '{p} élimine son défenseur mais manque le cadre.'],
+    post: ['La frappe enroulée de {p} s’écrase sur le poteau !'],
+    assist: ', lancé par {n}',
+  },
+  cross: {
+    goal: ['BUT ! Tête imparable de {p}{a}.', 'BUT ! {p} reprend le centre de volée{a} !'],
+    save: ['Tête de {p} : {k} est sur la trajectoire.', 'Arrêt réflexe incroyable de {k} sur la reprise de {p} !'],
+    miss: ['La tête de {p} passe à côté.', '{p} reprend le centre de volée… au-dessus.'],
+    post: ['La tête de {p} heurte la barre transversale !'],
+    assist: ', sur un centre de {n}',
+  },
+  farpost: {
+    goal: ['BUT ! {p} surgit au second poteau et marque{a}.', 'BUT ! Centre à ras de terre, {p} n’a plus qu’à pousser le ballon{a}.'],
+    save: ['Au second poteau, {p} bute sur {k} !', '{k} se couche sur la reprise de {p} au second poteau.'],
+    miss: ["Énorme occasion ! {p} manque l'immanquable au second poteau.", 'Le centre traverse la surface : {p} est trop court.'],
+    post: ['Au second poteau, {p} trouve le montant !'],
+    assist: ', sur un centre de {n}',
+  },
+  through: {
+    goal: ['BUT ! {p} ne tremble pas devant le gardien{a}.', 'BUT ! {p} part dans le dos de la défense et bat {k}{a}.'],
+    save: ['Face-à-face ! {k} sort vainqueur devant {p}.', '{k} sort à la rencontre de {p} et ferme l’angle.'],
+    miss: ['Seul face au but, {p} tire à côté !', "Énorme occasion ! {p} manque l'immanquable."],
+    post: ['Face-à-face : {p} trouve le poteau !'],
+    assist: ', lancé en profondeur par {n}',
+  },
+  long: {
+    goal: ['BUT ! Quelle frappe de {p}, des 25 mètres, en pleine lucarne !', 'BUT ! {p} tente sa chance de loin… et ça rentre !'],
+    save: ['{k} capte la frappe lointaine de {p}.', 'Frappe de loin de {p} : {k} détourne du bout des gants.'],
+    miss: ['La frappe lointaine de {p} s’envole au-dessus.', '{p} tente sa chance de loin : à côté.'],
+    post: ['La barre transversale sauve le gardien sur le tir de {p} !'],
+    assist: ', décalé par {n}',
+  },
+  corner: {
+    goal: ['BUT sur corner ! {p} s’élève plus haut que tout le monde{a}.', 'BUT ! Corner, et {p} place sa tête au premier poteau{a}.'],
+    save: ['Corner : {k} repousse la tête de {p}.', 'Sur le corner, {p} reprend de la tête, {k} capte.'],
+    miss: ['Corner : la tête de {p} passe au-dessus.', 'Sur le corner, {p} place sa tête à côté.'],
+    post: ['Corner : la tête de {p} s’écrase sur la barre !'],
+    assist: ', servi par {n}',
+  },
+  freekick: {
+    goal: ['BUT ! Coup franc direct de {p}, par-dessus le mur !', 'BUT ! Le coup franc de {p} se loge en pleine lucarne !'],
+    save: ['Coup franc de {p} : {k} détourne en corner.', '{k} s’envole et repousse le coup franc de {p}.'],
+    miss: ['Le coup franc de {p} frôle la lucarne.', 'Le coup franc de {p} s’envole au-dessus de la barre.'],
+    post: ['Coup franc de {p}… sur la barre !'],
+    assist: '',
+  },
+};
 
 const fill = (tpl: string[], variant: number, vars: Record<string, string>): string =>
   tpl[variant % tpl.length].replace(/\{(\w)\}/g, (_, k: string) => vars[k] ?? '');
@@ -418,6 +472,7 @@ export function takePenalty(m: MatchState, pm: PlayerMap, playerId?: number): Ma
   const p = pick.player.last;
   return setPiece(m, side, pick.player.id, pick.chance, {
     kind: 3,
+    play: 'penalty',
     goal: `BUT ! ${p} transforme le penalty avec sang-froid.`,
     saved: `Penalty arrêté ! ${k} repousse la tentative de ${p}.`,
     missed: `${p} envoie son penalty à côté !`,
@@ -439,55 +494,44 @@ function shotCore(m: MatchState, side: 0 | 1, ratio: number, gkLevel: number, pm
       : TUNE.shotGoal[kind] * Math.pow(ratio, TUNE.goalExp) * Math.pow(duel, 0.8);
   p = Math.max(0.005, Math.min(0.92, p));
 
+  // La façon dont l'occasion est amenée se déduit de la minute et du tireur : aucun tirage au sort, le match ne change pas.
   const variant = m.minute * 7 + shooterId;
+  const pool = PLAYS[kind as 0 | 1 | 2];
+  const play: Play = kind === 3 ? 'penalty' : pool[variant % pool.length];
   const vars: Record<string, string> = { p: name(pm, shooterId), k: name(pm, keeperId) };
   const big = kind >= 2;
+  const words = play === 'penalty' || play === 'fkcross' ? null : PLAY_TEXT[play];
+  const pickText = (list: string[]): string => fill(list, Math.floor(variant / 7), vars);
   t.shots++;
 
   if (rnd(m.rng) < p) {
     t.goals++;
     t.onTarget++;
     let assistId: number | undefined;
-    let text: string;
-    if (kind === 3) {
-      text = `BUT ! ${vars.p} transforme le penalty avec sang-froid.`;
-    } else if (kind === 0) {
-      text = fill(FAR_GOAL_TEXT, variant, vars);
-    } else {
-      if (rnd(m.rng) < 0.7) {
-        assistId = pickAssist(m, t, shooterId);
-        vars.a = `, sur une passe de ${name(pm, assistId)}`;
-      }
-      text = fill(GOAL_TEXT, variant, vars);
+    if (kind !== 3 && kind !== 0 && rnd(m.rng) < 0.7) {
+      assistId = pickAssist(m, t, shooterId);
+      if (words) vars.a = words.assist.replace('{n}', name(pm, assistId));
     }
-    return { minute: m.minute, side, type: 'goal', weight: 2, text, playerId: shooterId, assistId };
+    const text = words ? pickText(words.goal) : `BUT ! ${vars.p} transforme le penalty avec sang-froid.`;
+    return { minute: m.minute, side, type: 'goal', weight: 2, text, playerId: shooterId, assistId, play };
   }
 
   const r = rnd(m.rng);
-  if (kind === 3) {
+  if (!words) {
     t.onTarget++;
     return {
-      minute: m.minute, side, type: 'save', weight: 2, playerId: shooterId,
+      minute: m.minute, side, type: 'save', weight: 2, playerId: shooterId, play,
       text: `Penalty manqué ! ${vars.k} repousse la tentative de ${vars.p}.`,
     };
   }
   if (r < 0.28) {
     t.onTarget++;
-    return {
-      minute: m.minute, side, type: 'save', weight: big ? 2 : kind === 1 ? 1 : 0, playerId: shooterId,
-      text: fill(big ? BIG_SAVE_TEXT : SAVE_TEXT, variant, vars),
-    };
+    return { minute: m.minute, side, type: 'save', weight: big ? 2 : kind === 1 ? 1 : 0, playerId: shooterId, play, text: pickText(words.save) };
   }
   if (r < 0.33) {
-    return {
-      minute: m.minute, side, type: 'post', weight: big ? 2 : 1, playerId: shooterId,
-      text: fill(POST_TEXT, variant, vars),
-    };
+    return { minute: m.minute, side, type: 'post', weight: big ? 2 : 1, playerId: shooterId, play, text: pickText(words.post) };
   }
-  return {
-    minute: m.minute, side, type: 'miss', weight: big ? 2 : kind === 1 ? 1 : 0, playerId: shooterId,
-    text: fill(big ? BIG_MISS_TEXT : MISS_TEXT, variant, vars),
-  };
+  return { minute: m.minute, side, type: 'miss', weight: big ? 2 : kind === 1 ? 1 : 0, playerId: shooterId, play, text: pickText(words.miss) };
 }
 
 /** Part du jeu contrôlée par l'équipe à domicile à cet instant (entre 0 et 1). */
@@ -514,10 +558,10 @@ export function setPiece(
   side: 0 | 1,
   shooterId: number,
   chance: number,
-  o: { kind: ShotKind; assistId?: number; goal: string; saved: string; missed: string },
+  o: { kind: ShotKind; play?: Play; assistId?: number; goal: string; saved: string; missed: string },
 ): MatchEvent {
   const t = m.teams[side];
-  const base = { minute: Math.max(1, m.minute), side, weight: 2 as const, playerId: shooterId, kind: o.kind, xg: Math.round(chance * 1000) / 1000 };
+  const base = { minute: Math.max(1, m.minute), side, weight: 2 as const, playerId: shooterId, kind: o.kind, play: o.play, xg: Math.round(chance * 1000) / 1000 };
   t.shots++;
   let ev: MatchEvent;
   if (rnd(m.rng) < chance) {

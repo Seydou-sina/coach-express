@@ -323,6 +323,7 @@ export function applyChoice(m: MatchState, side: 0 | 1, momentId: MomentId, choi
         const k = pm.get(m.teams[other].on[0])?.last ?? 'le gardien';
         setPiece(m, side, fk.striker.id, fk.strikeChance, {
           kind: 4,
+          play: 'freekick',
           goal: `BUT ! Coup franc magistral de ${fk.striker.last}, en pleine lucarne !`,
           saved: `Le coup franc de ${fk.striker.last} est repoussé par ${k}.`,
           missed: `Le coup franc de ${fk.striker.last} s'envole au-dessus de la barre.`,
@@ -334,6 +335,7 @@ export function applyChoice(m: MatchState, side: 0 | 1, momentId: MomentId, choi
         const k = pm.get(m.teams[other].on[0])?.last ?? 'le gardien';
         const ev = setPiece(m, side, fk.target.id, fk.crossChance, {
           kind: 2,
+          play: 'fkcross',
           assistId: fk.crosser.id,
           goal: `BUT ! ${fk.target.last} s'élève plus haut que tout le monde sur le coup franc de ${fk.crosser.last} !`,
           saved: `La tête de ${fk.target.last} est captée par ${k}.`,
@@ -482,6 +484,7 @@ export function applyChoice(m: MatchState, side: 0 | 1, momentId: MomentId, choi
       const target = best('phy');
       const ev = setPiece(m, side, target, 0.16, {
         kind: 2,
+        play: 'corner',
         goal: `BUT ! Sur le corner, avec le gardien monté, ${lastName(target)} égalise dans la cohue !`,
         saved: `Le gardien adverse capte le corner devant ${lastName(target)}…`,
         missed: `Le corner est dégagé : tout le monde redescend en courant !`,
@@ -496,6 +499,7 @@ export function applyChoice(m: MatchState, side: 0 | 1, momentId: MomentId, choi
       const target = best('phy');
       setPiece(m, side, target, 0.1, {
         kind: 2,
+        play: 'corner',
         goal: `BUT ! ${lastName(target)} reprend le corner au second poteau et égalise !`,
         saved: `La tête de ${lastName(target)} est captée.`,
         missed: `La tête de ${lastName(target)} frôle le poteau.`,
@@ -506,6 +510,7 @@ export function applyChoice(m: MatchState, side: 0 | 1, momentId: MomentId, choi
       const shooter = best('att');
       setPiece(m, side, shooter, 0.06, {
         kind: 1,
+        play: 'long',
         goal: `BUT ! Corner joué court, et ${lastName(shooter)} trouve la lucarne !`,
         saved: `Corner joué court, la frappe de ${lastName(shooter)} est arrêtée.`,
         missed: `Corner joué court, la frappe de ${lastName(shooter)} passe au-dessus.`,

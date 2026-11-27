@@ -169,6 +169,21 @@ export interface NationsGame {
 /** Tranche d'âge visée par une mission du scout. */
 export type ScoutBand = 'pepites' | 'espoirs' | 'confirmes';
 
+/**
+ * Les critères d'une recherche ciblée du scout : il observe plus de joueurs et ne ramène que ceux qui y répondent.
+ * Tout est facultatif ; sans aucun critère, c'est une mission ordinaire.
+ */
+export interface ScoutCriteria {
+  /** La qualité recherchée : il retient les joueurs les plus forts sur cette note. */
+  stat?: StatKey;
+  /** Niveau général minimal. */
+  minLevel?: number;
+  /** Potentiel minimal, en étoiles (1 à 5), d'après l'estimation du scout. */
+  minStars?: number;
+  /** Prix maximal (prime de signature ou indemnité), en k€. */
+  maxPrice?: number;
+}
+
 /** Une mission du scout à l'étranger. */
 export interface ScoutMission {
   id: number;
@@ -178,6 +193,8 @@ export interface ScoutMission {
   band: ScoutBand;
   /** Journées avant son retour. */
   left: number;
+  /** Recherche ciblée : les critères donnés au scout. */
+  criteria?: ScoutCriteria;
 }
 
 /** Un joueur du rapport du scout : une pépite à signer ou une recrue à acheter. */
@@ -189,6 +206,8 @@ export interface ScoutFind {
   /** Journées avant qu'il signe ailleurs. */
   left: number;
   country: string;
+  /** Recherche ciblée : le joueur remplit tous les critères, ou c'est seulement le plus proche de la demande. */
+  fit?: 'match' | 'close';
   /** Négociation du prix : en cours, ou rompue (le prix affiché tient toujours). */
   haggle?: Haggle | null;
   noDeal?: boolean;

@@ -5,9 +5,10 @@ import { fmtMoney, SQUAD_MAX } from '../core/economy';
 import { squadOf } from '../core/game';
 import { POS_LABEL } from '../core/ratings';
 import {
-  BAND_LABEL, COUNTRIES, countryOf, FIND_DAYS, knowledgeOf, knowledgeWord, maxMissions, missionCost, missionRefusal,
+  BAND_LABEL, bestCountryFor, cleanCriteria, COUNTRIES, countryOf, expectedLevel, FIND_DAYS, knowledgeOf, knowledgeWord, maxMissions, missionCost,
+  missionRefusal, TARGETED_FEE,
 } from '../core/scout';
-import type { Game, Pos, ScoutBand } from '../core/types';
+import type { Game, Pos, ScoutBand, ScoutCriteria, StatKey } from '../core/types';
 import { useStore } from '../store';
 import { StaffCard } from './gestion';
 import { isWindowOpen } from '../core/transfers';
@@ -16,6 +17,18 @@ import { PlayerLine } from './manage';
 const POS_CHOICES: (Pos | null)[] = [null, 'G', 'D', 'M', 'A'];
 const BANDS: ScoutBand[] = ['pepites', 'espoirs', 'confirmes'];
 const days = (n: number): string => `${n} journée${n > 1 ? 's' : ''}`;
+const STAT_CHOICES: (StatKey | null)[] = [null, 'att', 'def', 'phy', 'men'];
+const STAT_NAME: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
+
+/** Les critères d'une recherche, dits en clair : « attaque d'abord · niveau 62 ou plus · 80 k€ au plus ». */
+export function criteriaText(c: ScoutCriteria): string {
+  const parts: string[] = [];
+  if (c.stat) parts.push(`${STAT_NAME[c.stat].toLowerCase()} d'abord`);
+  if (c.minLevel !== undefined) parts.push(`niveau ${c.minLevel} ou plus`);
+  if (c.minStars !== undefined) parts.push(`potentiel ${'★'.repeat(c.minStars)} ou plus`);
+  if (c.maxPrice !== undefined) parts.push(`${fmtMoney(c.maxPrice)} au plus`);
+  return parts.join(' · ');
+}
 
 /**
  * Une carte schématique : chaque pays à peu près à sa place (l'Europe au centre, l'Afrique dessous, l'Amérique du Sud à
@@ -103,10 +116,28 @@ export function ScoutPage({ game }: { game: Game }) {
   const [country, setCountry] = useState(() => [...COUNTRIES].sort((a, b) => knowledgeOf(game, b.id) - knowledgeOf(game, a.id))[0].id);
   const [pos, setPos] = useState<Pos | null>(null);
   const [band, setBand] = useState<ScoutBand>('pepites');
+  // Les critères de la recherche ciblée ; tous vides : une mission ordinaire.
+  const [stat, setStat] = useState<StatKey | null>(null);
+  const [minLevel, setMinLevel] = useState(0);
+  const [minStars, setMinStars] = useState(0);
+  const [budget, setBudget] = useState('');
+  const maxPrice = Number(budget.replace(',', '.'));
+  // Les niveaux proposés entourent ce que le scout trouve d'habitude dans ce pays, à cet âge : un seuil qu'il peut atteindre.
+  const usual = expectedLevel(game, country, band);
+  const levels = [usual - 4, usual - 2, usual, usual + 2, usual + 4].filter((x) => x > 10);
+  const level = levels.includes(minLevel) ? minLevel : 0;
+  const criteria = cleanCriteria({
+    stat: stat ?? undefined,
+    minLevel: level || undefined,
+    // Le potentiel ne se discute que pour les jeunes : un joueur confirmé a fini de progresser.
+    minStars: band === 'confirmes' ? undefined : minStars || undefined,
+    maxPrice: Number.isFinite(maxPrice) && maxPrice > 0 ? maxPrice : undefined,
+  });
+  const advised = bestCountryFor(game, pos, band, criteria);
   const c = countryOf(country);
   const know = knowledgeOf(game, country);
-  const cost = missionCost(game, country);
-  const refusal = missionRefusal(game, country);
+  const cost = missionCost(game, country, criteria);
+  const refusal = missionRefusal(game, country, criteria);
   const full = squadOf(game, game.userClubId).length >= SQUAD_MAX;
   const why =
     refusal === 'no-scout'
@@ -132,6 +163,7 @@ export function ScoutPage({ game }: { game: Game }) {
                   <strong>{countryOf(m.country).name}</strong>
                   <span className="muted small">
                     {m.pos ? POS_LABEL[m.pos].toLowerCase() : 'tous postes'} · {BAND_LABEL[m.band].toLowerCase()}
+                    {m.criteria ? ` · ${criteriaText(m.criteria)}` : ''}
                   </span>
                   <span className="tag tag-mid">retour dans {days(m.left)}</span>
                 </li>
@@ -173,6 +205,14 @@ export function ScoutPage({ game }: { game: Game }) {
           <p className="country-line">
             <strong>{c.name}</strong> : {c.profile.toLowerCase()}. Ton scout : {knowledgeWord(know)}.
           </p>
+          {advised.id !== country && (
+            <p className="country-line">
+              Pour cette recherche, ton scout irait plutôt en <strong>{advised.name}</strong>.{' '}
+              <button type="button" className="btn btn-small" onClick={() => setCountry(advised.id)}>
+                Suivre son conseil
+              </button>
+            </p>
+          )}
           <fieldset className="seg">
             <legend>Poste</legend>
             <div className="seg-row">
@@ -193,11 +233,57 @@ export function ScoutPage({ game }: { game: Game }) {
               ))}
             </div>
           </fieldset>
+          <h3 className="sub">Tes critères</h3>
+          <p className="muted small">
+            Donne des critères à ton scout : il observe plus de joueurs et ne te propose que ceux qui les remplissent tous (frais de mission
+            +{Math.round((TARGETED_FEE - 1) * 100)} %). Trop exigeant, il peut revenir avec un seul nom, le plus proche de ta demande.
+          </p>
+          <p className="small">
+            En {c.name}, à cet âge, il trouve d'habitude des joueurs de niveau <strong>{usual - 3}</strong> à <strong>{usual + 3}</strong>.
+          </p>
+          <fieldset className="seg">
+            <legend>Qualité recherchée</legend>
+            <div className="seg-row">
+              {STAT_CHOICES.map((s) => (
+                <button key={s ?? 'toutes'} type="button" className={s === stat ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={s === stat} onClick={() => setStat(s)}>
+                  {s ? STAT_NAME[s] : 'Peu importe'}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <div className="criteria">
+            <label className="field">
+              <span>Niveau minimum</span>
+              <select value={level} onChange={(e) => setMinLevel(Number(e.target.value))}>
+                <option value={0}>Peu importe</option>
+                {levels.map((x) => (
+                  <option key={x} value={x}>
+                    {x} ou plus{x === usual ? ' (habituel)' : x > usual ? ' (rare)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Potentiel minimum</span>
+              <select value={band === 'confirmes' ? 0 : minStars} disabled={band === 'confirmes'} onChange={(e) => setMinStars(Number(e.target.value))}>
+                <option value={0}>{band === 'confirmes' ? 'Sans objet (joueurs confirmés)' : 'Peu importe'}</option>
+                {[2, 3, 4, 5].map((x) => (
+                  <option key={x} value={x}>
+                    {'★'.repeat(x)} ou plus
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Budget maximum (k€)</span>
+              <input type="text" inputMode="decimal" value={budget} placeholder="Sans limite" onChange={(e) => setBudget(e.target.value.replace(/[^0-9.,]/g, ''))} />
+            </label>
+          </div>
           <div className="actions">
-            <button type="button" className="btn btn-primary" disabled={refusal !== null} onClick={() => send(country, pos, band)}>
-              Envoyer le scout · {fmtMoney(cost)}
+            <button type="button" className="btn btn-primary" disabled={refusal !== null} onClick={() => send(country, pos, band, criteria)}>
+              {criteria ? 'Lancer la recherche ciblée' : 'Envoyer le scout'} · {fmtMoney(cost)}
             </button>
-            <span className="muted small">{why ?? `Retour dans ${days(c.trip)}.`}</span>
+            <span className="muted small">{why ?? (criteria ? `${criteriaText(criteria)}. Retour dans ${days(c.trip)}.` : `Retour dans ${days(c.trip)}.`)}</span>
           </div>
         </section>
       </div>
@@ -212,7 +298,7 @@ export function ScoutPage({ game }: { game: Game }) {
             </p>
           </div>
           {sc.finds.length === 0 ? (
-            <p className="muted">Aucun joueur en vue. Envoie ton scout en mission : il reviendra avec 2 à 4 noms.</p>
+            <p className="muted">Aucun joueur en vue. Envoie ton scout en mission : il reviendra avec 2 à 4 noms, ou seulement ceux qui remplissent tes critères.</p>
           ) : (
             <ul className="pcards">
               {sc.finds.map((f, i) => (
@@ -221,6 +307,8 @@ export function ScoutPage({ game }: { game: Game }) {
                   <div className="find-row">
                   <p className="find-meta">
                     <span className={f.kind === 'pepite' ? 'tag tag-good' : 'tag tag-mid'}>{f.kind === 'pepite' ? 'Pépite à signer' : 'Joueur à recruter'}</span>
+                    {f.fit === 'match' && <span className="tag tag-good">Remplit tes critères</span>}
+                    {f.fit === 'close' && <span className="tag tag-mid" title="Personne ne remplissait tous tes critères">Le plus proche de ta demande</span>}
                     <span className="muted small">
                       {countryOf(f.country).name} · {f.left} j.
                     </span>

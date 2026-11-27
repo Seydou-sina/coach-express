@@ -3,9 +3,9 @@
 // Chaque mission dans un pays fait grandir sa connaissance de ce pays.
 
 import { round1, scale, SQUAD_MAX, valueOf } from './economy';
-import { ovr } from './ratings';
+import { ovr, stars } from './ratings';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, shuffle, weighted, type Rng } from './rng';
-import type { Game, Player, Pos, ScoutBand, ScoutFind, Scouting, StatKey } from './types';
+import type { Game, Player, Pos, ScoutBand, ScoutCriteria, ScoutFind, Scouting, StatKey } from './types';
 import { makePlayer } from './world';
 import { NEW_CONTRACT, PROMISE_CONTRACT, signOn } from './contracts';
 import { isWindowOpen } from './transfers';
@@ -137,7 +137,22 @@ export function initScouting(g: Game): void {
 export const knowledgeOf = (g: Game, country: string): number => g.scouting.knowledge[country] ?? 0;
 /** Nombre de missions possibles en même temps. */
 export const maxMissions = (g: Game): number => (g.staff.scout >= 3 ? 2 : g.staff.scout > 0 ? 1 : 0);
-export const missionCost = (g: Game, country: string): number => round1(countryOf(country).cost * scale(g) * 0.6);
+/** Une recherche ciblée coûte plus cher : le scout observe davantage de joueurs pour n'en garder que quelques-uns. */
+export const TARGETED_FEE = 1.3;
+
+/** Les critères réellement donnés (sans les cases laissées vides) ; undefined s'il n'y en a aucun. */
+export function cleanCriteria(c?: ScoutCriteria): ScoutCriteria | undefined {
+  if (!c) return undefined;
+  const out: ScoutCriteria = {};
+  if (c.stat) out.stat = c.stat;
+  if (c.minLevel !== undefined && c.minLevel > 0) out.minLevel = Math.round(c.minLevel);
+  if (c.minStars !== undefined && c.minStars > 1) out.minStars = Math.min(5, Math.round(c.minStars));
+  if (c.maxPrice !== undefined && c.maxPrice > 0) out.maxPrice = c.maxPrice;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+export const missionCost = (g: Game, country: string, criteria?: ScoutCriteria): number =>
+  round1(countryOf(country).cost * scale(g) * 0.6 * (cleanCriteria(criteria) ? TARGETED_FEE : 1));
 
 /** Ce que vaut l'avis du scout sur ce pays, dit en clair. */
 export function knowledgeWord(k: number): string {
@@ -149,28 +164,80 @@ export function knowledgeWord(k: number): string {
 
 export type MissionRefusal = 'no-scout' | 'busy' | 'cash' | null;
 
-export function missionRefusal(g: Game, country: string): MissionRefusal {
+export function missionRefusal(g: Game, country: string, criteria?: ScoutCriteria): MissionRefusal {
   if (g.staff.scout <= 0) return 'no-scout';
   if (g.scouting.missions.length >= maxMissions(g)) return 'busy';
-  if (g.cash < missionCost(g, country)) return 'cash';
+  if (g.cash < missionCost(g, country, criteria)) return 'cash';
   return null;
 }
 
-export function startMission(g: Game, country: string, pos: Pos | null, band: ScoutBand): boolean {
-  if (!COUNTRIES.some((c) => c.id === country) || missionRefusal(g, country)) return false;
-  g.cash = round1(g.cash - missionCost(g, country));
-  g.scouting.missions.push({ id: g.scouting.nextId++, country, pos, band, left: countryOf(country).trip });
+/** Envoie le scout en mission. Avec des critères, c'est une recherche ciblée : il ne ramène que les joueurs qui y répondent. */
+export function startMission(g: Game, country: string, pos: Pos | null, band: ScoutBand, criteria?: ScoutCriteria): boolean {
+  const wanted = cleanCriteria(criteria);
+  if (!COUNTRIES.some((c) => c.id === country) || missionRefusal(g, country, wanted)) return false;
+  g.cash = round1(g.cash - missionCost(g, country, wanted));
+  g.scouting.missions.push({ id: g.scouting.nextId++, country, pos, band, left: countryOf(country).trip, ...(wanted ? { criteria: wanted } : {}) });
   return true;
 }
 
+/** Le potentiel d'un joueur tel que le scout l'estime (son avis peut être faux tant qu'il connaît mal le pays). */
+export const seenPotential = (p: Player): number => p.pot + (p.hidden ?? 0);
+
+/** Le joueur remplit-il tous les critères de la recherche ? */
+export function meetsCriteria(f: ScoutFind, c: ScoutCriteria): boolean {
+  if (c.minLevel !== undefined && ovr(f.player) < c.minLevel) return false;
+  if (c.minStars !== undefined && stars(seenPotential(f.player)) < c.minStars) return false;
+  if (c.maxPrice !== undefined && f.price > c.maxPrice) return false;
+  return true;
+}
+
+/** De combien un joueur s'écarte de la demande (0 = il la remplit) : sert à ramener le profil le plus proche. */
+function shortfall(f: ScoutFind, c: ScoutCriteria): number {
+  let gap = 0;
+  if (c.minLevel !== undefined) gap += Math.max(0, c.minLevel - ovr(f.player)) / 4;
+  if (c.minStars !== undefined) gap += Math.max(0, c.minStars - stars(seenPotential(f.player)));
+  if (c.maxPrice !== undefined) gap += Math.max(0, f.price - c.maxPrice) / Math.max(1, c.maxPrice);
+  return gap;
+}
+
+/**
+ * Le pays que le scout conseille pour une recherche : celui qu'il connaît bien, qui forme le poste demandé, dont les
+ * jeunes ont du talent (pépites) ou dont les joueurs sont forts, et où les prix restent dans le budget.
+ */
+export function bestCountryFor(g: Game, pos: Pos | null, band: ScoutBand, criteria?: ScoutCriteria): Country {
+  const score = (c: Country): number => {
+    const know = knowledgeOf(g, c.id) / 100;
+    const post = pos ? c.posts[POSTS.indexOf(pos)] / Math.max(...c.posts) : 0.5;
+    const talent = band === 'pepites' ? c.youth * 4 : c.strength * 5;
+    const cheap = criteria?.maxPrice !== undefined ? (1 - c.price) * 40 : 0;
+    const gift = criteria?.stat ? (c.boost[criteria.stat] ?? 0) * 4 : 0;
+    return 45 * know + 25 * post + talent + cheap + gift;
+  };
+  return [...COUNTRIES].sort((a, b) => score(b) - score(a))[0];
+}
+
 /** Niveau moyen des 11 meilleurs joueurs du club : les joueurs repérés sont jugés par rapport à lui. */
-function teamLevel(g: Game): number {
+export function teamLevel(g: Game): number {
   const best = g.players
     .filter((p) => p.clubId === g.userClubId)
     .map(ovr)
     .sort((a, b) => b - a)
     .slice(0, 11);
   return best.length ? best.reduce((s, x) => s + x, 0) / best.length : 50;
+}
+
+/**
+ * Le niveau habituel des joueurs que le scout trouve dans ce pays, pour cette tranche d'âge (à 3 ou 4 points près) :
+ * il sert à proposer des critères qu'il peut vraiment remplir.
+ */
+export function expectedLevel(g: Game, countryId: string, band: ScoutBand): number {
+  const c = countryOf(countryId);
+  const know = knowledgeOf(g, countryId) / 100;
+  const lvl = Math.max(1, g.staff.scout);
+  const ref = teamLevel(g);
+  if (band === 'pepites') return Math.round(ref - 14 + 4 * know + lvl);
+  if (band === 'espoirs') return Math.round(ref - 8 + c.strength + 4 * know + lvl);
+  return Math.round(ref - 4 + c.strength + 4 * know + (lvl - 1));
 }
 
 /** makePlayer retire des points aux plus jeunes : on vise d'autant plus haut. */
@@ -232,10 +299,29 @@ function returnFromMission(g: Game, m: Scouting['missions'][number]): string {
   const rng = makeRng(hashSeed(g.seed, g.season, g.round, m.id, 5151));
   const know = knowledgeOf(g, m.country);
   const n = Math.min(4, 2 + (g.staff.scout >= 2 ? 1 : 0) + (know >= 60 ? 1 : 0));
-  const finds = Array.from({ length: n }, () => scoutPlayer(g, rng, m.country, m.pos, m.band));
-  g.scouting.finds.push(...finds);
-  g.scouting.knowledge[m.country] = Math.min(100, know + 12 + 4 * Math.max(1, g.staff.scout));
-  return `Ton scout rentre de ${c.name} avec ${n} joueurs à étudier (Marché › Scout).`;
+  const learn = (): void => void (g.scouting.knowledge[m.country] = Math.min(100, know + 12 + 4 * Math.max(1, g.staff.scout)));
+  const wanted = cleanCriteria(m.criteria);
+  if (!wanted) {
+    const finds = Array.from({ length: n }, () => scoutPlayer(g, rng, m.country, m.pos, m.band));
+    g.scouting.finds.push(...finds);
+    learn();
+    return `Ton scout rentre de ${c.name} avec ${n} joueurs à étudier (Marché › Scout).`;
+  }
+  // Recherche ciblée : il observe plus de joueurs, et ne garde que ceux qui remplissent tous les critères
+  // (les plus forts sur la qualité recherchée d'abord). Personne ? Il ramène le profil le plus proche de la demande.
+  const seen = Array.from({ length: n + 2 + 2 * Math.max(1, g.staff.scout) }, () => scoutPlayer(g, rng, m.country, m.pos, m.band));
+  const key = wanted.stat;
+  const worth = (f: ScoutFind): number => (key ? f.player[key] * 2 + ovr(f.player) : ovr(f.player));
+  const matches = seen.filter((f) => meetsCriteria(f, wanted)).sort((a, b) => worth(b) - worth(a)).slice(0, n);
+  learn();
+  if (matches.length > 0) {
+    g.scouting.finds.push(...matches.map((f): ScoutFind => ({ ...f, fit: 'match' })));
+    const k = matches.length;
+    return `Ton scout rentre de ${c.name} avec ${k} joueur${k > 1 ? 's' : ''} qui ${k > 1 ? 'correspondent' : 'correspond'} à tes critères (Marché › Scout).`;
+  }
+  const closest = [...seen].sort((a, b) => shortfall(a, wanted) - shortfall(b, wanted) || worth(b) - worth(a))[0];
+  g.scouting.finds.push({ ...closest, fit: 'close' });
+  return `Ton scout rentre de ${c.name} sans personne qui remplisse tous tes critères : il ramène le profil le plus proche (Marché › Scout).`;
 }
 
 /** Après chaque journée : les missions avancent, les joueurs repérés non signés finissent par partir ailleurs. */

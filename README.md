@@ -127,6 +127,13 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - Match minute par minute avec commentaires, pause à la mi-temps, vitesses ×1, ×2 et ×4.
 - Terrain 2D vu du dessus : les occasions sont jouées à l'écran, le score ne change qu'une fois l'action finie.
   Un joueur expulsé quitte la pelouse avec son carton rouge : son équipe n'a plus que 10 joueurs à l'écran (9 de champ).
+- Dix façons de se créer une occasion, chacune avec son texte et sa mise en scène : action collective (une-deux), exploit
+  individuel et frappe croisée, débordement et centre pour une tête, centre à ras de terre au second poteau, ballon en
+  profondeur et face-à-face (le gardien sort), frappe de loin, corner, coup franc direct par-dessus le mur, coup franc
+  centré, penalty. Le moteur choisit la façon de jouer sans tirage au sort : le résultat des matchs ne change pas.
+- Le terrain vit entre les actions : ballon qui monte sur les centres et les longs dégagements (avec son ombre), gardien
+  qui plonge, filets qui tremblent, équipe qui fête son buteur puis engagement au centre, carton jaune brandi, joueur
+  blessé à terre, remplacé qui regagne le banc pendant que le remplaçant entre, sortie de but après un tir manqué.
 - Jusqu'à 3 décisions par match, tirées d'un éventail de 10 situations : causerie, coup franc, consigne de fin de match,
   match en main, adversaire qui change de plan, dernier corner, penalty (choix du tireur), blessure, joueur sur les nerfs,
   expulsion adverse.
@@ -258,6 +265,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   qui contre l'adversaire, l'état d'esprit selon le rapport de force, les consignes conseillées ; la formation reste la
   tienne), la composition (meilleur onze et meilleur banc disponibles) et les changements pendant le match (joueurs épuisés).
   Il faut un adjoint ; chaque tâche se reprend en décochant.
+- Recherche ciblée du scout : en plus du pays, du poste et de l'âge, tu lui donnes tes critères (qualité recherchée,
+  niveau minimum, potentiel minimum, budget maximum). Il observe plus de joueurs et ne propose que ceux qui les
+  remplissent tous, les plus forts sur la qualité demandée d'abord (frais de mission +30 %) ; trop exigeant, il revient
+  avec le seul profil le plus proche. Il conseille aussi le pays qui convient le mieux à la recherche.
 - Le scout (Marché › Scout) part en mission dans 13 pays : tu choisis le pays, le poste et l'âge (pépites, espoirs,
   confirmés). Il revient au bout de 2 à 4 journées avec 2 à 4 joueurs : des pépites à signer contre une prime, des
   joueurs à acheter. Plus il connaît le pays, meilleurs et moins chers sont les joueurs, et plus son avis sur leur

@@ -691,6 +691,10 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 .know-bar { height: 5px; background: #0b1712; border-radius: 3px; overflow: hidden; }
 .know-bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 .country-line { margin: 0 0 8px; font-size: 0.9rem; }
+/* Les critères de la recherche ciblée du scout */
+.criteria { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 10px; margin-bottom: 8px; }
+.criteria .field { margin: 0; font-size: 0.9rem; }
+.criteria select, .criteria input { width: 100%; min-width: 0; }
 .missions { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .missions li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .missions .tag { margin-left: auto; }

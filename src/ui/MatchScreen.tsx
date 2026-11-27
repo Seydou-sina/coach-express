@@ -18,11 +18,9 @@ import { LineupBoard } from './LineupBoard';
 import { OrdersControls } from './orders';
 import { xgOf } from '../core/stats';
 import { ordersOf } from '../core/orders';
-import { Pitch2D, type Scene } from './Pitch2D';
+import { hasCross, Pitch2D, RESULT_AT, sceneMs, SHOT_AT, type Scene } from './Pitch2D';
 import { sfx } from './sfx';
 
-/** Durée d'une occasion mise en scène, à vitesse ×1. */
-const SCENE_MS = 2100;
 const SHOT_TYPES = ['goal', 'save', 'miss', 'post'];
 const isShot = (e: MatchEvent): boolean => SHOT_TYPES.includes(e.type);
 /** Les occasions importantes sont jouées sur le terrain ; les tirs lointains ratés ne le sont pas. */
@@ -258,11 +256,15 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
     momentRef.current?.focus();
   }, [momentKey]);
 
-  // Le coup de pied du tireur, aux deux tiers de la scène.
+  // Le coup de pied du tireur, aux deux tiers de la scène ; avant lui, celui du centre (corner, coup franc, débordement).
   useEffect(() => {
     if (!scene) return;
-    const id = setTimeout(() => sfx.kick(), scene.ms * 0.65);
-    return () => clearTimeout(id);
+    const shot = setTimeout(() => sfx.kick(), scene.ms * SHOT_AT);
+    const cross = hasCross(scene.ev) ? setTimeout(() => sfx.kick(), scene.ms * 0.41) : undefined;
+    return () => {
+      clearTimeout(shot);
+      clearTimeout(cross);
+    };
   }, [scene]);
 
   // La boucle du match : jouer la scène en cours, montrer l'événement suivant, ou avancer d'une minute.
@@ -276,18 +278,20 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
           if (next.type === 'goal') (next.side === me ? sfx.cheer : sfx.groan)();
           else sfx.ooh();
           setRevealed((r) => r + 1);
-        }, scene.ms * 0.85);
+        }, scene.ms * RESULT_AT);
         return () => clearTimeout(id);
       }
-      const celebrate = scene.ev.type === 'goal' ? 1100 / Math.sqrt(speed) : 0;
-      const id = setTimeout(() => setScene(null), scene.ms * 0.15 + celebrate);
+      // Après un but, le temps de fêter le buteur.
+      const celebrate = scene.ev.type === 'goal' ? 1500 / Math.sqrt(speed) : 0;
+      const id = setTimeout(() => setScene(null), scene.ms * (1 - RESULT_AT) + celebrate);
       return () => clearTimeout(id);
     }
 
     if (next) {
       const id = setTimeout(() => {
         if (isStaged(next)) {
-          setScene({ id: ++sceneCount.current, ev: next, ms: SCENE_MS / Math.sqrt(speed) });
+          // Chaque façon de jouer a sa durée : un corner se prépare plus longtemps qu'une frappe de loin.
+          setScene({ id: ++sceneCount.current, ev: next, ms: sceneMs(next) / Math.sqrt(speed) });
           return;
         }
         if (next.type === 'half') sfx.whistle();
@@ -471,6 +475,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
             share={m.minute > 0 ? controlShare(m, pm) : 0.5}
             me={me}
             off={sentOffSeen}
+            events={seen}
           />
           {goalFlash && (
             <p key={scene!.id} className={`goal-banner ${goalFlash.side === me ? 'goal-good' : 'goal-bad'}`}>

@@ -6,7 +6,7 @@ import { answerStory, applyReward, refreshBadges } from './core/hooks';
 import type { MatchResult } from './core/match';
 import { autoLineup } from './core/ratings';
 import { migrate, readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './core/saveFile';
-import type { BuildingKey, DelegateKey, Difficulty, Game, Pos, ScoutBand, StaffKey, StatKey, Tactic } from './core/types';
+import type { BuildingKey, DelegateKey, Difficulty, Game, Pos, ScoutBand, ScoutCriteria, StaffKey, StatKey, Tactic } from './core/types';
 import { setFocus, startRetrain, stopRetrain } from './core/development';
 import { dropFind, signFind, startMission } from './core/scout';
 import { contractEnd, renew, type RenewOptions } from './core/contracts';
@@ -109,8 +109,8 @@ interface Store {
   retrain: (playerId: number, to: Pos | null) => void;
   /** Signe un joueur libre. */
   signFree: (index: number) => void;
-  /** Envoie le scout en mission à l'étranger. */
-  sendScout: (country: string, pos: Pos | null, band: ScoutBand) => void;
+  /** Envoie le scout en mission à l'étranger ; avec des critères, il ne ramène que les joueurs qui y répondent. */
+  sendScout: (country: string, pos: Pos | null, band: ScoutBand, criteria?: ScoutCriteria) => void;
   /** Signe une pépite ou achète une recrue du rapport du scout. */
   signFind: (index: number) => void;
   /** Laisse filer un joueur du rapport du scout. */
@@ -321,7 +321,7 @@ export const useStore = create<Store>()(
             signFree(g, index);
             refreshBadges(g);
           }),
-        sendScout: (country, pos, band) => update((g) => void startMission(g, country, pos, band)),
+        sendScout: (country, pos, band, criteria) => update((g) => void startMission(g, country, pos, band, criteria)),
         signFind: (index) =>
           update((g) => {
             signFind(g, index);
