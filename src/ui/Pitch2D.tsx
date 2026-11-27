@@ -1,7 +1,7 @@
 // Terrain 2D vu du dessus : le dessin, sur un canevas. La position des joueurs et du ballon vient de `pitchSim.ts`.
 
 import { useEffect, useRef } from 'react';
-import { clamp, H, kits, MID, RESULT_AT, runPitch, SHOT_AT, W, type PitchProps, type Sim } from './pitchSim';
+import { clamp, H, kits, MID, RESULT_AT, runPitch, SHOT_AT, W, type PitchProps, type Sim, type Weather } from './pitchSim';
 
 const MARGIN_X = 3;
 const MARGIN_Y = 2;
@@ -34,7 +34,8 @@ export function Pitch2D({ simRef, ...props }: Props) {
     const ro = new ResizeObserver(fit);
     ro.observe(canvas);
 
-    const stop = runPitch(sims, live, (sim, L, u, time) => draw(g, canvas, sim, L, u, time));
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const stop = runPitch(sims, live, (sim, L, u, time) => draw(g, canvas, sim, L, u, time, calm));
     return () => {
       stop();
       ro.disconnect();
@@ -44,7 +45,7 @@ export function Pitch2D({ simRef, ...props }: Props) {
   return <canvas ref={canvasRef} className="pitch2d" role="img" aria-label="Terrain vu du dessus : animation du match. Les actions sont décrites dans le fil du match." />;
 }
 
-function draw(g: CanvasRenderingContext2D, canvas: HTMLCanvasElement, sim: Sim, L: PitchProps, u: number, time: number): void {
+function draw(g: CanvasRenderingContext2D, canvas: HTMLCanvasElement, sim: Sim, L: PitchProps, u: number, time: number, calm: boolean): void {
   const k = canvas.width / (W + 2 * MARGIN_X);
   g.setTransform(k, 0, 0, k, MARGIN_X * k, MARGIN_Y * k);
   g.clearRect(-MARGIN_X, -MARGIN_Y, W + 2 * MARGIN_X, H + 2 * MARGIN_Y);
@@ -245,6 +246,8 @@ function draw(g: CanvasRenderingContext2D, canvas: HTMLCanvasElement, sim: Sim, 
   g.strokeStyle = '#0b1712';
   g.stroke();
 
+  if (L.fx) sky(g, L.weather, time, calm, px);
+
   // Le nom du coup de pied arrêté, en haut du terrain
   if (sc && sc.caption && u < RESULT_AT) {
     const size = Math.max(2.8, 13 * px);
@@ -267,4 +270,53 @@ function draw(g: CanvasRenderingContext2D, canvas: HTMLCanvasElement, sim: Sim, 
     g.fillRect(c.x, c.y, 1.1, 0.7);
   }
   g.globalAlpha = 1;
+}
+
+/** Un nombre entre 0 et 1, toujours le même pour un même rang : de quoi semer gouttes et flocons sans rien retenir. */
+const seed = (i: number, k: number): number => {
+  const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/** La météo par-dessus le terrain : la pluie en traits obliques, la neige en flocons, le brouillard en voile. */
+function sky(g: CanvasRenderingContext2D, weather: Weather, time: number, calm: boolean, px: number): void {
+  const x0 = -MARGIN_X;
+  const y0 = -MARGIN_Y;
+  const w = W + 2 * MARGIN_X;
+  const h = H + 2 * MARGIN_Y;
+  if (weather === 'fog') {
+    g.fillStyle = `rgba(196,206,200,${calm ? 0.24 : 0.22 + 0.05 * Math.sin(time * 0.4)})`;
+    g.fillRect(x0, y0, w, h);
+    return;
+  }
+  if (weather === 'rain') {
+    // La pelouse s'assombrit sous la pluie.
+    g.fillStyle = 'rgba(8,20,30,0.16)';
+    g.fillRect(x0, y0, w, h);
+    if (calm) return;
+    g.strokeStyle = 'rgba(207,224,255,0.42)';
+    g.lineWidth = Math.max(0.12, px);
+    g.beginPath();
+    for (let i = 0; i < 110; i++) {
+      const x = x0 + ((seed(i, 1) * w + time * 9) % w);
+      const y = y0 + ((seed(i, 2) * h + time * (52 + seed(i, 3) * 26)) % h);
+      g.moveTo(x, y);
+      g.lineTo(x + 0.45, y + 1.9);
+    }
+    g.stroke();
+    return;
+  }
+  if (weather === 'snow') {
+    g.fillStyle = 'rgba(255,255,255,0.1)';
+    g.fillRect(x0, y0, w, h);
+    if (calm) return;
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    for (let i = 0; i < 90; i++) {
+      const x = x0 + ((seed(i, 4) * w + Math.sin(time * 0.8 + i) * 1.6 + w) % w);
+      const y = y0 + ((seed(i, 5) * h + time * (5 + seed(i, 6) * 5)) % h);
+      g.beginPath();
+      g.arc(x, y, 0.28 + seed(i, 7) * 0.28, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
 }

@@ -13,6 +13,7 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run dev` | Lance le jeu sur http://localhost:5173 |
 | `npm test` | Lance les tests du cœur du jeu (environ 20 à 50 secondes : plusieurs tests jouent des saisons entières) |
 | `npm run balance` | Simule plus de 10 000 matchs et compare avec le vrai football (quelques minutes) |
+| `npm run reference` | Mesure la « signature » du moteur de match sur 16 200 matchs et la compare à `tools/reference.json` (2 minutes environ ; `-- --write` pour l'enregistrer) |
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
 | `npm run preview` | Sert la version construite (dans `dist/`) sur http://localhost:4173, avec l'installation et le hors-connexion |
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
@@ -29,6 +30,60 @@ Ces fichiers ne sont pas enregistrés dans git.
 **Plusieurs carrières** : « Nouvelle carrière » (en-tête) range la carrière en cours dans « Mes carrières » au lieu de
 l'effacer. On les reprend depuis l'écran d'accueil ou Gestion › Sauvegarde (8 carrières de côté au plus, chacune dans
 son propre emplacement du navigateur ; reprendre une sauvegarde depuis un fichier range aussi la carrière en cours).
+
+## Référence du moteur de match
+
+Le moteur actuel calcule les occasions minute par minute, sans position des joueurs ; ce qu'on voit sur le terrain est
+une mise en scène. Un moteur qui calculerait vraiment les positions (le « noyau spatial ») devra, avant de le remplacer,
+redonner les mêmes chiffres : l'économie et la progression du jeu sont réglées dessus.
+
+`tools/reference.json` garde donc la signature du moteur actuel, 55 mesures avec pour chacune l'écart toléré :
+
+- un championnat type (3 000 matchs entre les dix clubs d'une division) : buts, tirs, tirs cadrés, buts attendus,
+  cartons, blessures, victoires à domicile, nuls, matchs sans but ou à 4 buts et plus, part du jeu, répartition des buts
+  par quart d'heure et par façon de marquer ;
+- l'effet du niveau (deux équipes jumelles, l'une relevée de 0, 5, 10 ou 20 points) : c'est ce qui fait la valeur d'un
+  recrutement ou d'une progression ;
+- l'avantage du terrain, les neuf duels de styles et les trois états d'esprit.
+
+`npm run reference` refait la mesure et sort en erreur si une mesure quitte sa tolérance. Les graines sont fixes : le
+même moteur redonne exactement les mêmes chiffres. Un autre moteur se branche dans la table `ENGINES` de
+`tools/reference.ts` et se mesure avec la variable `ENGINE`. Les tolérances sont un premier choix, à resserrer ou à
+desserrer quand le nouveau moteur existera.
+
+Conventions déjà fixées, communes au terrain, au fichier de match et au futur noyau : terrain de 105 × 68 m, x vers le
+but de l'équipe à l'extérieur, y vers les bancs, z vers le haut ; le terrain avance par pas fixes de 20 ms (50 fois par
+seconde) et le fichier garde une image sur cinq ; tout hasard passe par un tirage à graine.
+
+## Fichier de match rejouable
+
+En fin de match, « Exporter le match rejouable » télécharge un fichier `.json` (environ 300 Ko) qui permet de remontrer
+le match ailleurs que dans le jeu : une autre vue, un autre moteur de rendu. Il est fabriqué en rejouant le terrain hors
+de l'écran, avec une horloge et un hasard fixés par la graine du match : le même match donne toujours le même fichier,
+qu'il ait été regardé ou joué en accéléré. Les compositions sont notées minute par minute pendant le match.
+
+| Champ | Contenu |
+|---|---|
+| `format`, `version` | `coach-express-match`, version 1 |
+| `pitch` | Terrain de 105 × 68 m. x va du but de l'équipe à domicile (0) à celui de l'équipe à l'extérieur (105), y de 0 à 68 (bancs du côté 68), z est la hauteur du ballon. L'équipe à domicile attaque vers les x croissants pendant tout le match |
+| `rate` | 10 images par seconde |
+| `match` | Titre, météo, minutes jouées, prolongation, score, tirs au but, durée du fichier en secondes |
+| `teams` | Domicile puis extérieur : nom, sigle, deux couleurs, joueurs de la feuille de match (identifiant, nom, poste) |
+| `lineups` | Les compositions à chaque changement : instant, camp, formation, joueurs dans l'ordre de la formation (gardien d'abord) |
+| `events` | Tous les événements du match : instant en secondes, minute, type, camp, importance (0 à 2), joueur, passeur, façon de jouer, buts attendus, texte |
+| `scenes` | Les occasions jouées sur le terrain : début, frappe, issue et fin en secondes, camp, façon de jouer, issue, tireur |
+| `frames` | Pour chaque image : instant, minute, ballon `[x, y, z]`, puis `home` et `away`, une position `[x, y]` par joueur dans l'ordre de la composition en cours (`null` pour un expulsé sorti du terrain) |
+
+Une minute de match sans action dure 0,52 seconde ; une occasion dure de 2,4 à 3,4 secondes, plus 1,5 seconde de fête
+après un but. Un match de 90 minutes tient en une minute et demie environ. `parseMatchFile` (`src/ui/replay.ts`) relit le fichier et
+refuse une autre sorte de fichier ou une version inconnue.
+
+**Revoir un match.** « Revoir le match », en fin de match, rejoue ce fichier à l'écran ; « Revoir un match exporté »
+(écran d'accueil et Gestion › Sauvegarde) ouvre un fichier déjà téléchargé. La relecture se regarde en 2D, en 3D ou en
+3D large, avec pause, ralenti (×¼, ×½), accéléré (×2), un curseur pour se déplacer dans le match, « Occasion
+précédente / suivante », et la liste des temps forts : un clic sur l'un d'eux y saute. Tout ce qu'on voit vient du
+fichier (`src/ui/replayPlayer.ts` remet le terrain dans l'état du fichier, `ReplayScreen.tsx` est l'écran) : rien n'est
+recalculé, c'est le même chemin que suivrait un autre moteur de rendu.
 
 ## Installer le jeu (téléphone, ordinateur)
 
@@ -68,10 +123,18 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/scout.ts` — le scout : les 13 pays, les missions, les rapports.
 - `src/core/jobs.ts` — les offres d'emploi de fin de saison et le changement de club.
 - `src/core/hooks.ts` — le rival, les supporters, les cartes de récompense, les petites histoires, les records et les trophées.
-- `src/ui/` — les écrans React. `tips.tsx` contient les conseils du guide des premiers pas, `sfx.ts` fabrique les sons.
+- `src/ui/` — les écrans React. `tips.tsx` contient les conseils du guide des premiers pas, `sfx.ts` fabrique les sons,
+  `haptics.ts` fait vibrer le téléphone.
 - Le terrain animé du match : `src/ui/pitchSim.ts` place les joueurs et le ballon et met en scène les occasions, sans rien
   dessiner ; `Pitch2D.tsx` le dessine vu du dessus, `Pitch3D.tsx` le filme en 3D (three.js) ; `Pitch.tsx` choisit la vue.
   Les deux vues partagent le même terrain : on change de vue en plein match sans que le jeu reparte de zéro.
+  `replay.ts` rejoue ce terrain hors de l'écran pour fabriquer le fichier de match rejouable (voir plus bas).
+- Les joueurs de la vue 3D : `src/ui/playerModel.ts` charge le modèle animé `public/models/joueur.glb` (2,9 Mo, 28 000
+  sommets, 67 os, mouvements immobile, marche et course captés sur de vraies personnes), le peint aux couleurs des
+  équipes et y ajoute la frappe et les bras écartés. Ce fichier est `Xbot.glb`, pris dans le dépôt de three.js
+  (`examples/models/gltf`, version r187) ; le personnage et ses mouvements viennent de Mixamo (Adobe), dont les
+  conditions permettent de l'utiliser gratuitement dans un jeu, mais pas de le redistribuer seul : à relire avant une
+  mise en ligne publique.
 - `src/store.ts` — l'état du jeu et sa sauvegarde dans le navigateur. `src/careers.ts` range les autres carrières.
 - `tools/balance.ts` — l'outil d'équilibrage. Les réglages du moteur sont dans `TUNE` (`src/core/match.ts`).
 
@@ -129,12 +192,29 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   Classements › Buteurs et notes. Une excellente saison fait monter la demande de salaire, une saison ratée la baisse.
 - Match minute par minute avec commentaires, pause à la mi-temps, vitesses ×1, ×2 et ×4.
 - Trois vues du terrain, au choix pendant le match (boutons 2D, 3D, 3D large ; le choix est gardé d'un match à l'autre) :
-  en 3D, un stade sous les projecteurs (tribunes aux couleurs du club qui reçoit, panneaux, buts et filets), des joueurs
-  qui courent, sautent pour une tête, plongent ou restent à terre, leurs ombres sur la pelouse, et une caméra de
-  télévision qui suit le ballon et serre le plan sur les occasions ; « 3D large » montre tout le terrain du haut de la
+  en 3D, un stade sous les projecteurs (tribunes à deux étages aux couleurs du club qui reçoit, ruban lumineux, toit,
+  panneaux, buts et filets, pelouse tondue en damier et usée devant les buts), des joueurs aux proportions humaines,
+  animés par des mouvements captés sur de vraies personnes (ils respirent à l'arrêt, marchent, courent), habillés aux
+  couleurs de leur équipe (maillot, short, chaussettes, cheveux, couleur de peau, numéro dans le dos, manches longues et
+  gants du gardien), qui frappent le ballon sur chaque passe (plus fort sur un long ballon) et sur chaque tir, sautent
+  pour une tête en ouvrant les bras, plongent bras tendus au-dessus de la tête, fêtent un but bras en croix ou restent
+  à terre ; tant que ce modèle n'est pas
+  chargé (ou s'il ne peut pas l'être), un corps de secours dessiné par le code le remplace ; leurs ombres douces sur la
+  pelouse, le halo des projecteurs, et une caméra de
+  télévision qui suit le ballon et serre le plan sur les occasions. Si l'appareil peine (moins de 30 images par
+  seconde), le rendu s'allège tout seul : d'abord le halo, puis les ombres et la définition ; « 3D large » montre tout le terrain du haut de la
   tribune (c'est aussi la vue utilisée si le système demande de réduire les animations). La 3D n'est téléchargée que si
   on la choisit ; si elle ne peut pas s'afficher (pas de carte graphique, ou hors connexion avant de l'avoir vue une
   fois), le match continue en 2D.
+- Effets « 4D » (bouton « Couper les effets 4D » pendant le match ; le choix est gardé) : la météo du match, tirée à
+  l'entrée des joueurs et annoncée dans le tunnel (ciel dégagé, pluie, brouillard ou neige, ces deux derniers plus
+  fréquents autour de la trêve hivernale), se voit dans les trois vues ; en 3D, chaque but est rejoué au ralenti, filmé
+  de derrière le but, de la préparation du tir jusqu'au ballon au fond des filets (bouton « Passer » ; le terrain garde
+  l'action image par image pendant qu'elle se joue, c'est donc exactement celle qu'on vient de voir), puis le match
+  reprend par l'engagement ; la caméra tremble sur un but et un peu sur un poteau ; le téléphone vibre sur un but, un poteau, une occasion ou un carton rouge (là où l'appareil sait
+  vibrer). Avec le son : la rumeur de la foule en continu, qui enfle sur une occasion et retombe pendant les pauses, et
+  le bruit de la pluie. La météo ne change que l'image et le son, jamais le match. Si le système demande de réduire les
+  animations : ni gouttes, ni flocons, ni secousses.
 - Terrain 2D vu du dessus : les occasions sont jouées à l'écran, le score ne change qu'une fois l'action finie.
   Un joueur expulsé quitte la pelouse avec son carton rouge : son équipe n'a plus que 10 joueurs à l'écran (9 de champ).
 - Dix façons de se créer une occasion, chacune avec son texte et sa mise en scène : action collective (une-deux), exploit

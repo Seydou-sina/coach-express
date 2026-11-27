@@ -5,9 +5,9 @@
 // Les deux vues du match (2D vue du dessus dans `Pitch2D.tsx`, 3D dans `Pitch3D.tsx`) dessinent ce même terrain.
 // Tout ce qui est ici n'est que de l'affichage : le hasard utilisé ne change jamais le résultat.
 
-import type { MatchEvent, MatchState, Play, PlayerMap } from '../core/match';
+import type { MatchEvent, Play, PlayerMap } from '../core/match';
 import { slotsOf } from '../core/ratings';
-import type { Pos } from '../core/types';
+import type { FormationId, Pos } from '../core/types';
 
 export interface Scene {
   id: number;
@@ -35,8 +35,72 @@ export const sceneMs = (ev: MatchEvent): number => PLAY_MS[playOf(ev)];
 /** Les actions où un centre part avant la reprise : deux frappes de balle à entendre. */
 export const hasCross = (ev: MatchEvent): boolean => ['corner', 'cross', 'farpost', 'fkcross'].includes(playOf(ev));
 
+/** Le temps qu'il fait sur le stade. Il ne change que l'image et le son, jamais le match. */
+export type Weather = 'clear' | 'rain' | 'snow' | 'fog';
+
+export const WEATHER_LABEL: Record<Weather, string> = {
+  clear: 'Ciel dégagé',
+  rain: 'Pluie sur le stade',
+  snow: 'Il neige sur le stade',
+  fog: 'Brouillard sur le stade',
+};
+
+/** Tire le temps du match : plus de neige et de brouillard en hiver. */
+export function drawWeather(winter: boolean): Weather {
+  const r = Math.random();
+  if (winter) return r < 0.38 ? 'clear' : r < 0.6 ? 'rain' : r < 0.76 ? 'fog' : 'snow';
+  return r < 0.58 ? 'clear' : r < 0.84 ? 'rain' : r < 0.95 ? 'fog' : 'snow';
+}
+
+/** Ce que le terrain lit du match : la minute, et pour chaque équipe ses onze joueurs dans l'ordre de sa formation. */
+export interface PitchMatch {
+  minute: number;
+  finished: boolean;
+  teams: { on: number[]; tactic: { formation: FormationId } }[];
+}
+
+const SHOT_TYPES = ['goal', 'save', 'miss', 'post'];
+export const isShot = (e: MatchEvent): boolean => SHOT_TYPES.includes(e.type);
+/** Les occasions importantes sont jouées sur le terrain ; les tirs lointains ratés ne le sont pas. */
+export const isStaged = (e: MatchEvent): boolean => isShot(e) && e.weight >= 1 && e.side !== -1;
+
+/** Ce qui fait avancer le terrain d'une image à la suivante, et dit où en est la scène en cours (u, de 0 à 1). */
+/**
+ * `dt` est le temps réel écoulé depuis l'image d'avant ; `step`, s'il est donné, le temps du match écoulé : nul à l'arrêt
+ * sur image, réduit au ralenti. Les joueurs s'animent au rythme du match, la caméra à celui de l'écran.
+ */
+export type Driver = (sim: Sim, L: PitchProps, now: number, calm: boolean) => { u: number; time: number; dt: number; step?: number };
+
+/**
+ * Un ralenti : le terrain rejoue l'action qu'il vient d'enregistrer, de l'instant `from` à l'instant `to` de la scène
+ * (en millisecondes), `speed` fois moins vite que le direct. `at` : l'heure à laquelle le ralenti a commencé.
+ */
+export interface Rewind {
+  at: number;
+  from: number;
+  to: number;
+  speed: number;
+}
+
+/** Une image de l'action en cours, gardée pour le ralenti : où étaient le ballon et les joueurs, et où en était la scène. */
+interface Take {
+  t: number;
+  u: number;
+  ball: Pt;
+  z: number;
+  pos: Pt[][];
+}
+
 export interface PitchProps {
-  m: MatchState;
+  /** Qui mène le terrain : le match en direct si rien n'est précisé, ou le lecteur d'un fichier de match. */
+  drive?: Driver;
+  /** Le ralenti du but qui vient d'être marqué : tant qu'il est là, le terrain rejoue l'action enregistrée. */
+  rewind?: Rewind | null;
+  /** Le temps qu'il fait. */
+  weather: Weather;
+  /** Les effets « 4D » sont activés : météo à l'écran, caméra qui tremble. */
+  fx: boolean;
+  m: PitchMatch;
   pm: PlayerMap;
   colors: [[string, string], [string, string]];
   scene: Scene | null;
@@ -101,6 +165,8 @@ export interface Script {
   label: string;
   /** Le nom du coup de pied arrêté, affiché en haut du terrain. */
   caption: string;
+  /** Hauteur du ballon à l'arrivée du tir : sous la barre pour un but, bien au-dessus pour un tir qui s'envole. */
+  rise: number;
   ball: Leg[];
   marks: Mark[];
   end: Pt;
@@ -118,6 +184,19 @@ interface Particle {
 }
 
 export interface Sim {
+  /**
+   * Le joueur qui vient de frapper le ballon dans le jeu courant (une passe, un dégagement) : de 1 (il frappe) à 0.
+   * `long` : un long ballon, frappé plus fort.
+   */
+  touch: { side: 0 | 1; idx: number; life: number; long: boolean } | null;
+  /** L'action en cours, image par image, pour pouvoir la revoir au ralenti. */
+  tape: Take[];
+  /** Le terrain est en train de rejouer l'action enregistrée. */
+  rewinding: boolean;
+  /** Le terrain relit un fichier de match : la hauteur du ballon y comprend déjà celle des tirs. */
+  replay?: boolean;
+  /** Le hasard du terrain : celui du navigateur en direct, ou un tirage à graine pour rejouer le même match. */
+  rnd: () => number;
   pos: Pt[][];
   ball: Pt;
   /** Hauteur du ballon au-dessus de la pelouse. */
@@ -212,14 +291,14 @@ function along(path: Path, u: number): Pt {
  * Écrit la mise en scène d'une occasion : les trajets du ballon et les déplacements des joueurs concernés, selon la
  * façon dont elle est amenée. Le tir part toujours à SHOT_AT et son issue tombe à RESULT_AT.
  */
-function buildScript(ev: MatchEvent, m: MatchState, pm: PlayerMap, sim: Sim, off: [number[], number[]]): Script {
+function buildScript(ev: MatchEvent, m: PitchMatch, pm: PlayerMap, sim: Sim, off: [number[], number[]]): Script {
   const side = (ev.side === 1 ? 1 : 0) as 0 | 1;
   const other = (side === 0 ? 1 : 0) as 0 | 1;
   const dir = side === 0 ? 1 : -1;
   const gx = side === 0 ? W : 0;
   const t = m.teams[side];
   const o = m.teams[other];
-  const r = Math.random;
+  const r = sim.rnd;
   /** Le côté du terrain où l'action se développe. */
   const sg = r() < 0.5 ? -1 : 1;
   const play = playOf(ev);
@@ -482,10 +561,35 @@ function buildScript(ev: MatchEvent, m: MatchState, pm: PlayerMap, sim: Sim, off
   if (after) legs.push(after);
   mark(other, 0, keeperPath ?? [[0, raw(1.6, MID)], [SHOT_AT, raw(1.8, MID + (spot.y - MID) * 0.12)], [RESULT_AT, keeperTo]]);
 
+  const rise =
+    play === 'through' && outcome === 'save' ? 0.3
+    : outcome === 'goal' ? 0.25 + r() * 1.7
+    : outcome === 'save' ? 0.5 + r() * 1.3
+    : outcome === 'post' ? 0.4 + r() * 1.8
+    : over ? 3.8 + r()
+    : 0.4 + r() * 1.6;
+
   return {
-    side, play, outcome, shooter, caption, ball: legs, marks, end, held,
+    side, play, outcome, shooter, caption, rise, ball: legs, marks, end, held,
     label: ev.playerId !== undefined ? (pm.get(ev.playerId)?.last ?? '') : '',
   };
+}
+
+/** Les actions qui finissent par une tête : le ballon arrive à hauteur de crâne et le buteur saute. */
+export const isHeader = (sc: Script): boolean => sc.play === 'corner' || sc.play === 'cross' || sc.play === 'fkcross';
+
+/**
+ * La hauteur à ajouter au ballon pendant une scène : sur un centre il monte jusqu'à la tête du buteur (`headH`),
+ * puis le tir file vers sa hauteur d'arrivée et retombe selon son issue.
+ */
+export function shotLift(sc: Script, u: number, headH: number): number {
+  const from = isHeader(sc) ? headH : 0;
+  if (u < SHOT_AT) return from * clamp((u - 0.44) / (SHOT_AT - 0.44), 0, 1) ** 2;
+  if (u < RESULT_AT) return lerp(from, sc.rise, (u - SHOT_AT) / (RESULT_AT - SHOT_AT));
+  const v = clamp((u - RESULT_AT) / (1 - RESULT_AT), 0, 1);
+  if (sc.outcome === 'miss') return sc.rise;
+  if (sc.outcome === 'save' && sc.held) return lerp(sc.rise, 1.1, v);
+  return sc.rise * (1 - v) ** 2;
 }
 
 /** Où est le ballon à l'instant u de la scène, et à quelle hauteur. */
@@ -519,9 +623,13 @@ function ballAt(sc: Script, u: number, sim: Sim): { p: Pt; z: number } {
 const centre = (): Pt => ({ x: W / 2, y: MID });
 
 /** L'état du terrain au moment où il s'affiche : chacun à son poste, le ballon au centre. */
-export function createSim(L: PitchProps): Sim {
+export function createSim(L: PitchProps, rnd: () => number = Math.random, now = performance.now()): Sim {
   const start = L.m;
   return {
+    rnd,
+    tape: [],
+    rewinding: false,
+    touch: null,
     pos: start.teams.map((t, s) => t.on.map((_, i) => basePos(s as 0 | 1, slotsOf(t.tactic.formation), i))),
     ball: centre(),
     z: 0,
@@ -538,7 +646,7 @@ export function createSim(L: PitchProps): Sim {
     trail: [],
     confetti: [],
     burst: false,
-    last: performance.now(),
+    last: now,
     // Un joueur déjà expulsé quand le terrain s'affiche n'y est plus.
     leaving: new Map(L.off.flat().map((id) => [id, 0])),
     seen: L.events.length,
@@ -638,7 +746,52 @@ function endScene(sim: Sim, L: PitchProps, calm: boolean, sc: Script): void {
  * Renvoie l'avancement de la scène (de 0 à 1) et l'heure en secondes, pour la vue qui dessine ensuite.
  * `calm` : le système demande de réduire les animations.
  */
-export function stepSim(sim: Sim, L: PitchProps, now: number, calm: boolean): { u: number; time: number; dt: number } {
+/** Remet les joueurs et le ballon là où une image enregistrée les avait laissés. */
+function showTake(sim: Sim, a: Take, b: Take, k: number): void {
+  sim.ball = { x: lerp(a.ball.x, b.ball.x, k), y: lerp(a.ball.y, b.ball.y, k) };
+  sim.z = lerp(a.z, b.z, k);
+  a.pos.forEach((team, s) =>
+    team.forEach((p, j) => {
+      const q = b.pos[s][j] ?? p;
+      sim.pos[s][j] = { x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k) };
+    }),
+  );
+}
+
+/** Le ralenti : le terrain ne calcule plus rien, il rejoue l'action enregistrée à l'instant voulu. */
+function playTape(sim: Sim, L: PitchProps, r: Rewind, sc: Script, now: number): { u: number; time: number; dt: number; step: number } {
+  const dt = clamp((now - sim.last) / 1000, 0, 0.05);
+  sim.last = now;
+  sim.rewinding = true;
+  const tape = sim.tape;
+  const t = clamp(r.from + (now - r.at) * r.speed, tape[0].t, r.to);
+  let i = 0;
+  while (i < tape.length - 2 && tape[i + 1].t <= t) i++;
+  const a = tape[i];
+  const b = tape[i + 1];
+  const k = clamp((t - a.t) / Math.max(1e-6, b.t - a.t), 0, 1);
+  showTake(sim, a, b, k);
+  const u = lerp(a.u, b.u, k);
+  // La trace du tir se redessine à mesure, et les filets retremblent quand le ballon y entre.
+  sim.trail = tape.filter((x) => x.t <= t && x.u >= SHOT_AT && x.u < RESULT_AT).map((x) => ({ x: x.ball.x, y: x.ball.y, z: x.z }));
+  if (sc.outcome === 'goal' && u >= RESULT_AT && L.scene) {
+    sim.net ??= { side: sc.side, y: sc.end.y, life: 1 };
+    sim.net.life = clamp(1 - (t - L.scene.ms * RESULT_AT) / 1400, 0.02, 1);
+  } else sim.net = null;
+  sim.confetti = [];
+  return { u, time: now / 1000, dt, step: dt * r.speed };
+}
+
+export function stepSim(sim: Sim, L: PitchProps, now: number, calm: boolean): { u: number; time: number; dt: number; step?: number } {
+  if (L.rewind && sim.script && sim.tape.length > 1) return playTape(sim, L, L.rewind, sim.script, now);
+  if (sim.rewinding) {
+    // Le ralenti est fini : chacun retrouve la place où il fêtait le but, et le direct reprend.
+    sim.rewinding = false;
+    const last = sim.tape[sim.tape.length - 1];
+    if (last) showTake(sim, last, last, 0);
+    sim.trail = [];
+    sim.net = null;
+  }
   const dt = clamp((now - sim.last) / 1000, 0, 0.05);
   sim.last = now;
   const time = now / 1000;
@@ -652,6 +805,7 @@ export function stepSim(sim: Sim, L: PitchProps, now: number, calm: boolean): { 
     sim.sceneAt = now;
     sim.reset = 0;
     sim.script = buildScript(L.scene.ev, L.m, L.pm, sim, L.off);
+    sim.tape = [];
     sim.trail = [];
     sim.burst = false;
   } else if (!L.scene && sim.script) {
@@ -676,13 +830,13 @@ export function stepSim(sim: Sim, L: PitchProps, now: number, calm: boolean): { 
         if (!calm && sc.side === L.me) {
           const palette = [L.colors[sc.side][0], L.colors[sc.side][1], '#ffffff', '#ffc857'];
           for (let i = 0; i < 70; i++) {
-            const ang = Math.random() * Math.PI * 2;
-            const v = 8 + Math.random() * 26;
+            const ang = sim.rnd() * Math.PI * 2;
+            const v = 8 + sim.rnd() * 26;
             sim.confetti.push({
               x: sc.end.x, y: sc.end.y,
               vx: Math.cos(ang) * v - (sc.side === 0 ? 14 : -14),
               vy: Math.sin(ang) * v,
-              life: 1.2 + Math.random() * 0.8,
+              life: 1.2 + sim.rnd() * 0.8,
               color: palette[i % palette.length],
             });
           }
@@ -721,7 +875,7 @@ export function stepSim(sim: Sim, L: PitchProps, now: number, calm: boolean): { 
         let side = sim.carrier.side;
         const long = sim.longNext;
         sim.longNext = false;
-        if (!long && Math.random() < 0.3) side = Math.random() < L.share ? 0 : 1;
+        if (!long && sim.rnd() < 0.3) side = sim.rnd() < L.share ? 0 : 1;
         const d2 = side === 0 ? 1 : -1;
         const depth = side === 0 ? sim.ball.x / W : 1 - sim.ball.x / W;
         const mates = L.m.teams[side].on;
@@ -734,14 +888,14 @@ export function stepSim(sim: Sim, L: PitchProps, now: number, calm: boolean): { 
           let score: number;
           if (long) {
             // Dégagement du gardien : loin devant, vers un milieu ou un attaquant.
-            score = (p.x - sim.ball.x) * d2 * 0.05 + Math.random() * 1.2 - Math.abs(gap - 42) * 0.02;
+            score = (p.x - sim.ball.x) * d2 * 0.05 + sim.rnd() * 1.2 - Math.abs(gap - 42) * 0.02;
           } else {
             const near = side === sim.carrier.side ? 1 / (1 + gap / 18) : 1 / (1 + gap / 6);
             // Plus l'équipe est haut sur le terrain, plus elle ressort le ballon vers l'arrière.
             const forward = (p.x - sim.ball.x) * d2 * (depth > 0.72 ? -0.02 : 0.012);
             // De temps en temps, un changement d'aile vers un joueur démarqué.
-            const sw = side === sim.carrier.side && Math.abs(p.y - sim.ball.y) > 30 ? Math.random() * 0.35 : 0;
-            score = near + forward + sw + Math.random() * 0.5;
+            const sw = side === sim.carrier.side && Math.abs(p.y - sim.ball.y) > 30 ? sim.rnd() * 0.35 : 0;
+            score = near + forward + sw + sim.rnd() * 0.5;
           }
           if (score > bestScore) {
             bestScore = score;
@@ -749,13 +903,15 @@ export function stepSim(sim: Sim, L: PitchProps, now: number, calm: boolean): { 
           }
         });
         const reach = dist(sim.pos[side][best] ?? sim.ball, sim.ball);
+        // Celui qui avait le ballon le frappe : les vues lui font faire le geste.
+        sim.touch = { side: sim.carrier.side, idx: sim.carrier.idx, life: 1, long: long || reach > 26 };
         sim.carrier = { side, idx: best };
         sim.from = { ...sim.ball };
         sim.pass = 0;
         // Une longue passe monte en l'air et met plus de temps à arriver.
         sim.passLift = long ? 6 : reach > 26 ? reach * 0.13 : 0;
         sim.passDur = 0.38 + Math.max(0, reach - 14) * 0.016;
-        sim.nextPass = 0.7 + Math.random() * 0.7 + (sim.passDur - 0.38);
+        sim.nextPass = 0.7 + sim.rnd() * 0.7 + (sim.passDur - 0.38);
       }
     }
   }
@@ -850,6 +1006,10 @@ export function stepSim(sim: Sim, L: PitchProps, now: number, calm: boolean): { 
     sim.net.life -= dt / 1.4;
     if (sim.net.life <= 0) sim.net = null;
   }
+  if (sim.touch) {
+    sim.touch.life -= (dt * pace) / 0.42;
+    if (sim.touch.life <= 0) sim.touch = null;
+  }
   for (const c of sim.cards) c.life -= dt;
   sim.cards = sim.cards.filter((c) => c.life > 0);
   for (const h of sim.hurt) h.life -= dt;
@@ -862,6 +1022,11 @@ export function stepSim(sim: Sim, L: PitchProps, now: number, calm: boolean): { 
   }
   sim.ghosts = sim.ghosts.filter((q) => q.life > 0);
 
+  // L'action en cours est gardée image par image, pour le ralenti (une minute au plus, bien plus qu'aucune action).
+  if (sc && L.scene && sim.tape.length < 3600) {
+    sim.tape.push({ t: now - sim.sceneAt, u, ball: { ...sim.ball }, z: sim.z, pos: sim.pos.map((team) => team.map((p) => ({ ...p }))) });
+  }
+
   return { u, time, dt };
 }
 
@@ -872,7 +1037,7 @@ export function stepSim(sim: Sim, L: PitchProps, now: number, calm: boolean): { 
 export function runPitch(
   simRef: { current: Sim | null },
   live: { current: PitchProps },
-  draw: (sim: Sim, L: PitchProps, u: number, time: number, dt: number) => void,
+  draw: (sim: Sim, L: PitchProps, u: number, time: number, dt: number, step: number) => void,
 ): () => void {
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sim = (simRef.current ??= createSim(live.current));
@@ -881,8 +1046,9 @@ export function runPitch(
   const frame = (now: number): void => {
     raf = requestAnimationFrame(frame);
     const L = live.current;
-    const { u, time, dt } = stepSim(sim, L, now, calm);
-    draw(sim, L, u, time, dt);
+    const drive: Driver = L.drive ?? stepSim;
+    const { u, time, dt, step } = drive(sim, L, now, calm);
+    draw(sim, L, u, time, dt, step ?? dt);
   };
   raf = requestAnimationFrame(frame);
   return () => cancelAnimationFrame(raf);

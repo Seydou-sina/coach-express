@@ -6,12 +6,18 @@
 
 import { useEffect, useRef } from 'react';
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight, DoubleSide, Fog, Group,
-  HemisphereLight, Line, LineBasicMaterial, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, PlaneGeometry, Points,
-  PointsMaterial, RepeatWrapping, RingGeometry, Scene as World, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
-  WebGLRenderer, type Material,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, Color, CylinderGeometry, DirectionalLight,
+  DoubleSide, Fog, Group, HalfFloatType, HemisphereLight, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial,
+  MeshStandardMaterial, NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, RepeatWrapping,
+  RingGeometry, Scene as World, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  type Material,
 } from 'three';
-import { clamp, H, hexToRgb, kits, lerp, MID, RESULT_AT, runPitch, SHOT_AT, W, type PitchProps, type Script, type Sim } from './pitchSim';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { loadPlayerModel, type Body, type PlayerModel } from './playerModel';
+import { clamp, H, hexToRgb, isHeader, kits, lerp, MID, RESULT_AT, runPitch, shotLift, SHOT_AT, W, type PitchProps, type Script, type Sim, type Weather } from './pitchSim';
 
 interface Props extends PitchProps {
   /** Le terrain partagé avec la vue 2D : on change de vue sans que le jeu reparte de zéro. */
@@ -29,30 +35,58 @@ const wz = (y: number): number => y - MID;
 /** Les joueurs sont dessinés plus grands que nature : à cette distance, un vrai joueur ne serait qu'un point. */
 const SCALE_TV = 1.5;
 const SCALE_WIDE = 2;
+const SCALE_CLOSE = 1.15;
 const BALL_R = 0.34;
 const SKIN = ['#f1c9a5', '#e0ac69', '#c68642', '#8d5524', '#5c3a21'];
-/** Les actions qui finissent par une tête : le ballon arrive à hauteur de crâne et le buteur saute. */
-const HEADERS = ['corner', 'cross', 'fkcross'];
+const HAIR = ['#17120e', '#3a2414', '#6b4423', '#b8862f', '#8d8d8d'];
+/** Combien de fois plus lumineux que le blanc sont les projecteurs : seul ce qui dépasse le seuil du halo s'entoure de lumière. */
+const LAMP_GLOW = 22;
+const BLOOM_FROM = 7;
+/** Le modèle de joueur animé, servi avec le jeu. */
+const PLAYER_MODEL = `${import.meta.env.BASE_URL}models/joueur.glb`;
+/** La puissance de la rampe de projecteurs principale, par temps clair. */
+const SUN = 2.1;
 
-interface Rig {
-  root: Group;
-  body: Group;
-  legs: [Group, Group];
-  arms: [Group, Group];
+/** Le corps de secours d'un joueur, dessiné par le code : des volumes arrondis articulés. */
+interface Limbs {
+  /** Les articulations, gauche puis droite : hanches et genoux, épaules et coudes. */
+  hips: [Group, Group];
+  knees: [Group, Group];
+  shoulders: [Group, Group];
+  elbows: [Group, Group];
   shirt: Mesh[];
   shorts: Mesh;
   socks: Mesh[];
   skin: Mesh[];
+  /** Les avant-bras : nus, ou gantés pour le gardien. */
+  hands: Mesh[];
+  hair: Mesh;
+  /** Le numéro dans le dos, et de quoi le réécrire. */
+  back: Mesh;
+  numberG: CanvasRenderingContext2D;
+  numberMap: CanvasTexture;
+  numberKey: string;
+}
+
+interface Rig {
+  root: Group;
+  body: Group;
+  /** Le corps du joueur : le modèle animé s'il a pu être chargé, sinon le corps de secours. */
+  model: Body | null;
+  limbs: Limbs | null;
   /** Sa position à l'image d'avant, pour connaître sa vitesse. */
   px: number;
   pz: number;
   fresh: boolean;
+  v: number;
   face: number;
   phase: number;
   run: number;
   lie: number;
   dive: number;
   diveSign: number;
+  /** Les bras écartés : l'équipe fête son but. */
+  open: number;
 }
 
 interface Pose {
@@ -65,11 +99,13 @@ interface Pose {
   party?: boolean;
   /** Hauteur du saut. */
   jump?: number;
+  /** La frappe : de 0 (rien) à 1 (la jambe droite fouette le ballon). */
+  kick?: number;
 }
 
 interface Stage {
   fit: () => void;
-  draw: (sim: Sim, L: PitchProps, u: number, time: number, dt: number, wide: boolean, calm: boolean) => string;
+  draw: (sim: Sim, L: PitchProps, u: number, time: number, dt: number, step: number, wide: boolean, calm: boolean) => string;
   dispose: () => void;
 }
 
@@ -99,6 +135,22 @@ function paintPitch(pad: number, px: number): HTMLCanvasElement {
   for (let i = 0; i < 12; i++) {
     g.fillStyle = i % 2 === 0 ? '#218049' : '#1a6a3c';
     g.fillRect((i * W) / 12, 0, W / 12 + 0.06, H);
+  }
+  // Tonte croisée : des bandes plus discrètes dans l'autre sens.
+  g.fillStyle = 'rgba(255,255,255,0.04)';
+  for (let j = 0; j < 8; j += 2) g.fillRect(0, (j * H) / 8, W, H / 8);
+  // Le grain de l'herbe : des milliers de brins un peu plus clairs ou plus sombres.
+  for (let i = 0; i < 30000; i++) {
+    g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.07)';
+    g.fillRect(-pad + Math.random() * (W + 2 * pad), -pad + Math.random() * (H + 2 * pad), 0.1 + Math.random() * 0.22, 0.15 + Math.random() * 0.5);
+  }
+  // L'herbe est usée devant les buts et dans le rond central.
+  for (const [x, y, r] of [[4.5, MID, 7], [W - 4.5, MID, 7], [W / 2, MID, 5]]) {
+    const worn = g.createRadialGradient(x, y, 0, x, y, r);
+    worn.addColorStop(0, 'rgba(132,120,64,0.24)');
+    worn.addColorStop(1, 'rgba(132,120,64,0)');
+    g.fillStyle = worn;
+    g.fillRect(x - r, y - r, 2 * r, 2 * r);
   }
   const chalk = 'rgba(255,255,255,0.88)';
   g.strokeStyle = chalk;
@@ -138,20 +190,33 @@ function paintPitch(pad: number, px: number): HTMLCanvasElement {
 
 /** La foule : des rangées de spectateurs, pour beaucoup aux couleurs du club qui reçoit. */
 function paintCrowd(home: [string, string]): HTMLCanvasElement {
-  const [c, g] = canvasOf(256, 128);
-  g.fillStyle = '#1b2a22';
-  g.fillRect(0, 0, 256, 128);
+  const [c, g] = canvasOf(512, 256);
+  g.fillStyle = '#17231d';
+  g.fillRect(0, 0, 512, 256);
   const others = ['#b9bdc1', '#3b4252', '#8b6f5a', '#c9a27e', '#2c3e50', '#7a8a99'];
+  // Des spectateurs plus gros que nature, comme les joueurs : à leur vraie taille, la tribune ne serait qu'un gris uniforme.
   // Des couleurs un peu éteintes : de loin, une foule trop contrastée scintille.
-  g.globalAlpha = 0.6;
-  for (let row = 0; row < 16; row++) {
-    for (let col = 0; col < 64; col++) {
+  g.globalAlpha = 0.9;
+  for (let row = 0; row < 8; row++) {
+    // Le dossier des sièges, une rangée derrière l'autre.
+    g.fillStyle = '#22312a';
+    g.fillRect(0, row * 32 + 26, 512, 6);
+    for (let col = 0; col < 32; col++) {
       const r = Math.random();
       if (r < 0.1) continue;
+      // Chacun un peu décalé : une foule n'est jamais alignée au cordeau.
+      const x = col * 16 + 8 + (Math.random() - 0.5) * 3;
+      const y = row * 32 + (Math.random() - 0.5) * 3;
       g.fillStyle = r < 0.5 ? home[0] : r < 0.64 ? home[1] : others[Math.floor(Math.random() * others.length)];
-      g.fillRect(col * 4, row * 8 + 3, 4, 5);
+      // Les épaules, puis la tête ; un supporter sur cinq lève les bras.
+      g.beginPath();
+      g.ellipse(x, y + 24, 6.5, 9, 0, Math.PI, 0);
+      g.fill();
+      if (Math.random() < 0.2) g.fillRect(x - 7, y + 6, 2.4, 12), g.fillRect(x + 4.6, y + 6, 2.4, 12);
       g.fillStyle = SKIN[Math.floor(Math.random() * SKIN.length)];
-      g.fillRect(col * 4 + 1, row * 8 + 1, 2, 2);
+      g.beginPath();
+      g.arc(x, y + 10, 4.2, 0, Math.PI * 2);
+      g.fill();
     }
   }
   return c;
@@ -171,6 +236,18 @@ function paintBoards(home: [string, string]): HTMLCanvasElement {
     g.fillStyle = r * 0.3 + gr * 0.59 + b * 0.11 > 140 ? '#0b1712' : '#ffffff';
     g.fillText(i % 2 === 0 ? 'COACH EXPRESS' : 'ALLEZ ! ALLEZ !', i * 256 + 128, 34);
   });
+  return c;
+}
+
+/** Le halo d'un projecteur : une tache de lumière qui s'éteint vers les bords. */
+function paintGlow(): HTMLCanvasElement {
+  const [c, g] = canvasOf(128, 128);
+  const glow = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  glow.addColorStop(0, 'rgba(255,248,225,1)');
+  glow.addColorStop(0.25, 'rgba(255,244,210,0.45)');
+  glow.addColorStop(1, 'rgba(255,240,200,0)');
+  g.fillStyle = glow;
+  g.fillRect(0, 0, 128, 128);
   return c;
 }
 
@@ -227,6 +304,10 @@ function keeperKits(kit: [[string, string], [string, string]]): [string, string]
 function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFSoftShadowMap;
+  // Les fortes lumières s'écrasent en douceur au lieu de saturer, sans dénaturer les couleurs des maillots.
+  renderer.toneMapping = NeutralToneMapping;
+  renderer.toneMappingExposure = 1.05;
 
   /** Tout ce qu'il faudra rendre à la carte graphique en quittant le match. */
   const trash: { dispose: () => void }[] = [];
@@ -248,9 +329,24 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   world.fog = new Fog('#07120c', 150, 430);
   const cam = new PerspectiveCamera(30, 111 / 72, 1, 600);
 
+  // --- Le post-traitement : un halo autour des projecteurs, comme dans l'objectif d'une caméra ---
+  const composer = new EffectComposer(renderer, keep(new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4 })));
+  const passes = [new RenderPass(world, cam), new UnrealBloomPass(new Vector2(256, 256), 0.32, 0.75, BLOOM_FROM), new OutputPass()];
+  for (const p of passes) composer.addPass(p);
+  /** Qualité du rendu : 2 = tout, 1 = sans halo, 0 = sans halo, sans ombres et en définition simple. Elle baisse si l'appareil peine. */
+  let quality = 2;
+  let slow = 0;
+  let warm = 0;
+
   // --- La lumière des projecteurs ---
-  world.add(new HemisphereLight('#e6f0ff', '#1c3d29', 1.7));
-  const sun = new DirectionalLight('#ffffff', 2.3);
+  world.add(new HemisphereLight('#e6f0ff', '#1c3d29', 1.25));
+  // Quatre rampes de projecteurs : une seule porte les ombres, les trois autres débouchent les joueurs de tous les côtés.
+  for (const [x, z] of [[62, 48], [-62, -48], [62, -48]]) {
+    const fill = new DirectionalLight('#eef3ff', 0.75);
+    fill.position.set(x, 50, z);
+    world.add(fill);
+  }
+  const sun = new DirectionalLight('#ffffff', SUN);
   sun.position.set(-34, 62, 44);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -280,7 +376,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   world.add(grass);
 
   // --- Les buts, leurs filets, les poteaux de corner ---
-  const white = lambert('#f4f6f5');
+  const white = keep(new MeshStandardMaterial({ color: '#f4f6f5', roughness: 0.35, metalness: 0.1 }));
   const netMap = texture(paintNet(), true);
   const postGeo = keep(new CylinderGeometry(0.1, 0.1, 2.44, 10));
   const barGeo = keep(new CylinderGeometry(0.1, 0.1, 7.52, 10));
@@ -327,27 +423,60 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     }
   }
 
-  // --- Les tribunes, les panneaux et les projecteurs ---
+  // --- Les tribunes à deux étages, leur toit, les panneaux et les projecteurs ---
   const home = first.colors[0];
   const crowdMap = texture(paintCrowd(home), true);
   // Pas de netteté forcée sur la foule : vue de biais et de loin, elle doit se fondre en une masse de couleurs.
-  crowdMap.anisotropy = 1;
+  crowdMap.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   const crowdMat = keep(new MeshBasicMaterial({ map: crowdMap }));
   const boardMat = keep(new MeshBasicMaterial({ map: texture(paintBoards(home), true) }));
   const wallMat = lambert('#10231a');
-  const SLOPE = 24;
+  const roofMat = lambert('#222c28');
+  // Des sources bien plus lumineuses que le blanc : le halo du post-traitement ne s'allume que sur elles.
+  const lampMat = keep(new MeshBasicMaterial({ color: '#fff6d8', fog: false }));
+  lampMat.color.multiplyScalar(LAMP_GLOW);
+  const ledMat = keep(new MeshBasicMaterial({ color: '#ffffff' }));
+  ledMat.color.multiplyScalar(2.2);
+  const lampGeo = keep(new BoxGeometry(3.4, 1, 0.5));
+  const glowMat = keep(new SpriteMaterial({ map: texture(paintGlow()), blending: AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0.55 }));
   const stand = (len: number, x: number, z: number, turn: number): void => {
     const g = new Group();
-    const seats = new Mesh(keep(tile(new PlaneGeometry(len, SLOPE), len / 44, 1.5)), crowdMat);
-    seats.rotation.x = -Math.PI / 3;
-    seats.position.set(0, 1.3 + SLOPE * 0.25, -SLOPE * 0.433);
+    /** Un étage de gradins : il monte à 30° en s'éloignant du terrain. */
+    const tier = (slope: number, y0: number, z0: number, rows: number): void => {
+      const seats = new Mesh(keep(tile(new PlaneGeometry(len, slope), len / 30, rows)), crowdMat);
+      seats.rotation.x = -Math.PI / 3;
+      seats.position.set(0, y0 + slope * 0.25, z0 - slope * 0.433);
+      g.add(seats);
+    };
+    tier(18, 1.3, 0, 1.9);
+    tier(16, 12.9, -16.5, 1.7);
     const wall = new Mesh(keep(new BoxGeometry(len, 1.3, 0.4)), wallMat);
     wall.position.set(0, 0.65, 0);
     const boards = new Mesh(keep(tile(new PlaneGeometry(len, 1.1), len / 40, 1)), boardMat);
     boards.position.set(0, 0.66, 0.22);
-    const rim = new Mesh(keep(new BoxGeometry(len, 3, 0.6)), wallMat);
-    rim.position.set(0, 1.3 + SLOPE * 0.5 + 1.2, -SLOPE * 0.866 - 0.3);
-    g.add(seats, wall, boards, rim);
+    // Entre les deux étages : un bandeau, souligné d'un ruban lumineux.
+    const fascia = new Mesh(keep(new BoxGeometry(len, 2.7, 0.9)), wallMat);
+    fascia.position.set(0, 11.6, -15.9);
+    const led = new Mesh(keep(new PlaneGeometry(len, 0.35)), ledMat);
+    led.position.set(0, 11.2, -15.42);
+    const backWall = new Mesh(keep(new BoxGeometry(len, 26, 0.6)), wallMat);
+    backWall.position.set(0, 13, -30.9);
+    const roof = new Mesh(keep(new BoxGeometry(len, 0.7, 26)), roofMat);
+    roof.position.set(0, 25.6, -18.4);
+    roof.rotation.x = 0.05;
+    g.add(wall, boards, fascia, led, backWall, roof);
+    // Les projecteurs, alignés sous le bord du toit.
+    const lamps = Math.max(2, Math.round(len / 16));
+    for (let i = 0; i < lamps; i++) {
+      const lx = ((i + 0.5) / lamps - 0.5) * len;
+      const lamp = new Mesh(lampGeo, lampMat);
+      lamp.position.set(lx, 25.1, -5.6);
+      lamp.rotation.x = 0.5;
+      const glow = new Sprite(glowMat);
+      glow.position.set(lx, 25.1, -5.2);
+      glow.scale.setScalar(13);
+      g.add(lamp, glow);
+    }
     g.position.set(x, 0, z);
     g.rotation.y = turn;
     world.add(g);
@@ -355,110 +484,189 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   stand(W + 34, 0, -MID - 7, 0);
   stand(H + 14, W / 2 + 9, 0, -Math.PI / 2);
   stand(H + 14, -W / 2 - 9, 0, Math.PI / 2);
-  const mastGeo = keep(new CylinderGeometry(0.5, 0.7, 40, 8));
-  const lampGeo = keep(new BoxGeometry(9, 5, 0.6));
-  const lampMat = keep(new MeshBasicMaterial({ color: '#fff8dc', fog: false }));
-  for (const x of [-W / 2 - 24, W / 2 + 24]) {
-    const mast = new Mesh(mastGeo, wallMat);
-    mast.position.set(x, 20, -MID - 34);
-    const lamp = new Mesh(lampGeo, lampMat);
-    lamp.position.set(x, 41, -MID - 33.5);
-    lamp.lookAt(0, 0, 0);
-    world.add(mast, lamp);
-  }
 
   // --- Les joueurs ---
   let kitKey = '';
-  const shirtMat = [lambert('#ffffff'), lambert('#ffffff')];
-  const shortsMat = [lambert('#ffffff'), lambert('#ffffff')];
-  const socksMat = [lambert('#ffffff'), lambert('#ffffff')];
-  const keeperMat = [lambert('#ffffff'), lambert('#ffffff')];
-  const keeperShorts = lambert('#1f2937');
-  const skinMat = SKIN.map(lambert);
+  const cloth = (color = '#ffffff'): MeshStandardMaterial => keep(new MeshStandardMaterial({ color, roughness: 0.82 }));
+  const shirtMat = [cloth(), cloth()];
+  const shortsMat = [cloth(), cloth()];
+  const socksMat = [cloth(), cloth()];
+  const keeperMat = [cloth(), cloth()];
+  const keeperShorts = cloth('#1f2937');
+  const gloveMat = cloth('#f4f6f5');
+  const bootMat = keep(new MeshStandardMaterial({ color: '#14181c', roughness: 0.4 }));
+  const skinMat = SKIN.map((c) => keep(new MeshStandardMaterial({ color: c, roughness: 0.62 })));
+  const hairMat = HAIR.map((c) => keep(new MeshStandardMaterial({ color: c, roughness: 0.92 })));
+  /** L'encre des numéros : la seconde couleur du maillot, et pour le gardien du noir ou du blanc selon son maillot. */
+  const ink: [string, string] = ['#000000', '#000000'];
+  const keeperInk: [string, string] = ['#000000', '#000000'];
+  /** Les couleurs des tenues en clair, pour peindre le modèle animé. */
+  const kitHex: [[string, string], [string, string]] = [['#ffffff', '#000000'], ['#ffffff', '#000000']];
+  const keeperHex: [string, string] = ['#facc15', '#f97316'];
+  // Le modèle animé arrive un instant après le début du match : en attendant, ou s'il ne peut pas être chargé
+  // (hors connexion avant de l'avoir vu une fois), les joueurs gardent leur corps de secours.
+  let players: PlayerModel | null = null;
+  let gone = false;
   const dressTeams = (colors: PitchProps['colors']): void => {
     const key = colors.flat().join();
     if (key === kitKey) return;
     kitKey = key;
     const kit = kits(colors);
     const keepers = keeperKits(kit);
+    players?.forget();
     for (const s of [0, 1] as const) {
       shirtMat[s].color.set(kit[s][0]);
       socksMat[s].color.set(kit[s][0]);
       shortsMat[s].color.set(kit[s][1]);
       keeperMat[s].color.set(keepers[s]);
+      ink[s] = kit[s][1];
+      kitHex[s] = [kit[s][0], kit[s][1]];
+      keeperHex[s] = keepers[s];
+      const [r, g, b] = hexToRgb(keepers[s]);
+      keeperInk[s] = r * 0.3 + g * 0.59 + b * 0.11 > 140 ? '#0b1712' : '#ffffff';
     }
   };
 
-  const hip = (g: BufferGeometry, h: number): BufferGeometry => keep(g.translate(0, -h / 2, 0));
-  const thighGeo = hip(new BoxGeometry(0.17, 0.42, 0.19), 0.42);
-  const shinGeo = keep(new BoxGeometry(0.15, 0.46, 0.17).translate(0, -0.42 - 0.23, 0));
-  const armGeo = hip(new BoxGeometry(0.12, 0.56, 0.13), 0.56);
-  const shortsGeo = keep(new BoxGeometry(0.44, 0.3, 0.28));
-  const torsoGeo = keep(new BoxGeometry(0.48, 0.56, 0.27));
-  const headGeo = keep(new SphereGeometry(0.155, 12, 9));
+  // Un corps en volumes arrondis : la cuisse et le tibia s'articulent au genou, le bras et l'avant-bras au coude.
+  /** Un membre qui pend sous son articulation. */
+  const limb = (r: number, len: number): BufferGeometry => keep(new CapsuleGeometry(r, len, 4, 10).translate(0, -(len / 2 + r), 0));
+  const thighGeo = limb(0.085, 0.27);
+  const shinGeo = limb(0.062, 0.3);
+  const upperArmGeo = limb(0.055, 0.2);
+  const forearmGeo = limb(0.046, 0.2);
+  const bootGeo = keep(new BoxGeometry(0.1, 0.09, 0.26).translate(0, -0.43, 0.06));
+  const torsoGeo = keep(new CapsuleGeometry(0.17, 0.3, 5, 14).scale(1.12, 1, 0.74));
+  const shortsGeo = keep(new CylinderGeometry(0.185, 0.2, 0.26, 14).scale(1, 1, 0.76));
+  const headGeo = keep(new SphereGeometry(0.118, 16, 12).scale(0.92, 1.08, 1));
+  const hairGeo = keep(new SphereGeometry(0.125, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(0.94, 1.08, 1.03));
+  const numberGeo = keep(new PlaneGeometry(0.25, 0.25));
+
+  /** Le corps de secours, dessiné par le code : il sert tant que le modèle animé n'est pas chargé, ou s'il ne peut pas l'être. */
+  const makeLimbs = (body: Group): Limbs => {
+    const part = (geo: BufferGeometry, into: Group, y = 0): Mesh => {
+      const mesh = new Mesh(geo, skinMat[0]);
+      mesh.position.y = y;
+      mesh.castShadow = true;
+      into.add(mesh);
+      return mesh;
+    };
+    const joint = (into: Group, x: number, y: number): Group => {
+      const g = new Group();
+      g.position.set(x, y, 0);
+      into.add(g);
+      return g;
+    };
+    const hips: [Group, Group] = [joint(body, -0.1, 0.9), joint(body, 0.1, 0.9)];
+    const knees: [Group, Group] = [joint(hips[0], 0, -0.42), joint(hips[1], 0, -0.42)];
+    const shoulders: [Group, Group] = [joint(body, -0.25, 1.53), joint(body, 0.25, 1.53)];
+    const elbows: [Group, Group] = [joint(shoulders[0], 0, -0.29), joint(shoulders[1], 0, -0.29)];
+    // Le numéro dans le dos : chaque joueur a sa petite étiquette.
+    const [numberCanvas, numberG] = canvasOf(64, 64);
+    const numberMap = texture(numberCanvas);
+    const back = new Mesh(
+      numberGeo,
+      keep(new MeshStandardMaterial({ map: numberMap, transparent: true, roughness: 0.82, polygonOffset: true, polygonOffsetFactor: -2 })),
+    );
+    back.position.set(0, 1.38, -0.136);
+    back.rotation.y = Math.PI;
+    body.add(back);
+    for (const k of knees) part(bootGeo, k).material = bootMat;
+    return {
+      hips, knees, shoulders, elbows,
+      shirt: [part(torsoGeo, body, 1.3), part(upperArmGeo, shoulders[0]), part(upperArmGeo, shoulders[1])],
+      shorts: part(shortsGeo, body, 0.93),
+      socks: [part(shinGeo, knees[0]), part(shinGeo, knees[1])],
+      skin: [part(headGeo, body, 1.73), part(thighGeo, hips[0]), part(thighGeo, hips[1])],
+      hands: [part(forearmGeo, elbows[0]), part(forearmGeo, elbows[1])],
+      hair: part(hairGeo, body, 1.745),
+      back, numberG, numberMap, numberKey: '',
+    };
+  };
 
   const makeRig = (): Rig => {
     const root = new Group();
     const body = new Group();
     root.add(body);
-    const part = (geo: BufferGeometry, into: Group, x = 0, y = 0): Mesh => {
-      const mesh = new Mesh(geo, skinMat[0]);
-      mesh.position.set(x, y, 0);
-      mesh.castShadow = true;
-      into.add(mesh);
-      return mesh;
-    };
-    const limb = (x: number, y: number): Group => {
-      const g = new Group();
-      g.position.set(x, y, 0);
-      body.add(g);
-      return g;
-    };
-    const legs: [Group, Group] = [limb(-0.12, 0.88), limb(0.12, 0.88)];
-    const arms: [Group, Group] = [limb(-0.31, 1.6), limb(0.31, 1.6)];
-    const torso = part(torsoGeo, body, 0, 1.36);
-    const shorts = part(shortsGeo, body, 0, 0.95);
-    const head = part(headGeo, body, 0, 1.82);
+    const model = players ? players.create() : null;
+    if (model) body.add(model.group);
     const rig: Rig = {
-      root, body, legs, arms,
-      shirt: [torso, part(armGeo, arms[0]), part(armGeo, arms[1])],
-      shorts,
-      socks: [part(shinGeo, legs[0]), part(shinGeo, legs[1])],
-      skin: [head, part(thighGeo, legs[0]), part(thighGeo, legs[1])],
-      px: 0, pz: 0, fresh: true, face: 0, phase: Math.random() * 6, run: 0, lie: 0, dive: 0, diveSign: 1,
+      root, body, model, limbs: model ? null : makeLimbs(body),
+      px: 0, pz: 0, fresh: true, v: 0, face: 0, phase: Math.random() * 6, run: 0, lie: 0, dive: 0, diveSign: 1, open: 0,
     };
     root.visible = false;
     world.add(root);
     return rig;
   };
 
-  const dress = (rig: Rig, s: 0 | 1, keeper: boolean, id: number): void => {
+  /** Habille un joueur : couleurs de son équipe, gants du gardien, peau et cheveux qui lui sont propres, numéro (0 = aucun). */
+  const dress = (rig: Rig, s: 0 | 1, keeper: boolean, id: number, number: number): void => {
+    const tone = Math.abs(id) % SKIN.length;
+    // Un joueur sur six a le crâne rasé.
+    const cut = Math.abs(id * 7 + 3) % (HAIR.length + 1);
+    const color = keeper ? keeperInk[s] : ink[s];
+    if (rig.model) {
+      rig.model.wear(`${s}${keeper ? 'g' : 'j'}${tone}${cut}`, () => ({
+        shirt: keeper ? keeperHex[s] : kitHex[s][0],
+        trim: keeper ? '#1f2937' : kitHex[s][1],
+        shorts: keeper ? '#1f2937' : kitHex[s][1],
+        socks: keeper ? keeperHex[s] : kitHex[s][0],
+        skin: SKIN[tone],
+        hair: cut < HAIR.length ? HAIR[cut] : SKIN[tone],
+        gloves: keeper ? '#f4f6f5' : null,
+      }));
+      rig.model.number(number, color);
+      return;
+    }
+    const limbs = rig.limbs;
+    if (!limbs) return;
     const shirt = keeper ? keeperMat[s] : shirtMat[s];
     const socks = keeper ? keeperMat[s] : socksMat[s];
-    const skin = skinMat[Math.abs(id) % skinMat.length];
-    for (const m of rig.shirt) m.material = shirt;
-    for (const m of rig.socks) m.material = socks;
-    for (const m of rig.skin) m.material = skin;
-    rig.shorts.material = keeper ? keeperShorts : shortsMat[s];
+    const skin = skinMat[tone];
+    for (const m of limbs.shirt) m.material = shirt;
+    for (const m of limbs.socks) m.material = socks;
+    for (const m of limbs.skin) m.material = skin;
+    for (const m of limbs.hands) m.material = keeper ? gloveMat : skin;
+    limbs.shorts.material = keeper ? keeperShorts : shortsMat[s];
+    limbs.hair.visible = cut < hairMat.length;
+    if (limbs.hair.visible) limbs.hair.material = hairMat[cut];
+    limbs.back.visible = number > 0;
+    const key = `${number}${color}`;
+    if (number > 0 && key !== limbs.numberKey) {
+      limbs.numberKey = key;
+      const g = limbs.numberG;
+      g.clearRect(0, 0, 64, 64);
+      g.font = '800 54px "Barlow Condensed", system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = color;
+      g.fillText(String(number), 32, 36);
+      limbs.numberMap.needsUpdate = true;
+    }
   };
 
-  /** Pose un joueur à sa place et l'anime : il se tourne vers sa course (ou vers le ballon), balance bras et jambes. */
+  /**
+   * Pose un joueur à sa place et l'anime : il se tourne vers sa course (ou vers le ballon), court, frappe, plonge.
+   * `dt` est le temps du match écoulé depuis l'image d'avant : nul à l'arrêt sur image, réduit au ralenti.
+   */
   const place = (rig: Rig, x: number, z: number, dt: number, time: number, ball: Vector3, pose: Pose): void => {
     const k = (rate: number): number => 1 - Math.exp(-dt * rate);
     let vx = 0;
     let vz = 0;
-    if (!rig.fresh && dt > 0) {
-      vx = (x - rig.px) / dt;
-      vz = (z - rig.pz) / dt;
+    if (dt > 0) {
+      if (!rig.fresh) {
+        vx = (x - rig.px) / dt;
+        vz = (z - rig.pz) / dt;
+      }
+      rig.v = Math.min(9, Math.hypot(vx, vz));
     }
     rig.fresh = false;
     rig.px = x;
     rig.pz = z;
-    const v = Math.min(9, Math.hypot(vx, vz));
+    const v = rig.v;
     const want = v > 0.7 ? Math.atan2(vx, vz) : Math.atan2(ball.x - x, ball.z - z);
     let turn = want - rig.face;
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-    if (!pose.down && !pose.diving) rig.face += turn * k(v > 0.7 ? 10 : 4);
+    if (!pose.down && !pose.diving && dt > 0) rig.face += turn * k(v > 0.7 ? 10 : 4);
     rig.run = lerp(rig.run, clamp(v / 5.5, 0, 1), k(8));
     rig.phase += v * dt * (2.5 / pose.scale);
     rig.lie = lerp(rig.lie, pose.down ? 1 : 0, k(6));
@@ -468,20 +676,41 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       rig.diveSign = side >= 0 ? 1 : -1;
     }
     rig.dive = lerp(rig.dive, pose.diving ? 1 : 0, k(pose.diving ? 9 : 4));
+    rig.open = lerp(rig.open, pose.party ? 1 : 0, k(7));
+    const kick = pose.kick ?? 0;
 
-    const swing = Math.sin(rig.phase) * rig.run * 0.95;
-    rig.legs[0].rotation.x = swing;
-    rig.legs[1].rotation.x = -swing;
-    if (pose.party) {
-      rig.arms[0].rotation.x = -2.7 + Math.sin(time * 11) * 0.25;
-      rig.arms[1].rotation.x = -2.7 + Math.cos(time * 11) * 0.25;
-    } else {
-      const reach = rig.dive * -2.6;
-      rig.arms[0].rotation.x = -swing * 0.8 + reach;
-      rig.arms[1].rotation.x = swing * 0.8 + reach;
+    const limbs = rig.limbs;
+    if (rig.model) {
+      // Le modèle animé : le mouvement capté fait la foulée, à la vitesse du joueur ramenée à sa taille réelle.
+      // Bras en croix pour fêter un but, ouverts à demi pour s'équilibrer sur une tête, tendus au-dessus de la tête pour plonger.
+      const air = clamp((pose.jump ?? 0) / (0.55 * pose.scale), 0, 1);
+      rig.model.animate(dt, v / pose.scale, { kick, spread: Math.max(rig.open, air * 0.5), reach: rig.dive });
+      rig.body.rotation.set(-rig.lie * (Math.PI / 2), 0, -rig.diveSign * rig.dive * 1.3);
+      rig.body.position.y = rig.lie * 0.14 + rig.dive * 0.3;
+    } else if (limbs) {
+      // La foulée : la cuisse balance, et le genou plie quand la jambe revient vers l'avant.
+      const swing = Math.sin(rig.phase) * rig.run * 0.95;
+      const fold = Math.cos(rig.phase);
+      limbs.hips[0].rotation.x = swing;
+      limbs.hips[1].rotation.x = -swing * (1 - kick) - kick * 1.3;
+      limbs.knees[0].rotation.x = rig.run * (0.18 + 1.1 * Math.max(0, -fold));
+      limbs.knees[1].rotation.x = rig.run * (0.18 + 1.1 * Math.max(0, fold)) * (1 - kick);
+      if (pose.party) {
+        limbs.shoulders[0].rotation.x = -2.7 + Math.sin(time * 11) * 0.25;
+        limbs.shoulders[1].rotation.x = -2.7 + Math.cos(time * 11) * 0.25;
+        limbs.elbows[0].rotation.x = limbs.elbows[1].rotation.x = -0.25;
+      } else {
+        const reach = rig.dive * -2.6;
+        limbs.shoulders[0].rotation.x = -swing * 0.75 + reach + kick * 0.5;
+        limbs.shoulders[1].rotation.x = swing * 0.75 + reach - kick * 0.4;
+        // Les coudes se plient d'autant plus que le joueur court ; un gardien qui plonge tend les bras.
+        limbs.elbows[0].rotation.x = limbs.elbows[1].rotation.x = -(0.22 + rig.run * 1.15) * (1 - rig.dive);
+      }
+      limbs.shoulders[0].rotation.z = -0.09;
+      limbs.shoulders[1].rotation.z = 0.09;
+      rig.body.rotation.set(rig.run * 0.16 - rig.lie * (Math.PI / 2), 0, -rig.diveSign * rig.dive * 1.3);
+      rig.body.position.y = rig.lie * 0.14 + rig.dive * 0.3 + Math.abs(Math.sin(rig.phase)) * 0.035 * rig.run;
     }
-    rig.body.rotation.set(rig.run * 0.16 - rig.lie * (Math.PI / 2), 0, -rig.diveSign * rig.dive * 1.3);
-    rig.body.position.y = rig.lie * 0.14 + rig.dive * 0.3;
     rig.root.position.set(x, pose.jump ?? 0, z);
     rig.root.rotation.y = rig.face;
     rig.root.scale.setScalar(pose.scale);
@@ -490,9 +719,23 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
 
   const rigs: [Rig[], Rig[]] = [[], []];
   const ghosts: Rig[] = [];
+  loadPlayerModel(PLAYER_MODEL)
+    .then((model) => {
+      if (gone) {
+        model.dispose();
+        return;
+      }
+      players = model;
+      // Les corps de secours quittent la scène : à l'image suivante, chaque joueur reçoit son corps animé.
+      for (const rig of [...rigs[0], ...rigs[1], ...ghosts]) world.remove(rig.root);
+      rigs[0].length = rigs[1].length = ghosts.length = 0;
+    })
+    .catch(() => {
+      // Pas de modèle : le match se regarde avec les corps de secours.
+    });
 
   // --- Le ballon, la trace du tir, les repères au-dessus des joueurs ---
-  const ball = new Mesh(keep(new SphereGeometry(BALL_R, 18, 12)), keep(new MeshLambertMaterial({ map: texture(paintBall()) })));
+  const ball = new Mesh(keep(new SphereGeometry(BALL_R, 18, 12)), keep(new MeshStandardMaterial({ map: texture(paintBall()), roughness: 0.38 })));
   ball.castShadow = true;
   world.add(ball);
   const lastBall = new Vector3();
@@ -562,18 +805,88 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   let lastNet: Sim['net'] = null;
   const tint = new Color();
 
-  // --- Le tir : sa hauteur à l'arrivée ne dépend que de son issue ---
-  let shot: Script | null = null;
-  let endH = 0;
-  const shotHeight = (sc: Script): number => {
-    const r = Math.random();
-    if (sc.play === 'through' && sc.outcome === 'save') return 0.3;
-    if (sc.outcome === 'goal') return 0.25 + r * 1.7;
-    if (sc.outcome === 'save') return 0.5 + r * 1.3;
-    if (sc.outcome === 'post') return 0.4 + r * 1.8;
-    // Un tir « au-dessus » passe nettement au-dessus de la barre ; un tir à côté reste bas.
-    return Math.abs(sc.end.y - MID) < 3.66 ? 3.8 + r : 0.4 + r * 1.6;
+  // --- La météo : la pluie et la neige tombent autour de ce que regarde la caméra ---
+  const DROPS = 1400;
+  /** La place de chaque goutte ou flocon dans un volume qui suit la caméra : de −0,5 à 0,5 sur chaque axe. */
+  const cell = new Float32Array(DROPS * 3).map(() => Math.random() - 0.5);
+  const rainPos = new BufferAttribute(new Float32Array(DROPS * 6), 3);
+  const rainGeo = keep(new BufferGeometry());
+  rainGeo.setAttribute('position', rainPos);
+  const rain = new LineSegments(rainGeo, keep(new LineBasicMaterial({ color: '#dfe9ff', transparent: true, opacity: 0.34 })));
+  const FLAKES = 700;
+  const snowPos = new BufferAttribute(new Float32Array(FLAKES * 3), 3);
+  const snowGeo = keep(new BufferGeometry());
+  snowGeo.setAttribute('position', snowPos);
+  const snow = new Points(snowGeo, keep(new PointsMaterial({ color: '#ffffff', size: 0.42, transparent: true, opacity: 0.9 })));
+  // La neige tient un peu sur la pelouse.
+  const frost = new Mesh(
+    keep(new PlaneGeometry(W + 2 * PAD, H + 2 * PAD)),
+    keep(new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.13, depthWrite: false })),
+  );
+  frost.rotation.x = -Math.PI / 2;
+  frost.position.y = 0.012;
+  for (const o of [rain, snow, frost]) {
+    o.frustumCulled = false;
+    o.visible = false;
+    world.add(o);
+  }
+  const SKY: Record<Weather, { color: string; near: number; far: number; light: number }> = {
+    clear: { color: '#07120c', near: 150, far: 430, light: 1 },
+    rain: { color: '#0a1512', near: 70, far: 300, light: 0.82 },
+    snow: { color: '#27332e', near: 60, far: 260, light: 0.95 },
+    fog: { color: '#56625c', near: 18, far: 135, light: 0.9 },
   };
+  let sky = '';
+  const setSky = (w: Weather, wide: boolean): void => {
+    if (`${w}${wide}` === sky) return;
+    sky = `${w}${wide}`;
+    const s = SKY[w];
+    (world.background as Color).set(s.color);
+    const fog = world.fog as Fog;
+    fog.color.set(s.color);
+    // La caméra de la vue large est bien plus loin : le voile recule d'autant, sinon on ne verrait plus le terrain.
+    const back = wide && w !== 'clear' ? 75 : 0;
+    fog.near = s.near + back;
+    fog.far = s.far + back * 2;
+    sun.intensity = SUN * s.light;
+    frost.visible = w === 'snow';
+  };
+  const fall = (w: Weather, dt: number, time: number, wide: boolean, calm: boolean): void => {
+    rain.visible = w === 'rain' && !calm;
+    snow.visible = w === 'snow' && !calm;
+    if (!rain.visible && !snow.visible) return;
+    // Le volume où ça tombe : autour du point visé, plus grand quand la caméra voit tout le terrain.
+    const sx = wide ? 150 : 100;
+    const sy = wide ? 46 : 30;
+    const sz = wide ? 110 : 80;
+    const wrap = (v: number): number => v - Math.floor(v + 0.5);
+    if (rain.visible) {
+      for (let i = 0; i < DROPS; i++) {
+        cell[i * 3 + 1] = wrap(cell[i * 3 + 1] - (34 * dt) / sy);
+        const x = aim.x + cell[i * 3] * sx;
+        const y = (cell[i * 3 + 1] + 0.5) * sy;
+        const z = aim.z + cell[i * 3 + 2] * sz;
+        rainPos.setXYZ(i * 2, x, y, z);
+        rainPos.setXYZ(i * 2 + 1, x + 0.3, y + (wide ? 2.6 : 1.5), z);
+      }
+      rainPos.needsUpdate = true;
+    } else {
+      for (let i = 0; i < FLAKES; i++) {
+        cell[i * 3 + 1] = wrap(cell[i * 3 + 1] - ((2.6 + (i % 5) * 0.35) * dt) / sy);
+        const sway = Math.sin(time * 0.9 + i) * 1.1;
+        snowPos.setXYZ(i, aim.x + cell[i * 3] * sx + sway, (cell[i * 3 + 1] + 0.5) * sy, aim.z + cell[i * 3 + 2] * sz);
+      }
+      snowPos.needsUpdate = true;
+      snow.material.size = wide ? 0.62 : 0.42;
+    }
+  };
+
+  // --- Les secousses : la tribune tremble sur un but, un peu sur un poteau ---
+  let quake = 0;
+  let rattled: Script | null = null;
+
+  // --- Le tir en cours : sa trace repart de zéro à chaque nouvelle scène ---
+  let shot: Script | null = null;
 
   // --- La caméra ---
   const eye = new Vector3();
@@ -583,40 +896,37 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   let fov = 30;
   let snap = true;
   let wasWide = false;
+  let wasRewind = false;
+  let camSide = 1;
 
   const fit = (): void => {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     if (!w || !h) return;
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    const ratio = quality === 0 ? 1 : Math.min(2, window.devicePixelRatio || 1);
+    renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
+    composer.setPixelRatio(ratio);
+    composer.setSize(w, h);
     cam.aspect = w / h;
     snap = true;
   };
   fit();
 
-  const draw: Stage['draw'] = (sim, L, u, time, dt, wide, calm) => {
+  const draw: Stage['draw'] = (sim, L, u, time, dt, step, wide, calm) => {
     const sc = sim.script;
-    const scale = wide ? SCALE_WIDE : SCALE_TV;
+    // Le ralenti d'un but se regarde de près, derrière le but : les joueurs y retrouvent presque leur vraie taille.
+    const rewind = !!L.rewind && sim.rewinding && !!sc;
+    const scale = rewind ? SCALE_CLOSE : wide ? SCALE_WIDE : SCALE_TV;
     dressTeams(L.colors);
 
     // --- Le ballon : à la hauteur du terrain s'ajoute celle du tir (et de la tête qui le précède) ---
     if (sc !== shot) {
       shot = sc;
-      endH = sc ? shotHeight(sc) : 0;
       trailLen = 0;
     }
-    const header = !!sc && HEADERS.includes(sc.play);
-    const headH = header ? 1.72 * scale : 0;
-    let extra = 0;
-    if (sc && u < SHOT_AT) extra = headH * clamp((u - 0.44) / (SHOT_AT - 0.44), 0, 1) ** 2;
-    else if (sc && u < RESULT_AT) extra = lerp(headH, endH, (u - SHOT_AT) / (RESULT_AT - SHOT_AT));
-    else if (sc) {
-      const v = clamp((u - RESULT_AT) / (1 - RESULT_AT), 0, 1);
-      if (sc.outcome === 'miss') extra = endH;
-      else if (sc.outcome === 'save' && sc.held) extra = lerp(endH, 1.1, v);
-      else extra = endH * (1 - v) ** 2;
-    }
+    const header = !!sc && isHeader(sc);
+    const extra = sc && !sim.replay ? shotLift(sc, u, 1.72 * scale) : 0;
     const size = wide ? 1.5 : 1;
     ball.scale.setScalar(size);
     ball.position.set(wx(sim.ball.x), BALL_R * size + sim.z + extra, wz(sim.ball.y));
@@ -635,6 +945,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     // --- Les joueurs ---
     const party = !!sc && sc.outcome === 'goal' && u >= RESULT_AT && !calm;
     const where = new Map<number, Vector3>();
+    const touch = calm || sc ? null : sim.touch;
     for (const s of [0, 1] as const) {
       const team = L.m.teams[s];
       const count = Math.min(team.on.length, sim.pos[s].length);
@@ -656,13 +967,18 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         }
         const p = sim.pos[s][i];
         const hero = !!sc && sc.side === s && i === sc.shooter;
-        dress(rig, s, i === 0, id);
-        place(rig, wx(p.x), wz(p.y), dt, time, ball.position, {
+        dress(rig, s, i === 0, id, i + 1);
+        place(rig, wx(p.x), wz(p.y), step, time, ball.position, {
           scale: scale * Math.min(1, left * 2.5),
           down: sim.hurt.some((h) => h.id === id),
           diving: !!sc && s !== sc.side && i === 0 && u > SHOT_AT + 0.04 && u < 0.99 && sc.play !== 'through',
           party: party && !!sc && sc.side === s && i > 0,
           jump: hero && header && !calm ? 0.55 * scale * Math.sin(Math.PI * clamp((u - SHOT_AT + 0.1) / 0.2, 0, 1)) : 0,
+          kick: Math.max(
+            hero && !header && !calm ? Math.sin(Math.PI * clamp((u - SHOT_AT + 0.08) / 0.16, 0, 1)) : 0,
+            // Dans le jeu courant, celui qui vient de donner le ballon fait le geste : plus ample sur un long ballon.
+            touch && touch.side === s && touch.idx === i ? Math.sin(Math.PI * (1 - touch.life)) * (touch.long ? 1 : 0.6) : 0,
+          ),
         });
         where.set(id, rig.root.position);
       });
@@ -676,8 +992,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         rig.fresh = true;
         return;
       }
-      dress(rig, q.side, q.keeper, i);
-      place(rig, wx(q.x), wz(q.y), dt, time, ball.position, { scale: scale * clamp(q.life * 2, 0, 1) });
+      dress(rig, q.side, q.keeper, i, 0);
+      place(rig, wx(q.x), wz(q.y), step, time, ball.position, { scale: scale * clamp(q.life * 2, 0, 1) });
     });
 
     // --- Les repères : le tireur, les cartons, la croix du soigneur ---
@@ -707,7 +1023,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       // Carton jaune brandi au-dessus du joueur averti.
       const sprite = cards[used++];
       sprite?.material.color.set('#facc15');
-      show(sprite, where.get(c.id), 2.35 + Math.min(1, 2.6 - c.life) * 0.25, 0.42, 0.6, clamp(c.life * 2, 0, 1));
+      show(sprite, where.get(c.id), 2.08 + Math.min(1, 2.6 - c.life) * 0.2, 0.42, 0.6, clamp(c.life * 2, 0, 1));
     }
     for (const s of [0, 1] as const) {
       for (const id of L.off[s]) {
@@ -715,7 +1031,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         if (!where.has(id)) continue;
         const sprite = cards[used++];
         sprite?.material.color.set('#e11d48');
-        show(sprite, where.get(id), 2.4, 0.42, 0.6, 1);
+        show(sprite, where.get(id), 2.15, 0.42, 0.6, 1);
       }
     }
     crosses.forEach((sprite, i) => {
@@ -730,8 +1046,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       goal.back.position.x = goal.x + goal.d * shake * (0.45 + 0.25 * Math.sin(time * 34));
       goal.mat.opacity = 0.5 + 0.45 * shake;
     });
-    crowdMat.color.setScalar(0.74 + 0.26 * (sim.net ? sim.net.life : 0));
-    if (sim.net && sim.net !== lastNet && sim.net.side === L.me && !calm) {
+    crowdMat.color.setScalar(0.82 + 0.18 * (sim.net ? sim.net.life : 0));
+    if (sim.net && sim.net !== lastNet && sim.net.side === L.me && !calm && !rewind) {
       const gx = sim.net.side === 0 ? W / 2 : -W / 2;
       const palette = [L.colors[L.me][0], L.colors[L.me][1], '#ffffff', '#ffc857'];
       for (let i = 0; i < BITS; i++) {
@@ -745,6 +1061,10 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       bitsCol.needsUpdate = true;
       bitsLife = 2.8;
     }
+    const fx = L.fx && !calm;
+    if (fx && sim.net && sim.net !== lastNet && !rewind) quake = sim.net.side === L.me ? 1 : 0.55;
+    if (fx && sc && sc.outcome === 'post' && u >= RESULT_AT && rattled !== sc) quake = Math.max(quake, 0.3);
+    if (sc && u >= RESULT_AT) rattled = sc;
     lastNet = sim.net;
     if (bitsLife > 0) {
       bitsLife -= dt;
@@ -762,7 +1082,15 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
 
     // --- La caméra ---
     let wantFov: number;
-    if (wide) {
+    if (rewind && sc) {
+      // Derrière le but, un peu en hauteur et de côté : le tir arrive vers la caméra et finit dans les filets devant elle.
+      const d = sc.side === 0 ? 1 : -1;
+      const shooter = star ? star.root.position : ball.position;
+      if (!wasRewind) camSide = shooter.z >= 0 ? -1 : 1;
+      wantEye.set(d * (W / 2 + 8.5), 5.2, camSide * 8);
+      wantAim.set(lerp(ball.position.x, shooter.x, 0.3), 1, lerp(ball.position.z, shooter.z, 0.3));
+      wantFov = 36;
+    } else if (wide) {
       // Tout le terrain, d'en haut : l'angle s'ouvre jusqu'à ce que les deux buts tiennent dans l'image.
       wantEye.set(0, 88, 66);
       wantAim.set(0, 0, 3);
@@ -774,6 +1102,9 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       wantAim.set(clamp(focus.x * 0.94, -46, 46), 1, clamp(focus.z * 0.5, -14, 12));
       wantFov = sc ? 25 : 30;
     }
+    // On coupe d'un plan à l'autre, sans glisser : au début du ralenti, puis au retour au direct.
+    if (rewind !== wasRewind) snap = true;
+    wasRewind = rewind;
     if (snap || calm || wide !== wasWide) {
       eye.copy(wantEye);
       aim.copy(wantAim);
@@ -787,12 +1118,40 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     }
     wasWide = wide;
     cam.position.copy(eye);
+    if (quake > 0.01) {
+      // La caméra est plus loin en vue large : il faut la secouer plus fort pour que cela se voie autant.
+      const a = quake * quake * (wide ? 1.5 : 0.6);
+      cam.position.x += Math.sin(time * 53) * a;
+      cam.position.y += Math.sin(time * 67 + 1.3) * a * 0.8;
+      quake *= Math.exp(-dt * 2.6);
+    } else quake = 0;
     cam.lookAt(aim);
     cam.fov = fov;
     cam.updateProjectionMatrix();
 
+    const weather = L.fx ? L.weather : 'clear';
+    setSky(weather, wide);
+    fall(weather, dt, time, wide, calm);
+
     // L'écran est caché (tunnel, pause tactique) : le terrain continue de vivre, sans être dessiné.
-    if (canvas.clientWidth > 0) renderer.render(world, cam);
+    if (canvas.clientWidth > 0) {
+      if (quality === 2) composer.render(dt);
+      else renderer.render(world, cam);
+      // Si l'appareil peine (moins de 30 images par seconde pendant deux secondes), on allège : d'abord le halo,
+      // puis les ombres et la définition.
+      warm += dt;
+      slow = warm > 4 && dt > 0.034 && document.visibilityState === 'visible' ? slow + dt : 0;
+      if (slow > 2 && quality > 0) {
+        quality--;
+        slow = 0;
+        warm = 0;
+        if (quality === 0) {
+          renderer.shadowMap.enabled = false;
+          sun.castShadow = false;
+          fit();
+        }
+      }
+    }
     return sc && sc.caption && u < RESULT_AT ? sc.caption : '';
   };
 
@@ -800,7 +1159,11 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     fit,
     draw,
     dispose: () => {
+      gone = true;
+      players?.dispose();
       for (const x of trash) x.dispose();
+      for (const p of passes) p.dispose();
+      composer.dispose();
       renderer.dispose();
     },
   };
@@ -832,9 +1195,9 @@ export default function Pitch3D({ simRef, wide, onFail, ...props }: Props) {
     ro.observe(canvas);
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let shown = '';
-    const stop = runPitch(simRef, live, (sim, L, u, time, dt) => {
+    const stop = runPitch(simRef, live, (sim, L, u, time, dt, step) => {
       // Si le système demande de réduire les animations, la caméra ne bouge pas : vue large.
-      const caption = stage.draw(sim, L, u, time, dt, view.current.wide || calm, calm);
+      const caption = stage.draw(sim, L, u, time, dt, step, view.current.wide || calm, calm);
       const el = captionRef.current;
       if (el && caption !== shown) {
         shown = caption;

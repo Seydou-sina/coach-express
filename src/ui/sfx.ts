@@ -72,9 +72,66 @@ function blast(start: number, duration: number): void {
   lfo.stop(t + duration + 0.02);
 }
 
+/** Un fond sonore qui tourne en boucle : du souffle filtré dont on règle le volume en douceur. */
+interface Bed {
+  gain: GainNode;
+  level: number;
+}
+const beds: { crowd: Bed | null; rain: Bed | null } = { crowd: null, rain: null };
+
+function bed(name: 'crowd' | 'rain', level: number): void {
+  let b = beds[name];
+  // Pour se taire, pas besoin de réveiller le son : on ne règle que ce qui tourne déjà.
+  const c = level > 0 ? audio() : ctx;
+  if (!c) return;
+  if (!b) {
+    if (level <= 0) return;
+    const src = c.createBufferSource();
+    src.buffer = noiseBuffer(c);
+    src.loop = true;
+    const filter = c.createBiquadFilter();
+    const gain = c.createGain();
+    gain.gain.value = 0.0001;
+    if (name === 'crowd') {
+      // La rumeur du stade : un grondement sourd, qui enfle et retombe lentement.
+      filter.type = 'bandpass';
+      filter.frequency.value = 430;
+      filter.Q.value = 0.45;
+      const swell = c.createOscillator();
+      swell.frequency.value = 0.11;
+      const depth = c.createGain();
+      depth.gain.value = 110;
+      swell.connect(depth).connect(filter.frequency);
+      swell.start();
+    } else {
+      // La pluie : un chuintement aigu et régulier.
+      filter.type = 'highpass';
+      filter.frequency.value = 2600;
+    }
+    src.connect(filter).connect(gain).connect(c.destination);
+    src.start();
+    b = beds[name] = { gain, level: 0 };
+  }
+  if (b.level === level) return;
+  b.level = level;
+  b.gain.gain.setTargetAtTime(Math.max(0.0001, level), c.currentTime, 0.5);
+}
+
 export const sfx = {
   setEnabled(on: boolean): void {
     enabled = on;
+    if (!on) {
+      bed('crowd', 0);
+      bed('rain', 0);
+    }
+  },
+  /** La rumeur de la foule, en continu : de 0 (silence) à 1 (le stade pousse sur une occasion). */
+  ambience(level: number): void {
+    bed('crowd', enabled ? level * 0.085 : 0);
+  },
+  /** Le bruit de la pluie sur le stade. */
+  rain(on: boolean): void {
+    bed('rain', enabled && on ? 0.028 : 0);
   },
   /** À appeler sur un clic : les navigateurs n'autorisent le son qu'après un geste du joueur. */
   unlock(): void {

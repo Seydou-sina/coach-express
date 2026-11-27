@@ -3,18 +3,8 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { SaveError } from '../core/saveFile';
 import { useStore } from '../store';
-
-/** Fait télécharger un texte au navigateur, sous le nom donné. */
-function download(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+import { download } from './download';
+import { parseMatchFile } from './replay';
 
 /** Bouton d'import : ouvre le sélecteur de fichier et reprend la partie choisie. */
 export function ImportButton({ label, onDone }: { label: string; onDone?: (message: string, ok: boolean) => void }) {
@@ -32,6 +22,32 @@ export function ImportButton({ label, onDone }: { label: string; onDone?: (messa
       onDone?.(`Partie reprise depuis « ${file.name} ».`, true);
     } catch (err) {
       onDone?.(err instanceof SaveError ? err.message : 'Ce fichier ne peut pas être lu. Choisis le fichier .json créé par le jeu.', false);
+    }
+  };
+
+  return (
+    <>
+      <button type="button" className="btn" onClick={() => input.current?.click()}>
+        {label}
+      </button>
+      <input ref={input} type="file" accept=".json,application/json" hidden onChange={onFile} />
+    </>
+  );
+}
+
+/** Ouvre un fichier de match rejouable et le montre à l'écran. */
+export function OpenMatchButton({ label, onError }: { label: string; onError?: (message: string) => void }) {
+  const openReplay = useStore((s) => s.openReplay);
+  const input = useRef<HTMLInputElement>(null);
+
+  const onFile = async (e: ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      openReplay(parseMatchFile(await file.text()));
+    } catch (err) {
+      onError?.(err instanceof Error ? err.message : 'Ce fichier ne peut pas être lu.');
     }
   };
 
@@ -67,6 +83,7 @@ export function SaveCard() {
           Exporter la sauvegarde
         </button>
         <ImportButton label="Reprendre une sauvegarde" onDone={(text, ok) => setMsg({ text, ok })} />
+        <OpenMatchButton label="Revoir un match exporté" onError={(text) => setMsg({ text, ok: false })} />
       </div>
       {msg && (
         <p className={msg.ok ? 'save-msg money-good' : 'save-msg money-bad'} role={msg.ok ? 'status' : 'alert'}>

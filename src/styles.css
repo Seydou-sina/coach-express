@@ -244,6 +244,21 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   position: absolute; top: 8px; left: 50%; transform: translateX(-50%); margin: 0; padding: 3px 14px; border-radius: 4px; pointer-events: none;
   background: rgba(6, 20, 13, 0.82); color: var(--warn); font-family: var(--display); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
 }
+/* Relecture d'un match : barre de lecture, temps forts cliquables */
+.replay-bar { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; margin-top: 12px; }
+.replay-bar input[type='range'] { width: 100%; min-width: 0; accent-color: var(--club, var(--accent)); }
+.replay-time { min-width: 2.6em; text-align: right; font-family: var(--display); font-weight: 700; font-variant-numeric: tabular-nums; }
+.replay-kit { display: block; width: 44px; height: 44px; margin: 0 auto; border-radius: 50%; border: 5px solid; box-sizing: border-box; }
+.replay-jump { width: 100%; border-width: 0 0 0 3px; border-style: solid; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.replay-jump:hover { filter: brightness(1.2); }
+.replay-jump.is-ahead { opacity: 0.6; }
+/* Ralenti d'un but : l'étiquette et le bouton pour le passer, par-dessus le terrain */
+.rewind-bar { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+.rewind-bar .btn { pointer-events: auto; background: rgba(6, 20, 13, 0.82); }
+.rewind-tag {
+  padding: 3px 12px; border-radius: 4px; background: var(--bad); color: #fff;
+  font-family: var(--display); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+}
 .pitch-note { margin: 0; padding: 6px 10px; background: #06140d; color: var(--muted); font-size: 0.85rem; text-align: center; }
 .stage-good { border-color: var(--good); animation: shake 420ms ease-out; }
 .stage-bad { border-color: var(--bad); }

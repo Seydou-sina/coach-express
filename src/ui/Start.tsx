@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Crest } from './bits';
 import { DIFFICULTY, DIFFICULTY_LABEL } from '../core/economy';
 import type { Difficulty } from '../core/types';
-import { ImportButton } from './SaveCard';
+import { ImportButton, OpenMatchButton } from './SaveCard';
 import { InstallButton } from './InstallCard';
 import { CareersCard } from './Careers';
 
@@ -43,6 +43,7 @@ export function Start() {
               Commencer une carrière
             </button>
             <ImportButton label="Reprendre une sauvegarde" onDone={(text, ok) => setImportMsg(ok ? null : text)} />
+            <OpenMatchButton label="Revoir un match exporté" onError={setImportMsg} />
             <InstallButton className="btn" />
           </div>
           {importMsg && (

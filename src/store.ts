@@ -27,6 +27,7 @@ import { answerCounter, proposeSale, type ProposalResult } from './core/proposal
 import { ensureForeignClubs } from './core/euro';
 import { isStarted, listCareers, newCareerId, removeCareer, storeCareer, takeCareer, type CareerMeta } from './careers';
 import { createWorld, ROUNDS } from './core/world';
+import type { MatchFile } from './ui/replay';
 
 /** La vue du terrain pendant le match : du dessus, ou en 3D (caméra de télévision, ou vue large sur tout le terrain). */
 export type PitchView = '2d' | '3d' | '3d-wide';
@@ -42,6 +43,12 @@ interface Store {
   /** La vue du terrain choisie pendant le match. Gardée d'une partie à l'autre. */
   pitchView: PitchView;
   setPitchView: (v: PitchView) => void;
+  /** Effets « 4D » du match : météo à l'écran, caméra qui tremble, vibrations du téléphone. Gardé d'une partie à l'autre. */
+  fx: boolean;
+  toggleFx: () => void;
+  /** Un match ouvert depuis un fichier, le temps de le revoir. Il n'est pas gardé dans la sauvegarde. */
+  replay: MatchFile | null;
+  openReplay: (file: MatchFile | null) => void;
   /** Conseils du guide des premiers pas déjà lus, et conseils coupés. Gardés d'une partie à l'autre. */
   seenTips: string[];
   tipsOff: boolean;
@@ -200,6 +207,10 @@ export const useStore = create<Store>()(
         toggleSound: () => set({ sound: !get().sound }),
         pitchView: '3d',
         setPitchView: (pitchView) => set({ pitchView }),
+        fx: true,
+        toggleFx: () => set({ fx: !get().fx }),
+        replay: null,
+        openReplay: (replay) => set({ replay }),
         seenTips: [],
         tipsOff: false,
         seeTip: (id) => set({ seenTips: get().seenTips.includes(id) ? get().seenTips : [...get().seenTips, id] }),
@@ -436,6 +447,6 @@ export const useStore = create<Store>()(
         },
       };
     },
-    { name: 'coach-express-sauvegarde', version: SAVE_VERSION, migrate, partialize: (s) => ({ game: s.game, sound: s.sound, pitchView: s.pitchView, seenTips: s.seenTips, tipsOff: s.tipsOff, careerId: s.careerId }) },
+    { name: 'coach-express-sauvegarde', version: SAVE_VERSION, migrate, partialize: (s) => ({ game: s.game, sound: s.sound, pitchView: s.pitchView, fx: s.fx, seenTips: s.seenTips, tipsOff: s.tipsOff, careerId: s.careerId }) },
   ),
 );

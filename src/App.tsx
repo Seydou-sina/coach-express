@@ -12,6 +12,7 @@ import { nationsFixture } from './core/coach';
 import { PlayerSheet } from './ui/PlayerSheet';
 import { ClubScreen, FixturesScreen, SeasonEnd, SquadScreen, TableScreen } from './ui/screens';
 import { Start } from './ui/Start';
+import { ReplayScreen } from './ui/ReplayScreen';
 import { expiring } from './core/contracts';
 import { WINTER_ROUND } from './core/hooks';
 import { InstallButton } from './ui/InstallCard';
@@ -71,6 +72,8 @@ export default function App() {
   const screen = useStore((s) => s.screen);
   const go = useStore((s) => s.go);
   const newCareer = useStore((s) => s.newCareer);
+  const replay = useStore((s) => s.replay);
+  const openReplay = useStore((s) => s.openReplay);
   const round = game?.round;
   const mainRef = useRef<HTMLElement>(null);
   useClubColors(game && game.userClubId >= 0 ? game.clubs[game.userClubId].colors : undefined);
@@ -81,6 +84,8 @@ export default function App() {
     mainRef.current?.scrollTo(0, 0);
   }, [screen, round]);
 
+  // Un match ouvert depuis un fichier se revoit par-dessus tout le reste, même sans carrière en cours.
+  if (replay) return <ReplayScreen key={replay.match.title + replay.match.duration} file={replay} onClose={() => openReplay(null)} closeLabel="Fermer la relecture" />;
   if (!game || game.userClubId < 0) return <Start />;
   // Fin de saison : un match de la Coupe des nations, dirigé par le sélectionneur.
   if (game.round >= ROUNDS && screen === 'nations' && nationsFixture(game)) {

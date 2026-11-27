@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "balance": "tsx tools/balance.ts",
+    "reference": "tsx tools/reference.ts",
     "save": "tsx tools/save-report.ts",
     "icons": "tsx tools/icons.ts",
     "career": "tsx tools/career.ts"

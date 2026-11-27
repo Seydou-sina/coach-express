@@ -19,13 +19,12 @@ import { Pitch } from './Pitch';
 import { OrdersControls } from './orders';
 import { xgOf } from '../core/stats';
 import { ordersOf } from '../core/orders';
-import { hasCross, RESULT_AT, sceneMs, SHOT_AT, type Scene } from './pitchSim';
+import { drawWeather, hasCross, isShot, isStaged, RESULT_AT, sceneMs, SHOT_AT, WEATHER_LABEL, type Rewind, type Scene } from './pitchSim';
+import { download } from './download';
+import { matchFileName, recordMatch, type LineupStep, type MatchFile } from './replay';
+import { ReplayScreen } from './ReplayScreen';
+import { haptics } from './haptics';
 import { sfx } from './sfx';
-
-const SHOT_TYPES = ['goal', 'save', 'miss', 'post'];
-const isShot = (e: MatchEvent): boolean => SHOT_TYPES.includes(e.type);
-/** Les occasions importantes sont jouées sur le terrain ; les tirs lointains ratés ne le sont pas. */
-const isStaged = (e: MatchEvent): boolean => isShot(e) && e.weight >= 1 && e.side !== -1;
 
 const LINE_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 
@@ -110,6 +109,8 @@ interface MatchSetup {
   knockout: boolean;
   /** Une finale : le vainqueur soulève le trophée. */
   final: boolean;
+  /** Le match se joue en plein hiver : neige et brouillard y sont plus fréquents. */
+  winter: boolean;
   /** Avant le coup d'envoi, sous les deux onze : l'affluence, l'enjeu. */
   tunnelInfo: ReactNode;
   /** Avant le coup d'envoi, échanger un titulaire et un remplaçant ne coûte pas de changement (la sélection se compose ici). */
@@ -162,6 +163,8 @@ export function MatchScreen() {
         derby,
         knockout: uf.kind !== 'league',
         final: false,
+        // Les journées autour de la trêve hivernale.
+        winter: game.round >= 6 && game.round <= 11,
         tunnelInfo: (
           <>
             <p className="tunnel-crowd">
@@ -203,6 +206,8 @@ export function NationsMatchScreen() {
         derby: false,
         knockout: true,
         final: round === NATION_ROUNDS.length - 1,
+        // La Coupe des nations se joue en fin de saison.
+        winter: false,
         tunnelInfo: (
           <>
             <p className="tunnel-crowd">
@@ -234,6 +239,10 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   const toggleSound = useStore((s) => s.toggleSound);
   const pitchView = useStore((s) => s.pitchView);
   const setPitchView = useStore((s) => s.setPitchView);
+  const fx = useStore((s) => s.fx);
+  const toggleFx = useStore((s) => s.toggleFx);
+  // Le temps qu'il fait est tiré une fois, à l'entrée des joueurs : il ne change que l'image et le son.
+  const [weather] = useState(() => drawWeather(setup.winter));
   const them: 0 | 1 = me === 0 ? 1 : 0;
 
   const [, setTick] = useState(0);
@@ -252,7 +261,24 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   const momentRef = useRef<HTMLElement>(null);
   const bump = (): void => setTick((t) => t + 1);
 
+  /** Minute après minute, qui est sur le terrain et qui tient le jeu : de quoi rejouer le match dans un fichier. */
+  const steps = useRef<LineupStep[]>([]);
+  const note = (): void => {
+    steps.current.push({
+      minute: m.minute,
+      on: [[...m.teams[0].on], [...m.teams[1].on]],
+      formation: [m.teams[0].tactic.formation, m.teams[1].tactic.formation],
+      share: m.minute > 0 ? controlShare(m, pm) : 0.5,
+    });
+  };
+  const advance = (): void => {
+    if (steps.current.length === 0) note();
+    stepMinute(m, pm);
+    note();
+  };
+
   useEffect(() => sfx.setEnabled(sound), [sound]);
+  useEffect(() => haptics.setEnabled(fx), [fx]);
 
   const next: MatchEvent | undefined = m.events[revealed];
   const caughtUp = !next && !scene;
@@ -277,23 +303,48 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
     };
   }, [scene]);
 
+  /** Le ralenti du but qui vient d'être marqué (effets 4D) : l'action est rejouée lentement, de derrière le but. */
+  const [rewind, setRewind] = useState<Rewind | null>(null);
+  const endRewind = (): void => {
+    setRewind(null);
+    setScene(null);
+  };
+
   // La boucle du match : jouer la scène en cours, montrer l'événement suivant, ou avancer d'une minute.
   useEffect(() => {
     if (panel || moment) return;
+
+    if (rewind) {
+      // Le ralenti va jusqu'au bout de ce qu'il rejoue, puis le match reprend par l'engagement.
+      const left = (rewind.to - rewind.from) / rewind.speed - (performance.now() - rewind.at);
+      const id = setTimeout(endRewind, Math.max(0, left));
+      return () => clearTimeout(id);
+    }
 
     if (scene) {
       if (next === scene.ev) {
         // L'issue du tir tombe aux 85 % de la scène : c'est là que le score change.
         const id = setTimeout(() => {
-          if (next.type === 'goal') (next.side === me ? sfx.cheer : sfx.groan)();
-          else sfx.ooh();
+          if (next.type === 'goal') {
+            (next.side === me ? sfx.cheer : sfx.groan)();
+            (next.side === me ? haptics.goal : haptics.conceded)();
+          } else {
+            sfx.ooh();
+            (next.type === 'post' ? haptics.post : haptics.close)();
+          }
           setRevealed((r) => r + 1);
         }, scene.ms * RESULT_AT);
         return () => clearTimeout(id);
       }
       // Après un but, le temps de fêter le buteur.
       const celebrate = scene.ev.type === 'goal' ? 1500 / Math.sqrt(speed) : 0;
-      const id = setTimeout(() => setScene(null), scene.ms * (1 - RESULT_AT) + celebrate);
+      const id = setTimeout(() => {
+        // Un but se revoit au ralenti : de la préparation du tir jusqu'au ballon au fond des filets.
+        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (scene.ev.type === 'goal' && fx && !calm && pitchView !== '2d') {
+          setRewind({ at: performance.now(), from: scene.ms * 0.4, to: scene.ms + 350, speed: 0.4 });
+        } else setScene(null);
+      }, scene.ms * (1 - RESULT_AT) + celebrate);
       return () => clearTimeout(id);
     }
 
@@ -306,6 +357,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
         }
         if (next.type === 'half') sfx.whistle();
         if (next.type === 'full') sfx.whistleEnd();
+        if (next.type === 'red') haptics.red();
         setRevealed((r) => r + 1);
       }, 0);
       return () => clearTimeout(id);
@@ -313,7 +365,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
 
     if (!running || m.finished) return;
     const id = setTimeout(() => {
-      stepMinute(m, pm);
+      advance();
       // Pauses : la mi-temps, et l'avant-prolongation en coupe.
       if (m.minute === 45 || (m.aet && m.minute === FULL_TIME) || m.finished) setRunning(false);
       bump();
@@ -338,7 +390,22 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   const halftime = m.minute === 45 && !running && caughtUp;
   const beforeExtra = m.aet && m.minute === FULL_TIME && !running && caughtUp;
   const poss = m.minute > 0 ? Math.round((100 * m.poss) / m.minute) : 50;
-  const goalFlash = scene && scene.ev.type === 'goal' && next !== scene.ev ? scene.ev : null;
+  const goalFlash = scene && scene.ev.type === 'goal' && next !== scene.ev && !rewind ? scene.ev : null;
+
+  // La rumeur du stade : elle enfle sur une occasion, retombe pendant les pauses et se tait au coup de sifflet final.
+  const playing = running && !panel && !moment;
+  const staging = !!scene;
+  useEffect(() => {
+    sfx.ambience(tunnel || over ? 0 : staging ? 1 : playing ? 0.5 : 0.22);
+    sfx.rain(fx && weather === 'rain' && !tunnel && !over);
+  }, [sound, fx, weather, tunnel, over, playing, staging]);
+  useEffect(
+    () => () => {
+      sfx.ambience(0);
+      sfx.rain(false);
+    },
+    [],
+  );
 
   const status = over
     ? m.aet
@@ -379,11 +446,18 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
 
   const skipToEnd = (): void => {
     setTunnel(false);
-    while (!m.finished) stepMinute(m, pm);
+    while (!m.finished) advance();
     setScene(null);
     setRevealed(m.events.length);
     setRunning(false);
     setPanel(false);
+  };
+
+  /** Le match rejouable : positions des joueurs et du ballon dix fois par seconde, événements et compositions. */
+  const [replay, setReplay] = useState<MatchFile | null>(null);
+  const exportMatch = (): void => {
+    const file = recordMatch({ m, pm, clubs, title: setup.title, weather, steps: steps.current });
+    download(matchFileName(file), JSON.stringify(file));
   };
 
   const choose = (choiceId: string): void => {
@@ -436,6 +510,8 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
 
   const tacticOpen = panel && !over && !moment;
 
+  if (replay) return <ReplayScreen file={replay} onClose={() => setReplay(null)} closeLabel="Revenir au résultat" />;
+
   return (
     <div className="shell shell-match">
     <main className="main">
@@ -473,7 +549,21 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
         </div>
 
         {/* Le terrain reste monté pendant la pause tactique : il reprend là où il en était. */}
-        {tunnel && !tacticOpen && <Tunnel m={m} pm={pm} clubs={clubs} me={me} info={setup.tunnelInfo} onEnter={enter} />}
+        {tunnel && !tacticOpen && (
+          <Tunnel
+            m={m}
+            pm={pm}
+            clubs={clubs}
+            me={me}
+            info={
+              <>
+                {setup.tunnelInfo}
+                {fx && <p className="muted small">Météo : {WEATHER_LABEL[weather].toLowerCase()}.</p>}
+              </>
+            }
+            onEnter={enter}
+          />
+        )}
         <div className={`stage${goalFlash ? (goalFlash.side === me ? ' stage-good' : ' stage-bad') : ''}`} hidden={tacticOpen || tunnel}>
           <Pitch
             view={pitchView}
@@ -484,10 +574,21 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
             active={running && !panel && !moment}
             speed={speed}
             share={m.minute > 0 ? controlShare(m, pm) : 0.5}
+            weather={weather}
+            fx={fx}
+            rewind={rewind}
             me={me}
             off={sentOffSeen}
             events={seen}
           />
+          {rewind && (
+            <div className="rewind-bar">
+              <span className="rewind-tag">Ralenti</span>
+              <button type="button" className="btn btn-quiet" onClick={endRewind}>
+                Passer
+              </button>
+            </div>
+          )}
           {goalFlash && (
             <p key={scene!.id} className={`goal-banner ${goalFlash.side === me ? 'goal-good' : 'goal-bad'}`}>
               {goalFlash.side === me ? 'BUT !' : 'But encaissé'}
@@ -582,6 +683,12 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
           <button type="button" className="btn btn-primary btn-big" onClick={() => setup.onDone(resultOf(m, pm))}>
             {setup.doneLabel}
           </button>
+          <button type="button" className="btn" onClick={() => setReplay(recordMatch({ m, pm, clubs, title: setup.title, weather, steps: steps.current }))}>
+            Revoir le match
+          </button>
+          <button type="button" className="btn btn-quiet" title="Positions des joueurs et du ballon, événements et compositions, dans un fichier .json" onClick={exportMatch}>
+            Exporter le match rejouable
+          </button>
         </section>
       ) : moment ? (
         <section className="card moment" ref={momentRef} tabIndex={-1} aria-labelledby="moment-title">
@@ -624,6 +731,9 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
             </div>
             <button type="button" className="btn btn-quiet" aria-pressed={sound} onClick={() => { sfx.unlock(); toggleSound(); }}>
               {sound ? 'Couper le son' : 'Activer le son'}
+            </button>
+            <button type="button" className="btn btn-quiet" aria-pressed={fx} title="Météo à l'écran, ralenti des buts en 3D, caméra qui tremble, vibrations du téléphone" onClick={toggleFx}>
+              {fx ? 'Couper les effets 4D' : 'Activer les effets 4D'}
             </button>
             <button type="button" className="btn btn-quiet" onClick={skipToEnd}>
               Aller au coup de sifflet final
