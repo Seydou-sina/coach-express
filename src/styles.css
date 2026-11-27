@@ -237,6 +237,14 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 /* Terrain 2D et temps forts */
 .stage { position: relative; margin-top: 14px; border-radius: 10px; overflow: hidden; border: 2px solid transparent; }
 .pitch2d { display: block; width: 100%; aspect-ratio: 111 / 72; background: #14532d; }
+/* Terrain 3D : même cadre que le terrain 2D, pour passer de l'un à l'autre sans que la page bouge */
+.pitch3d { position: relative; background: #07120c; }
+.pitch3d canvas { display: block; width: 100%; aspect-ratio: 111 / 72; }
+.pitch-caption {
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); margin: 0; padding: 3px 14px; border-radius: 4px; pointer-events: none;
+  background: rgba(6, 20, 13, 0.82); color: var(--warn); font-family: var(--display); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+}
+.pitch-note { margin: 0; padding: 6px 10px; background: #06140d; color: var(--muted); font-size: 0.85rem; text-align: center; }
 .stage-good { border-color: var(--good); animation: shake 420ms ease-out; }
 .stage-bad { border-color: var(--bad); }
 .goal-banner {

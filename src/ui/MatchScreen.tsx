@@ -12,13 +12,14 @@ import { levelAt, STYLE_LABEL, slotsOf } from '../core/ratings';
 import { crowdOf } from '../core/stadium';
 import { MatchHype } from './hooksUi';
 import type { Club, Player, Pos, Tactic } from '../core/types';
-import { useStore } from '../store';
+import { useStore, type PitchView } from '../store';
 import { Crest, EventIcon, fmtRating, ratingClass, StyleDuel, TacticControls, TeamTag } from './bits';
 import { LineupBoard } from './LineupBoard';
+import { Pitch } from './Pitch';
 import { OrdersControls } from './orders';
 import { xgOf } from '../core/stats';
 import { ordersOf } from '../core/orders';
-import { hasCross, Pitch2D, RESULT_AT, sceneMs, SHOT_AT, type Scene } from './Pitch2D';
+import { hasCross, RESULT_AT, sceneMs, SHOT_AT, type Scene } from './pitchSim';
 import { sfx } from './sfx';
 
 const SHOT_TYPES = ['goal', 'save', 'miss', 'post'];
@@ -27,6 +28,13 @@ const isShot = (e: MatchEvent): boolean => SHOT_TYPES.includes(e.type);
 const isStaged = (e: MatchEvent): boolean => isShot(e) && e.weight >= 1 && e.side !== -1;
 
 const LINE_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
+
+/** Les vues du terrain, dans l'ordre des boutons. */
+const PITCH_VIEWS: { id: PitchView; label: string; hint: string }[] = [
+  { id: '2d', label: '2D', hint: 'Terrain vu du dessus' },
+  { id: '3d', label: '3D', hint: 'Caméra de télévision : elle suit le ballon' },
+  { id: '3d-wide', label: '3D large', hint: 'Tout le terrain, du haut de la tribune' },
+];
 
 /**
  * Avant le coup d'envoi, la sortie du tunnel : les deux onze face à face (numéro, poste, niveau), l'affluence et l'enjeu.
@@ -224,6 +232,8 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   const { match: m, pm, me, clubs } = setup;
   const sound = useStore((s) => s.sound);
   const toggleSound = useStore((s) => s.toggleSound);
+  const pitchView = useStore((s) => s.pitchView);
+  const setPitchView = useStore((s) => s.setPitchView);
   const them: 0 | 1 = me === 0 ? 1 : 0;
 
   const [, setTick] = useState(0);
@@ -320,7 +330,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   const shots = (side: 0 | 1, onTarget = false): number =>
     seen.filter((e) => e.side === side && (onTarget ? e.type === 'goal' || e.type === 'save' : isShot(e))).length;
   const shown = seen.filter((e) => e.weight >= 1).reverse();
-  // Les expulsés quittent le terrain 2D dès que leur carton rouge est annoncé.
+  // Les expulsés quittent le terrain dès que leur carton rouge est annoncé.
   const sentOffSeen = ([0, 1] as const).map((s) => seen.filter((e) => e.type === 'red' && e.side === s && e.playerId !== undefined).map((e) => e.playerId!)) as [number[], number[]];
   /** Avant le coup d'envoi d'un match de la sélection, on compose encore l'équipe : pas de changement compté. */
   const composing = setup.freeLineup && m.minute === 0;
@@ -465,7 +475,8 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
         {/* Le terrain reste monté pendant la pause tactique : il reprend là où il en était. */}
         {tunnel && !tacticOpen && <Tunnel m={m} pm={pm} clubs={clubs} me={me} info={setup.tunnelInfo} onEnter={enter} />}
         <div className={`stage${goalFlash ? (goalFlash.side === me ? ' stage-good' : ' stage-bad') : ''}`} hidden={tacticOpen || tunnel}>
-          <Pitch2D
+          <Pitch
+            view={pitchView}
             m={m}
             pm={pm}
             colors={[clubs[0].colors, clubs[1].colors]}
@@ -601,6 +612,13 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
               {[1, 2, 4].map((s) => (
                 <button key={s} type="button" className={s === speed ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={s === speed} onClick={() => setSpeed(s)}>
                   ×{s}
+                </button>
+              ))}
+            </div>
+            <div className="seg-row" role="group" aria-label="Vue du terrain">
+              {PITCH_VIEWS.map((v) => (
+                <button key={v.id} type="button" className={v.id === pitchView ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={v.id === pitchView} title={v.hint} onClick={() => setPitchView(v.id)}>
+                  {v.label}
                 </button>
               ))}
             </div>

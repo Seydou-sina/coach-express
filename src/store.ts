@@ -28,6 +28,9 @@ import { ensureForeignClubs } from './core/euro';
 import { isStarted, listCareers, newCareerId, removeCareer, storeCareer, takeCareer, type CareerMeta } from './careers';
 import { createWorld, ROUNDS } from './core/world';
 
+/** La vue du terrain pendant le match : du dessus, ou en 3D (caméra de télévision, ou vue large sur tout le terrain). */
+export type PitchView = '2d' | '3d' | '3d-wide';
+
 export type Screen = 'club' | 'squad' | 'market' | 'manage' | 'table' | 'fixtures' | 'trophy' | 'match' | 'season' | 'nations';
 
 interface Store {
@@ -36,6 +39,9 @@ interface Store {
   /** Sons du match activés. */
   sound: boolean;
   toggleSound: () => void;
+  /** La vue du terrain choisie pendant le match. Gardée d'une partie à l'autre. */
+  pitchView: PitchView;
+  setPitchView: (v: PitchView) => void;
   /** Conseils du guide des premiers pas déjà lus, et conseils coupés. Gardés d'une partie à l'autre. */
   seenTips: string[];
   tipsOff: boolean;
@@ -192,6 +198,8 @@ export const useStore = create<Store>()(
         screen: 'club',
         sound: true,
         toggleSound: () => set({ sound: !get().sound }),
+        pitchView: '3d',
+        setPitchView: (pitchView) => set({ pitchView }),
         seenTips: [],
         tipsOff: false,
         seeTip: (id) => set({ seenTips: get().seenTips.includes(id) ? get().seenTips : [...get().seenTips, id] }),
@@ -428,6 +436,6 @@ export const useStore = create<Store>()(
         },
       };
     },
-    { name: 'coach-express-sauvegarde', version: SAVE_VERSION, migrate, partialize: (s) => ({ game: s.game, sound: s.sound, seenTips: s.seenTips, tipsOff: s.tipsOff, careerId: s.careerId }) },
+    { name: 'coach-express-sauvegarde', version: SAVE_VERSION, migrate, partialize: (s) => ({ game: s.game, sound: s.sound, pitchView: s.pitchView, seenTips: s.seenTips, tipsOff: s.tipsOff, careerId: s.careerId }) },
   ),
 );

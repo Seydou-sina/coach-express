@@ -68,7 +68,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/scout.ts` — le scout : les 13 pays, les missions, les rapports.
 - `src/core/jobs.ts` — les offres d'emploi de fin de saison et le changement de club.
 - `src/core/hooks.ts` — le rival, les supporters, les cartes de récompense, les petites histoires, les records et les trophées.
-- `src/ui/` — les écrans React. `tips.tsx` contient les conseils du guide des premiers pas. `Pitch2D.tsx` dessine le terrain animé, `sfx.ts` fabrique les sons.
+- `src/ui/` — les écrans React. `tips.tsx` contient les conseils du guide des premiers pas, `sfx.ts` fabrique les sons.
+- Le terrain animé du match : `src/ui/pitchSim.ts` place les joueurs et le ballon et met en scène les occasions, sans rien
+  dessiner ; `Pitch2D.tsx` le dessine vu du dessus, `Pitch3D.tsx` le filme en 3D (three.js) ; `Pitch.tsx` choisit la vue.
+  Les deux vues partagent le même terrain : on change de vue en plein match sans que le jeu reparte de zéro.
 - `src/store.ts` — l'état du jeu et sa sauvegarde dans le navigateur. `src/careers.ts` range les autres carrières.
 - `tools/balance.ts` — l'outil d'équilibrage. Les réglages du moteur sont dans `TUNE` (`src/core/match.ts`).
 
@@ -125,6 +128,13 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   cartons) : affichées en fin de match, en moyenne de saison dans l'effectif et la fiche joueur, classées dans
   Classements › Buteurs et notes. Une excellente saison fait monter la demande de salaire, une saison ratée la baisse.
 - Match minute par minute avec commentaires, pause à la mi-temps, vitesses ×1, ×2 et ×4.
+- Trois vues du terrain, au choix pendant le match (boutons 2D, 3D, 3D large ; le choix est gardé d'un match à l'autre) :
+  en 3D, un stade sous les projecteurs (tribunes aux couleurs du club qui reçoit, panneaux, buts et filets), des joueurs
+  qui courent, sautent pour une tête, plongent ou restent à terre, leurs ombres sur la pelouse, et une caméra de
+  télévision qui suit le ballon et serre le plan sur les occasions ; « 3D large » montre tout le terrain du haut de la
+  tribune (c'est aussi la vue utilisée si le système demande de réduire les animations). La 3D n'est téléchargée que si
+  on la choisit ; si elle ne peut pas s'afficher (pas de carte graphique, ou hors connexion avant de l'avoir vue une
+  fois), le match continue en 2D.
 - Terrain 2D vu du dessus : les occasions sont jouées à l'écran, le score ne change qu'une fois l'action finie.
   Un joueur expulsé quitte la pelouse avec son carton rouge : son équipe n'a plus que 10 joueurs à l'écran (9 de champ).
 - Dix façons de se créer une occasion, chacune avec son texte et sa mise en scène : action collective (une-deux), exploit
