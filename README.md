@@ -380,6 +380,15 @@ menu Partager › « Sur l'écran d'accueil » sur iPhone. Gestion › Sauvegard
 Une fois installé, il se lance et se joue sans connexion (`public/sw.js`). Sur iPhone, l'application installée a sa
 propre sauvegarde : exporter la partie dans le navigateur, puis la reprendre dans l'application.
 
+**Chargement.** Au démarrage, la page ne télécharge que l'essentiel (environ 200 Ko compressés : le jeu, React et
+les écrans du club) ; le match (son écran, le noyau spatial, le terrain), la relecture et la vue 3D (three.js, à
+lui seul 165 Ko compressés) arrivent à leur première ouverture. React et three.js ont leur propre fichier : une mise à
+jour du jeu ne les retélécharge pas. À la construction, `vite.config.ts` dresse la liste de tous les fichiers du jeu
+(`dist/precache.json`, avec le modèle des joueurs, leurs mouvements et la pelouse, mais pas le mannequin de secours) ;
+le service hors connexion les met tous en cache dès l'installation : un match en 3D se joue sans connexion même s'il
+n'a jamais été ouvert avant. Quand un fichier au nom fixe change (modèle, mouvements, textures), changer le nom du
+cache dans `public/sw.js` le fait renouveler.
+
 Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont dans une barre fixe en bas de l'écran.
 
 ## Organisation

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { fmtMoney } from './core/economy';
 import { standings } from './core/game';
 import { DIV_NAMES, ROUNDS } from './core/world';
@@ -7,12 +7,10 @@ import { CountUp, Crest, ordinal } from './ui/bits';
 import { TrophyScreen } from './ui/hooksUi';
 import { ManageScreen } from './ui/gestion';
 import { MarketScreen } from './ui/manage';
-import { MatchScreen, NationsMatchScreen } from './ui/MatchScreen';
 import { nationsFixture } from './core/coach';
 import { PlayerSheet } from './ui/PlayerSheet';
 import { ClubScreen, FixturesScreen, SeasonEnd, SquadScreen, TableScreen } from './ui/screens';
 import { Start } from './ui/Start';
-import { ReplayScreen } from './ui/ReplayScreen';
 import { expiring } from './core/contracts';
 import { WINTER_ROUND } from './core/hooks';
 import { InstallButton } from './ui/InstallCard';
@@ -22,6 +20,29 @@ import { SwapDialog } from './ui/swaps';
 import { SaleDialog } from './ui/proposals';
 import { BuyHaggleDialog } from './ui/haggle';
 import { clubTheme } from './core/identity';
+
+// Le match (son écran, le noyau spatial, le terrain) et la relecture ne sont téléchargés qu'à leur première ouverture :
+// le jeu démarre plus vite. Une fois l'application installée, ils sont déjà dans le cache (voir public/sw.js).
+const MatchScreen = lazy(() => import('./ui/MatchScreen').then((m) => ({ default: m.MatchScreen })));
+const NationsMatchScreen = lazy(() => import('./ui/MatchScreen').then((m) => ({ default: m.NationsMatchScreen })));
+const ReplayScreen = lazy(() => import('./ui/ReplayScreen').then((m) => ({ default: m.ReplayScreen })));
+
+/** En attendant qu'un écran téléchargé à la demande arrive. */
+function Loading({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <main className="page">
+          <p className="muted" role="status">
+            Chargement du match…
+          </p>
+        </main>
+      }
+    >
+      {children}
+    </Suspense>
+  );
+}
 
 /** Les couleurs du club habillent toute l'interface (onglets, boutons, liseré de l'en-tête, maillots). */
 function useClubColors(colors: [string, string] | undefined): void {
@@ -85,13 +106,21 @@ export default function App() {
   }, [screen, round]);
 
   // Un match ouvert depuis un fichier se revoit par-dessus tout le reste, même sans carrière en cours.
-  if (replay) return <ReplayScreen key={replay.match.title + replay.match.duration} file={replay} onClose={() => openReplay(null)} closeLabel="Fermer la relecture" />;
+  if (replay) {
+    return (
+      <Loading>
+        <ReplayScreen key={replay.match.title + replay.match.duration} file={replay} onClose={() => openReplay(null)} closeLabel="Fermer la relecture" />
+      </Loading>
+    );
+  }
   if (!game || game.userClubId < 0) return <Start />;
   // Fin de saison : un match de la Coupe des nations, dirigé par le sélectionneur.
   if (game.round >= ROUNDS && screen === 'nations' && nationsFixture(game)) {
     return (
       <>
-        <NationsMatchScreen />
+        <Loading>
+          <NationsMatchScreen />
+        </Loading>
         <CoachTip />
       </>
     );
@@ -107,7 +136,9 @@ export default function App() {
   if (screen === 'match') {
     return (
       <>
-        <MatchScreen />
+        <Loading>
+          <MatchScreen />
+        </Loading>
         <CoachTip />
       </>
     );

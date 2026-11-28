@@ -4,7 +4,6 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { SaveError } from '../core/saveFile';
 import { useStore } from '../store';
 import { download } from './download';
-import { parseMatchFile } from './replay';
 
 /** Bouton d'import : ouvre le sélecteur de fichier et reprend la partie choisie. */
 export function ImportButton({ label, onDone }: { label: string; onDone?: (message: string, ok: boolean) => void }) {
@@ -45,6 +44,8 @@ export function OpenMatchButton({ label, onError }: { label: string; onError?: (
     e.target.value = '';
     if (!file) return;
     try {
+      // Le lecteur de fichiers de match n'est téléchargé que si on en ouvre un.
+      const { parseMatchFile } = await import('./replay');
       openReplay(parseMatchFile(await file.text()));
     } catch (err) {
       onError?.(err instanceof Error ? err.message : 'Ce fichier ne peut pas être lu.');

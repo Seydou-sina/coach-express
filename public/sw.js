@@ -1,10 +1,10 @@
 // Service worker de Coach Express : le jeu se lance et se joue sans connexion.
-// À l'installation, il garde la page et tous les fichiers qu'elle charge ; ensuite, la page est
+// À l'installation, il garde la page, tous les fichiers qu'elle charge et ceux du match (precache.json) ; ensuite, la page est
 // d'abord demandée au réseau (pour recevoir les mises à jour), puis prise dans le cache si le réseau manque.
 // La partie elle-même est enregistrée dans le navigateur (localStorage) : elle ne passe jamais par ici.
 
 // Changer ce nom renouvelle tout le cache : à faire quand un fichier au nom fixe change (modèle, mouvements, textures).
-const CACHE = 'coach-express-v3';
+const CACHE = 'coach-express-v4';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
@@ -18,6 +18,14 @@ self.addEventListener('install', (event) => {
         .map((m) => m[1])
         .filter((url) => !/^(https?:)?\/\//.test(url) && !url.startsWith('data:'));
       await cache.addAll(assets);
+      // Tout le reste du jeu (le match, la 3D, le modèle des joueurs, leurs mouvements, la pelouse) : la liste est
+      // fabriquée à la construction. Un fichier qui manque ne bloque pas l'installation : il sera pris à son premier usage.
+      try {
+        const list = await (await fetch('./precache.json', { cache: 'no-store' })).json();
+        await Promise.allSettled(list.map((url) => cache.add(url)));
+      } catch {
+        // Pas de liste (version de développement) : chaque fichier sera gardé à son premier usage.
+      }
       await self.skipWaiting();
     })(),
   );
