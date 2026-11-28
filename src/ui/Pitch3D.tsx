@@ -6,7 +6,7 @@
 
 import { useEffect, useRef } from 'react';
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, Color, CylinderGeometry, DirectionalLight,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, CircleGeometry, Color, CylinderGeometry, DirectionalLight,
   DoubleSide, Fog, Group, HalfFloatType, HemisphereLight, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial,
   MeshStandardMaterial, NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, RepeatWrapping,
   RingGeometry, Scene as World, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TextureLoader, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
@@ -91,6 +91,21 @@ interface Rig {
   diveSign: number;
   /** Les bras écartés : l'équipe fête son but. */
   open: number;
+  /** Il recule face au jeu (0 à 1) ; son corps penché vers l'avant et dans le virage ; sa tête tournée vers le ballon. */
+  back: number;
+  lean: number;
+  bank: number;
+  look: number;
+}
+
+/**
+ * Le geste d'une frappe, de son début (0) à sa fin (1) : la jambe s'arme vers l'arrière (valeurs négatives), touche le
+ * ballon à 0,375, puis accompagne (valeurs positives).
+ */
+function kickCurve(p: number): number {
+  if (p <= 0 || p >= 1) return 0;
+  if (p < 0.3) return -Math.sin((Math.PI * p) / 0.3) * 0.85;
+  return Math.sin((Math.PI * (p - 0.3)) / 0.7) ** 0.8;
 }
 
 interface Pose {
@@ -311,16 +326,58 @@ function paintNet(): HTMLCanvasElement {
   return c;
 }
 
+/**
+ * Le ballon classique : douze pentagones noirs et vingt hexagones blancs, séparés par leurs coutures. Chaque point de
+ * l'image est rangé dans le panneau dont le centre est le plus proche sur la sphère (les pentagones, plus petits, sont
+ * aux douze sommets d'un icosaèdre ; les hexagones, au centre de ses vingt faces).
+ */
 function paintBall(): HTMLCanvasElement {
-  const [c, g] = canvasOf(128, 64);
-  g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, 128, 64);
-  g.fillStyle = '#16211b';
-  for (const [x, y] of [[16, 14], [48, 34], [80, 12], [112, 36], [32, 54], [96, 56], [64, 4]]) {
-    g.beginPath();
-    g.arc(x, y, 7, 0, Math.PI * 2);
-    g.fill();
+  const [c, g] = canvasOf(256, 128);
+  const PHI = (1 + Math.sqrt(5)) / 2;
+  const unit = (v: number[]): number[] => {
+    const n = Math.hypot(v[0], v[1], v[2]);
+    return [v[0] / n, v[1] / n, v[2] / n];
+  };
+  const signs = [-1, 1];
+  const pentagons: number[][] = [];
+  const hexagons: number[][] = [];
+  for (const a of signs) {
+    for (const b of signs) {
+      pentagons.push(unit([0, a, b * PHI]), unit([a, b * PHI, 0]), unit([a * PHI, 0, b]));
+      hexagons.push(unit([0, a / PHI, b * PHI]), unit([a / PHI, b * PHI, 0]), unit([a * PHI, 0, b / PHI]));
+      for (const d of signs) hexagons.push(unit([a, b, d]));
+    }
   }
+  const img = g.createImageData(256, 128);
+  for (let y = 0; y < 128; y++) {
+    const theta = ((y + 0.5) / 128) * Math.PI;
+    for (let x = 0; x < 256; x++) {
+      const phi = ((x + 0.5) / 256) * Math.PI * 2;
+      const p = [-Math.cos(phi) * Math.sin(theta), Math.cos(theta), Math.sin(phi) * Math.sin(theta)];
+      // L'écart à chaque centre, rapporté à la taille du panneau : le plus petit désigne le panneau, le suivant la couture.
+      let best = 9;
+      let next = 9;
+      let dark = false;
+      const see = (centre: number[], size: number, black: boolean): void => {
+        const d = Math.acos(Math.max(-1, Math.min(1, p[0] * centre[0] + p[1] * centre[1] + p[2] * centre[2]))) / size;
+        if (d < best) {
+          next = best;
+          best = d;
+          dark = black;
+        } else if (d < next) next = d;
+      };
+      for (const v of pentagons) see(v, 0.35, true);
+      for (const v of hexagons) see(v, 0.415, false);
+      const seam = next - best < 0.07;
+      const tone = seam ? 0x8a : dark ? 0x18 : 0xf6;
+      const k = (y * 256 + x) * 4;
+      img.data[k] = tone;
+      img.data[k + 1] = tone + (dark || seam ? 4 : 0);
+      img.data[k + 2] = tone;
+      img.data[k + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
   return c;
 }
 
@@ -666,6 +723,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     const rig: Rig = {
       root, body, model, limbs: model ? null : makeLimbs(body),
       px: 0, pz: 0, fresh: true, v: 0, face: 0, phase: Math.random() * 6, run: 0, lie: 0, dive: 0, diveSign: 1, open: 0,
+      back: 0, lean: 0, bank: 0, look: 0,
     };
     root.visible = false;
     world.add(root);
@@ -731,16 +789,34 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         vx = (x - rig.px) / dt;
         vz = (z - rig.pz) / dt;
       }
-      rig.v = Math.min(9, Math.hypot(vx, vz));
+      // La vitesse est lissée sur un dixième de seconde : la foulée ne tressaute pas d'une image à l'autre.
+      const now = Math.min(9, Math.hypot(vx, vz));
+      rig.v = rig.fresh ? 0 : lerp(rig.v, now, k(14));
     }
     rig.fresh = false;
     rig.px = x;
     rig.pz = z;
     const v = rig.v;
-    const want = v > 0.7 ? Math.atan2(vx, vz) : Math.atan2(ball.x - x, ball.z - z);
+    const toBall = Math.atan2(ball.x - x, ball.z - z);
+    const heading = Math.atan2(vx, vz);
+    // Un joueur qui s'éloigne du ballon à petite allure recule sans le quitter des yeux, comme un défenseur qui se replace ;
+    // au-delà, il se retourne et court.
+    const away = Math.cos(heading - toBall) < -0.35;
+    const back = v > 0.5 && v < 3.4 * pose.scale && away && !pose.down && !pose.diving;
+    rig.back = lerp(rig.back, back ? 1 : 0, k(6));
+    const want = v > 0.7 ? (rig.back > 0.5 ? heading + Math.PI : heading) : toBall;
     let turn = want - rig.face;
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-    if (!pose.down && !pose.diving && dt > 0) rig.face += turn * k(v > 0.7 ? 10 : 4);
+    const turned = !pose.down && !pose.diving && dt > 0 ? turn * k(v > 0.7 ? 10 : 4) : 0;
+    rig.face += turned;
+    // Il se penche vers l'avant en accélérant, et à l'intérieur de ses virages.
+    const lean = clamp(v / (7 * pose.scale), 0, 1) * 0.13 * (rig.back > 0.5 ? -0.4 : 1);
+    rig.lean = lerp(rig.lean, lean, k(5));
+    rig.bank = lerp(rig.bank, dt > 0 ? clamp((-turned / dt) * v * 0.012, -0.24, 0.24) : rig.bank, k(6));
+    // La tête se tourne vers le ballon.
+    let look = toBall - rig.face;
+    look = Math.atan2(Math.sin(look), Math.cos(look));
+    rig.look = lerp(rig.look, Math.abs(look) < 1.9 ? look : 0, k(5));
     rig.run = lerp(rig.run, clamp(v / 5.5, 0, 1), k(8));
     rig.phase += v * dt * (2.5 / pose.scale);
     rig.lie = lerp(rig.lie, pose.down ? 1 : 0, k(6));
@@ -758,8 +834,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       // Le modèle animé : le mouvement capté fait la foulée, à la vitesse du joueur ramenée à sa taille réelle.
       // Bras en croix pour fêter un but, ouverts à demi pour s'équilibrer sur une tête, tendus au-dessus de la tête pour plonger.
       const air = clamp((pose.jump ?? 0) / (0.55 * pose.scale), 0, 1);
-      rig.model.animate(dt, v / pose.scale, { kick, spread: Math.max(rig.open, air * 0.5), reach: rig.dive });
-      rig.body.rotation.set(-rig.lie * (Math.PI / 2), 0, -rig.diveSign * rig.dive * 1.3);
+      rig.model.animate(dt, v / pose.scale, { kick, spread: Math.max(rig.open, air * 0.5), reach: rig.dive, back: rig.back > 0.5, look: rig.lie > 0.3 || rig.dive > 0.3 ? 0 : rig.look });
+      rig.body.rotation.set(rig.lean * (1 - rig.lie) - rig.lie * (Math.PI / 2), 0, rig.bank * (1 - rig.dive) - rig.diveSign * rig.dive * 1.3);
       rig.body.position.y = rig.lie * 0.14 + rig.dive * 0.3;
     } else if (limbs) {
       // La foulée : la cuisse balance, et le genou plie quand la jambe revient vers l'avant.
@@ -810,11 +886,21 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     });
 
   // --- Le ballon, la trace du tir, les repères au-dessus des joueurs ---
-  const ball = new Mesh(keep(new SphereGeometry(BALL_R, 18, 12)), keep(new MeshStandardMaterial({ map: texture(paintBall()), roughness: 0.38 })));
+  const ball = new Mesh(keep(new SphereGeometry(BALL_R, 28, 18)), keep(new MeshStandardMaterial({ map: texture(paintBall()), roughness: 0.42 })));
   ball.castShadow = true;
   world.add(ball);
+  // L'ombre du ballon sur la pelouse, toujours là : elle dit s'il roule ou s'il vole, et à quelle hauteur.
+  const ballShade = new Mesh(
+    keep(new CircleGeometry(BALL_R * 1.15, 20)),
+    keep(new MeshBasicMaterial({ color: '#04120a', transparent: true, opacity: 0.4, depthWrite: false })),
+  );
+  ballShade.rotation.x = -Math.PI / 2;
+  world.add(ballShade);
   const lastBall = new Vector3();
   const spin = new Vector3();
+  /** La dernière coupe vue, et le fondu qui l'accompagne (de 1 à 0). */
+  let lastCut: number | undefined;
+  let cutDip = 0;
 
   const TRAIL = 200;
   const trailGeo = keep(new BufferGeometry());
@@ -1009,6 +1095,11 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     const rolled = spin.length();
     if (rolled > 1e-4 && rolled < 6) ball.rotateOnWorldAxis(spin.divideScalar(rolled), rolled / (BALL_R * size));
     lastBall.copy(ball.position);
+    // Son ombre : nette et sombre quand il roule, plus large et plus pâle quand il monte.
+    const high = Math.max(0, ball.position.y - BALL_R * size);
+    ballShade.position.set(ball.position.x - high * 0.18, 0.03, ball.position.z + high * 0.22);
+    ballShade.scale.setScalar(size * (1 + high * 0.12));
+    (ballShade.material as MeshBasicMaterial).opacity = 0.42 / (1 + high * 0.35);
 
     if (sc && u >= SHOT_AT && u < RESULT_AT && trailLen < TRAIL) {
       trailPos.setXYZ(trailLen++, ball.position.x, ball.position.y, ball.position.z);
@@ -1020,7 +1111,16 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     // --- Les joueurs ---
     const party = !!sc && sc.outcome === 'goal' && u >= RESULT_AT && !calm;
     const where = new Map<number, Vector3>();
-    const touch = calm || sc ? null : sim.touch;
+    // Les gestes du jeu courant ; dans un match joué par le noyau, on les connaît aussi pendant une occasion.
+    const touch = calm || (sc && !sim.replay) ? null : sim.touch;
+    // Une coupe : le terrain a sauté à un autre moment du match. Personne ne court d'un point à l'autre.
+    if (sim.cut !== lastCut) {
+      lastCut = sim.cut;
+      for (const rig of [...rigs[0], ...rigs[1]]) rig.fresh = true;
+      lastBall.set(wx(sim.ball.x), ball.position.y, wz(sim.ball.y));
+      snap = true;
+      cutDip = 1;
+    }
     for (const s of [0, 1] as const) {
       const team = L.m.teams[s];
       const count = Math.min(team.on.length, sim.pos[s].length);
@@ -1041,19 +1141,25 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
           return;
         }
         const p = sim.pos[s][i];
-        const hero = !!sc && sc.side === s && i === sc.shooter;
+        // Le tireur d'une occasion mise en scène fait son geste au moment prévu ; dans un match joué par le noyau, les
+        // gestes viennent du terrain lui-même.
+        const hero = !!sc && !sim.replay && sc.side === s && i === sc.shooter;
+        const mine = touch && touch.side === s && touch.idx === i ? touch : null;
+        const swing = mine && !mine.head ? kickCurve(mine.p ?? 0.375 + 0.625 * (1 - mine.life)) * (mine.long ? 1 : 0.65) : 0;
         dress(rig, s, i === 0, id, i + 1);
         place(rig, wx(p.x), wz(p.y), step, time, ball.position, {
           scale: scale * Math.min(1, left * 2.5),
           down: sim.hurt.some((h) => h.id === id),
           diving: !!sc && s !== sc.side && i === 0 && u > SHOT_AT + 0.04 && u < 0.99 && sc.play !== 'through',
           party: party && !!sc && sc.side === s && i > 0,
-          jump: hero && header && !calm ? 0.55 * scale * Math.sin(Math.PI * clamp((u - SHOT_AT + 0.1) / 0.2, 0, 1)) : 0,
-          kick: Math.max(
-            hero && !header && !calm ? Math.sin(Math.PI * clamp((u - SHOT_AT + 0.08) / 0.16, 0, 1)) : 0,
-            // Dans le jeu courant, celui qui vient de donner le ballon fait le geste : plus ample sur un long ballon.
-            touch && touch.side === s && touch.idx === i ? Math.sin(Math.PI * (1 - touch.life)) * (touch.long ? 1 : 0.6) : 0,
-          ),
+          jump:
+            hero && header && !calm
+              ? 0.55 * scale * Math.sin(Math.PI * clamp((u - SHOT_AT + 0.1) / 0.2, 0, 1))
+              : mine?.head
+                ? 0.5 * scale * Math.sin(Math.PI * clamp(mine.p ?? 1 - mine.life, 0, 1))
+                : 0,
+          // La frappe : la jambe s'arme, touche le ballon, accompagne ; plus ample sur un tir ou un long ballon.
+          kick: hero && !header && !calm ? kickCurve(clamp((u - SHOT_AT + 0.06) / 0.16, 0, 1)) : swing,
         });
         where.set(id, rig.root.position);
       });
@@ -1219,6 +1325,10 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     const weather = L.fx ? L.weather : 'clear';
     setSky(weather, wide);
     fall(weather, dt, time, wide, calm);
+
+    // Une coupe se voit : l'image s'assombrit un court instant, comme un fondu entre deux plans.
+    if (cutDip > 0) cutDip = Math.max(0, cutDip - dt / 0.4);
+    renderer.toneMappingExposure = 1.05 * (1 - 0.6 * cutDip * cutDip);
 
     // L'écran est caché (tunnel, pause tactique) : le terrain continue de vivre, sans être dessiné.
     if (canvas.clientWidth > 0) {

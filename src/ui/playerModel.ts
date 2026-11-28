@@ -36,10 +36,12 @@ export interface Body {
   number: (n: number, ink: string) => void;
   /**
    * Fait avancer le mouvement de `step` secondes pour un joueur qui va à `speed` mètres par seconde (à sa taille réelle).
-   * `kick` : la jambe droite fouette le ballon (0 à 1). `spread` : les bras s'écartent à l'horizontale (0 à 1).
-   * `reach` : les bras se tendent au-dessus de la tête (0 à 1).
+   * La foulée suit la distance parcourue : les pieds ne patinent pas. `back` : il recule sans se retourner.
+   * `kick` : la jambe droite arme (de 0 à −1) puis fouette le ballon (de 0 à 1). `spread` : les bras s'écartent à
+   * l'horizontale (0 à 1). `reach` : les bras se tendent au-dessus de la tête (0 à 1). `look` : la tête se tourne
+   * (radians, positif vers la gauche du joueur).
    */
-  animate: (step: number, speed: number, pose: { kick: number; spread: number; reach: number }) => void;
+  animate: (step: number, speed: number, pose: { kick: number; spread: number; reach: number; back?: boolean; look?: number }) => void;
 }
 
 export interface PlayerModel {
@@ -94,6 +96,7 @@ const fetchModel = (url: string): Promise<GLTF> => (loading ??= new GLTFLoader()
 }));
 
 const AXIS_X = new Vector3(1, 0, 0);
+const AXIS_Y = new Vector3(0, 1, 0);
 const AXIS_Z = new Vector3(0, 0, 1);
 /** Les bras levés : au repos le bras gauche pointe vers la gauche du joueur, le droit vers sa droite ; on les redresse vers le haut. */
 const ARM_UP = [new Quaternion().setFromAxisAngle(AXIS_Z, 1.38), new Quaternion(), new Quaternion().setFromAxisAngle(AXIS_Z, -1.38), new Quaternion()];
@@ -104,22 +107,32 @@ const ARM_UP = [new Quaternion().setFromAxisAngle(AXIS_Z, 1.38), new Quaternion(
  */
 interface Kind {
   clips: { idle: string; walk: string; run: string };
-  bones: { armL: string; foreL: string; armR: string; foreR: string; leg: string; knee: string; chest: string };
+  bones: { armL: string; foreL: string; armR: string; foreR: string; leg: string; knee: string; chest: string; neck: string; head: string };
   /** Mètres par unité des os (le mannequin compte en centimètres). */
   unit: number;
   dress: 'paint' | 'materials';
+  /**
+   * La vitesse naturelle de la marche et de la course du modèle (m/s) : la distance d'un cycle est cette vitesse
+   * multipliée par sa durée. `runShift` : l'avance du cycle de course sur celui de marche (part de cycle), pour que
+   * les deux posent le même pied au même moment quand ils se mélangent.
+   */
+  pace: { walk: number; run: number; runShift: number };
 }
 const XBOT: Kind = {
   clips: { idle: 'idle', walk: 'walk', run: 'run' },
-  bones: { armL: 'mixamorigLeftArm', foreL: 'mixamorigLeftForeArm', armR: 'mixamorigRightArm', foreR: 'mixamorigRightForeArm', leg: 'mixamorigRightUpLeg', knee: 'mixamorigRightLeg', chest: 'mixamorigSpine2' },
+  bones: { armL: 'mixamorigLeftArm', foreL: 'mixamorigLeftForeArm', armR: 'mixamorigRightArm', foreR: 'mixamorigRightForeArm', leg: 'mixamorigRightUpLeg', knee: 'mixamorigRightLeg', chest: 'mixamorigSpine2', neck: 'mixamorigNeck', head: 'mixamorigHead' },
   unit: 0.01,
   dress: 'paint',
+  pace: { walk: 1.5, run: 4.4, runShift: 0 },
 };
 const FOOTBALLER: Kind = {
   clips: { idle: 'Idle', walk: 'Walk', run: 'Run' },
-  bones: { armL: 'UpperArm_L', foreL: 'LowerArm_L', armR: 'UpperArm_R', foreR: 'LowerArm_R', leg: 'UpperLeg_R', knee: 'LowerLeg_R', chest: 'Chest' },
+  bones: { armL: 'UpperArm_L', foreL: 'LowerArm_L', armR: 'UpperArm_R', foreR: 'LowerArm_R', leg: 'UpperLeg_R', knee: 'LowerLeg_R', chest: 'Chest', neck: 'Neck', head: 'Head' },
   unit: 1,
   dress: 'materials',
+  // Mesuré sur le fichier : la marche couvre 1,52 m par cycle de 1,1 s, la course a le pied au sol à 4,8 m/s ; le pied
+  // gauche est en avant au quart du cycle de marche, un peu plus tard dans celui de course.
+  pace: { walk: 1.39, run: 4.8, runShift: 0.03 },
 };
 
 /** Les matières de la tenue du footballeur, et ce qui les teinte. Les autres (chaussures, crampons, semelles) ne changent pas. */
@@ -253,6 +266,8 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     const reachPose = arms.map((_, i) => aim(i, new Vector3(0.25, 1, 0)));
     const leg = bone(B.leg);
     const knee = bone(B.knee);
+    const neck = bone(B.neck);
+    const head = bone(B.head);
 
     // Le numéro, cousu sur le haut du dos : il suit la colonne. Les os du modèle comptent en centimètres.
     const canvas = document.createElement('canvas');
@@ -280,6 +295,15 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
       a.time = Math.random() * clip.duration;
       return a;
     };
+    // La foulée : où en est le cycle des jambes (de 0 à 1), commun à la marche et à la course. Il avance avec la distance
+    // parcourue, et non avec le temps : un joueur qui ralentit raccourcit ses pas au lieu de patiner.
+    let stride = Math.random();
+    const strideWalk = kind.pace.walk * clips.walk.duration;
+    const strideRun = kind.pace.run * clips.run.duration;
+    // Les os qu'on bouge par-dessus le mouvement : leur pose propre (celle du mouvement), et celle qu'on y a écrite.
+    const extras = [...arms, leg, knee, neck, head];
+    const clean = extras.map((b) => b.quaternion.clone());
+    const written = extras.map((b) => b.quaternion.clone());
     const idle = play(clips.idle);
     const walk = play(clips.walk);
     const run = play(clips.run);
@@ -320,22 +344,48 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
       animate: (step, speed, pose) => {
         // À l'arrêt il respire, puis il marche, puis il court : les trois mouvements se fondent selon sa vitesse.
         const still = 1 - smooth(0.15, 0.9, speed);
-        const fast = smooth(1.7, 3.4, speed);
+        // On ne court pas à reculons : en reculant, on trottine à petits pas.
+        const fast = pose.back ? 0 : smooth(1.9, 3.6, speed);
+        const stroll = Math.max(0, 1 - still - fast);
         idle.setEffectiveWeight(still);
         run.setEffectiveWeight(fast);
-        walk.setEffectiveWeight(Math.max(0, 1 - still - fast));
-        // La foulée suit la vitesse, pour que les pieds ne glissent pas trop sur la pelouse.
-        walk.setEffectiveTimeScale(Math.max(0.5, Math.min(1.8, speed / 1.5)));
-        run.setEffectiveTimeScale(Math.max(0.75, Math.min(1.5, speed / 4.4)));
-        mixer.update(step);
-        // À l'arrêt sur image, rien ne bouge : on n'ajoute rien par-dessus la pose en cours.
-        if (step <= 0) return;
-        if (pose.spread > 0.01) arms.forEach((b, i) => b.quaternion.slerp(spreadPose[i], pose.spread));
+        walk.setEffectiveWeight(stroll);
+        // La longueur d'un cycle de jambes à cette allure : celle de la marche et de la course, mêlées comme les mouvements
+        // (à petite vitesse, le repos qui s'y mêle raccourcit le pas). Le cycle avance de la distance parcourue.
+        const cycle = Math.max(0.5, stroll * strideWalk + fast * strideRun);
+        stride = (((stride + ((pose.back ? -1 : 1) * step * speed) / cycle) % 1) + 1) % 1;
+        walk.time = stride * clips.walk.duration;
+        run.time = ((stride + kind.pace.runShift) % 1) * clips.run.duration;
+        idle.time = (idle.time + step) % clips.idle.duration;
+        mixer.update(0);
+        // Les gestes ajoutés par-dessus le mouvement partent toujours de la pose du mouvement : un os que le mouvement
+        // n'a pas réécrit à cette image (il n'a pas bougé) est d'abord remis dans cette pose.
+        extras.forEach((b, i) => {
+          if (b.quaternion.equals(written[i])) b.quaternion.copy(clean[i]);
+          else clean[i].copy(b.quaternion);
+        });
+        const kick = pose.kick;
+        const swing = Math.abs(kick);
+        // Les bras s'écartent pour fêter un but, plonger, ou s'équilibrer sur une frappe.
+        const open = Math.max(pose.spread, swing * 0.28);
+        if (open > 0.01) arms.forEach((b, i) => b.quaternion.slerp(spreadPose[i], open));
         if (pose.reach > 0.01) arms.forEach((b, i) => b.quaternion.slerp(reachPose[i], pose.reach));
-        if (pose.kick > 0.01) {
-          leg.quaternion.multiply(q.setFromAxisAngle(AXIS_X, -1.25 * pose.kick));
-          knee.quaternion.slerp(q.identity(), pose.kick * 0.8);
+        if (kick > 0.01) {
+          // La jambe fouette vers l'avant, tendue.
+          leg.quaternion.multiply(q.setFromAxisAngle(AXIS_X, -1.25 * kick));
+          knee.quaternion.slerp(q.identity(), kick * 0.8);
+        } else if (kick < -0.01) {
+          // L'armé : la cuisse part en arrière, le genou plié.
+          leg.quaternion.multiply(q.setFromAxisAngle(AXIS_X, 0.75 * swing));
+          knee.quaternion.multiply(q.setFromAxisAngle(AXIS_X, 1.2 * swing));
         }
+        // La tête suit le ballon, le cou l'accompagne.
+        const look = Math.max(-1.1, Math.min(1.1, pose.look ?? 0));
+        if (Math.abs(look) > 0.02) {
+          neck.quaternion.multiply(q.setFromAxisAngle(AXIS_Y, look * 0.35));
+          head.quaternion.multiply(q.setFromAxisAngle(AXIS_Y, look * 0.45));
+        }
+        extras.forEach((b, i) => written[i].copy(b.quaternion));
       },
     };
   };

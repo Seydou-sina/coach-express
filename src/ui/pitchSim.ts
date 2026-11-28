@@ -183,9 +183,15 @@ interface Particle {
 export interface Sim {
   /**
    * Le joueur qui vient de frapper le ballon dans le jeu courant (une passe, un dégagement) : de 1 (il frappe) à 0.
-   * `long` : un long ballon, frappé plus fort.
+   * `long` : un long ballon, frappé plus fort. `p` : l'avancement du geste quand on le connaît à l'avance (de 0, la
+   * jambe s'arme, à 1, le geste est fini ; le pied touche le ballon à 0,375). `head` : c'est une tête, il saute.
    */
-  touch: { side: 0 | 1; idx: number; life: number; long: boolean } | null;
+  touch: { side: 0 | 1; idx: number; life: number; long: boolean; p?: number; head?: boolean } | null;
+  /**
+   * Avec le noyau spatial : le terrain vient de sauter à un autre moment du match (une coupe, comme à la télévision).
+   * Le compteur change à chaque coupe : les vues replacent alors les joueurs sans les faire courir d'un point à l'autre.
+   */
+  cut?: number;
   /** L'action en cours, image par image, pour pouvoir la revoir au ralenti. */
   tape: Take[];
   /** Le terrain est en train de rejouer l'action enregistrée. */

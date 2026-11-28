@@ -48,8 +48,8 @@ export interface SpatialLive {
   /** Les images du match, à la suite : `count` images de `STRIDE` nombres. */
   frames: Float32Array;
   count: number;
-  /** Les frappes de balle (passe, centre, tir) : les vues font faire le geste au joueur. */
-  kicks: { t: number; s: 0 | 1; id: number; long: boolean }[];
+  /** Les frappes de balle (passe, centre, tir, tête) : les vues font faire le geste au joueur. */
+  kicks: { t: number; s: 0 | 1; id: number; long: boolean; head?: boolean }[];
   /** Les événements du noyau déjà traduits. */
   seen: number;
   tactic: [string, string];
@@ -269,6 +269,7 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
       // Une tête de défenseur n'est pas un tir : c'est un dégagement.
       if (e.type === 'header' && !(w.kick?.header && w.kick.from.s === s)) {
         if (live.shot && live.shot.s === other) resolve('miss');
+        live.kicks.push({ t, s, id: e.id, long: false, head: true });
         return;
       }
       if (live.shot) resolve('miss');
@@ -298,7 +299,7 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
                     : 'combo';
       const xg = play === 'penalty' ? 0.76 : round3(Math.max(0.01, shotChance(e.x, e.y, s) * (header ? 0.5 : 1)));
       live.shot = { s, id: e.id, t, play, xg, header, assistId };
-      live.kicks.push({ t, s, id: e.id, long: true });
+      live.kicks.push({ t, s, id: e.id, long: true, head: header });
       return;
     }
     case 'save':

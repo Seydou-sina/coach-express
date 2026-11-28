@@ -1,21 +1,31 @@
 // Le terrain du match joué par le noyau spatial : les vues 2D et 3D montrent les vraies positions des joueurs et du
 // ballon, telles que le noyau les a jouées (voir `core/spatialMatch.ts`).
 //
-// Entre deux occasions, le match défile vite (une minute de jeu toutes les quelques dixièmes de seconde) : les joueurs
-// glissent en douceur vers leurs positions. Pendant une occasion, l'action est rejouée telle qu'elle s'est passée,
-// presque en temps réel, des secondes qui la préparent jusqu'à son issue ; et elle reste enregistrée pour le ralenti
-// d'un but. Rien ici ne change le match : tout vient des images gardées par le noyau.
+// L'horloge du match va bien plus vite que le jeu (une minute toutes les demi-secondes). Le terrain, lui, montre
+// toujours du vrai jeu, à vitesse presque naturelle : un extrait de quelques secondes, puis une coupe vers un moment
+// plus récent, comme un résumé à la télévision. On voit ainsi le ballon circuler, les passes partir du pied et les
+// joueurs courir, au lieu d'un défilement accéléré. Une occasion est rejouée en entier, des secondes qui la préparent
+// jusqu'à son issue ; elle reste enregistrée pour le ralenti d'un but. Rien ici ne change le match : tout vient des
+// images gardées par le noyau.
 
 import type { MatchEvent, Play } from '../core/match';
-import { framesAround, playedUntil, type SpatialLive } from '../core/spatialMatch';
-import { clamp, H, lerp, playTape, RESULT_AT, W, type Driver, type Script, type Sim } from './pitchSim';
+import { playedUntil, RATE, STRIDE, type SpatialLive } from '../core/spatialMatch';
+import { clamp, H, playTape, RESULT_AT, W, type Driver, type Script, type Sim } from './pitchSim';
 
 /** Durée d'une occasion à l'écran, à vitesse ×1 (millisecondes). */
 export const SPATIAL_SCENE_MS = 5600;
 /** Le temps de jeu montré avant l'issue d'une occasion (secondes) : sa préparation, puis le tir. */
 const BEFORE = 7;
-/** La durée réelle d'une minute de jeu entre deux occasions, à vitesse ×1 (millisecondes) : celle de l'écran de match. */
-const MINUTE_MS = 520;
+/** Entre deux occasions : la vitesse du jeu montré (1 = temps réel), la durée d'un extrait avant de pouvoir couper
+ * (secondes réelles), le retard sur le match qui appelle une coupe, et l'avance prise par l'extrait suivant sur
+ * « maintenant » (secondes de jeu). */
+const PLAY_RATE = 1.15;
+const TAKE_S = 3.4;
+const LAG_S = 14;
+const LEAD_S = 6;
+/** Le geste d'une frappe : il commence avant que le ballon parte (la jambe s'arme), et se prolonge après. */
+const KICK_BEFORE = 0.18;
+const KICK_AFTER = 0.3;
 
 /** L'instant du match montré à l'avancement u d'une occasion : l'issue tombe à RESULT_AT, comme pour toute scène. */
 export const clipTime = (ev: MatchEvent, u: number): number => (ev.t ?? 0) + (u - RESULT_AT) * (BEFORE / RESULT_AT);
@@ -23,10 +33,14 @@ export const clipTime = (ev: MatchEvent, u: number): number => (ev.t ?? 0) + (u 
 export const shotAtU = (ev: MatchEvent): number =>
   clamp(RESULT_AT - (((ev.t ?? 0) - (ev.shotT ?? ev.t ?? 0)) * RESULT_AT) / BEFORE, 0.05, RESULT_AT);
 
-const CAPTION: Partial<Record<Play, string>> = { penalty: 'Penalty', freekick: 'Coup franc', corner: 'Corner' };
+const CAPTION: Partial<Record<Play, string>> = { penalty: 'Penalty', freekick: 'Coup franc', fkcross: 'Coup franc', corner: 'Corner' };
 const CARD_S = 2.6;
 const HURT_S = 3.2;
 const LEAVE_S = 2.4;
+
+/** Une courbe lisse qui passe par p1 (k = 0) et p2 (k = 1), en tenant compte des points d'avant et d'après. */
+const curve = (p0: number, p1: number, p2: number, p3: number, k: number): number =>
+  0.5 * (2 * p1 + (p2 - p0) * k + (2 * p0 - 5 * p1 + 4 * p2 - p3) * k * k + (3 * p1 - p0 - 3 * p2 + p3) * k * k * k);
 
 /** Le pilote des vues pour un match joué par le noyau. */
 export function spatialDriver(live: SpatialLive): Driver {
@@ -35,29 +49,68 @@ export function spatialDriver(live: SpatialLive): Driver {
   let sceneAt = 0;
   let seen = 0;
   let net: Sim['net'] = null;
+  /** Le début de l'extrait en cours (heure réelle, ms), et le nombre de coupes faites. */
+  let takeAt = -1;
+  let cuts = 0;
 
-  /** Met le terrain à l'instant t ; `k` : la part du chemin faite vers ces positions (1 : on y est). */
-  const fill = (sim: Sim, t: number, k: number, kBall: number): void => {
-    const { a, b, k: f } = framesAround(live, t);
-    if (a < 0) return;
+  /**
+   * Met le terrain à l'instant t. Entre deux images gardées (dix par seconde), les joueurs et le ballon suivent une
+   * courbe lisse : les changements de direction s'arrondissent et le ballon vole en cloche, sans angles.
+   */
+  const fill = (sim: Sim, t: number): void => {
+    if (live.count === 0) return;
     const F = live.frames;
-    const bx = lerp(F[a + 1], F[b + 1], f);
-    const by = lerp(F[a + 2], F[b + 2], f);
-    sim.ball = { x: lerp(sim.ball.x, bx, kBall), y: lerp(sim.ball.y, by, kBall) };
-    sim.z = lerp(sim.z, lerp(F[a + 3], F[b + 3], f), kBall);
+    const pos = clamp((t - F[0]) * RATE, 0, live.count - 1);
+    const i = Math.floor(pos);
+    const k = pos - i;
+    const at = (n: number): number => clamp(n, 0, live.count - 1) * STRIDE;
+    const [a0, a1, a2, a3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    const value = (j: number): number => {
+      const [p0, p1, p2, p3] = [F[a0 + j], F[a1 + j], F[a2 + j], F[a3 + j]];
+      // Un joueur entré, sorti ou expulsé entre ces images : pas de courbe à travers son absence.
+      if (Number.isNaN(p1) || Number.isNaN(p2)) return Number.isNaN(p1) ? p2 : p1;
+      if (Number.isNaN(p0) || Number.isNaN(p3)) return p1 + (p2 - p1) * k;
+      return curve(p0, p1, p2, p3, k);
+    };
+    sim.ball = { x: value(1), y: value(2) };
+    sim.z = Math.max(0, value(3));
     for (const s of [0, 1] as const) {
-      for (let i = 0; i < 11; i++) {
-        const j = 4 + (s * 11 + i) * 2;
-        let x = lerp(F[a + j], F[b + j], f);
-        let y = lerp(F[a + j + 1], F[b + j + 1], f);
-        const p = (sim.pos[s][i] ??= { x: W / 2, y: H / 2 });
-        // Un joueur qui n'est plus sur le terrain (expulsé) regagne la touche, côté bancs.
+      for (let n = 0; n < 11; n++) {
+        const j = 4 + (s * 11 + n) * 2;
+        let x = value(j);
+        let y = value(j + 1);
+        const p = (sim.pos[s][n] ??= { x: W / 2, y: H / 2 });
+        // Un joueur qui n'est plus sur le terrain (expulsé) est rangé le long de la touche, côté bancs.
         if (Number.isNaN(x) || Number.isNaN(y)) [x, y] = [W / 2 + (s === 0 ? -7 : 7), H + 1];
-        p.x = lerp(p.x, x, k);
-        p.y = lerp(p.y, y, k);
+        p.x = x;
+        p.y = y;
       }
       sim.pos[s].length = 11;
     }
+  };
+
+  /** Le geste du joueur qui frappe le ballon autour de l'instant t : il s'arme avant, il accompagne après. */
+  const gesture = (sim: Sim, on: readonly { on: number[] }[], t: number): void => {
+    sim.touch = null;
+    const kicks = live.kicks;
+    // Les frappes sont rangées dans l'ordre du temps : on cherche la première qui n'est pas déjà finie.
+    let lo = 0;
+    let hi = kicks.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (kicks[mid].t < t - KICK_AFTER) lo = mid + 1;
+      else hi = mid;
+    }
+    let best = -1;
+    for (let n = lo; n < kicks.length && kicks[n].t <= t + KICK_BEFORE; n++) {
+      if (best < 0 || Math.abs(kicks[n].t - t) < Math.abs(kicks[best].t - t)) best = n;
+    }
+    if (best < 0) return;
+    const kk = kicks[best];
+    const idx = on[kk.s].on.indexOf(kk.id);
+    if (idx < 0) return;
+    const p = clamp((t - (kk.t - KICK_BEFORE)) / (KICK_BEFORE + KICK_AFTER), 0, 1);
+    sim.touch = { side: kk.s, idx, life: 1 - p, long: kk.long, p, head: kk.head };
   };
 
   return (sim, L, now) => {
@@ -66,6 +119,7 @@ export function spatialDriver(live: SpatialLive): Driver {
     sim.replay = true;
     sim.ghosts = [];
     sim.confetti = [];
+    if (takeAt < 0) takeAt = now;
 
     // Le ralenti d'un but : il rejoue l'action enregistrée pendant la scène.
     if (L.rewind && sim.script && sim.tape.length > 1) return playTape(sim, L, L.rewind, sim.script, now);
@@ -87,6 +141,7 @@ export function spatialDriver(live: SpatialLive): Driver {
     sim.hurt = sim.hurt.filter((h) => h.life > 0);
     for (const [id, v] of sim.leaving) sim.leaving.set(id, Math.max(0, v - dt / LEAVE_S));
 
+    const target = playedUntil(live);
     const sc = L.scene && L.scene.ev.t !== undefined ? L.scene : null;
     if (sc) {
       // --- Une occasion : l'action telle qu'elle s'est jouée ---
@@ -96,22 +151,26 @@ export function spatialDriver(live: SpatialLive): Driver {
         sceneAt = now;
         sim.tape = [];
         net = null;
+        // On coupe vers le début de l'action.
+        sim.cut = ++cuts;
       }
       const u = clamp((now - sceneAt) / sc.ms, 0, 1);
-      const t = clipTime(ev, u);
-      // Les premiers instants, chacun glisse de là où il était vers le début de l'action.
-      const blend = clamp((now - sceneAt) / 280, 0, 1);
-      fill(sim, t, blend, blend);
-      shown = Math.max(shown, t);
+      // Une fois l'action finie (la scène dure le temps de fêter un but), le jeu continue à sa vitesse.
+      const after = Math.max(0, (now - sceneAt - sc.ms) / 1000);
+      const before = shown;
+      const t = Math.min(target, clipTime(ev, u) + after);
+      fill(sim, t);
+      shown = t;
       const side = (ev.side === 1 ? 1 : 0) as 0 | 1;
       const on = L.m.teams[side].on;
       const idx = ev.playerId !== undefined ? on.indexOf(ev.playerId) : -1;
-      const end = framesAround(live, ev.t! + 0.1);
+      const F = live.frames;
+      const end = clamp(Math.round((ev.t! + 0.1 - F[0]) * RATE), 0, live.count - 1) * STRIDE;
       const script: Script = {
         side, play: ev.play ?? 'combo', outcome: ev.type, shooter: idx >= 0 ? idx : on.length - 1,
         label: ev.playerId !== undefined ? (L.pm.get(ev.playerId)?.last ?? '') : '',
         caption: CAPTION[ev.play ?? 'combo'] ?? '', rise: 0, ball: [], marks: [],
-        end: end.a >= 0 ? { x: live.frames[end.a + 1], y: live.frames[end.a + 2] } : { ...sim.ball },
+        end: { x: F[end + 1], y: F[end + 2] },
         held: ev.type === 'save',
       };
       sim.script = script;
@@ -120,8 +179,8 @@ export function spatialDriver(live: SpatialLive): Driver {
       const shotT = ev.shotT ?? ev.t!;
       if (t >= shotT) {
         for (let tt = shotT; tt <= Math.min(t, ev.t!); tt += 0.1) {
-          const fr = framesAround(live, tt);
-          sim.trail.push({ x: live.frames[fr.a + 1], y: live.frames[fr.a + 2], z: live.frames[fr.a + 3] });
+          const fr = clamp(Math.round((tt - F[0]) * RATE), 0, live.count - 1) * STRIDE;
+          sim.trail.push({ x: F[fr + 1], y: F[fr + 2], z: F[fr + 3] });
         }
       }
       // Les filets tremblent après un but.
@@ -130,32 +189,31 @@ export function spatialDriver(live: SpatialLive): Driver {
         net.life = 1 - (t - ev.t!) / 1.4;
         sim.net = net;
       } else sim.net = null;
-      // Le geste du joueur qui vient de frapper le ballon.
-      sim.touch = null;
-      for (let i = live.kicks.length - 1; i >= 0; i--) {
-        const kk = live.kicks[i];
-        if (kk.t > t) continue;
-        if (t - kk.t < 0.42) {
-          const j = L.m.teams[kk.s].on.indexOf(kk.id);
-          if (j >= 0) sim.touch = { side: kk.s, idx: j, life: 1 - (t - kk.t) / 0.42, long: kk.long };
-        }
-        break;
-      }
+      gesture(sim, L.m.teams, t);
       sim.tape.push({ t: now - sceneAt, u, ball: { ...sim.ball }, z: sim.z, pos: sim.pos.map((team) => team.map((p) => ({ ...p }))) });
-      return { u, time: now / 1000, dt, step: dt * 1.25 };
+      // Après la scène, on reviendra au match par une coupe.
+      takeAt = -Infinity;
+      return { u, time: now / 1000, dt, step: Math.max(0, shown - before) };
     }
 
-    // --- Entre deux occasions : le match défile, les joueurs glissent vers leurs positions ---
+    // --- Entre deux occasions : un extrait de vrai jeu, puis une coupe vers un moment plus récent ---
     sim.script = null;
     sim.trail = [];
     sim.net = null;
-    sim.touch = null;
-    const target = playedUntil(live);
-    // Après un passage en accéléré, on rattrape le match d'un coup.
-    if (target - shown > 75) shown = target - 1;
-    if (L.active && !L.m.finished) shown = Math.min(target, shown + (dt * 60 * L.speed * 1000) / MINUTE_MS);
-    else shown += (target - shown) * (1 - Math.exp(-dt * 3));
-    fill(sim, shown, 1 - Math.exp(-dt * 6), 1 - Math.exp(-dt * 10));
-    return { u: 0, time: now / 1000, dt, step: dt };
+    const lag = target - shown;
+    const stale = now - takeAt > TAKE_S * 1000;
+    // Une coupe quand l'extrait a assez duré et que le match a pris de l'avance ; tout de suite après un passage en
+    // accéléré (plus de dix minutes de retard).
+    if (shown > target || lag > 600 || (lag > LAG_S && stale)) {
+      shown = Math.max(0, target - LEAD_S);
+      takeAt = now;
+      sim.cut = ++cuts;
+    }
+    const before = shown;
+    // En pause, l'image se fige ; sinon le jeu avance, un peu plus vite que nature, sans dépasser le match.
+    if (L.active || L.m.finished) shown = Math.min(target, shown + dt * PLAY_RATE);
+    fill(sim, shown);
+    gesture(sim, L.m.teams, shown);
+    return { u: 0, time: now / 1000, dt, step: shown - before };
   };
 }

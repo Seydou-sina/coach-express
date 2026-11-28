@@ -288,10 +288,14 @@ joueur, et le terrain montre ce qui s'est passé ; les autres matchs de la journ
   (centre, corner, coup franc, penalty, passe en profondeur, frappe de loin, action collective), ses buts attendus, sa
   passe décisive ; les buts contre son camp ; les cartons, blessures et changements. Il siffle aussi la fin : en coupe,
   une égalité mène à la prolongation (un sixième changement permis), puis aux tirs au but.
-- **Le terrain** (`src/ui/spatialLive.ts`) lit les positions que le noyau a gardées, dix fois par seconde. Entre deux
-  occasions, le match défile vite et les joueurs glissent vers leurs positions ; une occasion est rejouée telle qu'elle
-  s'est passée, presque en temps réel, des sept secondes qui la préparent jusqu'à son issue, et un but se revoit au
-  ralenti. La frappe s'entend au moment où le tir est vraiment parti.
+- **Le terrain** (`src/ui/spatialLive.ts`) lit les positions que le noyau a gardées, dix fois par seconde, et les relie
+  par des courbes lisses (le ballon vole en cloche, les changements de direction s'arrondissent). L'horloge du match
+  va bien plus vite que le jeu : le terrain montre donc toujours du vrai jeu, à vitesse presque naturelle (×1,15), par
+  extraits de trois à quatre secondes, puis une coupe vers un moment plus récent, avec un bref fondu, comme un résumé
+  à la télévision. On voit le ballon circuler et les joueurs courir, au lieu d'un défilement accéléré. Une occasion
+  est rejouée telle qu'elle s'est passée, des sept secondes qui la préparent jusqu'à son issue, et un but se revoit
+  au ralenti. Chaque frappe connue du noyau (passe, centre, tir, tête) donne son geste au joueur : la jambe s'arme
+  avant que le ballon parte, et il saute pour une tête. La frappe s'entend au moment où le tir est vraiment parti.
 - **Les décisions du match** (« À toi de décider ») se jouent sur le terrain. Celles qui naissent du jeu viennent du
   noyau : un penalty pour ton équipe interrompt la minute le temps de choisir le tireur ; un blessé reste sur le terrain
   jusqu'à ta décision (le remplacer, ou le laisser jouer diminué) ; un défenseur ou un milieu averti tôt peut s'énerver,
@@ -392,6 +396,14 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) : utilisation commerciale permise, à condition de citer
   l'auteur ; il est ici recolorisé. Le crédit figure sur l'écran d'accueil et dans le fichier lui-même. Un gardien n'a
   pas de gants avec ce modèle : seul son maillot change.
+- Les mouvements des joueurs en 3D : la foulée avance avec la distance parcourue, et non avec le temps (les cycles de
+  marche et de course du modèle, mesurés sur son fichier, couvrent 1,52 m et 3,4 m), si bien que les pieds ne patinent
+  plus ; la marche et la course restent calées sur le même pied quand elles se mélangent. Un joueur qui s'éloigne du
+  ballon à petite allure recule sans le quitter des yeux ; il se penche en accélérant et dans ses virages ; sa tête suit
+  le ballon. La frappe a un armé (la cuisse part en arrière, le genou plié) avant le fouetté, et les bras s'écartent
+  pour l'équilibre.
+- Le ballon : douze pentagones noirs et vingt hexagones blancs avec leurs coutures, peints d'après la géométrie d'un
+  vrai ballon ; il roule selon son déplacement, et une ombre au sol dit s'il roule ou s'il vole, et à quelle hauteur.
 - La pelouse de la vue 3D : les bandes de tonte et les lignes sont peintes, le grain, le relief et le reflet des brins
   viennent de la texture « Grass001 » d'ambientCG (https://ambientcg.com/view?id=Grass001, licence CC0, sans crédit
   obligatoire), dans `public/textures/` : couleur et relief en 1024 px, rugosité en 512 px, 770 Ko en tout. Elle est
