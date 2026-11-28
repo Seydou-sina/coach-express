@@ -397,7 +397,8 @@ lui seul 165 Ko compressés) arrivent à leur première ouverture. React et thre
 jour du jeu ne les retélécharge pas. À la construction, `vite.config.ts` dresse la liste de tous les fichiers du jeu
 (`dist/precache.json`, avec le modèle des joueurs, leurs mouvements et la pelouse, mais pas le mannequin de secours) ;
 le service hors connexion les met tous en cache dès l'installation : un match en 3D se joue sans connexion même s'il
-n'a jamais été ouvert avant. Quand un fichier au nom fixe change (modèle, mouvements, textures), changer le nom du
+n'a jamais été ouvert avant. À chaque ouverture en ligne, il relit cette liste : les fichiers d'une nouvelle version
+sont gardés aussitôt, en arrière-plan, et ceux des anciennes versions sont retirés. Quand un fichier au nom fixe change (modèle, mouvements, textures), changer le nom du
 cache dans `public/sw.js` le fait renouveler.
 
 Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont dans une barre fixe en bas de l'écran.
