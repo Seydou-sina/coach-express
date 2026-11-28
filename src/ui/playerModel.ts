@@ -6,6 +6,9 @@
 // - le mannequin de secours (`public/models/joueur.glb`) : Xbot.glb, dépôt three.js (examples/models/gltf), personnage
 //   et mouvements Mixamo (Adobe). Il n'a pas de texture : chaque sommet est peint selon l'endroit du corps où il se
 //   trouve, aux couleurs de l'équipe.
+// - les gestes captés du footballeur (`public/models/mouvements.json`) : mouvements Mixamo (Adobe) transposés sur son
+//   squelette par « npm run mouvements » (voir `retarget.ts`) : frappe, tête, plongeon, prise, attente, joie, déception,
+//   blessé. Ils se jouent par-dessus la foulée, au moment voulu ; sans eux, ces gestes restent faits à la main.
 // La frappe, les bras écartés (fête d'un but, plongeon du gardien) s'ajoutent par-dessus le mouvement capté.
 
 import {
@@ -14,6 +17,7 @@ import {
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { loadMoves, type Move, type MoveName } from './moves';
 
 /** Les couleurs d'un joueur. `gloves` : la couleur des gants, pour un gardien (manches longues). */
 export interface Look {
@@ -48,11 +52,25 @@ export interface Body {
    * l'horizontale (0 à 1). `reach` : les bras se tendent au-dessus de la tête (0 à 1). `look` : la tête se tourne
    * (radians, positif vers la gauche du joueur).
    */
-  animate: (step: number, speed: number, pose: { kick: number; spread: number; reach: number; back?: boolean; look?: number }) => void;
+  animate: (step: number, speed: number, pose: { kick: number; spread: number; reach: number; back?: boolean; look?: number; act?: Act; keeper?: boolean }) => void;
+}
+
+/**
+ * Un geste capté, joué par-dessus la foulée : son nom, l'instant où on en est (secondes depuis son début), son poids
+ * (0 : la foulée seule ; 1 : le geste seul), et s'il se joue en boucle (une fête, un blessé au sol). Les gestes faits à la
+ * main (la frappe, les bras écartés) s'effacent d'autant.
+ */
+export interface Act {
+  name: MoveName;
+  t: number;
+  w: number;
+  loop?: boolean;
 }
 
 export interface PlayerModel {
   create: () => Body;
+  /** Un geste capté, s'il est là (le mannequin de secours n'en a pas) : sa durée et l'instant du contact avec le ballon. */
+  move: (name: MoveName) => { duration: number; hit: number } | undefined;
   /** Les couleurs des équipes ont changé : les tenues déjà peintes ne valent plus. */
   forget: () => void;
   dispose: () => void;
@@ -196,6 +214,8 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     return clip;
   };
   const clips = { idle: clipOf(kind.clips.idle), walk: clipOf(kind.clips.walk), run: clipOf(kind.clips.run) };
+  // Les gestes captés (Mixamo), transposés sur le footballeur : sans eux, les gestes restent faits à la main.
+  const moves = kind === FOOTBALLER ? await loadMoves() : new Map<MoveName, Move>();
   const skinned = (root: Object3D): SkinnedMesh[] => {
     const out: SkinnedMesh[] = [];
     root.traverse((o) => {
@@ -387,6 +407,14 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     const idle = play(clips.idle);
     const walk = play(clips.walk);
     const run = play(clips.run);
+    // L'attente captée : prêt à jouer pour un joueur de champ, sur ses appuis pour le gardien.
+    const ready = moves.get('attente');
+    const guard = moves.get('gardien');
+    const restField = ready ? play(ready.clip) : null;
+    const restKeeper = guard ? play(guard.clip) : null;
+    // Le geste en cours, et les gestes déjà préparés.
+    const acts = new Map<MoveName, AnimationAction>();
+    let current: AnimationAction | null = null;
     const q = new Quaternion();
     let dressed = '';
 
@@ -442,9 +470,37 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
         // On ne court pas à reculons : en reculant, on trottine à petits pas.
         const fast = pose.back ? 0 : smooth(1.9, 3.6, speed);
         const stroll = Math.max(0, 1 - still - fast);
-        idle.setEffectiveWeight(still);
-        run.setEffectiveWeight(fast);
-        walk.setEffectiveWeight(stroll);
+        // Un geste capté prend la place de la foulée, selon son poids.
+        const act = pose.act && moves.has(pose.act.name) ? pose.act : undefined;
+        const aw = act ? Math.max(0, Math.min(1, act.w)) : 0;
+        const left = 1 - aw;
+        if (restField && restKeeper) {
+          idle.setEffectiveWeight(0);
+          restField.setEffectiveWeight(pose.keeper ? 0 : still * left);
+          restKeeper.setEffectiveWeight(pose.keeper ? still * left : 0);
+          restField.time = (restField.time + step) % restField.getClip().duration;
+          restKeeper.time = (restKeeper.time + step) % restKeeper.getClip().duration;
+        } else idle.setEffectiveWeight(still * left);
+        run.setEffectiveWeight(fast * left);
+        walk.setEffectiveWeight(stroll * left);
+        if (act) {
+          let a = acts.get(act.name);
+          if (!a) {
+            a = mixer.clipAction(moves.get(act.name)!.clip);
+            acts.set(act.name, a);
+          }
+          if (current !== a) {
+            current?.stop();
+            a.play();
+            current = a;
+          }
+          const d = a.getClip().duration;
+          a.time = act.loop ? ((act.t % d) + d) % d : Math.max(0, Math.min(d, act.t));
+          a.setEffectiveWeight(aw);
+        } else if (current) {
+          current.stop();
+          current = null;
+        }
         // La longueur d'un cycle de jambes à cette allure : celle de la marche et de la course, mêlées comme les mouvements
         // (à petite vitesse, le repos qui s'y mêle raccourcit le pas). Le cycle avance de la distance parcourue.
         const cycle = Math.max(0.5, stroll * strideWalk + fast * strideRun);
@@ -459,12 +515,13 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
           if (b.quaternion.equals(written[i])) b.quaternion.copy(clean[i]);
           else clean[i].copy(b.quaternion);
         });
-        const kick = pose.kick;
+        // Les gestes faits à la main s'effacent devant un geste capté.
+        const kick = pose.kick * left;
         const swing = Math.abs(kick);
         // Les bras s'écartent pour fêter un but, plonger, ou s'équilibrer sur une frappe.
-        const open = Math.max(pose.spread, swing * 0.28);
+        const open = Math.max(pose.spread, swing * 0.28) * left;
         if (open > 0.01) arms.forEach((b, i) => b.quaternion.slerp(spreadPose[i], open));
-        if (pose.reach > 0.01) arms.forEach((b, i) => b.quaternion.slerp(reachPose[i], pose.reach));
+        if (pose.reach * left > 0.01) arms.forEach((b, i) => b.quaternion.slerp(reachPose[i], pose.reach * left));
         if (kick > 0.01) {
           // La jambe fouette vers l'avant, tendue.
           leg.quaternion.multiply(q.setFromAxisAngle(AXIS_X, -1.25 * kick));
@@ -487,6 +544,10 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
 
   return {
     create,
+    move: (name) => {
+      const m = moves.get(name);
+      return m ? { duration: m.clip.duration, hit: m.hit } : undefined;
+    },
     forget: () => {
       for (const geos of outfits.values()) for (const geo of geos) geo.dispose();
       outfits = new Map();

@@ -1,3 +1,6 @@
 node_modules
 dist
 sauvegardes/*.json
+
+# Les mouvements Mixamo bruts (FBX) : seul leur résultat converti est servi par le jeu.
+mouvements-mixamo/

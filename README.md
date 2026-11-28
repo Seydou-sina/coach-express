@@ -18,6 +18,7 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run tactics` | Vérifie que chaque consigne tactique déplace sa mesure dans le noyau spatial (quelques minutes ; `-- --only pressing` pour une seule consigne, `-- --matches 24` pour plus de matchs) |
 | `npm run affiches` | Joue chaque rencontre de deux styles dans le noyau spatial et dit d'où viennent les buts et les tirs (quelques minutes ; `-- --only contre/possession` pour une seule affiche, `-- --matches 16` pour plus de matchs) |
 | `npm run spatial` | Banc d'essai du noyau spatial : joue 5 matchs de 90 minutes sans écran, compte ce qui s'y passe, mesure le temps par match, vérifie qu'aucun ne se bloque et qu'une graine redonne le même match, et écrit un extrait à revoir dans `sauvegardes/noyau-spatial.json` (une vingtaine de secondes ; `-- --matches 250` pour une épreuve d'endurance) |
+| `npm run mouvements` | Convertit les mouvements Mixamo bruts du dossier `mouvements-mixamo/` (FBX sans personnage, 30 images par seconde ; hors du dépôt) en gestes du footballeur, dans `public/models/mouvements.json` (quelques secondes) |
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
 | `npm run preview` | Sert la version construite (dans `dist/`) sur http://localhost:4173, avec l'installation et le hors-connexion |
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
@@ -421,6 +422,18 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) : utilisation commerciale permise, à condition de citer
   l'auteur ; il est ici recolorisé. Le crédit figure sur l'écran d'accueil et dans le fichier lui-même. Un gardien n'a
   pas de gants avec ce modèle : seul son maillot change.
+- Les mouvements captés (Mixamo, Adobe) : quatorze gestes enregistrés sur de vrais acteurs, transposés sur le squelette
+  du footballeur (17 os, contre 65 pour Mixamo, et des bras écartés au repos) : chaque membre pointe dans la même
+  direction que dans le mouvement capté, le reste suit sa rotation depuis le repos (`ui/retarget.ts`). `npm run
+  mouvements` les convertit une fois pour toutes en un fichier de 277 Ko, qui mesure aussi l'instant du contact avec le
+  ballon dans chaque frappe (le pied le plus rapide) et dans la tête (la tête au plus haut). En match, ils se jouent
+  par-dessus la foulée et prennent le pas sur les gestes faits à la main : la passe, le tir et la tête sont calés sur
+  l'instant où le joueur touche le ballon, le penalty sur sa course d'élan ; le gardien plonge (en miroir quand il part à
+  gauche) ou capte le ballon ; un blessé se tord au sol ; après un but, l'équipe qui marque fête et l'autre accuse le
+  coup ; un joueur arrêté attend, fléchi, prêt à jouer, et le gardien sur ses appuis. Le tacle glissé, la chute d'un
+  joueur fauché et le sprint sont convertis mais pas encore joués : le terrain ne dit pas encore qui tacle ou qui tombe.
+  Sans le fichier (ou avec le mannequin de secours), les gestes restent faits à la main. Le crédit est sur l'écran
+  d'accueil et sous le terrain.
 - Le plein écran du match (bouton « Plein écran », en vue 3D) : le terrain couvre toute la fenêtre (et tout l'écran quand
   le navigateur le permet), filmé par une caméra de télévision basse et proche qui accompagne le ballon et serre le plan
   sur les occasions ; les joueurs y sont presque à leur taille réelle (×1,2 au lieu de ×1,5). Par-dessus, un bandeau de

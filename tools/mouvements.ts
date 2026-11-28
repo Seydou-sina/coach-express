@@ -1,0 +1,153 @@
+// Les mouvements captés du jeu : il lit les mouvements Mixamo bruts (dossier « mouvements-mixamo », fichiers FBX sans
+// personnage, à 30 images par seconde), les transpose sur le squelette du footballeur (src/ui/retarget.ts) et les
+// range dans un seul fichier compact, public/models/mouvements.json, que la vue 3D charge avec le modèle.
+//
+//   npm run mouvements
+//
+// Les fichiers bruts ne sont pas dans le dépôt (voir .gitignore) : seul le résultat converti l'est.
+
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { AnimationMixer, Bone, Group, Object3D, Quaternion, Vector3, type AnimationClip, type QuaternionKeyframeTrack } from 'three';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { retargetClip } from '../src/ui/retarget';
+
+const SOURCE = 'mouvements-mixamo';
+const TARGET = 'public/models/footballer.glb';
+const OUT = 'public/models/mouvements.json';
+/** Images par seconde gardées : assez pour un geste vif, sans alourdir le fichier. */
+const FPS = 24;
+
+/** Les mouvements : le fichier brut, et ce que le jeu en fait. */
+const MOVES: Record<string, { file: string; what: string; max?: number; fps?: number }> = {
+  passe: { file: 'passe.fbx', what: 'une passe, du plat du pied' },
+  frappe: { file: 'frappe.fbx', what: 'un tir en pleine course' },
+  penalty: { file: 'penalty.fbx', what: 'un penalty, après la course d’élan' },
+  tete: { file: 'tete.fbx', what: 'une tête, en sautant' },
+  tacle: { file: 'tacle.fbx', what: 'un tacle glissé' },
+  chute: { file: 'chute.fbx', what: 'un joueur fauché en pleine course' },
+  blesse: { file: 'blesse.fbx', what: 'un joueur blessé, au sol' },
+  plongeon: { file: 'plongeon.fbx', what: 'le plongeon du gardien, vers sa droite' },
+  prise: { file: 'prise.fbx', what: 'le gardien qui capte le ballon' },
+  gardien: { file: 'gardien-attente.fbx', what: 'le gardien en attente', max: 4, fps: 12 },
+  attente: { file: 'attente.fbx', what: 'un joueur arrêté, prêt à jouer', max: 4, fps: 12 },
+  sprint: { file: 'sprint.fbx', what: 'une course rapide' },
+  joie: { file: 'joie.fbx', what: 'la joie d’un but', max: 4.5, fps: 15 },
+  deception: { file: 'deception.fbx', what: 'la déception d’un but encaissé', max: 4, fps: 15 },
+};
+
+/** Le squelette du footballeur, tiré du fichier du modèle : les nœuds, leur place, sans les maillages ni les textures. */
+function footballer(): Object3D {
+  const b = readFileSync(TARGET);
+  const json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()) as {
+    nodes: { name?: string; children?: number[]; translation?: number[]; rotation?: number[]; scale?: number[]; matrix?: number[] }[];
+    skins: { joints: number[] }[];
+    scenes: { nodes: number[] }[];
+    scene?: number;
+  };
+  const joints = new Set(json.skins[0].joints);
+  const made = json.nodes.map((n, i) => {
+    const o = joints.has(i) ? new Bone() : new Object3D();
+    o.name = n.name ?? '';
+    if (n.matrix) o.matrix.fromArray(n.matrix).decompose(o.position, o.quaternion, o.scale);
+    if (n.translation) o.position.fromArray(n.translation);
+    if (n.rotation) o.quaternion.fromArray(n.rotation);
+    if (n.scale) o.scale.fromArray(n.scale);
+    return o;
+  });
+  json.nodes.forEach((n, i) => n.children?.forEach((c) => made[i].add(made[c])));
+  const root = new Group();
+  for (const i of json.scenes[json.scene ?? 0].nodes) root.add(made[i]);
+  root.updateMatrixWorld(true);
+  return root;
+}
+
+const round = (v: number, d: number): number => Math.round(v * 10 ** d) / 10 ** d;
+
+/**
+ * L'instant du contact avec le ballon dans un geste : pour une frappe, celui où un pied va le plus vite ; pour une tête,
+ * celui où la tête est le plus haut. Le jeu cale le geste sur cet instant. Le squelette est remis au repos ensuite.
+ */
+function hitOf(target: Object3D, clip: AnimationClip, kind: 'pied' | 'tete', fps: number): number {
+  const bones: Object3D[] = [];
+  target.traverse((o) => bones.push(o));
+  const rest = bones.map((o) => ({ p: o.position.clone(), q: o.quaternion.clone() }));
+  const find = (n: string): Object3D => target.getObjectByName(n)!;
+  const mixer = new AnimationMixer(target);
+  const action = mixer.clipAction(clip);
+  action.play();
+  let best = -Infinity;
+  let at = 0;
+  const prev = [new Vector3(), new Vector3()];
+  const cur = new Vector3();
+  for (let f = 0; f * (1 / fps) <= clip.duration + 1e-6; f++) {
+    const t = Math.min(clip.duration, f / fps);
+    action.time = t;
+    mixer.update(0);
+    target.updateMatrixWorld(true);
+    let v: number;
+    if (kind === 'tete') v = find('Head').getWorldPosition(cur).y;
+    else {
+      v = 0;
+      ['Foot_L', 'Foot_R'].forEach((n, i) => {
+        find(n).getWorldPosition(cur);
+        if (f > 0) v = Math.max(v, cur.distanceTo(prev[i]));
+        prev[i].copy(cur);
+      });
+    }
+    if (v > best) {
+      best = v;
+      at = t;
+    }
+  }
+  action.stop();
+  mixer.uncacheRoot(target);
+  bones.forEach((o, i) => {
+    o.position.copy(rest[i].p);
+    o.quaternion.copy(rest[i].q as Quaternion);
+  });
+  target.updateMatrixWorld(true);
+  return at;
+}
+
+/** Les gestes calés sur le contact avec le ballon. */
+const HIT: Record<string, 'pied' | 'tete'> = { passe: 'pied', frappe: 'pied', penalty: 'pied', tete: 'tete' };
+
+const target = footballer();
+const out: { source: string; fps: number; bones: string[]; moves: Record<string, { what: string; duration: number; fps: number; hit?: number; q: number[]; hips: number[] }> } = {
+  source: 'Mouvements Mixamo (Adobe), transposés sur le footballeur de vinish.dev',
+  fps: FPS,
+  bones: [],
+  moves: {},
+};
+let missing = 0;
+for (const [key, move] of Object.entries(MOVES)) {
+  const path = `${SOURCE}/${move.file}`;
+  if (!existsSync(path)) {
+    console.log(`  absent : ${path}`);
+    missing++;
+    continue;
+  }
+  const buf = readFileSync(path);
+  const fbx = new FBXLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
+  // Une attente ou une fête se joue en boucle : quelques secondes suffisent, à une cadence plus lente.
+  const fps = move.fps ?? FPS;
+  const clip: AnimationClip = retargetClip(target, fbx, fbx.animations[0], fps, true);
+  const keep = move.max ? Math.min(clip.duration, move.max) : clip.duration;
+  // Les pistes de rotation, toujours dans le même ordre d'os ; puis la place du bassin.
+  const rot = clip.tracks.filter((t) => t.name.endsWith('.quaternion')) as QuaternionKeyframeTrack[];
+  const bones = rot.map((t) => t.name.slice(0, -'.quaternion'.length));
+  if (out.bones.length === 0) out.bones = bones;
+  if (bones.join() !== out.bones.join()) throw new Error(`Os différents pour ${key}`);
+  const frames = Math.min(rot[0].times.length, Math.floor(keep * fps + 1e-6) + 1);
+  const q: number[] = [];
+  for (let f = 0; f < frames; f++) for (const t of rot) for (let k = 0; k < 4; k++) q.push(round(t.values[f * 4 + k], 3));
+  const hipsTrack = clip.tracks.find((t) => t.name.endsWith('.position'))!;
+  const hips = Array.from(hipsTrack.values.slice(0, frames * 3), (v) => round(v, 3));
+  const duration = (frames - 1) / fps;
+  const hit = HIT[key] ? round(hitOf(target, clip, HIT[key], fps), 3) : undefined;
+  out.moves[key] = { what: move.what, duration: round(duration, 3), fps, ...(hit !== undefined && { hit }), q, hips };
+  console.log(`  ${key.padEnd(10)} ${duration.toFixed(2)} s, ${frames} images${hit !== undefined ? `, contact à ${hit.toFixed(2)} s` : ''} — ${move.what}`);
+}
+const text = JSON.stringify(out);
+writeFileSync(OUT, text);
+console.log(`\n${Object.keys(out.moves).length} mouvements, ${out.bones.length} os, ${(text.length / 1024).toFixed(0)} Ko → ${OUT}${missing ? ` (${missing} absents)` : ''}`);

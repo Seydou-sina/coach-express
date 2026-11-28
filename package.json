@@ -13,6 +13,7 @@
     "spatial": "tsx tools/spatial.ts",
     "tactics": "tsx tools/tactics.ts",
     "calibrate": "tsx tools/calibrate.ts",
+    "mouvements": "tsx tools/mouvements.ts",
     "affiches": "tsx tools/affiches.ts",
     "save": "tsx tools/save-report.ts",
     "icons": "tsx tools/icons.ts",

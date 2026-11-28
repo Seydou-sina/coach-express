@@ -865,7 +865,11 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
                 <a href="https://vinish.dev/free-3d-models/" target="_blank" rel="noopener noreferrer">
                   vinish.dev
                 </a>
-                , CC BY 4.0, recolorisé.
+                , CC BY 4.0, recolorisé ; mouvements{' '}
+                <a href="https://www.mixamo.com" target="_blank" rel="noopener noreferrer">
+                  Mixamo
+                </a>
+                .
               </p>
             )}
             {m.minute === 0 && (

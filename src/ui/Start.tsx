@@ -60,7 +60,11 @@ export function Start() {
             <a href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank" rel="noopener noreferrer">
               CC BY 4.0
             </a>
-            , recolorisé aux couleurs des équipes.
+            , recolorisé aux couleurs des équipes ; mouvements captés{' '}
+            <a href="https://www.mixamo.com" target="_blank" rel="noopener noreferrer">
+              Mixamo
+            </a>{' '}
+            (Adobe).
           </p>
         </div>
         <div className="start-careers">

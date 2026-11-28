@@ -21,7 +21,8 @@ import { loadPlayerModel, type Body, type PlayerModel } from './playerModel';
 import { createGoalNet, DEPTH as NET_DEPTH } from './goalNet';
 import { createLedBoards, type GoalShow } from './ledBoards';
 import { crowdExcite, GOAL_S, liveCrowd, stadiumPlan, tierLayout, type CrowdUniforms, type StandPlan } from './stands';
-import { clamp, H, hexToRgb, isHeader, kits, lerp, MID, RESULT_AT, runPitch, shotLift, SHOT_AT, W, type PitchProps, type Script, type Sim, type Weather } from './pitchSim';
+import { clamp, H, hexToRgb, isHeader, KICK_AFTER, KICK_BEFORE, kits, lerp, MID, RESULT_AT, runPitch, shotLift, SHOT_AT, W, type PitchProps, type Script, type Sim, type Weather } from './pitchSim';
+import type { MoveName } from './moves';
 
 interface Props extends PitchProps {
   /** Le terrain partagé avec la vue 2D : on change de vue sans que le jeu reparte de zéro. */
@@ -141,7 +142,16 @@ interface Rig {
   lean: number;
   bank: number;
   look: number;
+  /** Le geste capté en cours (vide : aucun), où il en est (secondes), son poids, s'il boucle, s'il est joué en miroir. */
+  actName: string;
+  actT: number;
+  actW: number;
+  actLoop: boolean;
+  actMirror: boolean;
 }
+
+/** Le poids d'un geste calé sur le contact avec le ballon : il monte avant, culmine au contact, et s'efface après. */
+const envelope = (from: number, before: number, after: number): number => clamp(Math.min((from + before) / 0.12, (after - from) / 0.15), 0, 1);
 
 /**
  * Le geste d'une frappe, de son début (0) à sa fin (1) : la jambe s'arme vers l'arrière (valeurs négatives), touche le
@@ -165,6 +175,13 @@ interface Pose {
   jump?: number;
   /** La frappe : de 0 (rien) à 1 (la jambe droite fouette le ballon). */
   kick?: number;
+  /** C'est le gardien : il attend sur ses appuis. */
+  keeper?: boolean;
+  /**
+   * Un geste capté à jouer : son nom ; l'instant voulu `t` (secondes depuis son début) et son poids `w` quand il est calé
+   * sur le contact avec le ballon, sinon il avance avec le temps du match depuis qu'il a commencé ; `loop` : il boucle.
+   */
+  act?: { name: MoveName; t?: number; w?: number; loop?: boolean };
 }
 
 interface Stage {
@@ -921,7 +938,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     const rig: Rig = {
       root, body, model, limbs: model ? null : makeLimbs(body),
       px: 0, pz: 0, fresh: true, v: 0, face: 0, phase: Math.random() * 6, run: 0, lie: 0, dive: 0, diveSign: 1, open: 0,
-      back: 0, lean: 0, bank: 0, look: 0,
+      back: 0, lean: 0, bank: 0, look: 0, actName: '', actT: 0, actW: 0, actLoop: false, actMirror: false,
     };
     root.visible = false;
     world.add(root);
@@ -1033,6 +1050,33 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     rig.open = lerp(rig.open, pose.party ? 1 : 0, k(7));
     const kick = pose.kick ?? 0;
 
+    // --- Le geste capté : il commence, avance, puis s'efface en douceur ---
+    const a = pose.act && rig.model && players?.move(pose.act.name) ? pose.act : undefined;
+    if (a) {
+      if (rig.actName !== a.name) {
+        rig.actName = a.name;
+        // Une fête ou une attente ne commence pas au même instant pour tout le monde.
+        rig.actT = a.loop ? Math.random() * 2 : 0;
+        rig.actW = 0;
+        // Le plongeon capté part vers la droite du gardien : on le joue en miroir pour un plongeon à gauche.
+        rig.actMirror = a.name === 'plongeon' && rig.diveSign > 0;
+      } else rig.actT += dt;
+      rig.actLoop = !!a.loop;
+      if (a.t !== undefined) {
+        rig.actT = a.t;
+        rig.actW = a.w ?? 1;
+      } else rig.actW = lerp(rig.actW, a.w ?? 1, k(10));
+    } else if (rig.actName) {
+      if (rig.actLoop) rig.actT += dt;
+      rig.actW = lerp(rig.actW, 0, k(8));
+      if (rig.actW < 0.02) {
+        rig.actName = '';
+        rig.actMirror = false;
+      }
+    }
+    // Un geste capté qui met le joueur à terre (plongeon, blessé) remplace le basculement fait à la main.
+    const grounded = rig.actName === 'plongeon' || rig.actName === 'prise' || rig.actName === 'blesse' ? rig.actW : 0;
+
     const limbs = rig.limbs;
     if (rig.model) {
       // Le modèle animé : le mouvement capté fait la foulée, à la vitesse du joueur ramenée à sa taille réelle.
@@ -1040,9 +1084,16 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       const air = clamp((pose.jump ?? 0) / (0.55 * pose.scale), 0, 1);
       // Pour fêter un but, les bras montent en V et s'agitent : entre les bras en croix et les bras tendus au-dessus de la tête.
       const cheer = rig.open * (0.5 + 0.14 * Math.sin(time * 9 + rig.phase));
-      rig.model.animate(dt, v / pose.scale, { kick, spread: Math.max(rig.open, air * 0.5), reach: Math.max(rig.dive, cheer), back: rig.back > 0.5, look: rig.lie > 0.3 || rig.dive > 0.3 ? 0 : rig.look });
-      rig.body.rotation.set(rig.lean * (1 - rig.lie) - rig.lie * (Math.PI / 2), 0, rig.bank * (1 - rig.dive) - rig.diveSign * rig.dive * 1.3);
-      rig.body.position.y = rig.lie * 0.14 + rig.dive * 0.3;
+      const act = rig.actName ? { name: rig.actName as MoveName, t: rig.actT, w: rig.actW, loop: rig.actLoop } : undefined;
+      rig.model.animate(dt, v / pose.scale, {
+        kick, spread: Math.max(rig.open, air * 0.5), reach: Math.max(rig.dive, cheer), back: rig.back > 0.5,
+        look: rig.lie > 0.3 || rig.dive > 0.3 || rig.actW > 0.5 ? 0 : rig.look, act, keeper: pose.keeper,
+      });
+      const lie = rig.lie * (1 - grounded);
+      const dive = rig.dive * (1 - grounded);
+      rig.body.rotation.set(rig.lean * (1 - lie) - lie * (Math.PI / 2), 0, rig.bank * (1 - dive) - rig.diveSign * dive * 1.3);
+      rig.body.position.y = lie * 0.14 + dive * 0.3;
+      rig.body.scale.x = rig.actMirror ? -1 : 1;
     } else if (limbs) {
       // La foulée : la cuisse balance, et le genou plie quand la jambe revient vers l'avant.
       const swing = Math.sin(rig.phase) * rig.run * 0.95;
@@ -1404,10 +1455,31 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         const mine = touch && touch.side === s && touch.idx === i ? touch : null;
         const swing = mine && !mine.head ? kickCurve(mine.p ?? 0.375 + 0.625 * (1 - mine.life)) * (mine.long ? 1 : 0.65) : 0;
         dress(rig, s, i === 0, id, i + 1, L.pm.get(id)?.last ?? '');
+        const down = sim.hurt.some((h) => h.id === id);
+        const diving = !!sc && s !== sc.side && i === 0 && u > SHOT_AT + 0.04 && u < 0.99 && sc.play !== 'through';
+        // Le geste capté : frappe ou tête calée sur le contact avec le ballon, plongeon ou prise du gardien, blessé au
+        // sol, joie de l'équipe qui marque, déception de celle qui encaisse.
+        let act: Pose['act'];
+        const hitOf = (n: MoveName): number => players?.move(n)?.hit ?? 0;
+        if (!calm) {
+          if (mine) {
+            const name: MoveName = mine.head ? 'tete' : mine.long ? 'frappe' : 'passe';
+            const from = (mine.p ?? 0.375 + 0.625 * (1 - mine.life)) * (KICK_BEFORE + KICK_AFTER) - KICK_BEFORE;
+            act = { name, t: hitOf(name) + from, w: envelope(from, KICK_BEFORE, KICK_AFTER) };
+          } else if (hero && sc && L.scene) {
+            const name: MoveName = sc.play === 'penalty' ? 'penalty' : header ? 'tete' : 'frappe';
+            const from = ((u - SHOT_AT) * L.scene.ms) / 1000;
+            if (from > -0.6 && from < 0.7) act = { name, t: hitOf(name) + from, w: envelope(from, 0.6, 0.7) };
+          } else if (diving) act = { name: sc?.held ? 'prise' : 'plongeon' };
+          else if (down) act = { name: 'blesse', loop: true };
+          else if (party && sc && i > 0) act = { name: sc.side === s ? 'joie' : 'deception', loop: true };
+        }
         place(rig, wx(p.x), wz(p.y), step, time, ball.position, {
           scale: scale * Math.min(1, left * 2.5),
-          down: sim.hurt.some((h) => h.id === id),
-          diving: !!sc && s !== sc.side && i === 0 && u > SHOT_AT + 0.04 && u < 0.99 && sc.play !== 'through',
+          down,
+          diving,
+          keeper: i === 0,
+          act,
           party: party && !!sc && sc.side === s && i > 0,
           jump:
             hero && header && !calm
