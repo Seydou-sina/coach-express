@@ -51,6 +51,17 @@ export function Start() {
               {importMsg}
             </p>
           )}
+          <p className="muted small">
+            Joueurs de la vue 3D : « Footballer » par{' '}
+            <a href="https://vinish.dev/free-3d-models/" target="_blank" rel="noopener noreferrer">
+              vinish.dev
+            </a>
+            , licence{' '}
+            <a href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank" rel="noopener noreferrer">
+              CC BY 4.0
+            </a>
+            , recolorisé aux couleurs des équipes.
+          </p>
         </div>
         <div className="start-careers">
           <CareersCard title="Reprendre une carrière" hideEmpty />

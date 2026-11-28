@@ -1,13 +1,16 @@
 // Le modèle de joueur animé de la vue 3D : un corps aux proportions humaines, avec un squelette et trois mouvements
-// captés sur de vraies personnes (immobile, marche, course), chargé depuis `public/models/joueur.glb`.
-// Le modèle n'a pas de texture : chaque sommet est peint selon l'endroit du corps où il se trouve (maillot, short,
-// chaussettes, peau, cheveux, chaussures, gants du gardien), aux couleurs de l'équipe.
+// (immobile, marche, course). Deux modèles sont reconnus :
+// - le footballeur (`public/models/footballer.glb`) : « Footballer » par vinish.dev
+//   (https://vinish.dev/free-3d-models/), licence CC BY 4.0, recolorisé aux couleurs des équipes. Chaque partie de sa
+//   tenue a sa propre matière (maillot, short, chaussettes, peau, visage, cheveux) : on la teinte pour chaque joueur.
+// - le mannequin de secours (`public/models/joueur.glb`) : Xbot.glb, dépôt three.js (examples/models/gltf), personnage
+//   et mouvements Mixamo (Adobe). Il n'a pas de texture : chaque sommet est peint selon l'endroit du corps où il se
+//   trouve, aux couleurs de l'équipe.
 // La frappe, les bras écartés (fête d'un but, plongeon du gardien) s'ajoutent par-dessus le mouvement capté.
-// Origine du fichier : Xbot.glb, dépôt three.js (examples/models/gltf), personnage et mouvements Mixamo (Adobe).
 
 import {
   AnimationMixer, BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion,
-  SRGBColorSpace, Vector3, type AnimationAction, type AnimationClip, type BufferAttribute, type Object3D, type SkinnedMesh,
+  SRGBColorSpace, Vector3, type AnimationAction, type AnimationClip, type BufferAttribute, type Material, type Object3D, type SkinnedMesh,
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -95,14 +98,50 @@ const AXIS_Z = new Vector3(0, 0, 1);
 /** Les bras levés : au repos le bras gauche pointe vers la gauche du joueur, le droit vers sa droite ; on les redresse vers le haut. */
 const ARM_UP = [new Quaternion().setFromAxisAngle(AXIS_Z, 1.38), new Quaternion(), new Quaternion().setFromAxisAngle(AXIS_Z, -1.38), new Quaternion()];
 
+/**
+ * Ce qui distingue les deux modèles : le nom de leurs os et de leurs mouvements, l'unité de leurs os, et la façon de les
+ * habiller (peindre les sommets, ou teinter les matières de la tenue).
+ */
+interface Kind {
+  clips: { idle: string; walk: string; run: string };
+  bones: { armL: string; foreL: string; armR: string; foreR: string; leg: string; knee: string; chest: string };
+  /** Mètres par unité des os (le mannequin compte en centimètres). */
+  unit: number;
+  dress: 'paint' | 'materials';
+}
+const XBOT: Kind = {
+  clips: { idle: 'idle', walk: 'walk', run: 'run' },
+  bones: { armL: 'mixamorigLeftArm', foreL: 'mixamorigLeftForeArm', armR: 'mixamorigRightArm', foreR: 'mixamorigRightForeArm', leg: 'mixamorigRightUpLeg', knee: 'mixamorigRightLeg', chest: 'mixamorigSpine2' },
+  unit: 0.01,
+  dress: 'paint',
+};
+const FOOTBALLER: Kind = {
+  clips: { idle: 'Idle', walk: 'Walk', run: 'Run' },
+  bones: { armL: 'UpperArm_L', foreL: 'LowerArm_L', armR: 'UpperArm_R', foreR: 'LowerArm_R', leg: 'UpperLeg_R', knee: 'LowerLeg_R', chest: 'Chest' },
+  unit: 1,
+  dress: 'materials',
+};
+
+/** Les matières de la tenue du footballeur, et ce qui les teinte. Les autres (chaussures, crampons, semelles) ne changent pas. */
+const KIT_PARTS: Record<string, (look: Look, skinRatio: Color) => Color> = {
+  Kit_Red: (l) => new Color(l.shirt),
+  Kit_White: (l) => new Color(l.shorts),
+  Sock_Red: (l) => new Color(l.socks),
+  Skin_5: (l) => new Color(l.skin),
+  // Le visage est dessiné sur une peau foncée : on le teinte dans la même proportion que le reste de la peau.
+  Face_A: (_l, ratio) => ratio.clone(),
+  Hair_Black: (l) => new Color(l.hair),
+};
+
 export async function loadPlayerModel(url: string): Promise<PlayerModel> {
   const gltf = await fetchModel(url);
+  const kind = gltf.scene.getObjectByName('mixamorigHips') ? XBOT : FOOTBALLER;
   const clipOf = (name: string): AnimationClip => {
     const clip = gltf.animations.find((a) => a.name === name);
     if (!clip) throw new Error(`Mouvement « ${name} » absent du modèle`);
     return clip;
   };
-  const clips = { idle: clipOf('idle'), walk: clipOf('walk'), run: clipOf('run') };
+  const clips = { idle: clipOf(kind.clips.idle), walk: clipOf(kind.clips.walk), run: clipOf(kind.clips.run) };
   const skinned = (root: Object3D): SkinnedMesh[] => {
     const out: SkinnedMesh[] = [];
     root.traverse((o) => {
@@ -115,6 +154,33 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
 
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
   const trash: { dispose: () => void }[] = [material];
+  // Le footballeur : ses matières d'origine, par nom, et la couleur de sa peau (pour teinter le visage).
+  const originals = new Map<string, MeshStandardMaterial>();
+  for (const m of skinned(gltf.scene)) {
+    const mat = m.material as MeshStandardMaterial;
+    if (!Array.isArray(m.material) && mat.name) originals.set(mat.name, mat);
+  }
+  const baseSkin = originals.get('Skin_5')?.color.clone() ?? new Color(1, 1, 1);
+  /** Une tenue du footballeur : une matière par partie teintée, partagée par tous les joueurs qui la portent. */
+  let kits = new Map<string, Map<string, Material>>();
+  const kit = (key: string, look: () => Look): Map<string, Material> => {
+    let mats = kits.get(key);
+    if (!mats) {
+      const colors = look();
+      const skin = new Color(colors.skin);
+      const ratio = new Color(skin.r / Math.max(0.01, baseSkin.r), skin.g / Math.max(0.01, baseSkin.g), skin.b / Math.max(0.01, baseSkin.b));
+      mats = new Map();
+      for (const [name, tint] of Object.entries(KIT_PARTS)) {
+        const base = originals.get(name);
+        if (!base) continue;
+        const mat = base.clone();
+        mat.color = tint(colors, ratio);
+        mats.set(name, mat);
+      }
+      kits.set(key, mats);
+    }
+    return mats;
+  };
   // Une tenue = les mêmes corps, avec leurs propres couleurs : tout le reste (forme, squelette) est partagé.
   let outfits = new Map<string, BufferGeometry[]>();
   const outfit = (key: string, look: () => Look): BufferGeometry[] => {
@@ -134,28 +200,59 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     }
     return geos;
   };
-  const numberGeo = new PlaneGeometry(24, 24);
+  // Le numéro mesure 24 cm, dans l'unité des os.
+  const numberGeo = new PlaneGeometry(0.24 / kind.unit, 0.24 / kind.unit);
   trash.push(numberGeo);
+  // Le footballeur : le haut du dos, mesuré sur son maillot au repos (le point le plus en arrière, à hauteur de poitrine).
+  let back: Vector3 | null = null;
+  if (kind.dress === 'materials') {
+    gltf.scene.updateMatrixWorld(true);
+    let minZ = 0;
+    for (const m of skinned(gltf.scene)) {
+      if ((m.material as Material).name !== 'Kit_Red') continue;
+      const pos = m.geometry.getAttribute('position') as BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        if (Math.abs(pos.getX(i)) < 0.08 && y > 1.25 && y < 1.45) minZ = Math.min(minZ, pos.getZ(i));
+      }
+    }
+    back = new Vector3(0, 1.36, minZ - 0.012);
+  }
 
   const create = (): Body => {
     const group = cloneSkinned(gltf.scene);
     const meshes = skinned(group);
+    // Le nom de la matière d'origine de chaque partie du corps : c'est elle qu'une tenue remplace.
+    const names = meshes.map((m) => (m.material as Material).name);
     for (const m of meshes) {
-      m.material = material;
+      if (kind.dress === 'paint') m.material = material;
       m.castShadow = true;
       // Le mouvement déplace le corps bien au-delà de sa forme au repos : on ne le fait jamais disparaître du champ.
       m.frustumCulled = false;
     }
     const bone = (name: string): Object3D => {
-      const b = group.getObjectByName(`mixamorig${name}`);
+      const b = group.getObjectByName(name);
       if (!b) throw new Error(`Os « ${name} » absent du modèle`);
       return b;
     };
-    // Au repos, les bras sont tendus à l'horizontale : c'est vers cette pose qu'on les écarte.
-    const arms = ['LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm'].map(bone);
+    const B = kind.bones;
+    const arms = [B.armL, B.foreL, B.armR, B.foreR].map(bone);
     const rest = arms.map((b) => b.quaternion.clone());
-    const leg = bone('RightUpLeg');
-    const knee = bone('RightLeg');
+    // Les poses des bras : écartés à l'horizontale (fête, plongeon) ou levés (gardien). Le mannequin est au repos les bras
+    // déjà à l'horizontale ; le footballeur les a le long du corps : on calcule la rotation qui les relève, l'avant-bras
+    // restant dans le prolongement.
+    const aim = (i: number, to: Vector3): Quaternion => {
+      if (kind.dress === 'paint') return to.y > 0.5 ? ARM_UP[i] : rest[i];
+      if (i % 2 === 1) return rest[i];
+      const child = arms[i + 1].position.clone().normalize();
+      const now = child.applyQuaternion(rest[i]);
+      const side = Math.sign(now.x) || 1;
+      return new Quaternion().setFromUnitVectors(now, new Vector3(to.x * side, to.y, to.z).normalize()).multiply(rest[i]);
+    };
+    const spreadPose = arms.map((_, i) => aim(i, new Vector3(1, 0, 0)));
+    const reachPose = arms.map((_, i) => aim(i, new Vector3(0.25, 1, 0)));
+    const leg = bone(B.leg);
+    const knee = bone(B.knee);
 
     // Le numéro, cousu sur le haut du dos : il suit la colonne. Les os du modèle comptent en centimètres.
     const canvas = document.createElement('canvas');
@@ -164,10 +261,14 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     const map = new CanvasTexture(canvas);
     map.colorSpace = SRGBColorSpace;
     const label = new Mesh(numberGeo, new MeshStandardMaterial({ map, transparent: true, roughness: 0.78, polygonOffset: true, polygonOffsetFactor: -2 }));
-    label.position.set(0, 4, -13.2);
     label.rotation.y = Math.PI;
     label.visible = false;
-    bone('Spine2').add(label);
+    const chest = bone(B.chest);
+    if (back) {
+      group.updateMatrixWorld(true);
+      label.position.copy(chest.worldToLocal(back.clone()));
+    } else label.position.set(0, 4, -13.2);
+    chest.add(label);
     trash.push(map, label.material);
     let shown = '';
 
@@ -190,6 +291,14 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
       wear: (key, look) => {
         if (key === dressed) return;
         dressed = key;
+        if (kind.dress === 'materials') {
+          const mats = kit(key, look);
+          meshes.forEach((m, i) => {
+            const own = mats.get(names[i]);
+            if (own) m.material = own;
+          });
+          return;
+        }
         const geos = outfit(key, look);
         meshes.forEach((m, i) => {
           m.geometry = geos[i];
@@ -221,8 +330,8 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
         mixer.update(step);
         // À l'arrêt sur image, rien ne bouge : on n'ajoute rien par-dessus la pose en cours.
         if (step <= 0) return;
-        if (pose.spread > 0.01) arms.forEach((b, i) => b.quaternion.slerp(rest[i], pose.spread));
-        if (pose.reach > 0.01) arms.forEach((b, i) => b.quaternion.slerp(ARM_UP[i], pose.reach));
+        if (pose.spread > 0.01) arms.forEach((b, i) => b.quaternion.slerp(spreadPose[i], pose.spread));
+        if (pose.reach > 0.01) arms.forEach((b, i) => b.quaternion.slerp(reachPose[i], pose.reach));
         if (pose.kick > 0.01) {
           leg.quaternion.multiply(q.setFromAxisAngle(AXIS_X, -1.25 * pose.kick));
           knee.quaternion.slerp(q.identity(), pose.kick * 0.8);
@@ -236,9 +345,12 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     forget: () => {
       for (const geos of outfits.values()) for (const geo of geos) geo.dispose();
       outfits = new Map();
+      for (const mats of kits.values()) for (const mat of mats.values()) mat.dispose();
+      kits = new Map();
     },
     dispose: () => {
       for (const geos of outfits.values()) for (const geo of geos) geo.dispose();
+      for (const mats of kits.values()) for (const mat of mats.values()) mat.dispose();
       for (const x of trash) x.dispose();
     },
   };

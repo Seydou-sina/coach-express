@@ -385,12 +385,35 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   dessiner ; `Pitch2D.tsx` le dessine vu du dessus, `Pitch3D.tsx` le filme en 3D (three.js) ; `Pitch.tsx` choisit la vue.
   Les deux vues partagent le même terrain : on change de vue en plein match sans que le jeu reparte de zéro.
   `replay.ts` rejoue ce terrain hors de l'écran pour fabriquer le fichier de match rejouable (voir plus bas).
-- Les joueurs de la vue 3D : `src/ui/playerModel.ts` charge le modèle animé `public/models/joueur.glb` (2,9 Mo, 28 000
-  sommets, 67 os, mouvements immobile, marche et course captés sur de vraies personnes), le peint aux couleurs des
-  équipes et y ajoute la frappe et les bras écartés. Ce fichier est `Xbot.glb`, pris dans le dépôt de three.js
-  (`examples/models/gltf`, version r187) ; le personnage et ses mouvements viennent de Mixamo (Adobe), dont les
-  conditions permettent de l'utiliser gratuitement dans un jeu, mais pas de le redistribuer seul : à relire avant une
-  mise en ligne publique.
+- Les joueurs de la vue 3D : `src/ui/playerModel.ts` charge le footballeur `public/models/footballer.glb` (722 Ko,
+  13 880 triangles, 17 os, mouvements immobile, marche et course), teint chaque partie de sa tenue aux couleurs des
+  équipes (maillot, short, chaussettes ; peau, visage et cheveux propres à chaque joueur) et y ajoute la frappe et les
+  bras écartés ou levés. Ce modèle est « Footballer » par vinish.dev (https://vinish.dev/free-3d-models/), sous licence
+  CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) : utilisation commerciale permise, à condition de citer
+  l'auteur ; il est ici recolorisé. Le crédit figure sur l'écran d'accueil et dans le fichier lui-même. Un gardien n'a
+  pas de gants avec ce modèle : seul son maillot change.
+- La pelouse de la vue 3D : les bandes de tonte et les lignes sont peintes, le grain, le relief et le reflet des brins
+  viennent de la texture « Grass001 » d'ambientCG (https://ambientcg.com/view?id=Grass001, licence CC0, sans crédit
+  obligatoire), dans `public/textures/` : couleur et relief en 1024 px, rugosité en 512 px, 770 Ko en tout. Elle est
+  répétée tous les deux mètres pour les brins, et quatre fois plus grand pour les plaques visibles de loin ; sa couleur
+  n'entre que comme un grain, rapporté à sa moyenne, pour garder la teinte des bandes, et s'efface sur les lignes.
+- Les buts de la vue 3D (`src/ui/goalNet.ts`) : poteaux et barre, et l'armature du fond d'un vrai but (tubes du toit, montants,
+  tubes du haut et du sol). Le toit et le fond du filet sont une toile de mailles reliées par des ressorts, avec un peu
+  de mou, tenue par la barre, le tube du haut, le sol et les côtés. Le ballon qui entre la creuse là où il arrive (en
+  largeur et en hauteur) : environ 75 cm au plus fort, puis elle retombe en une seconde sans rebondir. Le calcul
+  (soixante pas par seconde) ne tourne que pendant les quelques secondes qui suivent un but ; au ralenti, le filet bouge
+  au ralenti.
+- Les panneaux LED du bord du terrain (`src/ui/ledBoards.ts`) : une image redessinée pendant le match (vingt fois par
+  seconde au plus) et répétée tous les 40 mètres. Toutes les sept secondes, un autre message : les couleurs du club qui
+  reçoit, deux sponsors qui entrent en glissant (des commerces inventés : boulangerie, garage, café des sports…), le nom
+  du jeu balayé par un reflet, un bandeau qui défile (étiré pour se raccorder d'un panneau au suivant). Après un but,
+  pendant douze secondes, ralenti compris : « BUT ! », le nom du buteur et le score, sur un fond qui clignote aux
+  couleurs de l'équipe qui a marqué. Si le système demande moins d'animations, les messages changent sans défiler ni
+  clignoter.
+- En secours, si le footballeur ne se charge pas : `public/models/joueur.glb` (2,9 Mo, 67 os), peint sommet par sommet.
+  Ce fichier est `Xbot.glb`, pris dans le dépôt de three.js (`examples/models/gltf`, version r187) ; le personnage et
+  ses mouvements viennent de Mixamo (Adobe), dont les conditions permettent de l'utiliser gratuitement dans un jeu,
+  mais pas de le redistribuer seul : à relire avant une mise en ligne publique.
 - `src/store.ts` — l'état du jeu et sa sauvegarde dans le navigateur. `src/careers.ts` range les autres carrières.
 - `tools/balance.ts` — l'outil d'équilibrage. Les réglages du moteur sont dans `TUNE` (`src/core/match.ts`).
 

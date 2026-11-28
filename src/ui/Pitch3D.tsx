@@ -9,14 +9,16 @@ import {
   AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, Color, CylinderGeometry, DirectionalLight,
   DoubleSide, Fog, Group, HalfFloatType, HemisphereLight, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial,
   MeshStandardMaterial, NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, RepeatWrapping,
-  RingGeometry, Scene as World, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
-  type Material,
+  RingGeometry, Scene as World, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TextureLoader, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  type Material, type Texture,
 } from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { loadPlayerModel, type Body, type PlayerModel } from './playerModel';
+import { createGoalNet, DEPTH as NET_DEPTH } from './goalNet';
+import { createLedBoards, type GoalShow } from './ledBoards';
 import { clamp, H, hexToRgb, isHeader, kits, lerp, MID, RESULT_AT, runPitch, shotLift, SHOT_AT, W, type PitchProps, type Script, type Sim, type Weather } from './pitchSim';
 
 interface Props extends PitchProps {
@@ -43,7 +45,9 @@ const HAIR = ['#17120e', '#3a2414', '#6b4423', '#b8862f', '#8d8d8d'];
 const LAMP_GLOW = 22;
 const BLOOM_FROM = 7;
 /** Le modèle de joueur animé, servi avec le jeu. */
-const PLAYER_MODEL = `${import.meta.env.BASE_URL}models/joueur.glb`;
+/** Le footballeur (vinish.dev, CC BY 4.0), et le mannequin Xbot en secours s'il ne se charge pas. */
+const PLAYER_MODEL = `${import.meta.env.BASE_URL}models/footballer.glb`;
+const FALLBACK_MODEL = `${import.meta.env.BASE_URL}models/joueur.glb`;
 /** La puissance de la rampe de projecteurs principale, par temps clair. */
 const SUN = 2.1;
 
@@ -125,6 +129,70 @@ function tile<T extends BufferGeometry>(geo: T, ru: number, rv: number): T {
   return geo;
 }
 
+/** La texture de pelouse : couleur, relief et rugosité des brins (Grass001, ambientCG, licence CC0). */
+const GRASS_MAPS = {
+  color: `${import.meta.env.BASE_URL}textures/pelouse-couleur.jpg`,
+  normal: `${import.meta.env.BASE_URL}textures/pelouse-relief.jpg`,
+  rough: `${import.meta.env.BASE_URL}textures/pelouse-rugosite.jpg`,
+};
+/** La largeur couverte par une répétition de la texture de pelouse, en mètres. */
+const GRASS_TILE = 2;
+
+/**
+ * Pose la vraie herbe sur la pelouse peinte : le relief et la rugosité des brins, et leur couleur, ramenée à sa moyenne
+ * pour ne garder que le grain (plus clair, plus sombre, plus jaune) sans changer la teinte des bandes de tonte. Le grain
+ * s'efface sur les lignes blanches. Sans les fichiers (hors ligne), la pelouse peinte reste telle quelle.
+ */
+function grassDetail(mat: MeshStandardMaterial, anisotropy: number, keep: (t: Texture) => Texture, ru: number, rv: number): void {
+  const loader = new TextureLoader();
+  const load = (url: string, srgb: boolean): Promise<Texture> =>
+    loader.loadAsync(url).then((t) => {
+      keep(t);
+      t.wrapS = t.wrapT = RepeatWrapping;
+      t.repeat.set(ru, rv);
+      t.anisotropy = anisotropy;
+      if (srgb) t.colorSpace = SRGBColorSpace;
+      return t;
+    });
+  Promise.all([load(GRASS_MAPS.color, true), load(GRASS_MAPS.normal, false), load(GRASS_MAPS.rough, false)])
+    .then(([color, normal, rough]) => {
+      // La couleur moyenne de la texture, en lumière linéaire : chaque brin est comparé à elle.
+      const [, g] = canvasOf(16, 16);
+      g.drawImage(color.image as CanvasImageSource, 0, 0, 16, 16);
+      const px = g.getImageData(0, 0, 16, 16).data;
+      const mean = [0, 0, 0];
+      for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) mean[k] += ((px[i + k] / 255 + 0.055) / 1.055) ** 2.4;
+      const gain = new Vector3(...mean.map((v) => (px.length / 4) / Math.max(1e-3, v)));
+      mat.normalMap = normal;
+      mat.normalScale.set(0.7, 0.7);
+      mat.roughnessMap = rough;
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.grainMap = { value: color };
+        shader.uniforms.grainGain = { value: gain };
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform sampler2D grainMap;\nuniform vec3 grainGain;')
+          .replace(
+            '#include <map_fragment>',
+            [
+              '#include <map_fragment>',
+              // Le grain suit la répétition du relief ; il s'efface là où la peinture est claire (les lignes).
+              // De près, les brins ; de loin, des plaques plus claires ou plus sombres, la même herbe vue quatre fois plus grand.
+              'vec3 grain = texture2D( grainMap, vNormalMapUv ).rgb * grainGain;',
+              'vec3 clump = texture2D( grainMap, vNormalMapUv * 0.23 + vec2( 0.37, 0.61 ) ).rgb * grainGain;',
+              'grain *= mix( vec3( 1.0 ), clump, 0.55 );',
+              'float chalk = smoothstep( 0.35, 0.7, dot( diffuseColor.rgb, vec3( 0.333 ) ) );',
+              'diffuseColor.rgb *= mix( vec3( 1.0 ), grain, 0.6 * ( 1.0 - chalk ) );',
+            ].join('\n'),
+          );
+      };
+      mat.customProgramCacheKey = () => 'pelouse-grain';
+      mat.needsUpdate = true;
+    })
+    .catch(() => {
+      // Pas de texture de pelouse : le terrain peint suffit.
+    });
+}
+
 /** La pelouse tondue en bandes et ses lignes à la craie, peintes une fois pour toutes. */
 function paintPitch(pad: number, px: number): HTMLCanvasElement {
   const [c, g] = canvasOf((W + 2 * pad) * px, (H + 2 * pad) * px);
@@ -139,10 +207,11 @@ function paintPitch(pad: number, px: number): HTMLCanvasElement {
   // Tonte croisée : des bandes plus discrètes dans l'autre sens.
   g.fillStyle = 'rgba(255,255,255,0.04)';
   for (let j = 0; j < 8; j += 2) g.fillRect(0, (j * H) / 8, W, H / 8);
-  // Le grain de l'herbe : des milliers de brins un peu plus clairs ou plus sombres.
-  for (let i = 0; i < 30000; i++) {
-    g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.07)';
-    g.fillRect(-pad + Math.random() * (W + 2 * pad), -pad + Math.random() * (H + 2 * pad), 0.1 + Math.random() * 0.22, 0.15 + Math.random() * 0.5);
+  // Le grain de l'herbe vient de la texture de pelouse (voir `grassDetail`) : ici, seulement quelques irrégularités de
+  // tonte à grande échelle.
+  for (let i = 0; i < 4000; i++) {
+    g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.035)';
+    g.fillRect(-pad + Math.random() * (W + 2 * pad), -pad + Math.random() * (H + 2 * pad), 0.4 + Math.random() * 1.2, 0.4 + Math.random() * 1.6);
   }
   // L'herbe est usée devant les buts et dans le rond central.
   for (const [x, y, r] of [[4.5, MID, 7], [W - 4.5, MID, 7], [W / 2, MID, 5]]) {
@@ -219,23 +288,6 @@ function paintCrowd(home: [string, string]): HTMLCanvasElement {
       g.fill();
     }
   }
-  return c;
-}
-
-/** Les panneaux au bord du terrain, aux couleurs du club qui reçoit. */
-function paintBoards(home: [string, string]): HTMLCanvasElement {
-  const [c, g] = canvasOf(1024, 64);
-  const panels = [home[0], '#0b1712', home[1], '#0b1712'];
-  g.font = '800 34px "Barlow Condensed", system-ui, sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  panels.forEach((bg, i) => {
-    g.fillStyle = bg;
-    g.fillRect(i * 256, 0, 256, 64);
-    const [r, gr, b] = hexToRgb(bg);
-    g.fillStyle = r * 0.3 + gr * 0.59 + b * 0.11 > 140 ? '#0b1712' : '#ffffff';
-    g.fillText(i % 2 === 0 ? 'COACH EXPRESS' : 'ALLEZ ! ALLEZ !', i * 256 + 128, 34);
-  });
   return c;
 }
 
@@ -367,24 +419,26 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   around.rotation.x = -Math.PI / 2;
   around.position.y = -0.03;
   world.add(around);
-  const grass = new Mesh(
-    keep(new PlaneGeometry(W + 2 * PAD, H + 2 * PAD)),
-    keep(new MeshLambertMaterial({ map: texture(paintPitch(PAD, 16)) })),
-  );
+  // Les bandes de tonte et les lignes sont peintes ; le grain, le relief et le reflet des brins viennent d'une vraie
+  // texture de pelouse (Grass001, ambientCG, CC0), répétée tous les deux mètres. Elle arrive un peu après le terrain.
+  const turf = keep(new MeshStandardMaterial({ map: texture(paintPitch(PAD, 16)), roughness: 0.95, metalness: 0 }));
+  const grass = new Mesh(keep(new PlaneGeometry(W + 2 * PAD, H + 2 * PAD)), turf);
   grass.rotation.x = -Math.PI / 2;
   grass.receiveShadow = true;
   world.add(grass);
+  grassDetail(turf, renderer.capabilities.getMaxAnisotropy(), (t) => keep(t), (W + 2 * PAD) / GRASS_TILE, (H + 2 * PAD) / GRASS_TILE);
 
   // --- Les buts, leurs filets, les poteaux de corner ---
   const white = keep(new MeshStandardMaterial({ color: '#f4f6f5', roughness: 0.35, metalness: 0.1 }));
   const netMap = texture(paintNet(), true);
   const postGeo = keep(new CylinderGeometry(0.1, 0.1, 2.44, 10));
   const barGeo = keep(new CylinderGeometry(0.1, 0.1, 7.52, 10));
-  const netGeos = {
-    back: keep(tile(new PlaneGeometry(7.32, 2.44), 24, 8)),
-    top: keep(tile(new PlaneGeometry(2, 7.32), 7, 24)),
-    side: keep(tile(new PlaneGeometry(2, 2.44), 7, 8)),
-  };
+  const sideNet = keep(tile(new PlaneGeometry(NET_DEPTH, 2.44), 7, 8));
+  // L'armature du fond, plus fine et un peu grise : les tubes qui tiennent le filet.
+  const frame = keep(new MeshStandardMaterial({ color: '#c9ced1', roughness: 0.45, metalness: 0.3 }));
+  const tubeAcross = keep(new CylinderGeometry(0.035, 0.035, 7.32, 8));
+  const tubeBack = keep(new CylinderGeometry(0.035, 0.035, NET_DEPTH, 8));
+  const tubeUp = keep(new CylinderGeometry(0.035, 0.035, 2.44, 8));
   const goals = ([0, 1] as const).map((side) => {
     const gx = side === 0 ? -W / 2 : W / 2;
     const d = side === 0 ? -1 : 1;
@@ -393,22 +447,36 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       const post = new Mesh(postGeo, white);
       post.position.set(gx, 1.22, z);
       post.castShadow = true;
-      const flank = new Mesh(netGeos.side, mat);
-      flank.position.set(gx + d, 1.22, z);
-      world.add(post, flank);
+      // Les côtés du filet, tendus entre le poteau et le tube du fond.
+      const flank = new Mesh(sideNet, mat);
+      flank.position.set(gx + (d * NET_DEPTH) / 2, 1.22, z);
+      // Le tube du haut, du poteau vers le fond, et le montant du fond.
+      const roofTube = new Mesh(tubeBack, frame);
+      roofTube.rotation.z = Math.PI / 2;
+      roofTube.position.set(gx + (d * NET_DEPTH) / 2, 2.44, z);
+      const upright = new Mesh(tubeUp, frame);
+      upright.position.set(gx + d * NET_DEPTH, 1.22, z);
+      const groundTube = new Mesh(tubeBack, frame);
+      groundTube.rotation.z = Math.PI / 2;
+      groundTube.position.set(gx + (d * NET_DEPTH) / 2, 0.035, z);
+      world.add(post, flank, roofTube, upright, groundTube);
     }
     const bar = new Mesh(barGeo, white);
     bar.rotation.x = Math.PI / 2;
     bar.position.set(gx, 2.44, 0);
     bar.castShadow = true;
-    const back = new Mesh(netGeos.back, mat);
-    back.rotation.y = Math.PI / 2;
-    back.position.set(gx + d * 2, 1.22, 0);
-    const top = new Mesh(netGeos.top, mat);
-    top.rotation.x = -Math.PI / 2;
-    top.position.set(gx + d, 2.44, 0);
-    world.add(bar, back, top);
-    return { back, mat, x: gx + d * 2, d };
+    // Les tubes du fond, en haut et au sol.
+    for (const y of [2.44, 0.035]) {
+      const across = new Mesh(tubeAcross, frame);
+      across.rotation.x = Math.PI / 2;
+      across.position.set(gx + d * NET_DEPTH, y, 0);
+      world.add(across);
+    }
+    // Le toit et le fond : une toile qui se creuse sous le ballon.
+    const net = createGoalNet(gx, d, mat);
+    keep(net);
+    world.add(bar, net.mesh);
+    return { net, mat };
   });
   const poleGeo = keep(new CylinderGeometry(0.05, 0.05, 1.6, 6));
   const flagGeo = keep(new PlaneGeometry(0.6, 0.4));
@@ -429,7 +497,13 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   // Pas de netteté forcée sur la foule : vue de biais et de loin, elle doit se fondre en une masse de couleurs.
   crowdMap.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   const crowdMat = keep(new MeshBasicMaterial({ map: crowdMap }));
-  const boardMat = keep(new MeshBasicMaterial({ map: texture(paintBoards(home), true) }));
+  // Les panneaux LED : redessinés pendant le match (messages, sponsors, but), un peu plus lumineux que le reste.
+  const ledBoards = createLedBoards(home, kits(first.colors));
+  const ledMap = texture(ledBoards.canvas, true);
+  const boardMat = keep(new MeshBasicMaterial({ map: ledMap }));
+  boardMat.color.multiplyScalar(1.25);
+  /** Le but que fêtent les panneaux : le même objet tant que la fête dure. */
+  let ledGoal: GoalShow | null = null;
   const wallMat = lambert('#10231a');
   const roofMat = lambert('#222c28');
   // Des sources bien plus lumineuses que le blanc : le halo du post-traitement ne s'allume que sur elles.
@@ -720,6 +794,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   const rigs: [Rig[], Rig[]] = [[], []];
   const ghosts: Rig[] = [];
   loadPlayerModel(PLAYER_MODEL)
+    .catch(() => loadPlayerModel(FALLBACK_MODEL))
     .then((model) => {
       if (gone) {
         model.dispose();
@@ -1043,8 +1118,10 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     // --- Le but : les filets tremblent, la tribune s'illumine, les confettis volent ---
     goals.forEach((goal, side) => {
       const shake = sim.net && sim.net.side !== side ? sim.net.life : 0;
-      goal.back.position.x = goal.x + goal.d * shake * (0.45 + 0.25 * Math.sin(time * 34));
-      goal.mat.opacity = 0.5 + 0.45 * shake;
+      // Le ballon vient d'entrer dans ce but : la toile se creuse là où il est arrivé, d'autant plus qu'il arrivait fort.
+      if (sim.net && sim.net !== lastNet && sim.net.side !== side) goal.net.hit(wz(sim.net.y), sim.z > 0.05 ? sim.z : 0.6 + Math.random() * 1.2, 0.8 + Math.random() * 0.2);
+      goal.net.update(step);
+      goal.mat.opacity = 0.5 + 0.3 * shake;
     });
     crowdMat.color.setScalar(0.82 + 0.18 * (sim.net ? sim.net.life : 0));
     if (sim.net && sim.net !== lastNet && sim.net.side === L.me && !calm && !rewind) {
@@ -1065,6 +1142,16 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     if (fx && sim.net && sim.net !== lastNet && !rewind) quake = sim.net.side === L.me ? 1 : 0.55;
     if (fx && sc && sc.outcome === 'post' && u >= RESULT_AT && rattled !== sc) quake = Math.max(quake, 0.3);
     if (sc && u >= RESULT_AT) rattled = sc;
+    // Les panneaux LED : après un but, « BUT ! », le buteur et le score, dès que le fil du match les connaît.
+    if (sim.net && sim.net !== lastNet && !rewind) ledGoal = { side: sim.net.side, scorer: '', score: null };
+    if (ledGoal) {
+      const goals = L.events.filter((e) => e.type === 'goal');
+      const mine = goals.filter((e) => e.side === ledGoal!.side);
+      const last = mine[mine.length - 1];
+      if (last?.playerId !== undefined) ledGoal.scorer = L.pm.get(last.playerId)?.last ?? '';
+      if (goals.length > 0) ledGoal.score = [goals.filter((e) => e.side === 0).length, goals.filter((e) => e.side === 1).length];
+    }
+    if (ledBoards.draw(time, ledGoal, calm)) ledMap.needsUpdate = true;
     lastNet = sim.net;
     if (bitsLife > 0) {
       bitsLife -= dt;

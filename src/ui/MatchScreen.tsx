@@ -776,6 +776,15 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
             ) : (
               onSpatial && <p className="muted small">Match joué par le noyau spatial (expérimental).</p>
             )}
+            {pitchView !== '2d' && (
+              <p className="muted small">
+                Joueurs 3D : « Footballer » par{' '}
+                <a href="https://vinish.dev/free-3d-models/" target="_blank" rel="noopener noreferrer">
+                  vinish.dev
+                </a>
+                , CC BY 4.0, recolorisé.
+              </p>
+            )}
             {m.minute === 0 && (
               <button type="button" className="btn btn-quiet" onClick={setup.onBack}>
                 {setup.backLabel}
