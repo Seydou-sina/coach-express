@@ -20,7 +20,7 @@ import { OrdersControls } from './orders';
 import { xgOf } from '../core/stats';
 import { ordersOf } from '../core/orders';
 import { drawWeather, hasCross, isShot, isStaged, RESULT_AT, sceneMs, SHOT_AT, WEATHER_LABEL, type Driver, type Rewind, type Scene } from './pitchSim';
-import { applyChoiceSpatial, attachSpatial, stepMinuteSpatial, type SpatialLive } from '../core/spatialMatch';
+import { applyChoiceSpatial, attachSpatial, minuteDone, stepMinuteSpatial, type SpatialLive } from '../core/spatialMatch';
 import { shotAtU, SPATIAL_SCENE_MS, spatialDriver } from './spatialLive';
 import { download } from './download';
 import { matchFileName, recordMatch, recordSpatialMatch, type LineupStep, type MatchFile } from './replay';
@@ -96,6 +96,9 @@ function Tunnel({ m, pm, clubs, me, info, onEnter }: { m: MatchState; pm: Player
     </div>
   );
 }
+
+/** Le temps de calcul d'une tranche de minute du noyau (millisecondes) : l'écran se redessine entre deux tranches. */
+const SLICE_MS = 12;
 
 /** Tout ce que l'écran de match doit savoir du match à jouer : un match du club, ou un match de la sélection. */
 interface MatchSetup {
@@ -281,8 +284,9 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
     });
   };
   /**
-   * Le noyau spatial, si le match se joue avec lui (expérimental) : il est mis en place au coup d'envoi, et le choix du
-   * moteur ne change plus ensuite.
+   * Le noyau spatial, si le match se joue avec lui (le moteur par défaut) : il est mis en place au coup d'envoi, et le
+   * choix du moteur ne change plus ensuite. Une minute se calcule par tranches de 12 ms au plus : l'écran reste fluide,
+   * même sur un appareil lent.
    */
   const spatial = useRef<{ live: SpatialLive; drive: Driver } | null>(null);
   const onSpatial = spatial.current !== null || (m.minute === 0 && engine === 'spatial');
@@ -292,10 +296,15 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
       const live = attachSpatial(m, pm);
       spatial.current = { live, drive: spatialDriver(live) };
     }
-    if (spatial.current) stepMinuteSpatial(m, pm, spatial.current.live);
+    if (spatial.current) stepMinuteSpatial(m, pm, spatial.current.live, SLICE_MS);
     else stepMinute(m, pm);
-    note();
+    // Les compositions se notent une fois par minute, quand elle est finie.
+    if (!spatial.current || minuteDone(spatial.current.live)) note();
   };
+  /** Une minute du noyau commencée et pas encore finie (le temps de calcul d'une tranche était écoulé). */
+  const midMinute = (): boolean => !!spatial.current && !minuteDone(spatial.current.live) && m.pendingPenalty === null;
+  /** « Aller au coup de sifflet final » en cours : la fin du match se calcule par tranches, sans figer l'écran. */
+  const [skipping, setSkipping] = useState(false);
 
   useEffect(() => sfx.setEnabled(sound), [sound]);
   useEffect(() => haptics.setEnabled(fx), [fx]);
@@ -303,7 +312,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   const next: MatchEvent | undefined = m.events[revealed];
   const caughtUp = !next && !scene;
   // La décision à prendre, s'il y en a une : elle attend que l'action en cours soit terminée.
-  const moment = caughtUp ? nextMoment(m, me, pm) : null;
+  const moment = caughtUp && !skipping ? nextMoment(m, me, pm) : null;
   const momentKey = moment ? `${moment.id}-${m.minute}` : '';
 
   useEffect(() => {
@@ -358,6 +367,20 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
 
   // La boucle du match : jouer la scène en cours, montrer l'événement suivant, ou avancer d'une minute.
   useEffect(() => {
+    if (skipping) {
+      // La fin du match, par tranches : environ 40 ms de calcul, puis l'écran se redessine.
+      const id = setTimeout(() => {
+        const t0 = performance.now();
+        while (!m.finished && performance.now() - t0 < 40) advance();
+        if (m.finished) {
+          setScene(null);
+          setRevealed(m.events.length);
+          setSkipping(false);
+        }
+        bump();
+      }, 0);
+      return () => clearTimeout(id);
+    }
     if (panel || moment) return;
 
     if (rewind) {
@@ -417,12 +440,14 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
     }
 
     if (!running || m.finished) return;
+    // Une minute commencée se termine aussitôt, tranche après tranche ; la suivante attend son tour.
+    const pending = midMinute();
     const id = setTimeout(() => {
       advance();
-      // Pauses : la mi-temps, et l'avant-prolongation en coupe.
-      if (m.minute === 45 || (m.aet && m.minute === FULL_TIME) || m.finished) setRunning(false);
+      // Pauses : la mi-temps, et l'avant-prolongation en coupe (une fois la minute finie).
+      if (!midMinute() && (m.minute === 45 || (m.aet && m.minute === FULL_TIME) || m.finished)) setRunning(false);
       bump();
-    }, 520 / speed);
+    }, pending ? 0 : 520 / speed);
     return () => clearTimeout(id);
   });
 
@@ -495,6 +520,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   };
 
   const toggleRun = (): void => {
+    if (skipping) return;
     sfx.unlock();
     setTunnel(false);
     if (!running && (m.minute === 0 || halftime || beforeExtra)) sfx.whistle();
@@ -504,11 +530,17 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
 
   const skipToEnd = (): void => {
     setTunnel(false);
-    while (!m.finished) advance();
-    setScene(null);
-    setRevealed(m.events.length);
     setRunning(false);
     setPanel(false);
+    setScene(null);
+    setRewind(null);
+    // Avec le noyau, la fin du match se calcule par tranches (voir la boucle du match) ; sinon, d'un coup.
+    if (spatial.current || (m.minute === 0 && engine === 'spatial')) {
+      setSkipping(true);
+      return;
+    }
+    while (!m.finished) advance();
+    setRevealed(m.events.length);
   };
 
   /** Le match rejouable : positions des joueurs et du ballon dix fois par seconde, événements et compositions. */
@@ -844,8 +876,8 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
             <button type="button" className="btn btn-quiet" aria-pressed={fx} title="Météo à l'écran, ralenti des buts en 3D, caméra qui tremble, vibrations du téléphone" onClick={toggleFx}>
               {fx ? 'Couper les effets 4D' : 'Activer les effets 4D'}
             </button>
-            <button type="button" className="btn btn-quiet" onClick={skipToEnd}>
-              Aller au coup de sifflet final
+            <button type="button" className="btn btn-quiet" onClick={skipToEnd} disabled={skipping || m.finished} aria-live="polite">
+              {skipping ? `Fin du match en cours de calcul… ${m.minute}'` : 'Aller au coup de sifflet final'}
             </button>
             {m.minute === 0 ? (
               <div className="seg-row" role="group" aria-label="Moteur du match">
@@ -853,11 +885,11 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
                   Temps forts
                 </button>
                 <button type="button" className={engine === 'spatial' ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={engine === 'spatial'} title="Expérimental : chaque joueur et le ballon sont simulés, et le terrain montre le vrai match. Le match se revoit en entier, tel qu'il s'est joué." onClick={() => setEngine('spatial')}>
-                  Noyau spatial (expérimental)
+                  Noyau spatial
                 </button>
               </div>
             ) : (
-              onSpatial && <p className="muted small">Match joué par le noyau spatial (expérimental).</p>
+              onSpatial && <p className="muted small">Match joué par le noyau spatial : chaque joueur est simulé.</p>
             )}
             {pitchView !== '2d' && (
               <p className="muted small">

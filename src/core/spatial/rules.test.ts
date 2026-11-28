@@ -176,7 +176,8 @@ describe('fatigue, blessures et changements', () => {
     }
     const tired = field.reduce((a, b) => (b.energy < a.energy ? b : a));
     expect(tired.top).toBeLessThan(tired.topBase);
-  });
+    // Trente minutes de jeu : moins de deux secondes d'habitude, bien plus sur une machine très chargée.
+  }, 60_000);
 
   it('un remplaçant prend la place du sortant dans la formation, et pas plus de cinq changements', () => {
     const w = blank();

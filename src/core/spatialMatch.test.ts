@@ -7,13 +7,55 @@ import { resultOf, setTactic, substitute } from './match';
 import { freeKick, nextMoment } from './moments';
 import { setRestart } from './spatial/kicks';
 import { injure } from './spatial/rules';
-import { applyChoiceSpatial, attachSpatial, framesAround, RATE, simulateSpatial, stepMinuteSpatial, STRIDE } from './spatialMatch';
+import { applyChoiceSpatial, attachSpatial, framesAround, minuteDone, RATE, simulateSpatial, stepMinuteSpatial, STRIDE } from './spatialMatch';
+import { hashSpatial } from './spatial/world';
 import { isShotEvent } from './stats';
 import { createWorld } from './world';
 
 const LONG = 120_000;
 
 describe('le match du joueur sur le noyau spatial', () => {
+  it('se calcule par tranches sans changer : le même match, au pas près, que calculé d’un coup', () => {
+    const play = (budget: number): { m: ReturnType<typeof createUserMatch>; hash: string; calls: number; events: string } => {
+      const g = createWorld(77);
+      initCareer(g, 35);
+      const um = createUserMatch(g)!;
+      const live = attachSpatial(um.match, um.pm);
+      let calls = 0;
+      // Comme l'écran : on rappelle tant que le match n'est pas fini ; une minute commencée reprend où elle s'était arrêtée.
+      while (!um.match.finished && calls < 200_000) {
+        stepMinuteSpatial(um.match, um.pm, live, budget);
+        calls++;
+      }
+      return { m: um, hash: hashSpatial(live.w), calls, events: JSON.stringify(um.match.events.map((e) => [e.minute, e.type, e.side, e.playerId, e.text])) };
+    };
+    const whole = play(Infinity);
+    const sliced = play(0.001);
+    // Découpé en tranches minuscules, il a fallu bien plus d'appels…
+    expect(sliced.calls).toBeGreaterThan(whole.calls * 5);
+    // … pour exactement le même match : même terrain, mêmes événements, même score.
+    expect(sliced.hash).toBe(whole.hash);
+    expect(sliced.events).toBe(whole.events);
+    expect([sliced.m!.match.teams[0].goals, sliced.m!.match.teams[1].goals]).toEqual([whole.m!.match.teams[0].goals, whole.m!.match.teams[1].goals]);
+  }, LONG);
+
+  it('dit si la minute en cours est finie, ou si elle s’est arrêtée en route', () => {
+    const g = createWorld(78);
+    initCareer(g, 35);
+    const { match: m, pm } = createUserMatch(g)!;
+    const live = attachSpatial(m, pm);
+    expect(minuteDone(live)).toBe(true);
+    stepMinuteSpatial(m, pm, live, 0.001);
+    expect(m.minute).toBe(1);
+    expect(minuteDone(live)).toBe(false);
+    // La reprise ne recommence pas la minute : elle la finit.
+    while (!minuteDone(live)) stepMinuteSpatial(m, pm, live, 0.001);
+    expect(m.minute).toBe(1);
+    stepMinuteSpatial(m, pm, live);
+    expect(m.minute).toBe(2);
+    expect(minuteDone(live)).toBe(true);
+  }, LONG);
+
   it('se joue jusqu’au bout, et le résultat reprend fidèlement ce qui s’est passé sur le terrain', () => {
     const g = createWorld(2024);
     initCareer(g, 35);

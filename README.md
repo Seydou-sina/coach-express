@@ -299,11 +299,18 @@ référence. Ce qui reste :
   d'un mètre) : la ligne qui recule quand le porteur a du temps ramène toutes les défenses à la même hauteur. Monter
   davantage rouvre les matchs.
 
-### Le match du joueur sur le noyau (expérimental)
+### Le match du joueur sur le noyau (le moteur par défaut)
 
-Avant le coup d'envoi, l'écran de match propose deux moteurs : « Temps forts » (le moteur du jeu) et « Noyau spatial
-(expérimental) ». Le choix est gardé d'une partie à l'autre. Avec le noyau, le match du joueur est vraiment joué, joueur par
-joueur, et le terrain montre ce qui s'est passé ; les autres matchs de la journée restent sur le moteur par temps forts.
+Avant le coup d'envoi, l'écran de match propose deux moteurs : « Noyau spatial » (par défaut) et « Temps forts » (le
+moteur d'origine). Le choix est gardé d'une partie à l'autre ; un moteur enregistré sans avoir été choisi (l'ancien
+réglage par défaut) passe au noyau. Avec le noyau, le match du joueur est vraiment joué, joueur par joueur, et le
+terrain montre ce qui s'est passé ; les autres matchs de la journée restent sur le moteur par temps forts.
+
+- **Sans figer l'écran.** Une minute de match coûte environ 25 ms de calcul sur un ordinateur (un match entier, 2 à
+  3 secondes), quatre à six fois plus sur un téléphone d'entrée de gamme. Elle se calcule donc par tranches de 12 ms au
+  plus, l'écran se redessinant entre deux : la minute s'arrête en route et reprend exactement où elle en était (le match
+  joué est le même, au pas près : un test le vérifie). « Aller au coup de sifflet final » calcule la fin du match de la
+  même façon, en affichant la minute en cours, au lieu de figer l'écran plusieurs secondes.
 
 - **Le pont** (`src/core/spatialMatch.ts`) garde l'état habituel du match : score, fil, changements, notes et résultat
   final s'en servent comme avant, et le reste du jeu (classement, statistiques, suspensions, blessures, primes) ne voit

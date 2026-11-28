@@ -1,4 +1,4 @@
-// Le match du joueur joué par le noyau spatial (expérimental).
+// Le match du joueur joué par le noyau spatial (le moteur par défaut).
 //
 // L'écran de match garde son état habituel (`MatchState`) : le score, le fil du match, les changements, les notes et le
 // résultat final s'en servent comme avec le moteur par temps forts. Mais chaque minute, c'est le noyau qui joue les
@@ -53,6 +53,8 @@ export interface SpatialLive {
   count: number;
   /** Les frappes de balle (passe, centre, tir, tête) : les vues font faire le geste au joueur. */
   kicks: { t: number; s: 0 | 1; id: number; long: boolean; head?: boolean; move?: KickMove }[];
+  /** La minute en cours s'est arrêtée en route, faute de temps de calcul : elle reprend sans rien resynchroniser. */
+  sliced: boolean;
   /** La remise en jeu en cours : qui la joue, et laquelle ; sa première frappe a son propre geste. */
   taking: { s: 0 | 1; id: number; kind: string } | null;
   /**
@@ -106,7 +108,7 @@ export function attachSpatial(m: MatchState, pm: PlayerMap): SpatialLive {
   w.end = Infinity;
   const frames = new Float32Array(STRIDE * RATE * 60 * (EXTRA_END + 5));
   return {
-    w, frames, count: 0, kicks: [], gestures: [], taking: null, seen: 0,
+    w, frames, count: 0, kicks: [], gestures: [], taking: null, sliced: false, seen: 0,
     tactic: [JSON.stringify(m.teams[0].tactic), JSON.stringify(m.teams[1].tactic)],
     shot: null, lastPass: [null, null], lastSet: [null, null], lastCross: [-99, -99], lastThrough: [-99, -99], poss: [0, 0],
     until: null, askedPen: null, lineups: [],
@@ -423,8 +425,22 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
 }
 
 /** Fait jouer au noyau une minute du match, et renvoie ce qui s'est passé. Remplace `stepMinute` du moteur par temps forts. */
-export function stepMinuteSpatial(m: MatchState, pm: PlayerMap, live: SpatialLive): MatchEvent[] {
+/**
+ * La minute en cours est-elle finie ? Elle peut s'être arrêtée en route : le temps de calcul accordé était écoulé, ou un
+ * penalty attend son tireur. L'appel suivant à `stepMinuteSpatial` la reprend exactement là où elle s'était arrêtée.
+ */
+export const minuteDone = (live: SpatialLive): boolean => live.until === null;
+
+/**
+ * `budget` : le temps de calcul accordé (millisecondes). Une fois écoulé, la minute s'arrête en route et l'écran garde
+ * la main : sur un appareil lent, le jeu reste fluide. Le match joué est exactement le même, découpé ou non.
+ */
+export function stepMinuteSpatial(m: MatchState, pm: PlayerMap, live: SpatialLive, budget = Infinity): MatchEvent[] {
   if (m.finished) return [];
+  const startedAt = budget < Infinity ? performance.now() : 0;
+  // Une minute qui reprend après une tranche : rien n'a changé entre-temps, elle continue telle quelle.
+  const resumed = live.sliced;
+  live.sliced = false;
   const before = m.events.length;
   const w = live.w;
   if (live.until === null) {
@@ -451,13 +467,16 @@ export function stepMinuteSpatial(m: MatchState, pm: PlayerMap, live: SpatialLiv
     }
     live.until = start * 60;
     live.poss = [w.stats.possession[0], w.stats.possession[1]];
-  } else if (m.pendingPenalty !== null) {
+  } else if (!resumed && m.pendingPenalty !== null) {
     // Le penalty n'attendait plus que son tireur, et personne ne l'a choisi (match passé en accéléré) : celui du noyau le tire.
     m.pendingPenalty = null;
   }
-  // Le noyau apprend ce que l'entraîneur et l'ordinateur ont décidé.
-  syncIn(m, live);
-  noteLineups(live);
+  // Le noyau apprend ce que l'entraîneur et l'ordinateur ont décidé (au début d'une minute, ou après le choix d'un
+  // tireur de penalty). Pas au milieu d'une minute découpée en tranches : l'énergie y remonterait à sa valeur arrondie.
+  if (!resumed) {
+    syncIn(m, live);
+    noteLineups(live);
+  }
   const min = m.minute;
 
   while (timeOf(w) < live.until - 1e-9) {
@@ -474,6 +493,11 @@ export function stepMinuteSpatial(m: MatchState, pm: PlayerMap, live: SpatialLiv
     if (r && r.kind === 'penalty' && r !== live.askedPen && !m.teams[r.s].ai) {
       live.askedPen = r;
       m.pendingPenalty = r.s;
+      return m.events.slice(before);
+    }
+    // Le temps accordé est écoulé (vérifié tous les 25 pas, soit une demi-seconde de jeu) : la suite au prochain appel.
+    if (budget < Infinity && w.tick % 25 === 0 && performance.now() - startedAt > budget) {
+      live.sliced = true;
       return m.events.slice(before);
     }
   }

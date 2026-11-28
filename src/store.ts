@@ -31,7 +31,7 @@ import type { MatchFile } from './ui/replay';
 
 /** La vue du terrain pendant le match : du dessus, ou en 3D (caméra de télévision, ou vue large sur tout le terrain). */
 export type PitchView = '2d' | '3d' | '3d-wide';
-/** Le moteur du match du joueur : par temps forts (le moteur du jeu), ou le noyau spatial, qui joue chaque joueur (expérimental). */
+/** Le moteur du match du joueur : le noyau spatial, qui joue chaque joueur (par défaut), ou le moteur par temps forts. */
 export type EngineChoice = 'classic' | 'spatial';
 
 export type Screen = 'club' | 'squad' | 'market' | 'manage' | 'table' | 'fixtures' | 'trophy' | 'match' | 'season' | 'nations';
@@ -50,6 +50,8 @@ interface Store {
   toggleFx: () => void;
   /** Le moteur du match du joueur. Gardé d'une partie à l'autre. */
   engine: EngineChoice;
+  /** Le joueur a choisi lui-même son moteur (sinon, c'est le moteur par défaut). */
+  engineChosen: boolean;
   setEngine: (e: EngineChoice) => void;
   /** Un match ouvert depuis un fichier, le temps de le revoir. Il n'est pas gardé dans la sauvegarde. */
   replay: MatchFile | null;
@@ -214,8 +216,9 @@ export const useStore = create<Store>()(
         setPitchView: (pitchView) => set({ pitchView }),
         fx: true,
         toggleFx: () => set({ fx: !get().fx }),
-        engine: 'classic',
-        setEngine: (engine) => set({ engine }),
+        engine: 'spatial',
+        engineChosen: false,
+        setEngine: (engine) => set({ engine, engineChosen: true }),
         replay: null,
         openReplay: (replay) => set({ replay }),
         seenTips: [],
@@ -454,6 +457,17 @@ export const useStore = create<Store>()(
         },
       };
     },
-    { name: 'coach-express-sauvegarde', version: SAVE_VERSION, migrate, partialize: (s) => ({ game: s.game, sound: s.sound, pitchView: s.pitchView, fx: s.fx, engine: s.engine, seenTips: s.seenTips, tipsOff: s.tipsOff, careerId: s.careerId }) },
+    {
+      name: 'coach-express-sauvegarde', version: SAVE_VERSION, migrate,
+      partialize: (s) => ({ game: s.game, sound: s.sound, pitchView: s.pitchView, fx: s.fx, engine: s.engine, engineChosen: s.engineChosen, seenTips: s.seenTips, tipsOff: s.tipsOff, careerId: s.careerId }),
+      // Le noyau spatial est devenu le moteur par défaut : un moteur enregistré sans avoir été choisi (l'ancien réglage
+      // par défaut, le moteur par temps forts) cède la place au noyau. Un choix fait par le joueur est respecté.
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<Store>;
+        const merged = { ...current, ...p };
+        if (!p.engineChosen) merged.engine = 'spatial';
+        return merged;
+      },
+    },
   ),
 );
