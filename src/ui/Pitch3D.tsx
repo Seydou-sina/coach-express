@@ -38,9 +38,23 @@ const wz = (y: number): number => y - MID;
 const SCALE_TV = 1.5;
 const SCALE_WIDE = 2;
 const SCALE_CLOSE = 1.15;
+/** En plein écran, la caméra est assez près pour montrer les joueurs presque à leur taille. */
+const SCALE_CINEMA = 1.2;
 const BALL_R = 0.25;
 const SKIN = ['#f1c9a5', '#e0ac69', '#c68642', '#8d5524', '#5c3a21'];
 const HAIR = ['#17120e', '#3a2414', '#6b4423', '#b8862f', '#8d8d8d'];
+/** Les chaussures : la moitié sont noires, les autres blanches ou de couleur vive. */
+const BOOTS = ['#14181c', '#14181c', '#14181c', '#f4f6f5', '#e11d48', '#22d3ee', '#facc15', '#f97316'];
+/**
+ * Le motif du maillot d'un club, tiré de ses deux couleurs : le même club porte toujours le même. Un maillot sur trois
+ * est uni ; les autres ont des rayures, des cerceaux, deux moitiés, une écharpe, des manches de l'autre couleur ou de
+ * fines rayures.
+ */
+function patternOf(kit: [string, string]): number {
+  let h = 7;
+  for (const ch of kit[0] + kit[1]) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return [0, 0, 0, 1, 1, 2, 3, 4, 5, 6][h % 10];
+}
 /** Combien de fois plus lumineux que le blanc sont les projecteurs : seul ce qui dépasse le seuil du halo s'entoure de lumière. */
 const LAMP_GLOW = 22;
 const BLOOM_FROM = 7;
@@ -731,13 +745,17 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   };
 
   /** Habille un joueur : couleurs de son équipe, gants du gardien, peau et cheveux qui lui sont propres, numéro (0 = aucun). */
-  const dress = (rig: Rig, s: 0 | 1, keeper: boolean, id: number, number: number): void => {
+  const dress = (rig: Rig, s: 0 | 1, keeper: boolean, id: number, number: number, name = ''): void => {
     const tone = Math.abs(id) % SKIN.length;
+    // Chacun ses chaussures : noires le plus souvent, parfois blanches ou de couleur vive.
+    const boot = Math.abs(id * 13 + 5) % BOOTS.length;
+    // Le motif du maillot est celui du club : il se déduit de ses deux couleurs.
+    const pattern = patternOf(kitHex[s]);
     // Un joueur sur six a le crâne rasé.
     const cut = Math.abs(id * 7 + 3) % (HAIR.length + 1);
     const color = keeper ? keeperInk[s] : ink[s];
     if (rig.model) {
-      rig.model.wear(`${s}${keeper ? 'g' : 'j'}${tone}${cut}`, () => ({
+      rig.model.wear(`${s}${keeper ? 'g' : 'j'}${tone}${cut}b${boot}p${pattern}`, () => ({
         shirt: keeper ? keeperHex[s] : kitHex[s][0],
         trim: keeper ? '#1f2937' : kitHex[s][1],
         shorts: keeper ? '#1f2937' : kitHex[s][1],
@@ -745,8 +763,10 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         skin: SKIN[tone],
         hair: cut < HAIR.length ? HAIR[cut] : SKIN[tone],
         gloves: keeper ? '#f4f6f5' : null,
+        pattern,
+        boots: BOOTS[boot],
       }));
-      rig.model.number(number, color);
+      rig.model.number(number, color, name);
       return;
     }
     const limbs = rig.limbs;
@@ -924,6 +944,10 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   label.renderOrder = 5;
   world.add(label);
   let labelText = '';
+  /** Le joueur dont on affiche le nom en plein écran, ce nom, et le temps qu'il reste affiché. */
+  let tagRig: Rig | undefined;
+  let tagName = '';
+  let tagLife = 0;
   const writeLabel = (text: string): void => {
     labelText = text;
     labelG.clearRect(0, 0, 512, 96);
@@ -1052,6 +1076,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   // --- La caméra ---
   const eye = new Vector3();
   const aim = new Vector3();
+  let wasClose = false;
   const wantEye = new Vector3();
   const wantAim = new Vector3();
   let fov = 30;
@@ -1078,7 +1103,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     const sc = sim.script;
     // Le ralenti d'un but se regarde de près, derrière le but : les joueurs y retrouvent presque leur vraie taille.
     const rewind = !!L.rewind && sim.rewinding && !!sc;
-    const scale = rewind ? SCALE_CLOSE : wide ? SCALE_WIDE : SCALE_TV;
+    const close = !!L.cinema && !wide;
+    const scale = rewind ? SCALE_CLOSE : wide ? SCALE_WIDE : close ? SCALE_CINEMA : SCALE_TV;
     dressTeams(L.colors);
 
     // --- Le ballon : à la hauteur du terrain s'ajoute celle du tir (et de la tête qui le précède) ---
@@ -1088,7 +1114,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     }
     const header = !!sc && isHeader(sc);
     const extra = sc && !sim.replay ? shotLift(sc, u, 1.72 * scale) : 0;
-    const size = wide ? 1.5 : 1;
+    const size = wide ? 1.5 : close ? 0.85 : 1;
     ball.scale.setScalar(size);
     ball.position.set(wx(sim.ball.x), BALL_R * size + sim.z + extra, wz(sim.ball.y));
     spin.set(ball.position.z - lastBall.z, 0, lastBall.x - ball.position.x);
@@ -1146,7 +1172,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         const hero = !!sc && !sim.replay && sc.side === s && i === sc.shooter;
         const mine = touch && touch.side === s && touch.idx === i ? touch : null;
         const swing = mine && !mine.head ? kickCurve(mine.p ?? 0.375 + 0.625 * (1 - mine.life)) * (mine.long ? 1 : 0.65) : 0;
-        dress(rig, s, i === 0, id, i + 1);
+        dress(rig, s, i === 0, id, i + 1, L.pm.get(id)?.last ?? '');
         place(rig, wx(p.x), wz(p.y), step, time, ball.position, {
           scale: scale * Math.min(1, left * 2.5),
           down: sim.hurt.some((h) => h.id === id),
@@ -1181,6 +1207,37 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     const star = sc ? rigs[sc.side][sc.shooter] : undefined;
     ring.visible = !!star && star.root.visible;
     label.visible = ring.visible && !!sc && !!sc.label;
+    // En plein écran, hors des occasions : le nom du joueur qui a le ballon dans les pieds, comme à la télévision.
+    if (close && !sc && !rewind && sim.z < 1.2) {
+      let best: Rig | undefined;
+      let bestId = -1;
+      let bd = 1.7;
+      for (const s of [0, 1] as const) {
+        rigs[s].forEach((rig, i) => {
+          if (!rig.root.visible) return;
+          const d = Math.hypot(rig.root.position.x - ball.position.x, rig.root.position.z - ball.position.z);
+          if (d < bd) {
+            bd = d;
+            best = rig;
+            bestId = L.m.teams[s].on[i] ?? -1;
+          }
+        });
+      }
+      const name = best ? (L.pm.get(bestId)?.last ?? '') : '';
+      // Le nom ne change pas à chaque contact : il reste un instant, le temps de le lire.
+      if (best && name) {
+        tagRig = best;
+        tagName = name;
+        tagLife = 0.6;
+      } else tagLife -= dt;
+      if (tagRig && tagLife > 0 && tagRig.root.visible) {
+        if (tagName !== labelText) writeLabel(tagName);
+        const tall = 4.4 * scale;
+        label.visible = true;
+        label.scale.set(tall, tall * (96 / 512), 1);
+        label.position.set(tagRig.root.position.x, tagRig.root.position.y + 2.05 * scale + 0.5, tagRig.root.position.z);
+      }
+    }
     if (sc && star && ring.visible) {
       ring.position.set(star.root.position.x, 0.04, star.root.position.z);
       ring.scale.setScalar(scale * (1 + Math.sin(u * 40) * 0.06));
@@ -1288,6 +1345,13 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       wantEye.set(0, 88, 66);
       wantAim.set(0, 0, 3);
       wantFov = (2 * Math.atan(Math.max(0.64 / cam.aspect, 0.31)) * 180) / Math.PI;
+    } else if (close) {
+      // Le plein écran : une caméra de télévision basse et proche, au bord du terrain, qui accompagne le ballon et
+      // serre encore le plan sur les occasions.
+      const focus = party && star ? star.root.position : ball.position;
+      wantEye.set(clamp(focus.x * 0.74, -38, 38), sc ? 11 : 13.5, MID + (sc ? 17 : 21));
+      wantAim.set(clamp(focus.x * 0.97, -49, 49), 1.2, clamp(focus.z * 0.7, -22, 18));
+      wantFov = sc ? 21 : 25;
     } else {
       // La caméra de télévision : dans la tribune, elle suit le ballon et serre le plan sur les occasions.
       const focus = party && star ? star.root.position : ball.position;
@@ -1298,6 +1362,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     // On coupe d'un plan à l'autre, sans glisser : au début du ralenti, puis au retour au direct.
     if (rewind !== wasRewind) snap = true;
     wasRewind = rewind;
+    if (close !== wasClose) snap = true;
+    wasClose = close;
     if (snap || calm || wide !== wasWide) {
       eye.copy(wantEye);
       aim.copy(wantAim);

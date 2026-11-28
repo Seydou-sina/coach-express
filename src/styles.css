@@ -260,6 +260,24 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   font-family: var(--display); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
 }
 .pitch-note { margin: 0; padding: 6px 10px; background: #06140d; color: var(--muted); font-size: 0.85rem; text-align: center; }
+/* Le plein écran : le terrain couvre la fenêtre, le score et les commandes sont incrustés par-dessus. */
+.stage.stage-cinema,
+.screen-match .stage.stage-cinema { position: fixed; inset: 0; z-index: 80; width: 100%; max-width: none; margin: 0; border: 0; border-radius: 0; background: #000; animation: none; }
+.stage-cinema .pitch3d,
+.stage-cinema .pitch3d canvas { width: 100%; height: 100dvh; aspect-ratio: auto; }
+/* Derrière le plein écran, la page ne défile pas. */
+body:has(.stage-cinema) { overflow: hidden; }
+.tv-score { position: absolute; left: 18px; top: 16px; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 8px; background: rgba(7, 18, 12, 0.82); color: #fff; font-size: 1.05rem; letter-spacing: 0.02em; backdrop-filter: blur(6px); }
+.tv-kit { width: 12px; height: 22px; border-radius: 3px; border: 2px solid; }
+.tv-num { padding: 2px 10px; border-radius: 6px; background: #fff; color: #07120c; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tv-clock { margin-left: 6px; padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, 0.3); font-variant-numeric: tabular-nums; opacity: 0.9; }
+.tv-actions { position: absolute; right: 16px; top: 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.tv-actions .btn, .tv-actions .seg-row { background: rgba(7, 18, 12, 0.78); backdrop-filter: blur(6px); }
+.tv-line { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); max-width: min(92%, 760px); margin: 0; padding: 8px 16px; border-radius: 8px; background: rgba(7, 18, 12, 0.78); color: #fff; text-align: center; backdrop-filter: blur(6px); }
+@media (max-width: 720px) {
+  .tv-score { left: 10px; top: 10px; font-size: 0.92rem; padding: 6px 10px; }
+  .tv-actions { right: 10px; top: auto; bottom: 64px; }
+}
 .stage-good { border-color: var(--good); animation: shake 420ms ease-out; }
 .stage-bad { border-color: var(--bad); }
 .goal-banner {

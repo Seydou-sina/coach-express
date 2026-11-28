@@ -320,6 +320,30 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
     };
   }, [scene]);
 
+  /**
+   * Le plein écran : le terrain 3D occupe toute la fenêtre, filmé de près, avec le score incrusté comme à la télévision.
+   * On en sort pour une décision, pour la tactique, et à la fin du match.
+   */
+  const [cinema, setCinema] = useState(false);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const openCinema = (): void => {
+    setCinema(true);
+    // Le vrai plein écran du navigateur, quand il le permet ; sinon le terrain couvre simplement la page.
+    stageRef.current?.requestFullscreen?.().catch(() => undefined);
+  };
+  const closeCinema = (): void => {
+    setCinema(false);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+  };
+  useEffect(() => {
+    // Sorti du plein écran par la touche Échap : on revient à l'écran de match.
+    const sync = (): void => {
+      if (!document.fullscreenElement) setCinema(false);
+    };
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+
   /** Le ralenti du but qui vient d'être marqué (effets 4D) : l'action est rejouée lentement, de derrière le but. */
   const [rewind, setRewind] = useState<Rewind | null>(null);
   const endRewind = (): void => {
@@ -409,6 +433,11 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   const beforeExtra = m.aet && m.minute === FULL_TIME && !running && caughtUp;
   const poss = m.minute > 0 ? Math.round((100 * m.poss) / m.minute) : 50;
   const goalFlash = scene && scene.ev.type === 'goal' && next !== scene.ev && !rewind ? scene.ev : null;
+  // Une décision à prendre, la tactique ou la fin du match se lisent sur l'écran de match : on quitte le plein écran.
+  const cinemaOn = cinema && pitchView !== '2d' && !moment && !panel && !over && !tunnel;
+  useEffect(() => {
+    if (cinema && !cinemaOn) closeCinema();
+  });
 
   // La rumeur du stade : elle enfle sur une occasion, retombe pendant les pauses et se tait au coup de sifflet final.
   const playing = running && !panel && !moment;
@@ -589,9 +618,10 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
             onEnter={enter}
           />
         )}
-        <div className={`stage${goalFlash ? (goalFlash.side === me ? ' stage-good' : ' stage-bad') : ''}`} hidden={tacticOpen || tunnel}>
+        <div ref={stageRef} className={`stage${goalFlash ? (goalFlash.side === me ? ' stage-good' : ' stage-bad') : ''}${cinemaOn ? ' stage-cinema' : ''}`} hidden={tacticOpen || tunnel}>
           <Pitch
             view={pitchView}
+            cinema={cinemaOn}
             drive={spatial.current?.drive}
             m={m}
             pm={pm}
@@ -619,6 +649,42 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
             <p key={scene!.id} className={`goal-banner ${goalFlash.side === me ? 'goal-good' : 'goal-bad'}`}>
               {goalFlash.side === me ? 'BUT !' : 'But encaissé'}
             </p>
+          )}
+          {cinemaOn && (
+            <>
+              {/* Le bandeau de score, en haut à gauche comme à la télévision. */}
+              <div className="tv-score" aria-label={`${clubs[0].name} ${score[0]}, ${clubs[1].name} ${score[1]}, ${status}`}>
+                <span className="tv-kit" style={{ background: clubs[0].colors[0], borderColor: clubs[0].colors[1] }} aria-hidden="true" />
+                <strong>{clubs[0].short}</strong>
+                <span className="tv-num">
+                  {score[0]} – {score[1]}
+                </span>
+                <strong>{clubs[1].short}</strong>
+                <span className="tv-kit" style={{ background: clubs[1].colors[0], borderColor: clubs[1].colors[1] }} aria-hidden="true" />
+                <span className="tv-clock">{status}</span>
+              </div>
+              <div className="tv-actions">
+                <button type="button" className="btn" onClick={toggleRun}>
+                  {mainLabel}
+                </button>
+                <div className="seg-row" role="group" aria-label="Vitesse du match">
+                  {[1, 2, 4].map((s) => (
+                    <button key={s} type="button" className={s === speed ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={s === speed} onClick={() => setSpeed(s)}>
+                      ×{s}
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className="btn btn-quiet" onClick={closeCinema}>
+                  Quitter le plein écran
+                </button>
+              </div>
+              {shown[0] && (
+                <p className="tv-line" aria-live="polite">
+                  {shown[0].minute}' — <EventIcon type={shown[0].type} />
+                  {shown[0].text}
+                </p>
+              )}
+            </>
           )}
         </div>
         {!tacticOpen && !tunnel && (
@@ -755,6 +821,11 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
                 </button>
               ))}
             </div>
+            {pitchView !== '2d' && (
+              <button type="button" className="btn" title="Le terrain en 3D sur tout l'écran, filmé de près, avec le score incrusté" onClick={openCinema}>
+                Plein écran
+              </button>
+            )}
             <button type="button" className="btn btn-quiet" aria-pressed={sound} onClick={() => { sfx.unlock(); toggleSound(); }}>
               {sound ? 'Couper le son' : 'Activer le son'}
             </button>

@@ -97,6 +97,11 @@ export interface PitchProps {
   drive?: Driver;
   /** Le ralenti du but qui vient d'être marqué : tant qu'il est là, le terrain rejoue l'action enregistrée. */
   rewind?: Rewind | null;
+  /**
+   * Le match est regardé en plein écran : la vue 3D filme de près, comme à la télévision, avec des joueurs à taille
+   * presque réelle et le nom du porteur du ballon.
+   */
+  cinema?: boolean;
   /** Le temps qu'il fait. */
   weather: Weather;
   /** Les effets « 4D » sont activés : météo à l'écran, caméra qui tremble. */

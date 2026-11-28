@@ -396,6 +396,17 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) : utilisation commerciale permise, à condition de citer
   l'auteur ; il est ici recolorisé. Le crédit figure sur l'écran d'accueil et dans le fichier lui-même. Un gardien n'a
   pas de gants avec ce modèle : seul son maillot change.
+- Le plein écran du match (bouton « Plein écran », en vue 3D) : le terrain couvre toute la fenêtre (et tout l'écran quand
+  le navigateur le permet), filmé par une caméra de télévision basse et proche qui accompagne le ballon et serre le plan
+  sur les occasions ; les joueurs y sont presque à leur taille réelle (×1,2 au lieu de ×1,5). Par-dessus, un bandeau de
+  score comme à la télévision (clubs, score, minute), le nom du joueur qui a le ballon, le dernier temps fort, et les
+  commandes utiles (pause, vitesse, quitter). On en sort tout seul pour une décision, la tactique ou la fin du match.
+- Les tenues en 3D : chaque club a son motif de maillot, tiré de ses deux couleurs (uni une fois sur trois, sinon rayures,
+  cerceaux, mi-parti, écharpe, manches de l'autre couleur ou fines rayures) ; les chaussettes ont un revers ; le gardien
+  porte des manches longues et des gants ; chacun a ses chaussures (noires, blanches ou de couleur vive). Le modèle n'a
+  qu'une matière par partie de tenue : le rendu la découpe en zones de couleur selon la place de chaque point sur le
+  corps au repos, sans toucher à ses textures. Dans le dos, le nom du joueur au-dessus de son numéro ; un petit numéro
+  sur la poitrine.
 - Les mouvements des joueurs en 3D : la foulée avance avec la distance parcourue, et non avec le temps (les cycles de
   marche et de course du modèle, mesurés sur son fichier, couvrent 1,52 m et 3,4 m), si bien que les pieds ne patinent
   plus ; la marche et la course restent calées sur le même pied quand elles se mélangent. Un joueur qui s'éloigne du

@@ -18,22 +18,29 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 /** Les couleurs d'un joueur. `gloves` : la couleur des gants, pour un gardien (manches longues). */
 export interface Look {
   shirt: string;
-  /** Le liseré des manches et le haut des chaussettes. */
+  /** La seconde couleur du maillot (rayures, cerceaux, écharpe, manches) et le revers des chaussettes. */
   trim: string;
   shorts: string;
   socks: string;
   skin: string;
   hair: string;
   gloves: string | null;
+  /** Le motif du maillot (voir `PATTERNS`) ; uni si rien n'est dit. */
+  pattern?: number;
+  /** La couleur des chaussures ; noires si rien n'est dit. */
+  boots?: string;
 }
+
+/** Les motifs de maillot : uni, rayures verticales, cerceaux, mi-parti, écharpe, manches de l'autre couleur, fines rayures. */
+export const PATTERNS = 7;
 
 export interface Body {
   /** À poser dans la scène : le joueur regarde vers les z croissants, les pieds à l'origine. */
   group: Object3D;
   /** Habille le joueur. `key` nomme la tenue ; `look` n'est appelé que la première fois qu'on la voit. */
   wear: (key: string, look: () => Look) => void;
-  /** Le numéro dans le dos (0 = aucun). */
-  number: (n: number, ink: string) => void;
+  /** Le numéro dans le dos et sur la poitrine (0 = aucun), et le nom au-dessus du numéro du dos s'il est donné. */
+  number: (n: number, ink: string, name?: string) => void;
   /**
    * Fait avancer le mouvement de `step` secondes pour un joueur qui va à `speed` mètres par seconde (à sa taille réelle).
    * La foulée suit la distance parcourue : les pieds ne patinent pas. `back` : il recule sans se retourner.
@@ -135,16 +142,50 @@ const FOOTBALLER: Kind = {
   pace: { walk: 1.39, run: 4.8, runShift: 0.03 },
 };
 
-/** Les matières de la tenue du footballeur, et ce qui les teinte. Les autres (chaussures, crampons, semelles) ne changent pas. */
-const KIT_PARTS: Record<string, (look: Look, skinRatio: Color) => Color> = {
-  Kit_Red: (l) => new Color(l.shirt),
-  Kit_White: (l) => new Color(l.shorts),
-  Sock_Red: (l) => new Color(l.socks),
-  Skin_5: (l) => new Color(l.skin),
-  // Le visage est dessiné sur une peau foncée : on le teinte dans la même proportion que le reste de la peau.
-  Face_A: (_l, ratio) => ratio.clone(),
-  Hair_Black: (l) => new Color(l.hair),
-};
+/**
+ * Le découpage d'une matière en zones de couleur, selon la place de chaque point sur le corps au repos (debout, bras
+ * écartés vers le bas) : c'est ainsi qu'un maillot d'une seule matière porte des rayures, des cerceaux ou une écharpe,
+ * que les chaussettes ont un revers, et que la peau des bras d'un gardien devient manches longues et gants.
+ * `zoneKind` : 0 uni ; 1 rayures ; 2 cerceaux ; 3 mi-parti ; 4 écharpe ; 5 manches ; 6 fines rayures ; 10 gardien
+ * (zoneC : les manches, zoneB : les gants) ; 11 revers au-dessus de la hauteur `zoneY`.
+ */
+const ZONES = [
+  'float zx = vRest.x;',
+  'float zy = vRest.y;',
+  'float zf = 0.0;',
+  'vec3 zcol = zoneA;',
+  'if ( zoneKind > 0.5 && zoneKind < 1.5 ) zf = step( 0.5, fract( zx / 0.17 + 0.25 ) );',
+  'else if ( zoneKind > 1.5 && zoneKind < 2.5 ) zf = step( 0.5, fract( zy / 0.2 ) );',
+  'else if ( zoneKind > 2.5 && zoneKind < 3.5 ) zf = step( 0.0, zx );',
+  'else if ( zoneKind > 3.5 && zoneKind < 4.5 ) zf = 1.0 - step( 0.075, abs( zx * 0.85 + ( zy - 1.27 ) ) );',
+  'else if ( zoneKind > 4.5 && zoneKind < 5.5 ) zf = step( 0.215, abs( zx ) );',
+  'else if ( zoneKind > 5.5 && zoneKind < 6.5 ) zf = step( 0.82, fract( zx / 0.07 ) );',
+  'else if ( zoneKind > 9.5 && zoneKind < 10.5 ) { zcol = mix( zoneA, zoneC, step( 0.25, abs( zx ) ) ); zf = step( 0.52, abs( zx ) ); }',
+  'else if ( zoneKind > 10.5 ) zf = step( zoneY, zy );',
+  'diffuseColor.rgb *= mix( zcol, zoneB, zf );',
+].join('\n');
+
+/** Une copie d'une matière du modèle, découpée en zones de couleur. */
+function zoned(base: MeshStandardMaterial, a: Color, b: Color, c: Color, kindOf: number, level = 0): MeshStandardMaterial {
+  const mat = base.clone();
+  // La couleur vient des zones : la matière elle-même reste blanche (sa texture, s'il y en a une, garde son grain).
+  mat.color = new Color(1, 1, 1);
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.zoneA = { value: a };
+    shader.uniforms.zoneB = { value: b };
+    shader.uniforms.zoneC = { value: c };
+    shader.uniforms.zoneKind = { value: kindOf };
+    shader.uniforms.zoneY = { value: level };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform vec3 zoneA;\nuniform vec3 zoneB;\nuniform vec3 zoneC;\nuniform float zoneKind;\nuniform float zoneY;')
+      .replace('#include <map_fragment>', `#include <map_fragment>\n${ZONES}`);
+  };
+  mat.customProgramCacheKey = () => 'tenue-en-zones';
+  return mat;
+}
 
 export async function loadPlayerModel(url: string): Promise<PlayerModel> {
   const gltf = await fetchModel(url);
@@ -183,13 +224,28 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
       const skin = new Color(colors.skin);
       const ratio = new Color(skin.r / Math.max(0.01, baseSkin.r), skin.g / Math.max(0.01, baseSkin.g), skin.b / Math.max(0.01, baseSkin.b));
       mats = new Map();
-      for (const [name, tint] of Object.entries(KIT_PARTS)) {
+      const made = mats;
+      const shirt = new Color(colors.shirt);
+      const trim = new Color(colors.trim);
+      const part = (name: string, make: (base: MeshStandardMaterial) => MeshStandardMaterial): void => {
         const base = originals.get(name);
-        if (!base) continue;
+        if (base) made.set(name, make(base));
+      };
+      const tint = (color: Color) => (base: MeshStandardMaterial): MeshStandardMaterial => {
         const mat = base.clone();
-        mat.color = tint(colors, ratio);
-        mats.set(name, mat);
-      }
+        mat.color = color;
+        return mat;
+      };
+      // Le maillot et son motif ; le short, uni ; les chaussettes et leur revers.
+      part('Kit_Red', (base) => zoned(base, shirt, trim, trim, colors.gloves ? 0 : (colors.pattern ?? 0) % PATTERNS));
+      part('Kit_White', tint(new Color(colors.shorts)));
+      part('Sock_Red', (base) => zoned(base, new Color(colors.socks), trim, trim, 11, sockTop));
+      // La peau ; pour un gardien, ses bras deviennent des manches longues et ses mains des gants.
+      part('Skin_5', (base) => (colors.gloves ? zoned(base, skin, new Color(colors.gloves), shirt, 10) : tint(skin)(base)));
+      // Le visage est dessiné sur une peau foncée : on le teinte dans la même proportion que le reste de la peau.
+      part('Face_A', tint(ratio));
+      part('Hair_Black', tint(new Color(colors.hair)));
+      if (colors.boots) part('Cleat_Black', tint(new Color(colors.boots)));
       kits.set(key, mats);
     }
     return mats;
@@ -213,23 +269,34 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     }
     return geos;
   };
-  // Le numéro mesure 24 cm, dans l'unité des os.
-  const numberGeo = new PlaneGeometry(0.24 / kind.unit, 0.24 / kind.unit);
-  trash.push(numberGeo);
-  // Le footballeur : le haut du dos, mesuré sur son maillot au repos (le point le plus en arrière, à hauteur de poitrine).
+  // Le flocage du dos (le nom, puis le numéro) mesure 30 cm ; le numéro de la poitrine, 11 cm. Dans l'unité des os.
+  const numberGeo = new PlaneGeometry(0.3 / kind.unit, 0.3 / kind.unit);
+  const chestGeo = new PlaneGeometry(0.11 / kind.unit, 0.11 / kind.unit);
+  trash.push(numberGeo, chestGeo);
+  // Le footballeur : le haut du dos et la poitrine, mesurés sur son maillot au repos (les points le plus en arrière et le
+  // plus en avant, à hauteur de poitrine), et le haut de ses chaussettes.
   let back: Vector3 | null = null;
+  let front: Vector3 | null = null;
+  let sockTop = 0;
   if (kind.dress === 'materials') {
     gltf.scene.updateMatrixWorld(true);
     let minZ = 0;
+    let maxZ = 0;
     for (const m of skinned(gltf.scene)) {
-      if ((m.material as Material).name !== 'Kit_Red') continue;
+      const name = (m.material as Material).name;
       const pos = m.geometry.getAttribute('position') as BufferAttribute;
       for (let i = 0; i < pos.count; i++) {
         const y = pos.getY(i);
+        if (name === 'Sock_Red') sockTop = Math.max(sockTop, y);
+        if (name !== 'Kit_Red') continue;
         if (Math.abs(pos.getX(i)) < 0.08 && y > 1.25 && y < 1.45) minZ = Math.min(minZ, pos.getZ(i));
+        if (Math.abs(pos.getX(i)) < 0.06 && y > 1.28 && y < 1.4) maxZ = Math.max(maxZ, pos.getZ(i));
       }
     }
-    back = new Vector3(0, 1.36, minZ - 0.012);
+    back = new Vector3(0, 1.34, minZ - 0.012);
+    front = new Vector3(0, 1.33, maxZ + 0.012);
+    // Le revers des chaussettes : leurs cinq centimètres du haut.
+    sockTop -= 0.05;
   }
 
   const create = (): Body => {
@@ -269,9 +336,9 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     const neck = bone(B.neck);
     const head = bone(B.head);
 
-    // Le numéro, cousu sur le haut du dos : il suit la colonne. Les os du modèle comptent en centimètres.
+    // Le flocage, cousu sur le haut du dos : le nom, puis le numéro. Il suit la colonne. (Le mannequin compte en centimètres.)
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 64;
+    canvas.width = canvas.height = 128;
     const g = canvas.getContext('2d');
     const map = new CanvasTexture(canvas);
     map.colorSpace = SRGBColorSpace;
@@ -285,6 +352,19 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     } else label.position.set(0, 4, -13.2);
     chest.add(label);
     trash.push(map, label.material);
+    // Le petit numéro de la poitrine (le footballeur seulement).
+    const canvas2 = document.createElement('canvas');
+    canvas2.width = canvas2.height = 64;
+    const g2 = canvas2.getContext('2d');
+    const map2 = new CanvasTexture(canvas2);
+    map2.colorSpace = SRGBColorSpace;
+    const small = new Mesh(chestGeo, new MeshStandardMaterial({ map: map2, transparent: true, roughness: 0.78, polygonOffset: true, polygonOffsetFactor: -2 }));
+    small.visible = false;
+    if (front) {
+      small.position.copy(chest.worldToLocal(front.clone()));
+      chest.add(small);
+    }
+    trash.push(map2, small.material);
     let shown = '';
 
     const mixer = new AnimationMixer(group);
@@ -328,18 +408,33 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
           m.geometry = geos[i];
         });
       },
-      number: (n, ink) => {
+      number: (n, ink, name = '') => {
         label.visible = n > 0;
-        const key = `${n}${ink}`;
+        small.visible = n > 0 && !!front;
+        const key = `${n}${ink}${name}`;
         if (n <= 0 || key === shown || !g) return;
         shown = key;
-        g.clearRect(0, 0, 64, 64);
-        g.font = '800 54px "Barlow Condensed", system-ui, sans-serif';
+        g.clearRect(0, 0, 128, 128);
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillStyle = ink;
-        g.fillText(String(n), 32, 36);
+        // Le nom, en capitales, resserré s'il est long ; dessous, le numéro.
+        if (name) {
+          g.font = '800 24px "Barlow Condensed", system-ui, sans-serif';
+          g.fillText(name.toUpperCase(), 64, 20, 118);
+        }
+        g.font = '800 84px "Barlow Condensed", system-ui, sans-serif';
+        g.fillText(String(n), 64, name ? 82 : 68);
         map.needsUpdate = true;
+        if (g2) {
+          g2.clearRect(0, 0, 64, 64);
+          g2.textAlign = 'center';
+          g2.textBaseline = 'middle';
+          g2.fillStyle = ink;
+          g2.font = '800 54px "Barlow Condensed", system-ui, sans-serif';
+          g2.fillText(String(n), 32, 36);
+          map2.needsUpdate = true;
+        }
       },
       animate: (step, speed, pose) => {
         // À l'arrêt il respire, puis il marche, puis il court : les trois mouvements se fondent selon sa vitesse.
