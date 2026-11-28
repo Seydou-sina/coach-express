@@ -85,7 +85,7 @@ describe('la forme de l’équipe sur le terrain', () => {
       return Math.min(...want.slice(1).map((a) => a.x));
     };
     expect(depth('haute')).toBeGreaterThan(depth('normale') + 1);
-    expect(depth('normale')).toBeGreaterThan(depth('basse') + 3);
+    expect(depth('normale')).toBeGreaterThan(depth('basse') + 2.5);
   });
 
   it('en défense, le bloc se resserre : moins d’écart entre la ligne la plus haute et la plus basse', () => {
@@ -131,12 +131,12 @@ describe('le pressing', () => {
     const normal = roles('normal', 55);
     expect(normal.presser).toBeGreaterThan(0);
     expect(normal.presser2).toBe(-1);
-    // À 70 mètres, dans le camp adverse : seul le pressing haut y va encore.
-    expect(roles('normal', 70).presser).toBe(-1);
-    expect(roles('haut', 70).presser).toBeGreaterThan(0);
+    // À 64 mètres, dans le camp adverse : seul le pressing haut y va encore.
+    expect(roles('normal', 64).presser).toBe(-1);
+    expect(roles('haut', 64).presser).toBeGreaterThan(0);
     // Le second presseur ne sort que pour harceler la relance, à moins de 45 mètres du but adverse.
     expect(roles('haut', 55).presser2).toBe(-1);
-    const high = roles('haut', 68);
+    const high = roles('haut', 64);
     expect(high.presser).toBeGreaterThan(0);
     expect(high.presser2).toBeGreaterThan(0);
     expect(high.presser2).not.toBe(high.presser);

@@ -162,7 +162,9 @@ export function options(w: Spatial, r: Ref): Option[] {
       // La consigne de jeu court ou long : les passes de plus de 25 mètres valent plus, ou moins.
       const style = 1 + 0.25 * plan.direct * clamp((d - 25) / 15, -1, 1);
       const value = (j === 0 ? threat(at.x, at.y, s) * 0.5 : openThreat(w, at.x, at.y, s) * (space > 5 ? 1.1 : space > 2.5 ? 0.9 : 0.55)) * style;
-      const u = prob * value - (1 - prob) * lossFor(w, (p.x + at.x) / 2, (p.y + at.y) / 2, s);
+      // Une passe ratée est le plus souvent coupée près du passeur quand on le presse : c'est là que le ballon serait perdu.
+      const near = press < 2 ? 0.25 : 0.5;
+      const u = prob * value - (1 - prob) * lossFor(w, p.x + (at.x - p.x) * near, p.y + (at.y - p.y) * near, s);
       out.push({ kind: 'pass', to: j, high, x: at.x, y: at.y, p: prob, u });
     }
   });
@@ -285,7 +287,7 @@ export function options(w: Spatial, r: Ref): Option[] {
   const sc = shotChance(p.x, p.y, s);
   // On ne tente sa chance qu'à moins de 22 mètres environ : de plus loin, le gardien a le temps de voir venir.
   // L'impatience fait tenter sa chance de plus loin.
-  if (sc > TUNE.shotMin * (1 - 0.5 * eager) && r.i !== 0) {
+  if (sc > TUNE.shotMin * (1 - 0.25 * eager) && r.i !== 0) {
     const block = laneSafety(w, s, p.x, p.y, goalX(s), MID, 25, false, true);
     const prob = sc * (0.4 + 0.6 * block) * (0.75 + 0.35 * p.calm) * (press < 1.5 ? 0.75 : 1);
     // Un tir qui ne rentre pas peut encore rapporter un corner ou un second ballon, et ne coûte presque rien :
@@ -414,13 +416,15 @@ function postInto(a: Aim, w: Spatial, s: 0 | 1, p: Body, phase: Phase, push: num
     const mx = w.centre[s];
     x = mx + (p.ax - mx) * plan.compact;
     y = MID + (p.ay - MID) * (0.6 + 0.4 * plan.compact);
-  } else if (phase === 'attack') y = MID + (p.ay - MID) * plan.width;
+  } else if (phase === 'attack') y = MID + (p.ay - MID) * plan.width * (1 + 0.2 * impatience(w, s));
   // La hauteur de la défense ne concerne que l'équipe qui défend : quand elle a le ballon, ses attaquants ne s'en
   // trouvent pas plus près du but adverse.
   // Face à un bloc qui attend devant son but, l'équipe qui a le ballon monte dans l'espace qu'on lui laisse : ses
   // attaquants vont jusqu'à la ligne des défenseurs adverses, au lieu d'attendre loin derrière. Un adversaire qui sort
   // presser, lui, ne laisse pas cet espace.
   let squeeze = 0;
+  // Une possession qui ne mène à rien finit par faire monter tout le monde : l'équipe s'écarte et pousse vers le but.
+  const surge = phase === 'attack' ? TUNE.surge * impatience(w, s) : 0;
   if (phase === 'attack') {
     const deep = clamp((38 - blockOf(w, other(s))) / 10, 0, 1);
     if (deep > 0) {
@@ -428,7 +432,7 @@ function postInto(a: Aim, w: Spatial, s: 0 | 1, p: Body, phase: Phase, push: num
       squeeze = Math.max(0, offsideLine(w, s) - 3 - front) * TUNE.squeeze * deep;
     }
   }
-  a.x = x + (w.ball.x - W / 2) * FOLLOW[p.slot] + dirOf(s) * (push + squeeze + (phase === 'attack' ? plan.attack : plan.line));
+  a.x = x + (w.ball.x - W / 2) * FOLLOW[p.slot] + dirOf(s) * (push + squeeze + surge + (phase === 'attack' ? plan.attack : plan.line));
   a.y = clamp(y + (w.ball.y - MID) * (p.slot === 'G' ? 0.08 : 0.22), 1.5, H - 1.5);
   a.k = 1;
   return a;

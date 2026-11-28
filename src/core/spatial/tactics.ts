@@ -40,32 +40,33 @@ export function planOf(t: Tactic | undefined): TeamPlan {
   const plan: TeamPlan = { ...NEUTRAL_PLAN };
   // Hauteur de la défense : le bloc recule ou monte ; un bloc bas se resserre davantage.
   if (o.line === 'basse') {
-    plan.line = -7;
+    plan.line = -5;
     plan.compact = 0.74;
   } else if (o.line === 'haute') {
-    plan.line = 3;
+    plan.line = 2;
     plan.compact = 0.9;
   }
   // Largeur en attaque.
   plan.width = o.width === 'etroit' ? 0.8 : o.width === 'large' ? 1.2 : 1;
   // Pressing : bas, on attend dans son camp (le bloc recule un peu), on n'attaque le porteur que près de son but et on
   // le tient à distance ; haut, on le harcèle à deux jusque dans le camp adverse, mais on laisse relancer le gardien et
-  // ses défenseurs (à moins de 35 mètres de leur but) : presser jusque-là ouvrait trop le jeu.
+  // ses défenseurs (à moins de 40 mètres de leur but) : presser jusque-là ouvrait trop le jeu. Les blocs ne montent
+  // ni ne descendent trop : deux blocs hauts ouvraient le jeu (plus de 4 buts par match), deux blocs bas le fermaient.
   if (o.press === 'bas') {
     plan.pressFrom = 34;
     plan.pressGap = 2.6;
-    plan.line -= 3;
+    plan.line -= 2;
   } else if (o.press === 'haut') {
-    plan.pressFrom = 70;
+    plan.pressFrom = 65;
     plan.pressers = 2;
-    plan.pressGap = 0.8;
+    plan.pressGap = 1.3;
   }
   plan.direct = o.passing === 'long' ? 1 : o.passing === 'court' ? -1 : 0;
   plan.risk = t.mentality === 'offensif' ? 1.3 : t.mentality === 'defensif' ? 0.75 : 1;
   // Le style donne le rythme : la contre-attaque joue vite, la possession pose le jeu.
   plan.tempo = t.style === 'contre' ? 0.45 : t.style === 'possession' ? 0.95 : 0.65;
   // La possession tient au ballon : elle craint davantage de le perdre ; la contre-attaque accepte le risque.
-  plan.risk *= t.style === 'possession' ? 0.8 : t.style === 'contre' ? 1.15 : 1;
+  plan.risk *= t.style === 'possession' ? 0.9 : t.style === 'contre' ? 1.15 : 1;
   // L'état d'esprit avance ou recule encore un peu le bloc, en défense comme en attaque.
   plan.line += t.mentality === 'offensif' ? 3 : t.mentality === 'defensif' ? -3 : 0;
   plan.attack = t.mentality === 'offensif' ? 4 : t.mentality === 'defensif' ? -4 : 0;

@@ -89,9 +89,12 @@ export function foul(w: Spatial, fouler: Ref, victim: Ref): void {
   const towards = (v.vx * dirOf(a) > 2);
   const lastMan = behind === 0 && toGoal < 25 && towards && !box && fouler.i !== 0 && rnd(w.rng) < 0.55;
   if (lastMan) sendOff(w, fouler, true);
+  // Une faute grossière (un tacle les deux pieds en avant, un coup) vaut un rouge direct : rare, plus fréquente chez un
+  // joueur qui perd ses nerfs.
+  else if (rnd(w.rng) < 0.001 + (1 - q.calm) * 0.003) sendOff(w, fouler, true);
   // L'arbitre hésite davantage à sortir un second carton.
   // Un joueur sur les nerfs proteste et récidive : l'arbitre l'avertit bien plus volontiers.
-  else if (rnd(w.rng) < clamp(0.13 + (toGoal < 30 ? 0.1 : 0) + (1 - q.calm) * 0.1, 0.05, 0.4) * (q.yellow ? 0.5 : 1) * (w.hot.includes(q.id) ? 3 : 1)) caution(w, fouler);
+  else if (rnd(w.rng) < clamp(0.12 + (toGoal < 30 ? 0.1 : 0) + (1 - q.calm) * 0.1, 0.05, 0.4) * (q.yellow ? 0.5 : 1) * (w.hot.includes(q.id) ? 3 : 1)) caution(w, fouler);
 
   if (rnd(w.rng) < 0.02) injure(w, victim);
   if (box) {

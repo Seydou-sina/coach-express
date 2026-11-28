@@ -7,16 +7,16 @@ export const TUNE = {
    * Le poids du niveau : à 1, les qualités d'un joueur suivent directement ses notes ; au-dessus, l'écart entre un bon et
    * un moins bon joueur est amplifié (un meilleur effectif gagne plus souvent).
    */
-  skill: 3,
+  skill: 3.05,
   /** L'avantage du terrain : ce que l'équipe à domicile gagne sur chacune de ses qualités (de 0 à 1). */
   home: 0.03,
   /** L'imprécision de base d'un tir : plus elle est grande, moins de tirs sont cadrés. */
-  shotSpread: 0.4,
+  shotSpread: 0.6,
   /** La chance de base qu'un gardien arrête un tir cadré à sa portée, et ce qu'y ajoutent ses arrêts (note de 0 à 1). */
-  saveBase: 0.74,
+  saveBase: 0.77,
   saveKeep: 0.5,
   /** En dessous de cette chance de marquer, on ne tente pas sa chance (22 mètres environ, en face du but). */
-  shotMin: 0.04,
+  shotMin: 0.058,
   /** Ce que vaut la passe en profondeur aux yeux du passeur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
   through: 1,
   /** Ce que vaut le centre aux yeux du centreur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
@@ -28,12 +28,14 @@ export const TUNE = {
    * perdre, garde moins le ballon et tente sa chance de plus loin ; au bout du double, au plus fort (`eager` : la part
    * de la crainte qu'elle perd alors).
    */
-  patience: 15,
-  eager: 0.5,
+  patience: 12,
+  eager: 0.6,
+  /** De combien de mètres l'équipe impatiente monte en plus, au plus fort de son impatience. */
+  surge: 8,
   /** La chance de base qu'un défenseur au contact prenne le ballon au porteur (avant l'écart entre son tacle et le toucher de balle du porteur). */
   duel: 0.3,
   /** L'imprécision de base d'une tête au but : une tête est moins précise qu'un tir du pied. */
-  headSpread: 0.55,
+  headSpread: 0.64,
 };
 
 /**

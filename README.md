@@ -232,47 +232,59 @@ Ce que le calibrage a changé dans le noyau :
     au contact gagnait trop souvent son duel (`duel`, de 42 à 30 %), et le pressing haut harcelait jusqu'au gardien
     adverse. Il laisse maintenant relancer le gardien et ses défenseurs, à moins de 35 m de leur but.
   - Les cartons sont un peu plus fréquents sur une faute, et l'expulsion pour une faute de dernier recours aussi.
+- **Le second tour sur les affiches.** Les écarts restaient énormes : 4 buts entre deux équipes de pressing, 0,4 à 0,6
+  entre deux équipes de contre-attaque (3 tirs chacune, 14 passes par possession sans jamais avancer).
+  - Une possession qui ne mène à rien fait maintenant monter toute l'équipe, jusqu'à 8 m de plus (`surge`), et l'écarte
+    de 20 % : c'est ce qui débloque les matchs fermés. L'impatience vient plus tôt (12 s au lieu de 15) et plus fort
+    (`patience`, `eager`) ; en revanche, elle ne fait presque plus tirer de plus loin.
+  - Les blocs sont moins extrêmes : une défense basse recule de 5 m (au lieu de 7), une haute monte de 2 (au lieu de
+    3), un pressing bas recule de 2 (au lieu de 3). Le pressing haut laisse relancer jusqu'à 40 m du but adverse (au
+    lieu de 35) et se tient à 1,3 m du porteur (au lieu de 0,8). La possession craint un peu moins de perdre le ballon.
+  - Un passeur pressé de près estime qu'une passe ratée serait coupée près de lui, là où l'adversaire la récupère.
+- Moins de tirs, mieux choisis (`shotMin` : 5,8 % de chance de marquer au moins) et moins précis (`shotSpread`,
+  `headSpread`) ; les gardiens un peu meilleurs (`saveBase`), le poids du niveau à 3,05 (`skill`). Comme une parade
+  n'est tentée que sur un tir à portée du gardien, et qu'elle plafonne à 94 %, c'est la précision des tirs, plus que le
+  gardien, qui règle le nombre de buts.
+- Un carton rouge direct pour une faute grossière : rare (0,1 à 0,4 % des fautes, selon le sang-froid du fautif).
 
-Résultat (120 matchs de championnat, 60 matchs de niveau) :
+Résultat (200 matchs de championnat, 100 matchs de niveau) :
 
-| Mesure | Avant le calibrage | Maintenant | Référence |
+| Mesure | Avant le calibrage | Après le premier tour | Maintenant | Référence |
+|---|---|---|---|---|
+| Buts par match | 10,6 | 2,7 | 2,4 | 2,4 |
+| Tirs par match | 52 | 28,5 | 24,2 | 23,6 |
+| Tirs cadrés | 27 | 11,2 | 8,7 | 8,4 |
+| Victoires à domicile / nuls / extérieur | 37 / 19 / 44 % | 48 / 27 / 26 % | 38 / 29 / 34 % | 42 / 27 / 31 % |
+| Matchs sans but | 9 % | 12 % | 12 % | 10 % |
+| Matchs à 4 buts ou plus | 52 % | 29 % | 22 % | 22 % |
+| Points par match avec 10 points de niveau en plus | 1,77 | 2,37 | 2,63 | 2,44 |
+| Buts de cette équipe | — | 1,5 | 2,2 | 2,4 |
+| Cartons jaunes / rouges | 4,6 / 0,36 | 3,8 / 0,15 | 4,0 / 0,19 | 3,85 / 0,23 |
+| Blessures | 0,43 | 0,53 | 0,61 | 0,55 |
+
+| Buts par affiche | Avant le travail sur les affiches | Après le premier tour | Maintenant |
 |---|---|---|---|
-| Buts par match | 10,6 | 2,7 | 2,4 |
-| Tirs par match | 52 | 28,5 | 23,6 |
-| Tirs cadrés | 27 | 11,2 | 8,4 |
-| Victoires à domicile / nuls / extérieur | 37 / 19 / 44 % | 48 / 27 / 26 % | 42 / 27 / 31 % |
-| Matchs sans but | 9 % | 12 % | 10 % |
-| Matchs à 4 buts ou plus | 52 % | 29 % | 22 % |
-| Points par match avec 10 points de niveau en plus | 1,77 | 2,37 | 2,44 |
-| Cartons jaunes / rouges | 4,6 / 0,36 | 3,8 / 0,15 | 3,85 / 0,23 |
-| Blessures | 0,43 | 0,53 | 0,55 |
+| Contre-attaque contre possession | 1,0 | 1,9 | 2,3 |
+| Possession contre possession | 1,5 | 1,7 | 2,4 |
+| Pressing contre pressing | 5,3 | 4,1 | 2,6 |
 
-| Buts par affiche | Avant le travail sur les affiches | Maintenant |
-|---|---|---|
-| Contre-attaque contre possession | 1,0 | 1,9 |
-| Possession contre possession | 1,5 | 1,7 |
-| Pressing contre pressing | 5,3 | 4,1 |
-
-Neuf mesures sur treize tiennent la référence, dont, depuis le travail sur les affiches, les matchs sans but et les
-matchs à 4 buts ou plus, ainsi que les cartons jaunes ; le poids du niveau, l'avantage du terrain et la part des nuls y
-restent. Il y a environ 16 centres par match, dont 5 finissent en tête au but (0,3 but de la tête par match). Avec 120
-matchs, une mesure bouge d'un tirage à l'autre : un essai de marquage tenu sur une ligne haute a fait remonter les buts à
-3,25 et a été retiré ; un seuil de tir plus exigeant (4,5 %) faisait tomber le poids du niveau à 2,0 points, et a été
-écarté. `npm run calibrate` donne aussi les centres, les têtes, les corners et les buts par affiche, qui n'ont pas de
+Douze mesures sur treize tiennent la référence. Il y a environ 19 centres par match, dont 6 finissent en tête au but
+(0,4 but de la tête par match). Avec 120 matchs, une mesure bouge d'un tirage à l'autre (les points du test du niveau,
+par exemple, de plus ou moins 0,15) : les derniers réglages ont été vérifiés sur 200 et 100 matchs. Les essais écartés :
+un marquage tenu sur une ligne haute (3,25 buts par match) ; monter seulement les gardiens (sans effet, voir plus haut).
+`npm run calibrate` donne aussi les centres, les têtes, les corners et les buts par affiche, qui n'ont pas de
 référence. Ce qui reste :
 
-- **Trop de tirs, trop de tirs cadrés** (28,5 et 11,2, contre 23,6 et 8,4), avec un peu trop de buts (2,7 contre 2,4) :
-  beaucoup de têtes (5 par match). Un seuil de tir plus exigeant les réduit, mais pénalise d'abord l'équipe la meilleure.
-- **Deux équipes de pressing** marquent encore 4,1 buts par match : le ballon y change toujours trop souvent de camp
-  (environ 2 passes par possession), et chaque ballon gagné haut mène vite au but.
-- **Les corners restent rares** (2,3 par match, contre une dizaine dans le vrai football).
+- **Le poids du niveau** : l'équipe plus forte de 10 points gagne un peu trop (2,63 points contre 2,44) tout en marquant
+  un peu moins (2,2 buts contre 2,4) : elle encaisse trop peu. Un seul réglage (`skill`) agit à la fois sur l'attaque et
+  la défense ; il faudrait les séparer.
+- **Deux équipes de contre-attaque** restent le match le plus fermé (environ 1 but par match sur 16 matchs, contre 0,4
+  avant) : deux équipes qui attendent l'adversaire dans leur camp. Cette affiche n'est pas dans le championnat type.
+- **Les corners restent rares** (1,1 par match, contre une dizaine dans le vrai football).
 - **La défense haute et le piège du hors-jeu** sont dans l'ordre mais à peine plus hauts que la défense normale (moins
   d'un mètre) : la ligne qui recule quand le porteur a du temps ramène toutes les défenses à la même hauteur. Monter
   davantage rouvre les matchs.
-- **Les cartons rouges** restent un peu rares (0,15 contre 0,23).
-- **Les buts de l'équipe la meilleure** dans le test du niveau (1,5 contre 2,4) : elle gagne autant que dans la
-  référence, mais par des scores plus serrés, parce que ce test oppose deux équipes de possession, dont les matchs sont
-  les plus fermés (1,7 but).
+- **Les victoires à domicile** sont un peu basses (38 % contre 42 %), dans la marge d'erreur.
 
 ### Le match du joueur sur le noyau (expérimental)
 
