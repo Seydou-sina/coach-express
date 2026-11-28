@@ -13,7 +13,7 @@ describe('les gestes captés', () => {
     const glb = readFileSync('public/models/footballer.glb');
     const nodes = (JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()) as { nodes: { name?: string }[] }).nodes.map((n) => n.name);
     for (const bone of file.bones) expect(nodes).toContain(bone);
-    for (const name of ['passe', 'frappe', 'tete', 'plongeon', 'joie', 'deception', 'blesse', 'attente', 'gardien'] as MoveName[]) {
+    for (const name of ['passe', 'frappe', 'tete', 'plongeon', 'joie', 'poings', 'poing', 'deception', 'blesse', 'attente', 'gardien', 'touche', 'relance', 'degagement'] as MoveName[]) {
       expect(moves.has(name)).toBe(true);
     }
   });
@@ -30,7 +30,7 @@ describe('les gestes captés', () => {
         }
       }
     }
-    for (const name of ['passe', 'frappe', 'penalty', 'tete'] as MoveName[]) {
+    for (const name of ['passe', 'frappe', 'penalty', 'tete', 'tacle', 'chute', 'touche', 'relance', 'degagement'] as MoveName[]) {
       const m = moves.get(name)!;
       expect(m.hit).toBeGreaterThan(0.1);
       expect(m.hit).toBeLessThan(m.clip.duration - 0.1);

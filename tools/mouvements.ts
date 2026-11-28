@@ -33,6 +33,11 @@ const MOVES: Record<string, { file: string; what: string; max?: number; fps?: nu
   sprint: { file: 'sprint.fbx', what: 'une course rapide' },
   joie: { file: 'joie.fbx', what: 'la joie d’un but', max: 4.5, fps: 15 },
   deception: { file: 'deception.fbx', what: 'la déception d’un but encaissé', max: 4, fps: 15 },
+  poings: { file: 'joie-poings.fbx', what: 'la joie d’un but, les deux poings serrés', max: 4, fps: 15 },
+  poing: { file: 'joie-poing.fbx', what: 'la joie d’un but, le poing levé', max: 4, fps: 15 },
+  touche: { file: 'touche.fbx', what: 'une touche, à deux mains' },
+  relance: { file: 'relance.fbx', what: 'la relance à la main du gardien' },
+  degagement: { file: 'degagement.fbx', what: 'le dégagement au pied du gardien' },
 };
 
 /** Le squelette du footballeur, tiré du fichier du modèle : les nœuds, leur place, sans les maillages ni les textures. */
@@ -67,7 +72,7 @@ const round = (v: number, d: number): number => Math.round(v * 10 ** d) / 10 ** 
  * L'instant du contact avec le ballon dans un geste : pour une frappe, celui où un pied va le plus vite ; pour une tête,
  * celui où la tête est le plus haut. Le jeu cale le geste sur cet instant. Le squelette est remis au repos ensuite.
  */
-function hitOf(target: Object3D, clip: AnimationClip, kind: 'pied' | 'tete' | 'chute' | 'glisse', fps: number): number {
+function hitOf(target: Object3D, clip: AnimationClip, kind: 'pied' | 'tete' | 'chute' | 'glisse' | 'mains', fps: number): number {
   const bones: Object3D[] = [];
   target.traverse((o) => bones.push(o));
   const rest = bones.map((o) => ({ p: o.position.clone(), q: o.quaternion.clone() }));
@@ -87,6 +92,15 @@ function hitOf(target: Object3D, clip: AnimationClip, kind: 'pied' | 'tete' | 'c
     let v: number;
     if (kind === 'tete') v = find('Head').getWorldPosition(cur).y;
     else if (kind === 'glisse') v = -find('Hips').getWorldPosition(cur).y;
+    else if (kind === 'mains') {
+      // Un lancer : l'instant où une main va le plus vite, celui où le ballon part.
+      v = 0;
+      ['Hand_L', 'Hand_R'].forEach((n, i) => {
+        find(n).getWorldPosition(cur);
+        if (f > 0) v = Math.max(v, cur.distanceTo(prev[i]));
+        prev[i].copy(cur);
+      });
+    }
     else if (kind === 'chute') {
       // La chute : l'instant où le bassin descend le plus vite ; le contact le précède d'un dixième de seconde.
       find('Hips').getWorldPosition(cur);
@@ -118,7 +132,9 @@ function hitOf(target: Object3D, clip: AnimationClip, kind: 'pied' | 'tete' | 'c
 }
 
 /** Les gestes calés sur le contact avec le ballon. */
-const HIT: Record<string, 'pied' | 'tete' | 'chute' | 'glisse'> = { passe: 'pied', frappe: 'pied', penalty: 'pied', tete: 'tete', tacle: 'glisse', chute: 'chute' };
+const HIT: Record<string, 'pied' | 'tete' | 'chute' | 'glisse' | 'mains'> = {
+  passe: 'pied', frappe: 'pied', penalty: 'pied', tete: 'tete', tacle: 'glisse', chute: 'chute', touche: 'mains', relance: 'mains', degagement: 'pied',
+};
 
 const target = footballer();
 const out: { source: string; fps: number; bones: string[]; moves: Record<string, { what: string; duration: number; fps: number; hit?: number; q: number[]; hips: number[] }> } = {
@@ -146,15 +162,26 @@ for (const [key, move] of Object.entries(MOVES)) {
   const bones = rot.map((t) => t.name.slice(0, -'.quaternion'.length));
   if (out.bones.length === 0) out.bones = bones;
   if (bones.join() !== out.bones.join()) throw new Error(`Os différents pour ${key}`);
-  const frames = Math.min(rot[0].times.length, Math.floor(keep * fps + 1e-6) + 1);
+  let frames = Math.min(rot[0].times.length, Math.floor(keep * fps + 1e-6) + 1);
+  // Un geste calé sur le contact ne se voit qu'autour de lui : on garde une seconde avant (deux pour une chute ou un
+  // tacle, qui commencent plus tôt) et une après, le reste ne servirait jamais.
+  let first = 0;
+  let hit = HIT[key] ? hitOf(target, clip, HIT[key], fps) : undefined;
+  if (hit !== undefined) {
+    first = Math.max(0, Math.floor((hit - 1) * fps));
+    const after = key === 'chute' ? 1.9 : 1;
+    frames = Math.min(frames, Math.ceil((hit + after) * fps) + 1);
+    hit -= first / fps;
+  }
   const q: number[] = [];
-  for (let f = 0; f < frames; f++) for (const t of rot) for (let k = 0; k < 4; k++) q.push(round(t.values[f * 4 + k], 3));
+  for (let f = first; f < frames; f++) for (const t of rot) for (let k = 0; k < 4; k++) q.push(round(t.values[f * 4 + k], 3));
   const hipsTrack = clip.tracks.find((t) => t.name.endsWith('.position'))!;
-  const hips = Array.from(hipsTrack.values.slice(0, frames * 3), (v) => round(v, 3));
-  const duration = (frames - 1) / fps;
-  const hit = HIT[key] ? round(hitOf(target, clip, HIT[key], fps), 3) : undefined;
+  const hips = Array.from(hipsTrack.values.slice(first * 3, frames * 3), (v) => round(v, 3));
+  const count = frames - first;
+  const duration = (count - 1) / fps;
+  if (hit !== undefined) hit = round(hit, 3);
   out.moves[key] = { what: move.what, duration: round(duration, 3), fps, ...(hit !== undefined && { hit }), q, hips };
-  console.log(`  ${key.padEnd(10)} ${duration.toFixed(2)} s, ${frames} images${hit !== undefined ? `, contact à ${hit.toFixed(2)} s` : ''} — ${move.what}`);
+  console.log(`  ${key.padEnd(10)} ${duration.toFixed(2)} s, ${count} images${hit !== undefined ? `, contact à ${hit.toFixed(2)} s` : ''} — ${move.what}`);
 }
 const text = JSON.stringify(out);
 writeFileSync(OUT, text);

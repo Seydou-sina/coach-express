@@ -128,7 +128,7 @@ export interface Restart {
 }
 
 export type SpatialEventType =
-  | 'kickoff' | 'pass' | 'cross' | 'header' | 'control' | 'miscontrol' | 'interception' | 'tackle' | 'shot' | 'block' | 'save' | 'parry' | 'post' | 'miss' | 'goal'
+  | 'kickoff' | 'pass' | 'clear' | 'cross' | 'header' | 'control' | 'miscontrol' | 'interception' | 'tackle' | 'shot' | 'block' | 'save' | 'parry' | 'post' | 'miss' | 'goal'
   | 'throw' | 'corner' | 'goalkick' | 'freekick' | 'indirect' | 'penalty' | 'foul' | 'offside' | 'yellow' | 'red' | 'injury' | 'sub'
   | 'half' | 'full';
 

@@ -60,7 +60,7 @@ export function createReplayPlayer(file: MatchFile): ReplayPlayer {
   };
   const frameAt = (t: number): MatchFile['frames'][number] => frames[clamp(Math.round(t * rate) - 1, 0, frames.length - 1)];
   // Les frappes, s'il y en a (un match joué par le noyau) : chacune redonne son geste au joueur qui frappe.
-  const kicks: Kick[] = (file.kicks ?? []).map((k) => ({ t: k.t, s: k.side, id: k.playerId, long: k.long, head: k.head }));
+  const kicks: Kick[] = (file.kicks ?? []).map((k) => ({ t: k.t, s: k.side, id: k.playerId, long: k.long, head: k.head, move: k.move }));
   const gestures: Gesture[] = (file.gestures ?? []).map((g) => ({ t: g.t, s: g.side, id: g.playerId, name: g.move }));
 
   // Chaque scène du fichier redevient une mise en scène pour les vues : qui frappe, quel coup de pied arrêté, quelle issue.

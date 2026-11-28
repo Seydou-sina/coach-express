@@ -43,13 +43,18 @@ interface PendingShot {
   assistId?: number;
 }
 
+/** Le geste propre à une frappe : la touche, un coup de pied arrêté (avec la course d'élan), la relance ou le dégagement du gardien. */
+export type KickMove = 'touche' | 'penalty' | 'relance' | 'degagement';
+
 export interface SpatialLive {
   w: Spatial;
   /** Les images du match, à la suite : `count` images de `STRIDE` nombres. */
   frames: Float32Array;
   count: number;
   /** Les frappes de balle (passe, centre, tir, tête) : les vues font faire le geste au joueur. */
-  kicks: { t: number; s: 0 | 1; id: number; long: boolean; head?: boolean }[];
+  kicks: { t: number; s: 0 | 1; id: number; long: boolean; head?: boolean; move?: KickMove }[];
+  /** La remise en jeu en cours : qui la joue, et laquelle ; sa première frappe a son propre geste. */
+  taking: { s: 0 | 1; id: number; kind: string } | null;
   /**
    * Les gestes de duel, dans l'ordre du temps : le tacle glissé (un tacle sur trois, et chaque faute) et la chute du
    * joueur fauché. La vue 3D en tire le geste capté de chacun.
@@ -101,7 +106,7 @@ export function attachSpatial(m: MatchState, pm: PlayerMap): SpatialLive {
   w.end = Infinity;
   const frames = new Float32Array(STRIDE * RATE * 60 * (EXTRA_END + 5));
   return {
-    w, frames, count: 0, kicks: [], gestures: [], seen: 0,
+    w, frames, count: 0, kicks: [], gestures: [], taking: null, seen: 0,
     tactic: [JSON.stringify(m.teams[0].tactic), JSON.stringify(m.teams[1].tactic)],
     shot: null, lastPass: [null, null], lastSet: [null, null], lastCross: [-99, -99], lastThrough: [-99, -99], poss: [0, 0],
     until: null, askedPen: null, lineups: [],
@@ -247,14 +252,43 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
     });
   };
 
+  /**
+   * Le geste d'une frappe : la touche à la main ; un coup de pied arrêté (corner, coup franc, six mètres, penalty) avec la
+   * course d'élan du penalty ; pour le gardien dans sa surface, la relance à la main, ou le dégagement s'il frappe loin.
+   */
+  const moveOf = (kind: 'pass' | 'cross' | 'shot' | 'clear'): KickMove | undefined => {
+    const tk = live.taking;
+    if (tk && tk.s === s && tk.id === e.id) {
+      live.taking = null;
+      return tk.kind === 'throw' ? 'touche' : tk.kind === 'kickoff' ? undefined : 'penalty';
+    }
+    live.taking = null;
+    const keeper = w.teams[s][0]?.id === e.id && Math.abs(e.x - (s === 0 ? 0 : W)) < 16.5;
+    if (!keeper) return undefined;
+    return kind === 'clear' ? 'degagement' : kind === 'pass' ? 'relance' : undefined;
+  };
+
   switch (e.type) {
+    case 'throw':
+    case 'goalkick':
+    case 'indirect':
+    case 'kickoff':
+      live.taking = { s, id: e.id, kind: e.type };
+      return;
+    case 'clear': {
+      if (live.shot && live.shot.s === other) resolve('miss');
+      const move = moveOf('clear');
+      live.kicks.push({ t, s, id: e.id, long: true, ...(move && { move }) });
+      return;
+    }
     case 'pass':
     case 'cross': {
       if (live.shot && live.shot.s === s) resolve('miss');
       live.lastPass[s] = { id: e.id, t };
       if (e.type === 'cross') live.lastCross[s] = t;
       else if (w.kick?.through) live.lastThrough[s] = t;
-      live.kicks.push({ t, s, id: e.id, long: e.type === 'cross' });
+      const move = moveOf(e.type);
+      live.kicks.push({ t, s, id: e.id, long: e.type === 'cross', ...(move && { move }) });
       return;
     }
     case 'foul':
@@ -273,6 +307,7 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
     case 'corner':
     case 'freekick':
     case 'penalty':
+      live.taking = { s, id: e.id, kind: e.type };
       live.lastSet[s] = { kind: e.type, id: e.id, t };
       if (e.type === 'penalty') push({ side: s, type: 'info', weight: 1, text: `Penalty pour ${mt.name} ! ${name(pm, e.id)} s'élance.` });
       return;
@@ -311,7 +346,8 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
                     : 'combo';
       const xg = play === 'penalty' ? 0.76 : round3(Math.max(0.01, shotChance(e.x, e.y, s) * (header ? 0.5 : 1)));
       live.shot = { s, id: e.id, t, play, xg, header, assistId };
-      live.kicks.push({ t, s, id: e.id, long: true, head: header });
+      const move = header ? undefined : moveOf('shot');
+      live.kicks.push({ t, s, id: e.id, long: true, head: header, ...(move && { move }) });
       return;
     }
     case 'save':

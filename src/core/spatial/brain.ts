@@ -17,7 +17,7 @@ import { crossBall, kickTo, pass, passPoint, penaltyKick, pressurePenalty, press
 import { benchSpot, depthOf, offsideLine } from './rules';
 import { TUNE } from './tune';
 import { FOLLOW, GOAL_HALF, H, MID, W } from './pitch';
-import { bodyOf, clamp, dirOf, goalX, len, other, type Body, type Option, type Ref, type Spatial } from './world';
+import { bodyOf, clamp, dirOf, emit, goalX, len, other, type Body, type Option, type Ref, type Spatial } from './world';
 
 /** Où un joueur veut aller, et à quelle part de sa vitesse de pointe. */
 export interface Aim {
@@ -386,6 +386,7 @@ export function act(w: Spatial): void {
       return;
     case 'clear':
       kickTo(w, r, pick.x, pick.y, null, true);
+      emit(w, 'clear', r);
       return;
     case 'carry':
       w.plan = { x: pick.x, y: pick.y };

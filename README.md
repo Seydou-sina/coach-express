@@ -432,11 +432,12 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) : utilisation commerciale permise, à condition de citer
   l'auteur ; il est ici recolorisé. Le crédit figure sur l'écran d'accueil et dans le fichier lui-même. Un gardien n'a
   pas de gants avec ce modèle : seul son maillot change.
-- Les mouvements captés (Mixamo, Adobe) : quatorze gestes enregistrés sur de vrais acteurs, transposés sur le squelette
+- Les mouvements captés (Mixamo, Adobe) : dix-neuf gestes enregistrés sur de vrais acteurs, transposés sur le squelette
   du footballeur (17 os, contre 65 pour Mixamo, et des bras écartés au repos) : chaque membre pointe dans la même
   direction que dans le mouvement capté, le reste suit sa rotation depuis le repos (`ui/retarget.ts`). `npm run
-  mouvements` les convertit une fois pour toutes en un fichier de 277 Ko, qui mesure aussi l'instant du contact avec le
-  ballon dans chaque frappe (le pied le plus rapide) et dans la tête (la tête au plus haut). En match, ils se jouent
+  mouvements` les convertit une fois pour toutes en un fichier de 363 Ko, qui mesure aussi l'instant du contact avec le
+  ballon dans chaque frappe (le pied le plus rapide), dans la tête (la tête au plus haut) et dans un lancer (la main la
+  plus rapide), et ne garde qu'une seconde avant et après ce contact. En match, ils se jouent
   par-dessus la foulée et prennent le pas sur les gestes faits à la main : la passe, le tir et la tête sont calés sur
   l'instant où le joueur touche le ballon, le penalty sur sa course d'élan ; le gardien plonge (en miroir quand il part à
   gauche) ou capte le ballon ; un blessé se tord au sol ; après un but, l'équipe qui marque fête et l'autre accuse le
@@ -444,7 +445,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   le fautif tacle en glissant et le joueur fauché tombe puis se relève (le noyau note la victime de chaque faute), et un
   tacle réussi sur trois se fait en glissant ; la glissade est calée sur le moment où le bassin est le plus bas, la chute
   sur celui où il descend le plus vite. Lancé au-delà de 5,6 m/s, un joueur passe au sprint, qui se mêle à la course sur
-  la même foulée (le pied gauche est devant au même moment dans les deux).
+  la même foulée (le pied gauche est devant au même moment dans les deux). Une touche se joue à deux mains, au-dessus
+  de la tête ; un corner, un coup franc, un six mètres ou un penalty avec la course d'élan du penalty ; le gardien
+  relance à la main dans sa surface, ou dégage au pied quand il frappe loin (le noyau signale désormais chaque
+  dégagement, et le pont reconnaît la première frappe d'une remise en jeu). Ces gestes commencent 0,8 s avant le
+  contact, le temps de l'élan. Après un but, chacun fête à sa façon : trois célébrations, réparties selon le joueur.
   Sans le fichier (ou avec le mannequin de secours), les gestes restent faits à la main. Le crédit est sur l'écran
   d'accueil et sous le terrain.
 - Le plein écran du match (bouton « Plein écran », en vue 3D) : le terrain couvre toute la fenêtre (et tout l'écran quand

@@ -21,7 +21,7 @@ import { loadPlayerModel, type Body, type PlayerModel } from './playerModel';
 import { createGoalNet, DEPTH as NET_DEPTH } from './goalNet';
 import { createLedBoards, type GoalShow } from './ledBoards';
 import { crowdExcite, GOAL_S, liveCrowd, stadiumPlan, tierLayout, type CrowdUniforms, type StandPlan } from './stands';
-import { clamp, GESTURE_WINDOW, H, hexToRgb, isHeader, KICK_AFTER, KICK_BEFORE, kits, lerp, MID, RESULT_AT, runPitch, shotLift, SHOT_AT, W, type PitchProps, type Script, type Sim, type Weather } from './pitchSim';
+import { clamp, GESTURE_WINDOW, H, hexToRgb, isHeader, KICK_AFTER, KICK_BEFORE, kits, lerp, MID, MOVE_AFTER, MOVE_BEFORE, RESULT_AT, runPitch, shotLift, SHOT_AT, W, type PitchProps, type Script, type Sim, type Weather } from './pitchSim';
 import type { MoveName } from './moves';
 
 interface Props extends PitchProps {
@@ -149,6 +149,9 @@ interface Rig {
   actLoop: boolean;
   actMirror: boolean;
 }
+
+/** Les célébrations d'un but. */
+const CHEERS: MoveName[] = ['joie', 'poings', 'poing'];
 
 /** Le poids d'un geste calé sur le contact avec le ballon : il monte avant, culmine au contact, et s'efface après. */
 const envelope = (from: number, before: number, after: number): number => clamp(Math.min((from + before) / 0.12, (after - from) / 0.15), 0, 1);
@@ -1465,9 +1468,11 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         const duel = sim.acts.find((g) => g.side === s && g.idx === i);
         if (!calm) {
           if (mine) {
-            const name: MoveName = mine.head ? 'tete' : mine.long ? 'frappe' : 'passe';
-            const from = (mine.p ?? 0.375 + 0.625 * (1 - mine.life)) * (KICK_BEFORE + KICK_AFTER) - KICK_BEFORE;
-            act = { name, t: hitOf(name) + from, w: envelope(from, KICK_BEFORE, KICK_AFTER) };
+            const name: MoveName = mine.move ?? (mine.head ? 'tete' : mine.long ? 'frappe' : 'passe');
+            const from = mine.from ?? (mine.p ?? 0.375 + 0.625 * (1 - mine.life)) * (KICK_BEFORE + KICK_AFTER) - KICK_BEFORE;
+            act = mine.move
+              ? { name, t: hitOf(name) + from, w: envelope(from, MOVE_BEFORE, MOVE_AFTER) }
+              : { name, t: hitOf(name) + from, w: envelope(from, KICK_BEFORE, KICK_AFTER) };
           } else if (hero && sc && L.scene) {
             const name: MoveName = sc.play === 'penalty' ? 'penalty' : header ? 'tete' : 'frappe';
             const from = ((u - SHOT_AT) * L.scene.ms) / 1000;
@@ -1477,7 +1482,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
             act = { name: duel.name, t: hitOf(duel.name) + duel.from, w: envelope(duel.from, before, after) };
           } else if (diving) act = { name: sc?.held ? 'prise' : 'plongeon' };
           else if (down) act = { name: 'blesse', loop: true };
-          else if (party && sc && i > 0) act = { name: sc.side === s ? 'joie' : 'deception', loop: true };
+          // Chacun fête à sa façon : trois célébrations, réparties selon le joueur.
+          else if (party && sc && i > 0) act = { name: sc.side === s ? CHEERS[id % CHEERS.length] : 'deception', loop: true };
         }
         place(rig, wx(p.x), wz(p.y), step, time, ball.position, {
           scale: scale * Math.min(1, left * 2.5),

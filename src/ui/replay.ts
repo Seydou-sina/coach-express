@@ -76,7 +76,7 @@ export interface MatchFile {
    * Les frappes d'un match joué par le noyau, dans l'ordre du temps (absentes des autres fichiers) : l'instant, le camp,
    * le joueur, un long ballon (centre, tir, dégagement), une tête. La relecture en tire le geste de chaque joueur.
    */
-  kicks?: { t: number; side: 0 | 1; playerId: number; long: boolean; head?: boolean }[];
+  kicks?: { t: number; side: 0 | 1; playerId: number; long: boolean; head?: boolean; move?: 'touche' | 'penalty' | 'relance' | 'degagement' }[];
   /** Les gestes de duel d'un match joué par le noyau, dans l'ordre du temps : le tacle glissé, la chute du joueur fauché. */
   gestures?: { t: number; side: 0 | 1; playerId: number; move: 'tacle' | 'chute' }[];
   /** `home` et `away` suivent l'ordre de la composition en cours (voir `lineups`). */
@@ -353,7 +353,7 @@ export function recordSpatialMatch(src: Omit<MatchSource, 'steps'> & { live: Spa
     scenes,
     kicks: live.kicks
       .filter((k) => k.t <= duration)
-      .map((k) => ({ t: Math.round(k.t * 1000) / 1000, side: k.s, playerId: k.id, long: k.long, ...(k.head && { head: true }) })),
+      .map((k) => ({ t: Math.round(k.t * 1000) / 1000, side: k.s, playerId: k.id, long: k.long, ...(k.head && { head: true }), ...(k.move && { move: k.move }) })),
     gestures: live.gestures
       .filter((g) => g.t <= duration)
       .map((g) => ({ t: Math.round(g.t * 1000) / 1000, side: g.s, playerId: g.id, move: g.name })),

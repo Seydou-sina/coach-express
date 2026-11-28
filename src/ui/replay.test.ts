@@ -193,6 +193,13 @@ describe('le match rejouable d’un match joué par le noyau spatial', () => {
     expect(sim.touch?.side).toBe(kick.side);
     expect(player.viewAt(kick.t).match.teams[kick.side].on[sim.touch!.idx]).toBe(kick.playerId);
     expect(sim.touch?.long).toBe(true);
+    // Les frappes ont leur geste propre : la touche, un coup de pied arrêté avec sa course d'élan, la relance du gardien.
+    const moves = new Set(kicks.map((k) => k.move).filter(Boolean));
+    for (const m of ['touche', 'penalty', 'relance']) expect(moves.has(m as 'touche')).toBe(true);
+    const throwIn = kicks.find((k) => k.move === 'touche')!;
+    player.fill(sim, throwIn.t - 0.5);
+    expect(sim.touch?.move).toBe('touche');
+    expect(sim.touch?.from).toBeCloseTo(-0.5, 3);
     // Les duels sont gardés : à l'instant d'une faute, le fautif tacle et le joueur fauché tombe.
     const gestures = file.gestures ?? [];
     for (let i = 1; i < gestures.length; i++) expect(gestures[i].t).toBeGreaterThanOrEqual(gestures[i - 1].t);
