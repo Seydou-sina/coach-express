@@ -21,7 +21,7 @@ import { loadPlayerModel, type Body, type PlayerModel } from './playerModel';
 import { createGoalNet, DEPTH as NET_DEPTH } from './goalNet';
 import { createLedBoards, type GoalShow } from './ledBoards';
 import { crowdExcite, GOAL_S, liveCrowd, stadiumPlan, tierLayout, type CrowdUniforms, type StandPlan } from './stands';
-import { clamp, H, hexToRgb, isHeader, KICK_AFTER, KICK_BEFORE, kits, lerp, MID, RESULT_AT, runPitch, shotLift, SHOT_AT, W, type PitchProps, type Script, type Sim, type Weather } from './pitchSim';
+import { clamp, GESTURE_WINDOW, H, hexToRgb, isHeader, KICK_AFTER, KICK_BEFORE, kits, lerp, MID, RESULT_AT, runPitch, shotLift, SHOT_AT, W, type PitchProps, type Script, type Sim, type Weather } from './pitchSim';
 import type { MoveName } from './moves';
 
 interface Props extends PitchProps {
@@ -1074,8 +1074,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         rig.actMirror = false;
       }
     }
-    // Un geste capté qui met le joueur à terre (plongeon, blessé) remplace le basculement fait à la main.
-    const grounded = rig.actName === 'plongeon' || rig.actName === 'prise' || rig.actName === 'blesse' ? rig.actW : 0;
+    // Un geste capté qui met le joueur à terre (plongeon, blessé, chute) remplace le basculement fait à la main.
+    const grounded = ['plongeon', 'prise', 'blesse', 'chute', 'tacle'].includes(rig.actName) ? rig.actW : 0;
 
     const limbs = rig.limbs;
     if (rig.model) {
@@ -1461,6 +1461,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         // sol, joie de l'équipe qui marque, déception de celle qui encaisse.
         let act: Pose['act'];
         const hitOf = (n: MoveName): number => players?.move(n)?.hit ?? 0;
+        // Un duel en cours pour ce joueur : il tacle en glissant, ou il tombe, fauché.
+        const duel = sim.acts.find((g) => g.side === s && g.idx === i);
         if (!calm) {
           if (mine) {
             const name: MoveName = mine.head ? 'tete' : mine.long ? 'frappe' : 'passe';
@@ -1470,6 +1472,9 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
             const name: MoveName = sc.play === 'penalty' ? 'penalty' : header ? 'tete' : 'frappe';
             const from = ((u - SHOT_AT) * L.scene.ms) / 1000;
             if (from > -0.6 && from < 0.7) act = { name, t: hitOf(name) + from, w: envelope(from, 0.6, 0.7) };
+          } else if (duel) {
+            const [before, after] = GESTURE_WINDOW[duel.name];
+            act = { name: duel.name, t: hitOf(duel.name) + duel.from, w: envelope(duel.from, before, after) };
           } else if (diving) act = { name: sc?.held ? 'prise' : 'plongeon' };
           else if (down) act = { name: 'blesse', loop: true };
           else if (party && sc && i > 0) act = { name: sc.side === s ? 'joie' : 'deception', loop: true };

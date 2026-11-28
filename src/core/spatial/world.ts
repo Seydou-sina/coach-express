@@ -144,6 +144,8 @@ export interface SpatialEvent {
   /** Pour un changement : celui qui sort. Pour un carton rouge : direct (et non un second jaune). */
   out?: number;
   straight?: boolean;
+  /** Pour une faute : le joueur fauché. */
+  victim?: number;
 }
 
 type Pair = [number, number];

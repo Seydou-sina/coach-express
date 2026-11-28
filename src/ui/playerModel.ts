@@ -76,6 +76,14 @@ export interface PlayerModel {
   dispose: () => void;
 }
 
+/**
+ * Le sprint capté : un cycle de jambes couvre 4,3 m (deux grandes foulées en une demi-seconde, à 8,6 m/s) ; il se mêle
+ * à la course de 5,6 à 7,4 m/s. Ses pieds sont en phase avec ceux de la course : on passe de l'une à l'autre sans saut.
+ */
+const SPRINT_STRIDE = 4.3;
+const SPRINT_FROM = 5.6;
+const SPRINT_FULL = 7.4;
+
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -412,6 +420,8 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     const guard = moves.get('gardien');
     const restField = ready ? play(ready.clip) : null;
     const restKeeper = guard ? play(guard.clip) : null;
+    const dash = moves.get('sprint');
+    const sprint = dash ? play(dash.clip) : null;
     // Le geste en cours, et les gestes déjà préparés.
     const acts = new Map<MoveName, AnimationAction>();
     let current: AnimationAction | null = null;
@@ -481,7 +491,10 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
           restField.time = (restField.time + step) % restField.getClip().duration;
           restKeeper.time = (restKeeper.time + step) % restKeeper.getClip().duration;
         } else idle.setEffectiveWeight(still * left);
-        run.setEffectiveWeight(fast * left);
+        // À pleine vitesse, la course devient sprint.
+        const sp = sprint && !pose.back ? smooth(SPRINT_FROM, SPRINT_FULL, speed) : 0;
+        run.setEffectiveWeight(fast * (1 - sp) * left);
+        sprint?.setEffectiveWeight(fast * sp * left);
         walk.setEffectiveWeight(stroll * left);
         if (act) {
           let a = acts.get(act.name);
@@ -503,10 +516,11 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
         }
         // La longueur d'un cycle de jambes à cette allure : celle de la marche et de la course, mêlées comme les mouvements
         // (à petite vitesse, le repos qui s'y mêle raccourcit le pas). Le cycle avance de la distance parcourue.
-        const cycle = Math.max(0.5, stroll * strideWalk + fast * strideRun);
+        const cycle = Math.max(0.5, stroll * strideWalk + fast * ((1 - sp) * strideRun + sp * SPRINT_STRIDE));
         stride = (((stride + ((pose.back ? -1 : 1) * step * speed) / cycle) % 1) + 1) % 1;
         walk.time = stride * clips.walk.duration;
         run.time = ((stride + kind.pace.runShift) % 1) * clips.run.duration;
+        if (sprint) sprint.time = stride * sprint.getClip().duration;
         idle.time = (idle.time + step) % clips.idle.duration;
         mixer.update(0);
         // Les gestes ajoutés par-dessus le mouvement partent toujours de la pose du mouvement : un os que le mouvement

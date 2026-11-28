@@ -10,7 +10,7 @@
 
 import type { MatchEvent, Play } from '../core/match';
 import { playedUntil, RATE, STRIDE, type SpatialLive } from '../core/spatialMatch';
-import { clamp, H, playTape, RESULT_AT, touchAt, W, type Driver, type Script, type Sim } from './pitchSim';
+import { clamp, gesturesAt, H, playTape, RESULT_AT, touchAt, W, type Driver, type Script, type Sim } from './pitchSim';
 
 /** Durée d'une occasion à l'écran, à vitesse ×1 (millisecondes). */
 export const SPATIAL_SCENE_MS = 5600;
@@ -114,6 +114,7 @@ export function spatialDriver(live: SpatialLive): Driver {
   /** Le geste du joueur qui frappe le ballon autour de l'instant t : il s'arme avant, il accompagne après. */
   const gesture = (sim: Sim, on: readonly { on: number[] }[], t: number): void => {
     sim.touch = touchAt(live.kicks, t, (s, id) => on[s].on.indexOf(id));
+    sim.acts = gesturesAt(live.gestures, t, (s, id) => on[s].on.indexOf(id));
   };
 
   return (sim, L, now) => {

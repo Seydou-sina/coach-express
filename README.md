@@ -358,6 +358,7 @@ qu'il ait été regardé ou joué en accéléré. Les compositions sont notées 
 | `events` | Tous les événements du match : instant en secondes, minute, type, camp, importance (0 à 2), joueur, passeur, façon de jouer, buts attendus, texte |
 | `scenes` | Les occasions jouées sur le terrain : début, frappe, issue et fin en secondes, camp, façon de jouer, issue, tireur |
 | `kicks` | Match joué par le noyau seulement : chaque frappe dans l'ordre du temps (instant, camp, joueur, long ballon, tête). La relecture en tire le geste du joueur qui frappe, comme en direct |
+| `gestures` | Match joué par le noyau seulement : les gestes de duel dans l'ordre du temps (instant du contact, camp, joueur, `tacle` ou `chute`) |
 | `frames` | Pour chaque image : instant, minute, ballon `[x, y, z]`, puis `home` et `away`, une position `[x, y]` par joueur dans l'ordre de la composition en cours (`null` pour un expulsé sorti du terrain) |
 
 Une minute de match sans action dure 0,52 seconde ; une occasion dure de 2,4 à 3,4 secondes, plus 1,5 seconde de fête
@@ -430,8 +431,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   par-dessus la foulée et prennent le pas sur les gestes faits à la main : la passe, le tir et la tête sont calés sur
   l'instant où le joueur touche le ballon, le penalty sur sa course d'élan ; le gardien plonge (en miroir quand il part à
   gauche) ou capte le ballon ; un blessé se tord au sol ; après un but, l'équipe qui marque fête et l'autre accuse le
-  coup ; un joueur arrêté attend, fléchi, prêt à jouer, et le gardien sur ses appuis. Le tacle glissé, la chute d'un
-  joueur fauché et le sprint sont convertis mais pas encore joués : le terrain ne dit pas encore qui tacle ou qui tombe.
+  coup ; un joueur arrêté attend, fléchi, prêt à jouer, et le gardien sur ses appuis. Dans un match joué par le noyau,
+  le fautif tacle en glissant et le joueur fauché tombe puis se relève (le noyau note la victime de chaque faute), et un
+  tacle réussi sur trois se fait en glissant ; la glissade est calée sur le moment où le bassin est le plus bas, la chute
+  sur celui où il descend le plus vite. Lancé au-delà de 5,6 m/s, un joueur passe au sprint, qui se mêle à la course sur
+  la même foulée (le pied gauche est devant au même moment dans les deux).
   Sans le fichier (ou avec le mannequin de secours), les gestes restent faits à la main. Le crédit est sur l'écran
   d'accueil et sous le terrain.
 - Le plein écran du match (bouton « Plein écran », en vue 3D) : le terrain couvre toute la fenêtre (et tout l'écran quand

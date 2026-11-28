@@ -73,6 +73,7 @@ export function foul(w: Spatial, fouler: Ref, victim: Ref): void {
   const a = victim.s;
   w.stats.fouls[fouler.s]++;
   emit(w, 'foul', fouler);
+  w.events[w.events.length - 1].victim = v.id;
 
   // Le danger : l'attaquant fauché était-il proche du but, et seul face au gardien ? (les défenseurs encore entre lui et
   // le but, gardien non compté)

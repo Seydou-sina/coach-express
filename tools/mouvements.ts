@@ -67,7 +67,7 @@ const round = (v: number, d: number): number => Math.round(v * 10 ** d) / 10 ** 
  * L'instant du contact avec le ballon dans un geste : pour une frappe, celui où un pied va le plus vite ; pour une tête,
  * celui où la tête est le plus haut. Le jeu cale le geste sur cet instant. Le squelette est remis au repos ensuite.
  */
-function hitOf(target: Object3D, clip: AnimationClip, kind: 'pied' | 'tete', fps: number): number {
+function hitOf(target: Object3D, clip: AnimationClip, kind: 'pied' | 'tete' | 'chute' | 'glisse', fps: number): number {
   const bones: Object3D[] = [];
   target.traverse((o) => bones.push(o));
   const rest = bones.map((o) => ({ p: o.position.clone(), q: o.quaternion.clone() }));
@@ -86,6 +86,13 @@ function hitOf(target: Object3D, clip: AnimationClip, kind: 'pied' | 'tete', fps
     target.updateMatrixWorld(true);
     let v: number;
     if (kind === 'tete') v = find('Head').getWorldPosition(cur).y;
+    else if (kind === 'glisse') v = -find('Hips').getWorldPosition(cur).y;
+    else if (kind === 'chute') {
+      // La chute : l'instant où le bassin descend le plus vite ; le contact le précède d'un dixième de seconde.
+      find('Hips').getWorldPosition(cur);
+      v = f > 0 ? prev[0].y - cur.y : -Infinity;
+      prev[0].copy(cur);
+    }
     else {
       v = 0;
       ['Foot_L', 'Foot_R'].forEach((n, i) => {
@@ -106,11 +113,12 @@ function hitOf(target: Object3D, clip: AnimationClip, kind: 'pied' | 'tete', fps
     o.quaternion.copy(rest[i].q as Quaternion);
   });
   target.updateMatrixWorld(true);
-  return at;
+  // La glissade et la chute : le contact précède d'un peu le moment le plus bas.
+  return kind === 'chute' ? Math.max(0, at - 0.1) : kind === 'glisse' ? Math.max(0, at - 0.15) : at;
 }
 
 /** Les gestes calés sur le contact avec le ballon. */
-const HIT: Record<string, 'pied' | 'tete'> = { passe: 'pied', frappe: 'pied', penalty: 'pied', tete: 'tete' };
+const HIT: Record<string, 'pied' | 'tete' | 'chute' | 'glisse'> = { passe: 'pied', frappe: 'pied', penalty: 'pied', tete: 'tete', tacle: 'glisse', chute: 'chute' };
 
 const target = footballer();
 const out: { source: string; fps: number; bones: string[]; moves: Record<string, { what: string; duration: number; fps: number; hit?: number; q: number[]; hips: number[] }> } = {

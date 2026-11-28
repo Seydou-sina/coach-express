@@ -50,6 +50,11 @@ export interface SpatialLive {
   count: number;
   /** Les frappes de balle (passe, centre, tir, tête) : les vues font faire le geste au joueur. */
   kicks: { t: number; s: 0 | 1; id: number; long: boolean; head?: boolean }[];
+  /**
+   * Les gestes de duel, dans l'ordre du temps : le tacle glissé (un tacle sur trois, et chaque faute) et la chute du
+   * joueur fauché. La vue 3D en tire le geste capté de chacun.
+   */
+  gestures: { t: number; s: 0 | 1; id: number; name: 'tacle' | 'chute' }[];
   /** Les événements du noyau déjà traduits. */
   seen: number;
   tactic: [string, string];
@@ -96,7 +101,7 @@ export function attachSpatial(m: MatchState, pm: PlayerMap): SpatialLive {
   w.end = Infinity;
   const frames = new Float32Array(STRIDE * RATE * 60 * (EXTRA_END + 5));
   return {
-    w, frames, count: 0, kicks: [], seen: 0,
+    w, frames, count: 0, kicks: [], gestures: [], seen: 0,
     tactic: [JSON.stringify(m.teams[0].tactic), JSON.stringify(m.teams[1].tactic)],
     shot: null, lastPass: [null, null], lastSet: [null, null], lastCross: [-99, -99], lastThrough: [-99, -99], poss: [0, 0],
     until: null, askedPen: null, lineups: [],
@@ -252,8 +257,15 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
       live.kicks.push({ t, s, id: e.id, long: e.type === 'cross' });
       return;
     }
+    case 'foul':
+      // La faute : le fautif tacle, l'autre tombe.
+      live.gestures.push({ t, s, id: e.id, name: 'tacle' });
+      if (e.victim !== undefined) live.gestures.push({ t, s: other, id: e.victim, name: 'chute' });
+      return;
     case 'interception':
     case 'tackle':
+      // Un tacle sur trois se fait en glissant.
+      if (e.type === 'tackle' && e.tick % 3 === 0) live.gestures.push({ t, s, id: e.id, name: 'tacle' });
       // Le ballon change de camp : la passe en cours ne compte plus pour une passe décisive.
       live.lastPass[other] = null;
       if (live.shot && live.shot.s === other) resolve('miss');

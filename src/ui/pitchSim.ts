@@ -128,6 +128,41 @@ export function touchAt(kicks: readonly Kick[], t: number, idxOf: (s: 0 | 1, id:
   return { side: kk.s, idx, life: 1 - p, long: kk.long, p, head: kk.head };
 }
 
+/** Un geste de duel : son instant (le contact), le camp et le joueur, et lequel (le tacle glissé, la chute). */
+export interface Gesture {
+  t: number;
+  s: 0 | 1;
+  id: number;
+  name: 'tacle' | 'chute';
+}
+
+/** Combien de temps avant et après le contact chaque geste de duel se voit (secondes). */
+export const GESTURE_WINDOW: Record<Gesture['name'], [number, number]> = { tacle: [0.45, 0.9], chute: [0.25, 1.8] };
+
+/**
+ * Les gestes de duel en cours à l'instant t, d'après la liste rangée dans l'ordre du temps : pour chacun, le joueur
+ * (son rang dans la composition en cours) et le temps écoulé depuis le contact (négatif avant).
+ */
+export function gesturesAt(list: readonly Gesture[], t: number, idxOf: (s: 0 | 1, id: number) => number): Sim['acts'] {
+  const out: Sim['acts'] = [];
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid].t < t - 2) lo = mid + 1;
+    else hi = mid;
+  }
+  for (let n = lo; n < list.length && list[n].t <= t + 0.5; n++) {
+    const g = list[n];
+    const [before, after] = GESTURE_WINDOW[g.name];
+    const from = t - g.t;
+    if (from < -before || from > after) continue;
+    const idx = idxOf(g.s, g.id);
+    if (idx >= 0) out.push({ side: g.s, idx, name: g.name, from });
+  }
+  return out;
+}
+
 /** Une image de l'action en cours, gardée pour le ralenti : où étaient le ballon et les joueurs, et où en était la scène. */
 interface Take {
   t: number;
@@ -247,6 +282,8 @@ export interface Sim {
    * jambe s'arme, à 1, le geste est fini ; le pied touche le ballon à 0,375). `head` : c'est une tête, il saute.
    */
   touch: { side: 0 | 1; idx: number; life: number; long: boolean; p?: number; head?: boolean } | null;
+  /** Les gestes de duel en cours (un match joué par le noyau) : qui tacle, qui tombe, et depuis quand (secondes). */
+  acts: { side: 0 | 1; idx: number; name: Gesture['name']; from: number }[];
   /**
    * Avec le noyau spatial : le terrain vient de sauter à un autre moment du match (une coupe, comme à la télévision).
    * Le compteur change à chaque coupe : les vues replacent alors les joueurs sans les faire courir d'un point à l'autre.
@@ -679,6 +716,7 @@ export function createSim(L: PitchProps, rnd: () => number = Math.random, now = 
     rnd,
     tape: [],
     rewinding: false,
+    acts: [],
     touch: null,
     pos: start.teams.map((t, s) => t.on.map((_, i) => basePos(s as 0 | 1, slotsOf(t.tactic.formation), i))),
     ball: centre(),
