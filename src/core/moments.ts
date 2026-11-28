@@ -39,7 +39,7 @@ export const LATE_MINUTE = 68;
 const pctText = (p: number): string => `environ ${Math.round(p * 100)} %`;
 const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
 
-interface FreeKick {
+export interface FreeKick {
   striker: Player;
   strikeChance: number;
   target: Player;
@@ -48,7 +48,7 @@ interface FreeKick {
 }
 
 /** Qui tire, qui reprend de la tête, et avec quelles chances de but. */
-function freeKick(m: MatchState, side: 0 | 1, pm: PlayerMap): FreeKick {
+export function freeKick(m: MatchState, side: 0 | 1, pm: PlayerMap): FreeKick {
   const t = m.teams[side];
   const slots = slotsOf(t.tactic.formation);
   const field = t.on.map((id, i) => ({ p: pm.get(id)!, slot: slots[i] })).filter((x) => x.p && x.slot !== 'G');

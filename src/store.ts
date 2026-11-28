@@ -31,6 +31,8 @@ import type { MatchFile } from './ui/replay';
 
 /** La vue du terrain pendant le match : du dessus, ou en 3D (caméra de télévision, ou vue large sur tout le terrain). */
 export type PitchView = '2d' | '3d' | '3d-wide';
+/** Le moteur du match du joueur : par temps forts (le moteur du jeu), ou le noyau spatial, qui joue chaque joueur (expérimental). */
+export type EngineChoice = 'classic' | 'spatial';
 
 export type Screen = 'club' | 'squad' | 'market' | 'manage' | 'table' | 'fixtures' | 'trophy' | 'match' | 'season' | 'nations';
 
@@ -46,6 +48,9 @@ interface Store {
   /** Effets « 4D » du match : météo à l'écran, caméra qui tremble, vibrations du téléphone. Gardé d'une partie à l'autre. */
   fx: boolean;
   toggleFx: () => void;
+  /** Le moteur du match du joueur. Gardé d'une partie à l'autre. */
+  engine: EngineChoice;
+  setEngine: (e: EngineChoice) => void;
   /** Un match ouvert depuis un fichier, le temps de le revoir. Il n'est pas gardé dans la sauvegarde. */
   replay: MatchFile | null;
   openReplay: (file: MatchFile | null) => void;
@@ -209,6 +214,8 @@ export const useStore = create<Store>()(
         setPitchView: (pitchView) => set({ pitchView }),
         fx: true,
         toggleFx: () => set({ fx: !get().fx }),
+        engine: 'classic',
+        setEngine: (engine) => set({ engine }),
         replay: null,
         openReplay: (replay) => set({ replay }),
         seenTips: [],
@@ -447,6 +454,6 @@ export const useStore = create<Store>()(
         },
       };
     },
-    { name: 'coach-express-sauvegarde', version: SAVE_VERSION, migrate, partialize: (s) => ({ game: s.game, sound: s.sound, pitchView: s.pitchView, fx: s.fx, seenTips: s.seenTips, tipsOff: s.tipsOff, careerId: s.careerId }) },
+    { name: 'coach-express-sauvegarde', version: SAVE_VERSION, migrate, partialize: (s) => ({ game: s.game, sound: s.sound, pitchView: s.pitchView, fx: s.fx, engine: s.engine, seenTips: s.seenTips, tipsOff: s.tipsOff, careerId: s.careerId }) },
   ),
 );

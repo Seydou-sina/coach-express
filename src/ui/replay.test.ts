@@ -6,7 +6,9 @@ import { controlShare, stepMinute } from '../core/match';
 import { createWorld } from '../core/world';
 import { createSim, H, W } from './pitchSim';
 import { createReplayPlayer } from './replayPlayer';
-import { MATCH_FILE, MATCH_FILE_VERSION, matchFileName, parseMatchFile, recordMatch, type LineupStep, type MatchSource } from './replay';
+import { MATCH_FILE, MATCH_FILE_VERSION, matchFileName, parseMatchFile, recordMatch, recordSpatialMatch, type LineupStep, type MatchSource } from './replay';
+import { simulateSpatial } from '../core/spatialMatch';
+import { isStaged } from './pitchSim';
 
 /** Joue un match entier comme le fait l'écran de match, en notant les compositions à chaque minute. */
 function played(seed: number): MatchSource {
@@ -145,4 +147,46 @@ describe('match rejouable', () => {
     }
     expect(seenGoals).toBeGreaterThan(0);
   });
+});
+
+describe('le match rejouable d’un match joué par le noyau spatial', () => {
+  it('garde les vraies positions de tout le match, ses occasions et son score, et se relit comme un autre', () => {
+    const g = createWorld(31);
+    startCareer(g, 33);
+    const { match: m, pm } = createUserMatch(g)!;
+    const live = simulateSpatial(m, pm);
+    const clubs = [g.clubs[m.teams[0].clubId], g.clubs[m.teams[1].clubId]] as const;
+    const file = recordSpatialMatch({ m, pm, clubs, title: 'Journée 1', weather: 'rain', live });
+    // Tout le match, cinq images par seconde, régulièrement espacées.
+    expect(file.rate).toBe(5);
+    expect(file.match.duration).toBeGreaterThanOrEqual(90 * 60 - 1);
+    expect(file.frames.length).toBeGreaterThanOrEqual(90 * 60 * 5 - 5);
+    file.frames.slice(0, 50).forEach((f, j) => expect(f.t).toBeCloseTo((j + 1) / 5, 3));
+    for (const f of file.frames.slice(0, 200)) {
+      expect(f.home.length).toBe(11);
+      expect(f.away.length).toBe(11);
+    }
+    // Les événements sont dans l'ordre du temps, et chaque occasion jouée sur le terrain a sa scène.
+    for (let i = 1; i < file.events.length; i++) expect(file.events[i].t).toBeGreaterThanOrEqual(file.events[i - 1].t);
+    const staged = m.events.filter((e) => isStaged(e)).length;
+    expect(file.scenes.length).toBe(staged);
+    for (const sc of file.scenes) {
+      expect(sc.t0).toBeLessThanOrEqual(sc.shot);
+      expect(sc.shot).toBeLessThanOrEqual(sc.result);
+      expect(sc.result).toBeLessThanOrEqual(sc.t1);
+    }
+    // Relu, il donne le score du match, et la composition de départ.
+    const player = createReplayPlayer(file);
+    expect(player.viewAt(file.match.duration).score).toEqual([m.teams[0].goals, m.teams[1].goals]);
+    expect(player.viewAt(1).match.teams[0].on).toEqual(file.lineups.find((l) => l.side === 0)!.players);
+    // Le terrain se remplit à n'importe quel instant, et le fichier se relit tel quel après un aller-retour en texte.
+    const sim = createSim({ m: player.viewAt(0).match, pm: new Map(), colors: [['#000000', '#ffffff'], ['#ffffff', '#000000']], scene: null, active: true, speed: 1, share: 0.5, me: 0, off: [[], []], events: [], weather: 'clear', fx: false });
+    player.fill(sim, 1234.5);
+    expect(sim.ball.x).toBeGreaterThanOrEqual(-3);
+    expect(sim.ball.x).toBeLessThanOrEqual(W + 3);
+    const text = JSON.stringify(file);
+    expect(parseMatchFile(text).frames.length).toBe(file.frames.length);
+    // Une dizaine de mégaoctets au plus.
+    expect(text.length).toBeLessThan(12_000_000);
+  }, 120_000);
 });

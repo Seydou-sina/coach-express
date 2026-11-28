@@ -16,6 +16,7 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run reference` | Mesure la « signature » du moteur de match sur 16 200 matchs et la compare à `tools/reference.json` (2 minutes environ ; `-- --write` pour l'enregistrer) |
 | `npm run calibrate` | Rejoue avec le noyau spatial le championnat type et l'effet du niveau de la référence, sur 4 processus, et compare chaque mesure à `tools/reference.json` (6 minutes environ ; `-- --set skill=3,home=0.03` pour essayer d'autres réglages) |
 | `npm run tactics` | Vérifie que chaque consigne tactique déplace sa mesure dans le noyau spatial (quelques minutes ; `-- --only pressing` pour une seule consigne, `-- --matches 24` pour plus de matchs) |
+| `npm run affiches` | Joue chaque rencontre de deux styles dans le noyau spatial et dit d'où viennent les buts et les tirs (quelques minutes ; `-- --only contre/possession` pour une seule affiche, `-- --matches 16` pour plus de matchs) |
 | `npm run spatial` | Banc d'essai du noyau spatial : joue 5 matchs de 90 minutes sans écran, compte ce qui s'y passe, mesure le temps par match, vérifie qu'aucun ne se bloque et qu'une graine redonne le même match, et écrit un extrait à revoir dans `sauvegardes/noyau-spatial.json` (une vingtaine de secondes ; `-- --matches 250` pour une épreuve d'endurance) |
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
 | `npm run preview` | Sert la version construite (dans `dist/`) sur http://localhost:4173, avec l'installation et le hors-connexion |
@@ -133,19 +134,21 @@ valeurs d'une consigne contre le même adversaire (6 matchs de 30 minutes par va
 
 | Consigne | Mesure | Valeurs |
 |---|---|---|
-| Pressing | espace laissé au porteur adverse (distance du défenseur le plus proche) | bas 9,6 m · normal 8,8 m · haut 6,7 m |
-| Hauteur de la défense | distance de son but au défenseur le plus reculé | basse 23,6 m · normale 27,9 m · haute 28,4 m |
-| Piège du hors-jeu | distance de son but au défenseur le plus reculé | sans 27,2 m · avec 27,9 m |
-| Largeur | écartement en attaque (écart type) | étroit 11,9 m · normal 14,3 m · large 16,6 m |
-| Jeu court ou long | part des passes de plus de 30 mètres | court 1,5 % · mixte 4,0 % · long 11,7 % |
-| État d'esprit | tirs | défensif 2,5 · équilibré 6,5 · offensif 12,5 |
-| Style | passes par possession | contre 3,3 · pressing 6,9 · possession 7,3 |
+| Pressing | espace laissé au porteur adverse (distance du défenseur le plus proche) | bas 9,6 m · normal 8,4 m · haut 8,0 m |
+| Hauteur de la défense | distance de son but au défenseur le plus reculé | basse 22,3 m · normale 27,6 m · haute 28,3 m |
+| Piège du hors-jeu | distance de son but au défenseur le plus reculé | sans 27,1 m · avec 28,5 m |
+| Largeur | écartement en attaque (écart type) | étroit 11,8 m · normal 14,2 m · large 16,4 m |
+| Jeu court ou long | part des passes de plus de 30 mètres | court 1,7 % · mixte 4,2 % · long 9,8 % |
+| État d'esprit | tirs | défensif 2,0 · équilibré 6,5 · offensif 14,0 |
+| Style | passes par possession | contre 3,2 · pressing 5,5 · possession 7,1 |
 
 Les sept consignes déplacent leur mesure dans l'ordre attendu, après le calibrage (étape 6, plus bas). Deux mesures ont
 changé en chemin, parce que les anciennes comptaient trop peu d'événements et sortaient dans le désordre au gré du
 hasard : le pressing se mesure à l'espace laissé au porteur (relevé à chaque pas) plutôt qu'aux ballons gagnés près du
 but adverse (une dizaine par match), et le style au nombre de passes par possession plutôt qu'au total des passes.
-L'état d'esprit, qui compte des tirs, reste la mesure la plus bruitée. `npm run tactics -- --only pressing --matches 24`
+L'état d'esprit, qui compte des tirs (à peine un par match de 30 minutes), reste la mesure la plus bruitée : sur 6 matchs
+par valeur, il sort parfois dans le désordre, et se remet dans l'ordre sur 24. Le style aussi demande 24 matchs pour
+départager le pressing et la possession, qui ne diffèrent que de quelques dixièmes de passe. `npm run tactics -- --only pressing --matches 24`
 refait une seule mesure, plus solidement.
 
 Où en sont les chiffres du jeu (50 matchs entre équipes sans consigne particulière, après la passe en profondeur) :
@@ -204,39 +207,109 @@ Ce que le calibrage a changé dans le noyau :
 - Pour rendre aux consignes leur effet : l'état d'esprit avance ou recule aussi l'équipe quand elle attaque (4 m) ; un
   pressing bas fait reculer le bloc de 3 m et n'attaque le porteur qu'à 34 m de son but ; une défense basse ou haute
   pèse plus sur la ligne qui recule quand le porteur a du temps ; et un joueur pressé de près rate plus souvent sa passe
-  ou son tir.
+  ou son tir. La possession craint davantage de perdre le ballon, la contre-attaque accepte le risque.
+- **Le centre.** Un joueur sur un côté, à moins de 32 m de la ligne de but adverse, peut centrer vers le premier poteau,
+  le point de penalty ou le second poteau. Il pèse la chance que le ballon arrive, que le gardien ne sorte pas le
+  capter, et qu'un coéquipier gagne le duel aérien ; le centre vaut alors une tête, deux fois moins dangereuse qu'un tir
+  du pied. Dès qu'un coéquipier a le ballon sur un côté dans le camp adverse, les attaquants et le milieu le plus avancé
+  filent dans la surface. Le ballon part en cloche (sommet vers 3 m) et redescend à hauteur de tête sur le point visé.
+  À l'arrivée, l'attaquant et le défenseur au contact sautent : gagné par l'attaque, c'est une tête au but, ou une reprise
+  du pied si le ballon arrive bas ; gagné par la défense, elle le renvoie loin de la tête. Le gardien ne sort que sur
+  un centre qui tombe près de sa petite surface. Un corner se centre aussi : l'équipe qui le tire monte ses attaquants et
+  ses deux défenseurs centraux, l'autre défend en zone devant son but. Une équipe qui joue large, ou long, centre plus
+  volontiers (`cross` règle l'attrait du centre, `headSpread` l'imprécision des têtes).
+- Les têtes s'ajoutant aux tirs, on tente sa chance de moins loin (`shotMin` : 22 m environ en face du but) et les
+  gardiens sont un peu meilleurs (`saveBase`).
+- **Les affiches.** `npm run affiches` joue chaque rencontre de deux styles et range les buts selon le début de l'action
+  (remise en jeu, ballon gagné dans le camp adverse, contre, action construite), avec les ballons perdus par zone. Il a
+  montré deux excès opposés, et ce qu'on y a changé :
+  - Face à un bloc bas, l'équipe qui avait le ballon restait groupée dans son camp, à vingt mètres de la défense
+    adverse, et tournait sans fin (16 passes par possession, un tir par match). Elle monte maintenant dans l'espace
+    qu'on lui laisse, jusqu'à la ligne des défenseurs adverses, quand le bloc adverse attend devant son but (`squeeze`).
+    Une possession qui dure sans rien donner rend aussi l'équipe impatiente : elle craint moins de perdre le ballon et
+    tente sa chance de plus loin (`patience`, `eager`).
+  - Entre deux équipes de pressing, le ballon changeait de camp près de 300 fois par équipe et par match : un défenseur
+    au contact gagnait trop souvent son duel (`duel`, de 42 à 30 %), et le pressing haut harcelait jusqu'au gardien
+    adverse. Il laisse maintenant relancer le gardien et ses défenseurs, à moins de 35 m de leur but.
+  - Les cartons sont un peu plus fréquents sur une faute, et l'expulsion pour une faute de dernier recours aussi.
 
 Résultat (120 matchs de championnat, 60 matchs de niveau) :
 
 | Mesure | Avant le calibrage | Maintenant | Référence |
 |---|---|---|---|
-| Buts par match | 10,6 | 3,0 | 2,4 |
-| Tirs par match | 52 | 28,6 | 23,6 |
-| Tirs cadrés | 27 | 10,0 | 8,4 |
-| Victoires à domicile / nuls / extérieur | 37 / 19 / 44 % | 36 / 32 / 32 % | 42 / 27 / 31 % |
-| Matchs sans but | 9 % | 22 % | 10 % |
-| Matchs à 4 buts ou plus | 52 % | 38 % | 22 % |
-| Points par match avec 10 points de niveau en plus | 1,77 | 2,32 | 2,44 |
-| Cartons jaunes / rouges | 4,6 / 0,36 | 3,3 / 0,16 | 3,85 / 0,23 |
-| Blessures | 0,43 | 0,55 | 0,55 |
+| Buts par match | 10,6 | 2,7 | 2,4 |
+| Tirs par match | 52 | 28,5 | 23,6 |
+| Tirs cadrés | 27 | 11,2 | 8,4 |
+| Victoires à domicile / nuls / extérieur | 37 / 19 / 44 % | 48 / 27 / 26 % | 42 / 27 / 31 % |
+| Matchs sans but | 9 % | 12 % | 10 % |
+| Matchs à 4 buts ou plus | 52 % | 29 % | 22 % |
+| Points par match avec 10 points de niveau en plus | 1,77 | 2,37 | 2,44 |
+| Cartons jaunes / rouges | 4,6 / 0,36 | 3,8 / 0,15 | 3,85 / 0,23 |
+| Blessures | 0,43 | 0,53 | 0,55 |
 
-Sept mesures sur treize tiennent la référence, dont les plus importantes pour le jeu : le poids du niveau, l'avantage
-du terrain et la part des nuls. Avec 120 matchs, une mesure bouge d'un tirage à l'autre : un essai de marquage tenu sur
-une ligne haute a fait remonter les buts à 3,25 et a été retiré. Ce qui reste :
+| Buts par affiche | Avant le travail sur les affiches | Maintenant |
+|---|---|---|
+| Contre-attaque contre possession | 1,0 | 1,9 |
+| Possession contre possession | 1,5 | 1,7 |
+| Pressing contre pressing | 5,3 | 4,1 |
 
-- **Les affiches ne se ressemblent pas assez.** Entre deux équipes de pressing, le jeu reste bien trop ouvert (près de 7
-  buts par match) ; entre une équipe de possession et une équipe qui défend bas, il est trop fermé (environ un but). La
-  moyenne cache ces deux excès, d'où trop de matchs à 4 buts et plus. Il manque surtout le centre venu des ailes, qui est
-  la manière de forcer un bloc bas ; et une défense qui encaisse moins quand elle presse haut.
+Neuf mesures sur treize tiennent la référence, dont, depuis le travail sur les affiches, les matchs sans but et les
+matchs à 4 buts ou plus, ainsi que les cartons jaunes ; le poids du niveau, l'avantage du terrain et la part des nuls y
+restent. Il y a environ 16 centres par match, dont 5 finissent en tête au but (0,3 but de la tête par match). Avec 120
+matchs, une mesure bouge d'un tirage à l'autre : un essai de marquage tenu sur une ligne haute a fait remonter les buts à
+3,25 et a été retiré ; un seuil de tir plus exigeant (4,5 %) faisait tomber le poids du niveau à 2,0 points, et a été
+écarté. `npm run calibrate` donne aussi les centres, les têtes, les corners et les buts par affiche, qui n'ont pas de
+référence. Ce qui reste :
+
+- **Trop de tirs, trop de tirs cadrés** (28,5 et 11,2, contre 23,6 et 8,4), avec un peu trop de buts (2,7 contre 2,4) :
+  beaucoup de têtes (5 par match). Un seuil de tir plus exigeant les réduit, mais pénalise d'abord l'équipe la meilleure.
+- **Deux équipes de pressing** marquent encore 4,1 buts par match : le ballon y change toujours trop souvent de camp
+  (environ 2 passes par possession), et chaque ballon gagné haut mène vite au but.
+- **Les corners restent rares** (2,3 par match, contre une dizaine dans le vrai football).
 - **La défense haute et le piège du hors-jeu** sont dans l'ordre mais à peine plus hauts que la défense normale (moins
   d'un mètre) : la ligne qui recule quand le porteur a du temps ramène toutes les défenses à la même hauteur. Monter
   davantage rouvre les matchs.
-- **Les cartons** sont un peu trop rares depuis le calibrage (les fautes se règlent dans `rules.ts`).
-- **Les buts de l'équipe la meilleure** dans le test du niveau (1,2 contre 2,4) : elle gagne autant que dans la
+- **Les cartons rouges** restent un peu rares (0,15 contre 0,23).
+- **Les buts de l'équipe la meilleure** dans le test du niveau (1,5 contre 2,4) : elle gagne autant que dans la
   référence, mais par des scores plus serrés, parce que ce test oppose deux équipes de possession, dont les matchs sont
-  trop fermés.
+  les plus fermés (1,7 but).
 
-Reste ensuite à brancher le match du joueur sur le noyau, les autres matchs restant sur le moteur actuel.
+### Le match du joueur sur le noyau (expérimental)
+
+Avant le coup d'envoi, l'écran de match propose deux moteurs : « Temps forts » (le moteur du jeu) et « Noyau spatial
+(expérimental) ». Le choix est gardé d'une partie à l'autre. Avec le noyau, le match du joueur est vraiment joué, joueur par
+joueur, et le terrain montre ce qui s'est passé ; les autres matchs de la journée restent sur le moteur par temps forts.
+
+- **Le pont** (`src/core/spatialMatch.ts`) garde l'état habituel du match : score, fil, changements, notes et résultat
+  final s'en servent comme avant, et le reste du jeu (classement, statistiques, suspensions, blessures, primes) ne voit
+  pas la différence. Chaque minute, il transmet au noyau ce que l'entraîneur a décidé pendant la pause (changements,
+  échanges de postes, formation, consignes), et ce que décident l'ordinateur et l'adjoint ; puis le noyau joue les
+  60 secondes, et le pont traduit ce qui s'est passé en événements du match : chaque tir avec sa façon d'être amené
+  (centre, corner, coup franc, penalty, passe en profondeur, frappe de loin, action collective), ses buts attendus, sa
+  passe décisive ; les buts contre son camp ; les cartons, blessures et changements. Il siffle aussi la fin : en coupe,
+  une égalité mène à la prolongation (un sixième changement permis), puis aux tirs au but.
+- **Le terrain** (`src/ui/spatialLive.ts`) lit les positions que le noyau a gardées, dix fois par seconde. Entre deux
+  occasions, le match défile vite et les joueurs glissent vers leurs positions ; une occasion est rejouée telle qu'elle
+  s'est passée, presque en temps réel, des sept secondes qui la préparent jusqu'à son issue, et un but se revoit au
+  ralenti. La frappe s'entend au moment où le tir est vraiment parti.
+- **Les décisions du match** (« À toi de décider ») se jouent sur le terrain. Celles qui naissent du jeu viennent du
+  noyau : un penalty pour ton équipe interrompt la minute le temps de choisir le tireur ; un blessé reste sur le terrain
+  jusqu'à ta décision (le remplacer, ou le laisser jouer diminué) ; un défenseur ou un milieu averti tôt peut s'énerver,
+  et tant qu'il est sur les nerfs il accroche et se fait avertir bien plus souvent ; une expulsion adverse ouvre sa
+  décision. Celles qui donnent une occasion la font jouer : le coup franc à 22 mètres est frappé par le tireur choisi,
+  ou centré pour la tête choisie ; sur le dernier corner, le gardien peut monter dans la surface adverse (le corner
+  l'attend), et le contre sur le but vide se joue vraiment s'il rate. Les élans de la causerie ou des consignes de fin
+  de match changent le comportement de l'équipe : plus d'attaque, c'est monter et oser davantage ; plus de défense,
+  reculer et se resserrer ; plus de contrôle, poser le jeu et garder le ballon. Le repos rend de l'énergie aux joueurs.
+  Les chances de but annoncées restent celles du moteur par temps forts : sur le terrain, elles ne sont qu'indicatives.
+- **La relecture** : « Revoir le match » et « Exporter le match rejouable » donnent le vrai match, en entier : les
+  positions des 22 joueurs et du ballon cinq fois par seconde, au décimètre près, avec les compositions à chaque
+  changement, les événements et une scène pour chaque occasion (les sept secondes qui la préparent, puis son issue).
+  Le fichier garde le format habituel (`rate` vaut 5 au lieu de 10) : environ 8,5 Mo pour 90 minutes, contre 300 Ko
+  pour un match mis en scène. Pour parcourir 90 vraies minutes, la relecture propose aussi les vitesses ×8 et ×30.
+- Le noyau garde l'avantage de calibrage décrit plus haut : un peu trop de tirs, et des écarts encore grands entre les
+  affiches.
+- Aller au coup de sifflet final fait jouer d'un coup le reste du match au noyau : quelques secondes d'attente.
 
 ## Fichier de match rejouable
 

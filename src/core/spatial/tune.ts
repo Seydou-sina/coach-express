@@ -13,12 +13,27 @@ export const TUNE = {
   /** L'imprécision de base d'un tir : plus elle est grande, moins de tirs sont cadrés. */
   shotSpread: 0.4,
   /** La chance de base qu'un gardien arrête un tir cadré à sa portée, et ce qu'y ajoutent ses arrêts (note de 0 à 1). */
-  saveBase: 0.68,
+  saveBase: 0.74,
   saveKeep: 0.5,
-  /** En dessous de cette chance de marquer, on ne tente pas sa chance (25 mètres environ). */
-  shotMin: 0.028,
+  /** En dessous de cette chance de marquer, on ne tente pas sa chance (22 mètres environ, en face du but). */
+  shotMin: 0.04,
   /** Ce que vaut la passe en profondeur aux yeux du passeur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
   through: 1,
+  /** Ce que vaut le centre aux yeux du centreur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
+  cross: 1.5,
+  /** La part de l'espace laissé devant la défense adverse que l'équipe qui a le ballon vient occuper (0 : elle ne monte pas). */
+  squeeze: 0.7,
+  /**
+   * L'impatience : après `patience` secondes de possession, l'équipe qui a le ballon craint de moins en moins de le
+   * perdre, garde moins le ballon et tente sa chance de plus loin ; au bout du double, au plus fort (`eager` : la part
+   * de la crainte qu'elle perd alors).
+   */
+  patience: 15,
+  eager: 0.5,
+  /** La chance de base qu'un défenseur au contact prenne le ballon au porteur (avant l'écart entre son tacle et le toucher de balle du porteur). */
+  duel: 0.3,
+  /** L'imprécision de base d'une tête au but : une tête est moins précise qu'un tir du pied. */
+  headSpread: 0.55,
 };
 
 /**

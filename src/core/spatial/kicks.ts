@@ -2,10 +2,11 @@
 // Aucune frappe n'est parfaite : son écart dépend du toucher de balle du joueur, de la distance, et d'un adversaire sur lui.
 
 import { rnd } from '../rng';
+import { newBall, stepBall } from './ball';
 import { GOAL_HALF, GOAL_HEIGHT, H, MID, W } from './pitch';
 import { isOffside } from './rules';
 import { TUNE } from './tune';
-import { bodyOf, clamp, emit, goalX, len, other, type Ref, type RestartKind, type Spatial } from './world';
+import { bodyOf, clamp, dirOf, emit, goalX, len, other, type Ref, type RestartKind, type Spatial } from './world';
 
 /** Un écart tiré au hasard autour de zéro, le plus souvent petit. */
 const noise = (w: Spatial): number => rnd(w.rng) + rnd(w.rng) + rnd(w.rng) - 1.5;
@@ -63,7 +64,7 @@ const spreadOf = (w: Spatial, from: Ref, base: number, d: number, far: number): 
   base + 0.09 * (1 - bodyOf(w, from).tech) + pressurePenalty(pressureOn(w, from)) + d / far;
 
 /** L'imprécision qu'ajoute un adversaire tout près : collé (moins de 1,2 m), on rate bien plus souvent sa passe. */
-const pressurePenalty = (gap: number): number => (gap < 1.2 ? 0.12 : gap < 2 ? 0.05 : 0);
+export const pressurePenalty = (gap: number): number => (gap < 1.2 ? 0.12 : gap < 2 ? 0.05 : 0);
 
 /** Envoie le ballon vers un point : au sol s'il est proche, par les airs s'il est loin ou si `high` le demande. */
 export function kickTo(w: Spatial, from: Ref, tx: number, ty: number, to: Ref | null, high = false): void {
@@ -120,6 +121,78 @@ export function throughPass(w: Spatial, from: Ref, to: Ref, tx: number, ty: numb
   w.stats.passes[from.s]++;
   w.stats.throughs[from.s]++;
   emit(w, 'pass', from);
+}
+
+/**
+ * La vitesse d'un centre pour que le ballon, lancé vers le haut à `lift` m/s, redescende à hauteur de tête (1,8 m) à
+ * `d` mètres : on la cherche par dichotomie, en faisant voler le ballon (l'air le freine).
+ */
+function crossSpeed(d: number, lift: number): number {
+  let lo = 6;
+  let hi = 32;
+  for (let k = 0; k < 8; k++) {
+    const v = (lo + hi) / 2;
+    const b = newBall(0, 0);
+    b.vx = v;
+    b.vz = lift;
+    for (let n = 0; n < 200 && !(b.vz < 0 && b.z < 1.8); n++) stepBall(b);
+    if (b.x < d) lo = v;
+    else hi = v;
+  }
+  return (lo + hi) / 2;
+}
+
+/**
+ * Le centre : un ballon aérien envoyé d'un côté vers un point de la surface, pour un coéquipier qui s'y présente. Il est
+ * un peu moins précis qu'une passe, et le hors-jeu se juge comme pour toute passe (pas sur un corner).
+ */
+export function crossBall(w: Spatial, from: Ref, to: Ref, tx: number, ty: number): void {
+  const exempt = w.taken === 'corner';
+  const offside = !exempt && isOffside(w, from.s, bodyOf(w, to));
+  const p = bodyOf(w, from);
+  const d = Math.max(1, len(tx - p.x, ty - p.y));
+  // Un ballon en cloche, qui monte à trois ou quatre mètres et redescend à hauteur de tête sur le point visé.
+  const lift = clamp(6 + d * 0.09, 7.5, 9.5);
+  const spread = spreadOf(w, from, 0.04, d, 450);
+  strike(w, from, tx, ty, crossSpeed(d, lift), lift, spread, to, false);
+  if (w.kick) {
+    w.kick.cross = true;
+    if (offside) w.kick.offside = true;
+  }
+  w.stats.passes[from.s]++;
+  w.stats.crosses[from.s]++;
+  emit(w, 'cross', from);
+}
+
+/** La tête au but : moins forte et moins précise qu'un tir du pied, vers le bas le plus souvent. */
+export function headerShot(w: Spatial, from: Ref): void {
+  const p = bodyOf(w, from);
+  const b = w.ball;
+  const gx = goalX(from.s);
+  const d = Math.max(1, len(gx - p.x, MID - p.y));
+  const ty = MID + (rnd(w.rng) - 0.5) * 2 * (GOAL_HALF - 0.5);
+  const speed = 12 + rnd(w.rng) * 4 + p.tech * 3;
+  const spread = spreadOf(w, from, TUNE.headSpread, d, 120);
+  const z0 = clamp(b.z, 0.5, 2.6);
+  const t = d / speed;
+  // La hauteur visée, entre le sol et la barre ; l'erreur du joueur l'envoie parfois au-dessus.
+  const aim = 0.2 + rnd(w.rng) * 1.8;
+  const lift = (aim - z0 + 4.905 * t * t) / t + noise(w) * spread * 10;
+  strike(w, from, gx, ty, speed, lift, spread, null, true, z0);
+  if (w.kick) w.kick.header = true;
+  w.stats.shots[from.s]++;
+  w.stats.headers[from.s]++;
+  emit(w, 'header', from);
+}
+
+/** Le défenseur gagne le duel aérien : il renvoie le ballon de la tête, loin de son but et vers un côté. */
+export function headAway(w: Spatial, from: Ref): void {
+  const p = bodyOf(w, from);
+  const b = w.ball;
+  const tx = clamp(p.x + dirOf(from.s) * (12 + rnd(w.rng) * 12), 1, W - 1);
+  const ty = clamp(p.y + (rnd(w.rng) - 0.5) * 30, 2, H - 2);
+  strike(w, from, tx, ty, 11 + rnd(w.rng) * 5, 3.5 + rnd(w.rng) * 2, 0.2, null, false, clamp(b.z, 0.5, 2.6));
+  emit(w, 'header', from);
 }
 
 /** Un tir : il vise un point du but, à une hauteur choisie, fort. */
@@ -233,6 +306,7 @@ export function ballOut(w: Spatial): void {
   if (wide < GOAL_HALF && b.z < GOAL_HEIGHT) {
     w.score[attacker]++;
     if (w.kick?.shot && w.kick.from.s === attacker) w.stats.onTarget[attacker]++;
+    if (w.kick?.header && w.kick.from.s === attacker) w.stats.headerGoals[attacker]++;
     emit(w, 'goal', w.last ?? { s: attacker, i: 0 });
     setRestart(w, 'kickoff', defender, W / 2, MID);
     return;

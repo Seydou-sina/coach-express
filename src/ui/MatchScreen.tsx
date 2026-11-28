@@ -19,9 +19,11 @@ import { Pitch } from './Pitch';
 import { OrdersControls } from './orders';
 import { xgOf } from '../core/stats';
 import { ordersOf } from '../core/orders';
-import { drawWeather, hasCross, isShot, isStaged, RESULT_AT, sceneMs, SHOT_AT, WEATHER_LABEL, type Rewind, type Scene } from './pitchSim';
+import { drawWeather, hasCross, isShot, isStaged, RESULT_AT, sceneMs, SHOT_AT, WEATHER_LABEL, type Driver, type Rewind, type Scene } from './pitchSim';
+import { applyChoiceSpatial, attachSpatial, stepMinuteSpatial, type SpatialLive } from '../core/spatialMatch';
+import { shotAtU, SPATIAL_SCENE_MS, spatialDriver } from './spatialLive';
 import { download } from './download';
-import { matchFileName, recordMatch, type LineupStep, type MatchFile } from './replay';
+import { matchFileName, recordMatch, recordSpatialMatch, type LineupStep, type MatchFile } from './replay';
 import { ReplayScreen } from './ReplayScreen';
 import { haptics } from './haptics';
 import { sfx } from './sfx';
@@ -241,6 +243,8 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   const setPitchView = useStore((s) => s.setPitchView);
   const fx = useStore((s) => s.fx);
   const toggleFx = useStore((s) => s.toggleFx);
+  const engine = useStore((s) => s.engine);
+  const setEngine = useStore((s) => s.setEngine);
   // Le temps qu'il fait est tiré une fois, à l'entrée des joueurs : il ne change que l'image et le son.
   const [weather] = useState(() => drawWeather(setup.winter));
   const them: 0 | 1 = me === 0 ? 1 : 0;
@@ -271,9 +275,20 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
       share: m.minute > 0 ? controlShare(m, pm) : 0.5,
     });
   };
+  /**
+   * Le noyau spatial, si le match se joue avec lui (expérimental) : il est mis en place au coup d'envoi, et le choix du
+   * moteur ne change plus ensuite.
+   */
+  const spatial = useRef<{ live: SpatialLive; drive: Driver } | null>(null);
+  const onSpatial = spatial.current !== null || (m.minute === 0 && engine === 'spatial');
   const advance = (): void => {
     if (steps.current.length === 0) note();
-    stepMinute(m, pm);
+    if (spatial.current === null && m.minute === 0 && engine === 'spatial') {
+      const live = attachSpatial(m, pm);
+      spatial.current = { live, drive: spatialDriver(live) };
+    }
+    if (spatial.current) stepMinuteSpatial(m, pm, spatial.current.live);
+    else stepMinute(m, pm);
     note();
   };
 
@@ -295,8 +310,10 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   // Le coup de pied du tireur, aux deux tiers de la scène ; avant lui, celui du centre (corner, coup franc, débordement).
   useEffect(() => {
     if (!scene) return;
-    const shot = setTimeout(() => sfx.kick(), scene.ms * SHOT_AT);
-    const cross = hasCross(scene.ev) ? setTimeout(() => sfx.kick(), scene.ms * 0.41) : undefined;
+    // Une action jouée par le noyau : la frappe s'entend au moment où le tir est vraiment parti.
+    const played = scene.ev.t !== undefined;
+    const shot = setTimeout(() => sfx.kick(), scene.ms * (played ? shotAtU(scene.ev) : SHOT_AT));
+    const cross = hasCross(scene.ev) && !played ? setTimeout(() => sfx.kick(), scene.ms * 0.41) : undefined;
     return () => {
       clearTimeout(shot);
       clearTimeout(cross);
@@ -352,7 +369,8 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
       const id = setTimeout(() => {
         if (isStaged(next)) {
           // Chaque façon de jouer a sa durée : un corner se prépare plus longtemps qu'une frappe de loin.
-          setScene({ id: ++sceneCount.current, ev: next, ms: sceneMs(next) / Math.sqrt(speed) });
+          const ms = next.t !== undefined ? SPATIAL_SCENE_MS : sceneMs(next);
+          setScene({ id: ++sceneCount.current, ev: next, ms: ms / Math.sqrt(speed) });
           return;
         }
         if (next.type === 'half') sfx.whistle();
@@ -455,15 +473,22 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
 
   /** Le match rejouable : positions des joueurs et du ballon dix fois par seconde, événements et compositions. */
   const [replay, setReplay] = useState<MatchFile | null>(null);
+  /** Le fichier du match : les vraies positions s'il a été joué par le noyau spatial, sinon le terrain rejoué hors de l'écran. */
+  const matchFile = (): MatchFile =>
+    spatial.current
+      ? recordSpatialMatch({ m, pm, clubs, title: setup.title, weather, live: spatial.current.live })
+      : recordMatch({ m, pm, clubs, title: setup.title, weather, steps: steps.current });
   const exportMatch = (): void => {
-    const file = recordMatch({ m, pm, clubs, title: setup.title, weather, steps: steps.current });
+    const file = matchFile();
     download(matchFileName(file), JSON.stringify(file));
   };
 
   const choose = (choiceId: string): void => {
     if (!moment) return;
     sfx.unlock();
-    applyChoice(m, me, moment.id, choiceId, pm);
+    // Avec le noyau spatial, une décision qui donne une occasion la fait jouer sur le terrain.
+    if (spatial.current) applyChoiceSpatial(m, me, moment.id, choiceId, pm, spatial.current.live);
+    else applyChoice(m, me, moment.id, choiceId, pm);
     bump();
   };
 
@@ -567,6 +592,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
         <div className={`stage${goalFlash ? (goalFlash.side === me ? ' stage-good' : ' stage-bad') : ''}`} hidden={tacticOpen || tunnel}>
           <Pitch
             view={pitchView}
+            drive={spatial.current?.drive}
             m={m}
             pm={pm}
             colors={[clubs[0].colors, clubs[1].colors]}
@@ -683,7 +709,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
           <button type="button" className="btn btn-primary btn-big" onClick={() => setup.onDone(resultOf(m, pm))}>
             {setup.doneLabel}
           </button>
-          <button type="button" className="btn" onClick={() => setReplay(recordMatch({ m, pm, clubs, title: setup.title, weather, steps: steps.current }))}>
+          <button type="button" className="btn" onClick={() => setReplay(matchFile())}>
             Revoir le match
           </button>
           <button type="button" className="btn btn-quiet" title="Positions des joueurs et du ballon, événements et compositions, dans un fichier .json" onClick={exportMatch}>
@@ -738,6 +764,18 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
             <button type="button" className="btn btn-quiet" onClick={skipToEnd}>
               Aller au coup de sifflet final
             </button>
+            {m.minute === 0 ? (
+              <div className="seg-row" role="group" aria-label="Moteur du match">
+                <button type="button" className={engine === 'classic' ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={engine === 'classic'} title="Le moteur du jeu : le match se joue par temps forts, mis en scène sur le terrain" onClick={() => setEngine('classic')}>
+                  Temps forts
+                </button>
+                <button type="button" className={engine === 'spatial' ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={engine === 'spatial'} title="Expérimental : chaque joueur et le ballon sont simulés, et le terrain montre le vrai match. Le match se revoit en entier, tel qu'il s'est joué." onClick={() => setEngine('spatial')}>
+                  Noyau spatial (expérimental)
+                </button>
+              </div>
+            ) : (
+              onSpatial && <p className="muted small">Match joué par le noyau spatial (expérimental).</p>
+            )}
             {m.minute === 0 && (
               <button type="button" className="btn btn-quiet" onClick={setup.onBack}>
                 {setup.backLabel}

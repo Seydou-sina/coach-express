@@ -142,6 +142,12 @@ export interface MatchEvent {
   play?: Play;
   /** Buts attendus de ce tir : la chance de but d'une telle occasion, pour un tireur et un gardien moyens. */
   xg?: number;
+  /**
+   * Avec le noyau spatial : l'instant de l'événement, et celui où le tir est parti (secondes depuis le coup d'envoi).
+   * Les vues rejouent alors l'action telle qu'elle s'est jouée.
+   */
+  t?: number;
+  shotT?: number;
 }
 
 export interface MatchState {
@@ -339,7 +345,7 @@ export function powers(m: MatchState, side: 0 | 1, pm: PlayerMap): Powers {
   return { att, def, ctl, gk };
 }
 
-const name = (pm: PlayerMap, id: number): string => pm.get(id)?.last ?? '?';
+export const name = (pm: PlayerMap, id: number): string => pm.get(id)?.last ?? '?';
 
 /** Ce que raconte le fil du match, selon la façon dont l'occasion est amenée. {p} tireur, {k} gardien, {a} passeur. */
 const PLAY_TEXT: Record<Exclude<Play, 'penalty' | 'fkcross'>, { goal: string[]; save: string[]; miss: string[]; post: string[]; assist: string }> = {
@@ -639,7 +645,7 @@ export function swapSlots(m: MatchState, side: 0 | 1, i: number, j: number): voi
 }
 
 /** L'ordinateur dirige son équipe : il attaque s'il est mené et remplace les joueurs épuisés. */
-function aiThink(m: MatchState, side: 0 | 1, pm: PlayerMap): void {
+export function aiThink(m: MatchState, side: 0 | 1, pm: PlayerMap): void {
   const t = m.teams[side];
   const o = m.teams[side === 0 ? 1 : 0];
   const min = m.minute;
@@ -655,7 +661,7 @@ function aiThink(m: MatchState, side: 0 | 1, pm: PlayerMap): void {
  * Les changements faits sans l'entraîneur (l'ordinateur, ou l'adjoint à qui on les a délégués) : à heures fixes,
  * le joueur de champ le plus fatigué sort si un remplaçant ferait mieux que lui à son poste.
  */
-function autoSub(m: MatchState, side: 0 | 1, pm: PlayerMap): void {
+export function autoSub(m: MatchState, side: 0 | 1, pm: PlayerMap): void {
   const t = m.teams[side];
   const min = m.minute;
   if ((min === 60 || min === 68 || min === 76 || min === 95 || min === 106) && t.subs < maxSubs(m)) {
@@ -682,7 +688,7 @@ function autoSub(m: MatchState, side: 0 | 1, pm: PlayerMap): void {
  * Séance de tirs au but : cinq tirs chacun, puis la mort subite.
  * Le sang-froid des tireurs (note mentale) pèse face au niveau du gardien adverse.
  */
-function shootout(m: MatchState, pm: PlayerMap): void {
+export function shootout(m: MatchState, pm: PlayerMap): void {
   const chance = (side: 0 | 1): number => {
     const t = m.teams[side];
     const takers = t.on.slice(1).map((id) => pm.get(id)?.men ?? 50);
@@ -783,7 +789,7 @@ function incidents(m: MatchState, pm: PlayerMap): void {
       if (cands.length === 0) continue;
       const w = cands.map((x) => (x.i === 0 ? 0.3 : 1.5 - (t.energy[x.id] ?? 100) / 100));
       const { id, i } = cands[weighted(m.rng2, w)];
-      const out = Math.max(1, INJURY_LENGTH[weighted(m.rng2, INJURY_ODDS)] - ((t.medical ?? 0) >= 2 ? 1 : 0) - (t.care?.cut ?? 0));
+      const out = injuryOut(m, side);
       t.hurt.push(id);
       m.injuries.push({ playerId: id, out });
       m.events.push({
@@ -798,6 +804,12 @@ function incidents(m: MatchState, pm: PlayerMap): void {
       }
     }
   }
+}
+
+/** La durée d'absence d'un joueur blessé, en matchs : plus courte avec un bon kiné et des soins. */
+export function injuryOut(m: MatchState, side: 0 | 1): number {
+  const t = m.teams[side];
+  return Math.max(1, INJURY_LENGTH[weighted(m.rng2, INJURY_ODDS)] - ((t.medical ?? 0) >= 2 ? 1 : 0) - (t.care?.cut ?? 0));
 }
 
 /** Un joueur blessé reste sur le terrain malgré tout : son absence s'allonge. */

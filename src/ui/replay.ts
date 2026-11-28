@@ -7,6 +7,7 @@
 
 import type { MatchEvent, MatchState, PlayerMap } from '../core/match';
 import { hashSeed, makeRng, rnd } from '../core/rng';
+import { RATE as SPATIAL_FRAMES, STRIDE, type SpatialLive } from '../core/spatialMatch';
 import type { Club, FormationId, Pos } from '../core/types';
 import { createSim, H, isStaged, playOf, RESULT_AT, sceneMs, SHOT_AT, shotLift, stepSim, W, type PitchMatch, type PitchProps, type Scene, type Weather } from './pitchSim';
 
@@ -252,6 +253,95 @@ export function recordMatch(src: MatchSource): MatchFile {
 
   file.match.duration = sec(now);
   return file;
+}
+
+/** Images par seconde d'un match joué par le noyau spatial : 90 vraies minutes, d'où moins d'images que pour un match mis en scène. */
+const SPATIAL_RATE = 5;
+/** Ce qu'on montre d'une occasion jouée par le noyau : sa préparation avant l'issue, et un peu après. */
+const SCENE_BEFORE = 7;
+const SCENE_AFTER = 1.3;
+
+/**
+ * Le fichier d'un match joué par le noyau spatial : les vraies positions des joueurs et du ballon pendant tout le match,
+ * cinq fois par seconde, au décimètre près, avec ses événements et ses compositions. Chaque occasion jouée sur le terrain
+ * y devient une scène : les sept secondes qui la préparent, puis son issue.
+ */
+export function recordSpatialMatch(src: Omit<MatchSource, 'steps'> & { live: SpatialLive }): MatchFile {
+  const { m, pm, clubs, live } = src;
+  const sides = [0, 1] as const;
+  const dm = (v: number): number => Math.round(v * 10) / 10;
+  const step = Math.round(SPATIAL_FRAMES / SPATIAL_RATE);
+  const F = live.frames;
+  const frames: MatchFile['frames'] = [];
+  // L'image k du noyau est prise à k dixièmes de seconde ; celle d'indice j du fichier, à (j + 1) / SPATIAL_RATE secondes.
+  for (let k = step; k < live.count; k += step) {
+    const a = k * STRIDE;
+    const t = F[a];
+    const spots = (s: 0 | 1): Spot[] =>
+      Array.from({ length: 11 }, (_, i) => {
+        const x = F[a + 4 + (s * 11 + i) * 2];
+        const y = F[a + 5 + (s * 11 + i) * 2];
+        return Number.isNaN(x) || Number.isNaN(y) ? null : [dm(x), dm(y)];
+      });
+    frames.push({ t: Math.round(t * 1000) / 1000, minute: Math.max(1, Math.min(m.minute, Math.floor(t / 60) + 1)), ball: [dm(F[a + 1]), dm(F[a + 2]), dm(F[a + 3])], home: spots(0), away: spots(1) });
+  }
+  const duration = frames.length > 0 ? frames[frames.length - 1].t : 0;
+
+  // Les événements, dans l'ordre du temps : ceux que le pont a datés gardent leur instant, les autres (une consigne, un
+  // changement décidé à la pause) prennent celui de l'événement d'avant.
+  let prev = 0;
+  const events: MatchFile['events'] = m.events.map((ev) => {
+    const t = Math.min(duration, Math.max(prev, ev.t ?? prev));
+    prev = t;
+    return {
+      t: Math.round(t * 1000) / 1000, minute: ev.minute, type: ev.type, side: ev.side, weight: ev.weight,
+      ...(ev.playerId !== undefined && { playerId: ev.playerId }),
+      ...(ev.assistId !== undefined && { assistId: ev.assistId }),
+      ...(ev.play !== undefined && { play: ev.play }),
+      ...(ev.xg !== undefined && { xg: cm(ev.xg) }),
+      text: ev.text,
+    };
+  });
+  const scenes: MatchFile['scenes'] = m.events
+    .filter((ev) => isStaged(ev) && ev.t !== undefined && ev.side !== -1)
+    .map((ev) => ({
+      t0: Math.max(0, ev.t! - SCENE_BEFORE), shot: ev.shotT ?? ev.t!, result: ev.t!, t1: Math.min(duration, ev.t! + SCENE_AFTER),
+      side: ev.side as 0 | 1, play: playOf(ev), outcome: ev.type,
+      ...(ev.playerId !== undefined && { playerId: ev.playerId }),
+      ...(ev.assistId !== undefined && { assistId: ev.assistId }),
+    }));
+
+  const ids = (s: 0 | 1): number[] => [...new Set(live.lineups.filter((l) => l.side === s).flatMap((l) => l.players))];
+  return {
+    format: MATCH_FILE,
+    version: MATCH_FILE_VERSION,
+    pitch: {
+      length: W,
+      width: H,
+      unit: 'm',
+      axes:
+        "x : de 0 (but de l'équipe à domicile) à 105 (but de l'équipe à l'extérieur) ; y : de 0 à 68, les bancs sont du côté y = 68 ; " +
+        "z : hauteur du ballon. L'équipe à domicile attaque vers les x croissants pendant tout le match.",
+    },
+    rate: SPATIAL_RATE,
+    match: {
+      title: src.title, weather: src.weather, minutes: m.minute, extraTime: m.aet,
+      score: [m.teams[0].goals, m.teams[1].goals], penalties: m.pens ? [m.pens[0], m.pens[1]] : null, duration,
+    },
+    teams: sides.map((s) => ({
+      name: clubs[s].name,
+      short: clubs[s].short,
+      colors: [clubs[s].colors[0], clubs[s].colors[1]],
+      players: ids(s).map((id) => {
+        const p = pm.get(id);
+        return { id, name: p ? `${p.first} ${p.last}` : `Joueur ${id}`, position: p?.pos ?? null };
+      }),
+    })),
+    lineups: live.lineups.map((l) => ({ ...l, t: Math.round(l.t * 1000) / 1000, players: [...l.players] })),
+    events,
+    scenes,
+    frames,
+  };
 }
 
 /** Le nom du fichier : les deux équipes, sans accent ni espace. */

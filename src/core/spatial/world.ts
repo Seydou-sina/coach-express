@@ -75,8 +75,11 @@ export interface Ref {
 
 /** Une action possible pour le porteur du ballon, avec ce qu'il en attend. */
 export interface Option {
-  /** `through` : la passe en profondeur, jouée dans l'espace derrière la défense pour un coéquipier qui s'y lance. */
-  kind: 'pass' | 'through' | 'carry' | 'hold' | 'shoot' | 'clear';
+  /**
+   * `through` : la passe en profondeur, jouée dans l'espace derrière la défense pour un coéquipier qui s'y lance.
+   * `cross` : le centre, envoyé d'un côté par les airs vers un point de la surface, pour un coéquipier qui s'y présente.
+   */
+  kind: 'pass' | 'through' | 'cross' | 'carry' | 'hold' | 'shoot' | 'clear';
   /** Le rang du coéquipier visé (-1 s'il n'y en a pas), et si le ballon part par les airs. */
   to: number;
   high: boolean;
@@ -125,7 +128,7 @@ export interface Restart {
 }
 
 export type SpatialEventType =
-  | 'kickoff' | 'pass' | 'control' | 'miscontrol' | 'interception' | 'tackle' | 'shot' | 'block' | 'save' | 'parry' | 'post' | 'miss' | 'goal'
+  | 'kickoff' | 'pass' | 'cross' | 'header' | 'control' | 'miscontrol' | 'interception' | 'tackle' | 'shot' | 'block' | 'save' | 'parry' | 'post' | 'miss' | 'goal'
   | 'throw' | 'corner' | 'goalkick' | 'freekick' | 'indirect' | 'penalty' | 'foul' | 'offside' | 'yellow' | 'red' | 'injury' | 'sub'
   | 'half' | 'full';
 
@@ -170,9 +173,10 @@ export interface Spatial {
   last: Ref | null;
   /**
    * Le ballon vient d'être frappé : par qui, vers quel coéquipier, et si c'est un tir. `offside` : le receveur était hors
-   * jeu quand le ballon est parti. `penalty` : l'issue décidée d'un penalty.
+   * jeu quand le ballon est parti. `penalty` : l'issue décidée d'un penalty. `cross` : c'est un centre ; `header` : un
+   * tir de la tête.
    */
-  kick: { from: Ref; to: Ref | null; shot: boolean; offside?: boolean; penalty?: 'goal' | 'save' | 'miss'; through?: boolean } | null;
+  kick: { from: Ref; to: Ref | null; shot: boolean; offside?: boolean; penalty?: 'goal' | 'save' | 'miss'; through?: boolean; cross?: boolean; header?: boolean } | null;
   /** La remise en jeu que le porteur est en train de jouer (null en jeu courant). */
   taken: RestartKind | null;
   restart: Restart | null;
@@ -189,6 +193,8 @@ export interface Spatial {
     roomSum: Pair; roomN: Pair;
     /** Passes en profondeur tentées, et celles reprises par le coéquipier visé. */
     throughs: Pair; throughsOk: Pair;
+    /** Centres tentés, ceux dont l'équipe qui centre touche le ballon la première, tirs de la tête, et buts de la tête. */
+    crosses: Pair; crossesOk: Pair; headers: Pair; headerGoals: Pair;
     /** Possessions : chaque fois que le ballon change d'équipe (pour le nombre de passes par possession). */
     spells: Pair;
     /**
@@ -230,6 +236,23 @@ export interface Spatial {
   wantSub: [number, number];
   /** L'équipe qui a le ballon dans la possession en cours (-1 avant le premier contact). */
   spellSide: 0 | 1 | -1;
+  /** Le pas où la possession en cours a commencé : une équipe qui tourne longtemps sans avancer s'impatiente. */
+  spellStart: number;
+  /**
+   * L'heure de la fin du match (secondes) : 90 minutes, sauf si celui qui mène le match en décide autrement (il y met
+   * fin lui-même, prolongation comprise). Et le nombre de changements permis (un de plus en prolongation).
+   */
+  end: number;
+  maxSubs: number;
+  /**
+   * La consigne de l'entraîneur pour la prochaine remise en jeu de son équipe (un coup franc, un corner décidés pendant le
+   * match) : tirer au but, ou centrer pour un coéquipier vers un point ; `keeperUp` : le gardien monte dans la surface.
+   */
+  order: { s: 0 | 1; kind: 'shoot' | 'cross'; to?: number; x?: number; y?: number; keeperUp?: boolean } | null;
+  /** Les joueurs sur les nerfs : ils accrochent plus souvent, et l'arbitre les avertit plus volontiers. */
+  hot: number[];
+  /** Un blessé attend la décision de l'entraîneur (le remplacer ou non) au lieu d'être remplacé aussitôt. */
+  askInjury: [boolean, boolean];
   /** La mi-temps est passée ; le match est terminé. */
   half: boolean;
   finished: boolean;
@@ -336,7 +359,7 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
     events: [],
     stats: {
       passes: [0, 0], passesOk: [0, 0], shots: [0, 0], onTarget: [0, 0], saves: [0, 0], blocks: [0, 0], tackles: [0, 0],
-      longPasses: [0, 0], recoveries: [0, 0], roomSum: [0, 0], roomN: [0, 0], throughs: [0, 0], throughsOk: [0, 0], spells: [0, 0], lineSum: [0, 0], lineN: [0, 0], spreadSum: [0, 0], spreadN: [0, 0], interceptions: [0, 0], possession: [0, 0],
+      longPasses: [0, 0], recoveries: [0, 0], roomSum: [0, 0], roomN: [0, 0], throughs: [0, 0], throughsOk: [0, 0], crosses: [0, 0], crossesOk: [0, 0], headers: [0, 0], headerGoals: [0, 0], spells: [0, 0], lineSum: [0, 0], lineN: [0, 0], spreadSum: [0, 0], spreadN: [0, 0], interceptions: [0, 0], possession: [0, 0],
       fouls: [0, 0], yellows: [0, 0], reds: [0, 0], offsides: [0, 0], penalties: [0, 0], injuries: [0, 0], subsMade: [0, 0],
       throws: 0, corners: 0, goalKicks: 0, topSpeed: 0, closest: Infinity, idle: 0, stalls: 0,
     },
@@ -357,6 +380,12 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
     subsPlanned: [0, 0],
     wantSub: [0, 0],
     spellSide: -1,
+    spellStart: 0,
+    end: 90 * 60,
+    maxSubs: 5,
+    order: null,
+    hot: [],
+    askInjury: [false, false],
     half: false,
     finished: false,
   };

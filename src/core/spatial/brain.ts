@@ -13,7 +13,7 @@
 
 import { rnd } from '../rng';
 import { stepBall } from './ball';
-import { kickTo, pass, passPoint, penaltyKick, pressureOn, shoot, throughPass } from './kicks';
+import { crossBall, kickTo, pass, passPoint, penaltyKick, pressurePenalty, pressureOn, shoot, throughPass } from './kicks';
 import { benchSpot, depthOf, offsideLine } from './rules';
 import { TUNE } from './tune';
 import { FOLLOW, GOAL_HALF, H, MID, W } from './pitch';
@@ -105,7 +105,25 @@ function openThreat(w: Spatial, x: number, y: number, s: 0 | 1): number {
 /** Ce que coûte le ballon perdu à cet endroit : la menace que l'adversaire en tire. */
 const lossCost = (x: number, y: number, s: 0 | 1): number => threat(x, y, other(s)) * 1.1;
 /** Le même coût, vu par une équipe : une équipe offensive le craint moins, une équipe défensive davantage. */
-const lossFor = (w: Spatial, x: number, y: number, s: 0 | 1): number => lossCost(x, y, s) / w.plans[s].risk;
+const lossFor = (w: Spatial, x: number, y: number, s: 0 | 1): number => (lossCost(x, y, s) / w.plans[s].risk) * (1 - TUNE.eager * impatience(w, s));
+
+/**
+ * L'impatience de l'équipe qui a le ballon, de 0 à 1 : elle monte quand la possession dure sans rien donner. Devant un
+ * bloc regroupé, on finit par tenter une passe risquée, un centre ou un tir de loin, plutôt que de tourner sans fin.
+ */
+export function impatience(w: Spatial, s: 0 | 1): number {
+  if (w.spellSide !== s) return 0;
+  const t = (w.tick - w.spellStart) * 0.02;
+  return clamp((t - TUNE.patience) / TUNE.patience, 0, 1);
+}
+
+/** Le porteur est-il placé pour centrer : sur un côté, à moins de 32 mètres de la ligne de but adverse ? */
+export const crossFrom = (x: number, y: number, s: 0 | 1): boolean => Math.abs(goalX(s) - x) < 32 && Math.abs(y - MID) > 11;
+/**
+ * Les points de la surface visés par un centre, en mètres depuis la ligne de but et depuis l'axe (positif : du côté du
+ * centreur) : le premier poteau, le point de penalty, le second poteau.
+ */
+const CROSS_SPOTS: readonly [number, number][] = [[6, 3], [11, 0], [7, -4]];
 
 /** Toutes les options du porteur, chacune avec sa chance de réussir et ce qu'elle vaut. */
 export function options(w: Spatial, r: Ref): Option[] {
@@ -187,6 +205,63 @@ export function options(w: Spatial, r: Ref): Option[] {
       if (TUNE.through > 0) out.push({ kind: 'through', to: j, high, x: tx, y: ty, p: prob, u: u * TUNE.through });
     }
   });
+  // --- Le centre : d'un côté, près de la surface adverse, par les airs vers un point de la surface ---
+  // Il réussit si le ballon arrive, si le gardien ne le capte pas, et si un coéquipier gagne le duel aérien ; il vaut
+  // alors une tête, moins dangereuse qu'un tir du pied. Raté, il ne coûte presque rien : le ballon est loin de son but.
+  if (r.i !== 0 && crossFrom(p.x, p.y, s)) {
+    const side = p.y < MID ? -1 : 1;
+    const gx = goalX(s);
+    const keeper = foes[0];
+    for (const [fx, fy] of CROSS_SPOTS) {
+      const tx = gx - dir * fx;
+      const ty = MID + side * fy;
+      const d = len(tx - p.x, ty - p.y);
+      if (d < 8) continue;
+      const flight = (2 * Math.min(8.5, 3 + d * 0.11)) / 9.81;
+      // Le coéquipier qui peut y être le premier (pas un joueur nettement hors jeu, sauf sur un corner).
+      let att = Infinity;
+      let who = -1;
+      w.teams[s].forEach((m, j) => {
+        if (j === 0 || j === r.i || m.off) return;
+        if (w.taken !== 'corner' && depthOf(m.x, s) > line + 2) return;
+        const t = Math.max(0, len(tx - m.x, ty - m.y) - 1) / m.top;
+        if (t < att) {
+          att = t;
+          who = j;
+        }
+      });
+      if (who < 0) continue;
+      let def = Infinity;
+      let rival = -1;
+      for (let k = 1; k < foes.length; k++) {
+        const q = foes[k];
+        if (q.off) continue;
+        const t = Math.max(0, len(tx - q.x, ty - q.y) - 1) / q.top;
+        if (t < def) {
+          def = t;
+          rival = k;
+        }
+      }
+      // Le gardien sort sur un centre qui retombe près de son but, s'il y arrive à temps.
+      const kt = keeper.off ? Infinity : Math.max(0, len(tx - keeper.x, ty - keeper.y) - 1.5) / keeper.top;
+      const claim = fx < 8 ? (kt < Math.min(att, flight) - 0.3 ? 0.3 : 0.1) : 0.03;
+      // Le duel aérien : celui qui est là avant le ballon a l'avantage ; si les deux y sont, le défenseur, qui fait
+      // face au jeu, le gagne un peu plus souvent.
+      const ta = Math.max(att, flight * 0.9);
+      const td = Math.max(def, flight * 0.9);
+      const m = w.teams[s][who];
+      const q = rival > 0 ? foes[rival] : null;
+      const win = clamp(0.4 + (td - ta) * 0.8 + (q ? 0.25 * (m.tech - q.tackle) : 0.3), 0.08, 0.85);
+      const deliver = clamp(0.88 - (1 - p.tech) * 0.25 - pressurePenalty(press) - d * 0.004, 0.35, 0.92);
+      const prob = deliver * (1 - claim) * win;
+      const head = shotChance(tx, ty, s) * 0.5;
+      // Raté, il laisse souvent un second ballon ou un corner.
+      const u = prob * head + (1 - prob) * 0.004 - (1 - prob) * lossFor(w, tx, ty, s);
+      // Une équipe qui joue large, ou long, centre plus volontiers ; une équipe qui joue court préfère construire.
+      out.push({ kind: 'cross', to: who, high: true, x: tx, y: ty, p: prob, u: u * TUNE.cross * (0.7 + 0.3 * plan.width) * (1 + 0.25 * plan.direct) });
+    }
+  }
+
   // --- Conduire le ballon : vers l'avant, ou en repiquant vers l'axe ---
   if (r.i !== 0) {
     for (const turn of [0, 0.5, -0.5]) {
@@ -203,12 +278,14 @@ export function options(w: Spatial, r: Ref): Option[] {
   // --- Garder le ballon, le protéger : rien à gagner, seulement le risque de le perdre ---
   // Attendre a un prix : pendant ce temps, la défense se replace.
   const shield = clamp(0.35 + press * 0.18 + p.tech * 0.25, 0.2, 0.98);
-  out.push({ kind: 'hold', to: -1, high: false, x: p.x, y: p.y, p: shield, u: 0.85 * shield * here - (1 - shield) * lost });
+  const eager = impatience(w, s);
+  out.push({ kind: 'hold', to: -1, high: false, x: p.x, y: p.y, p: shield, u: 0.85 * (1 - 0.4 * eager) * shield * here - (1 - shield) * lost });
 
   // --- Tirer ---
   const sc = shotChance(p.x, p.y, s);
-  // On ne tente sa chance qu'à moins de 25 mètres environ : de plus loin, le gardien a le temps de voir venir.
-  if (sc > TUNE.shotMin && r.i !== 0) {
+  // On ne tente sa chance qu'à moins de 22 mètres environ : de plus loin, le gardien a le temps de voir venir.
+  // L'impatience fait tenter sa chance de plus loin.
+  if (sc > TUNE.shotMin * (1 - 0.5 * eager) && r.i !== 0) {
     const block = laneSafety(w, s, p.x, p.y, goalX(s), MID, 25, false, true);
     const prob = sc * (0.4 + 0.6 * block) * (0.75 + 0.35 * p.calm) * (press < 1.5 ? 0.75 : 1);
     // Un tir qui ne rentre pas peut encore rapporter un corner ou un second ballon, et ne coûte presque rien :
@@ -268,9 +345,23 @@ export function act(w: Spatial): void {
     penaltyKick(w, r);
     return;
   }
+  // Un coup de pied arrêté joué selon la consigne de l'entraîneur.
+  const order = w.order;
+  if (order && w.mustPass && order.s === r.s) {
+    w.order = null;
+    if (order.kind === 'shoot') {
+      shoot(w, r);
+      return;
+    }
+    if (order.to !== undefined && order.x !== undefined && order.y !== undefined && order.to !== r.i && !w.teams[r.s][order.to]?.off) {
+      crossBall(w, r, { s: r.s, i: order.to }, order.x, order.y);
+      return;
+    }
+  }
   let opts = options(w, r);
   // Une remise en jeu se joue d'une passe, sauf un coup franc direct, qu'on peut aussi tirer au but.
-  if (w.mustPass) opts = opts.filter((o) => o.kind === 'pass' || o.kind === 'clear' || (o.kind === 'shoot' && w.taken === 'freekick'));
+  // Un corner ou un coup franc sur un côté peut aussi se centrer.
+  if (w.mustPass) opts = opts.filter((o) => o.kind === 'pass' || o.kind === 'clear' || (o.kind === 'shoot' && w.taken === 'freekick') || (o.kind === 'cross' && (w.taken === 'corner' || w.taken === 'freekick')));
   if (r.i === 0) opts = opts.filter((o) => o.kind !== 'carry' && o.kind !== 'shoot');
   const pick = choose(w, r, opts);
   if (w.trace) {
@@ -284,6 +375,9 @@ export function act(w: Spatial): void {
       return;
     case 'through':
       throughPass(w, r, { s: r.s, i: pick.to }, pick.x, pick.y, pick.high);
+      return;
+    case 'cross':
+      crossBall(w, r, { s: r.s, i: pick.to }, pick.x, pick.y);
       return;
     case 'shoot':
       shoot(w, r);
@@ -323,11 +417,36 @@ function postInto(a: Aim, w: Spatial, s: 0 | 1, p: Body, phase: Phase, push: num
   } else if (phase === 'attack') y = MID + (p.ay - MID) * plan.width;
   // La hauteur de la défense ne concerne que l'équipe qui défend : quand elle a le ballon, ses attaquants ne s'en
   // trouvent pas plus près du but adverse.
-  a.x = x + (w.ball.x - W / 2) * FOLLOW[p.slot] + dirOf(s) * (push + (phase === 'attack' ? plan.attack : plan.line));
+  // Face à un bloc qui attend devant son but, l'équipe qui a le ballon monte dans l'espace qu'on lui laisse : ses
+  // attaquants vont jusqu'à la ligne des défenseurs adverses, au lieu d'attendre loin derrière. Un adversaire qui sort
+  // presser, lui, ne laisse pas cet espace.
+  let squeeze = 0;
+  if (phase === 'attack') {
+    const deep = clamp((38 - blockOf(w, other(s))) / 10, 0, 1);
+    if (deep > 0) {
+      const front = 63 + (depthOf(w.ball.x, s) - W / 2) * FOLLOW.A + push + plan.attack;
+      squeeze = Math.max(0, offsideLine(w, s) - 3 - front) * TUNE.squeeze * deep;
+    }
+  }
+  a.x = x + (w.ball.x - W / 2) * FOLLOW[p.slot] + dirOf(s) * (push + squeeze + (phase === 'attack' ? plan.attack : plan.line));
   a.y = clamp(y + (w.ball.y - MID) * (p.slot === 'G' ? 0.08 : 0.22), 1.5, H - 1.5);
   a.k = 1;
   return a;
 }
+/** La hauteur d'un bloc : la distance moyenne de son but à ses joueurs de champ (un bloc bas : 25 à 30 m). */
+function blockOf(w: Spatial, s: 0 | 1): number {
+  const own = s === 0 ? 0 : W;
+  let sum = 0;
+  let n = 0;
+  for (let i = 1; i < w.teams[s].length; i++) {
+    const q = w.teams[s][i];
+    if (q.off) continue;
+    sum += Math.abs(q.x - own);
+    n++;
+  }
+  return n > 0 ? sum / n : W / 2;
+}
+
 /** Sa place dans la formation, dans un nouvel objet (pour les calculs faits de temps en temps). */
 const post = (w: Spatial, s: 0 | 1, p: Body, phase: Phase, push: number): Aim => postInto({ x: 0, y: 0, k: 1 }, w, s, p, phase, push);
 
@@ -346,8 +465,10 @@ function keeperInto(a: Aim, w: Spatial, s: 0 | 1): Aim {
 
 /** Le premier point de la course du ballon où ce joueur peut arriver à temps, et quand. */
 function meet(w: Spatial, p: Body): { x: number; y: number; t: number } {
+  // Sur un centre, on va le chercher de la tête.
+  const top = w.kick?.cross ? 2.4 : 1.3;
   for (const q of w.path) {
-    if (q.z >= 1.3) continue;
+    if (q.z >= top) continue;
     const dx = q.x - p.x;
     const dy = q.y - p.y;
     // Comparer les carrés évite une racine carrée par point.
@@ -395,7 +516,9 @@ export function foresee(w: Spatial): void {
     if (!keeper.off && w.last && w.last.s !== s) {
       const km = meet(w, keeper);
       const own = s === 0 ? 0 : W;
-      if (Math.abs(km.x - own) < 22 && Math.abs(km.y - MID) < 24 && (!spot || km.t <= (chaser > 0 ? meet(w, team[chaser]).t : Infinity) + 0.2)) {
+      // Sur un centre, il ne sort que dans sa petite surface ou presque.
+      const zone = w.kick?.cross ? 7 : 22;
+      if (Math.abs(km.x - own) < zone && Math.abs(km.y - MID) < 24 && (!spot || km.t <= (chaser > 0 ? meet(w, team[chaser]).t : Infinity) + 0.2)) {
         chaser = 0;
         spot = km;
       }
@@ -542,6 +665,8 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
       const goal = goalX(r.s);
       // Sur un coup franc proche du but, les trois défenseurs les plus proches font le mur.
       const wall = s !== r.s && r.kind === 'freekick' && Math.abs(goal - r.x) < 32 ? wallOf(w, s, r.x, r.y, goal) : null;
+      let cornerBox: number[] | null = null;
+      let cornerZone: number[] | null = null;
       for (let i = 0; i < team.length; i++) {
         if (s === r.s && i === r.taker) {
           put(out, i, r.x, r.y, 1);
@@ -556,6 +681,29 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
         if (brick) {
           put(out, i, brick.x, brick.y, 1);
           continue;
+        }
+        // Sur un corner, l'équipe qui le tire envoie ses attaquants, deux défenseurs et un milieu dans la surface ;
+        // l'autre défend en zone, devant son but.
+        if (r.kind === 'corner') {
+          // Le gardien monté pour le dernier corner se poste au point de penalty.
+          if (s === r.s && i === 0 && w.order?.keeperUp && w.order.s === s) {
+            put(out, i, goal - dirOf(r.s) * 9, MID + (r.y < MID ? 2 : -2), 1);
+            continue;
+          }
+          if (s === r.s) {
+            const k = (cornerBox ??= runners(w, s, true, r.taker)).indexOf(i);
+            if (k >= 0) {
+              boxInto(slot(out, i), s, k, r.y, Infinity, true);
+              continue;
+            }
+          } else {
+            const k = (cornerZone ??= zonal(w, s)).indexOf(i);
+            if (k >= 0) {
+              const [zx, zy] = ZONE[k];
+              put(out, i, goal - dirOf(r.s) * zx, MID + zy, 1);
+              continue;
+            }
+          }
         }
         const a = i === 0 ? keeperInto(slot(out, i), w, s) : postInto(slot(out, i), w, s, team[i], 'other', 0);
         if (r.kind === 'kickoff') a.x = s === 0 ? Math.min(a.x, W / 2 - 1) : Math.max(a.x, W / 2 + 1);
@@ -582,6 +730,9 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
         // il file jusqu'à la ligne des défenseurs, prêt à recevoir la passe en profondeur.
         const lineD = offsideLine(w, s);
         const run = w.owner.i !== 0 && depthOf(o.x, s) < lineD - 12 && W - lineD > 22 && pressureOn(w, w.owner) > 3;
+        // Un coéquipier a le ballon sur un côté, dans le camp adverse : il pourra centrer, et les attaquants, avec un
+        // milieu, filent dans la surface.
+        const box = w.owner.i !== 0 && Math.abs(goalX(s) - o.x) < 45 && Math.abs(o.y - MID) > 9 ? runners(w, s, false, w.owner.i) : null;
         for (let i = 0; i < team.length; i++) {
           if (i === w.owner.i) {
             if (i === 0) keeperInto(slot(out, i), w, s).k = 0.4;
@@ -590,7 +741,9 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
           } else if (i === 0) keeperInto(slot(out, i), w, s);
           else {
             if (rethink) findSpace(w, s, i, o);
-            if (run && team[i].slot === 'A') put(out, i, s === 0 ? lineD - 0.5 : W - lineD + 0.5, team[i].gy, 1);
+            const k = box ? box.indexOf(i) : -1;
+            if (k >= 0) boxInto(slot(out, i), s, k, o.y, lineD, false);
+            else if (run && team[i].slot === 'A') put(out, i, s === 0 ? lineD - 0.5 : W - lineD + 0.5, team[i].gy, 1);
             else put(out, i, team[i].gx, team[i].gy, 0.9);
           }
         }
@@ -652,8 +805,21 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
     const cross = w.cross[s];
     // Ceux qui viennent de passer le ballon prennent leur place d'attaque, les autres celle de défense.
     const attacking = w.last?.s === s;
+    // Le centre est en l'air : ceux qui sont dans la surface y restent, et chaque défenseur tient son attaquant.
+    const kick = w.kick;
+    const box = kick?.cross && attacking ? runners(w, s, true, kick.from.i) : null;
+    const foes = w.teams[other(s)];
+    const own = s === 0 ? 0 : W;
     for (let i = 0; i < team.length; i++) {
       if (chase && i === chase.i) put(out, i, chase.x, chase.y, 1);
+      else if (box && box.includes(i)) boxInto(slot(out, i), s, box.indexOf(i), bodyOf(w, kick!.from).y, Infinity, true);
+      else if (kick?.cross && !attacking && i > 0 && (w.roles[s].marks[i] ?? -1) >= 0) {
+        const f = foes[w.roles[s].marks[i]];
+        const dx = own - f.x;
+        const dy = MID - f.y;
+        const d = Math.max(1, len(dx, dy));
+        put(out, i, f.x + dx / d, f.y + dy / d, 1);
+      }
       else if (i === 0) {
         // Sur un tir, ou un ballon qui file vers son but, le gardien va là où le ballon va franchir sa ligne.
         if (cross !== null) put(out, i, (s === 0 ? 0 : W) + dir * 1.2, clamp(cross, MID - GOAL_HALF - 0.5, MID + GOAL_HALF + 0.5), 1);
@@ -677,6 +843,63 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
   }
   return scratch;
 }
+
+/**
+ * Ceux qui vont dans la surface quand on peut centrer : les attaquants et le milieu le plus avancé ; sur un corner (et
+ * pendant le vol d'un centre), aussi les deux défenseurs les plus axiaux s'ils sont montés. Le centreur n'y va pas.
+ */
+function runners(w: Spatial, s: 0 | 1, corner: boolean, except: number): number[] {
+  const team = w.teams[s];
+  const out: number[] = [];
+  let mid = -1;
+  for (let i = 1; i < team.length; i++) {
+    if (team[i].off || i === except) continue;
+    if (team[i].slot === 'A') out.push(i);
+    else if (team[i].slot === 'M' && (mid < 0 || depthOf(team[i].x, s) > depthOf(team[mid].x, s))) mid = i;
+  }
+  if (mid >= 0) out.push(mid);
+  if (corner) {
+    const backs = team
+      .map((p, i) => ({ i, c: p.off || p.slot !== 'D' || i === except || depthOf(p.x, s) < W / 2 ? Infinity : Math.abs(p.ay - MID) }))
+      .filter((b) => b.c < Infinity)
+      .sort((a, b) => a.c - b.c || a.i - b.i)
+      .slice(0, 2);
+    for (const b of backs) out.push(b.i);
+  }
+  return out.slice(0, BOX.length);
+}
+
+/**
+ * Les places d'attaque dans la surface, en mètres depuis la ligne de but et depuis l'axe (positif : du côté du centre) :
+ * premier poteau, point de penalty, second poteau, puis l'entrée de la surface et les deux côtés du point de penalty.
+ */
+const BOX: readonly [number, number][] = [[6, 3], [11, -1], [7, -5], [15, 2], [10, 6], [12, -7]];
+
+/** Écrit dans `a` la `k`-ième place d'attaque dans la surface, sans se mettre hors jeu (`line` : la ligne du hors-jeu). */
+function boxInto(a: Aim, s: 0 | 1, k: number, fromY: number, line: number, now: boolean): Aim {
+  const side = fromY < MID ? -1 : 1;
+  const [fx, fy] = BOX[k];
+  let x = goalX(s) - dirOf(s) * fx;
+  if (depthOf(x, s) > line - 0.4) x = s === 0 ? line - 0.4 : W - line + 0.4;
+  a.x = x;
+  a.y = MID + side * fy;
+  // Il attaque le ballon à pleine vitesse quand il est en l'air ; avant, il ajuste sa course.
+  a.k = now ? 1 : 0.85;
+  return a;
+}
+
+/** La défense en zone sur un corner : les huit joueurs de champ les plus défensifs, chacun à sa place devant le but. */
+function zonal(w: Spatial, s: 0 | 1): number[] {
+  const rank = { G: 3, D: 0, M: 1, A: 2 } as const;
+  return w.teams[s]
+    .map((p, i) => ({ i, r: i === 0 || p.off ? Infinity : rank[p.slot] }))
+    .filter((p) => p.r < Infinity)
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .slice(0, ZONE.length)
+    .map((p) => p.i);
+}
+/** Les places de la défense en zone, en mètres depuis la ligne de but et depuis l'axe. */
+const ZONE: readonly [number, number][] = [[1.5, 3.5], [1.5, -3.5], [5, 0], [6, 4.5], [6, -4.5], [10, 2.5], [10, -2.5], [15, 0]];
 
 /** Le mur : les trois défenseurs les plus proches, à 9,15 mètres du ballon, sur la ligne qui va du ballon au but. */
 function wallOf(w: Spatial, s: 0 | 1, bx: number, by: number, goal: number): Map<number, { x: number; y: number }> {

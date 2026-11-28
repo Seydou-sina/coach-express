@@ -36,7 +36,7 @@ function applySet(text: string | undefined): void {
   }
 }
 
-interface LeagueRow { kind: 'league'; hg: number; ag: number; shots: number; onTarget: number; yellows: number; reds: number; injuries: number }
+interface LeagueRow { kind: 'league'; hg: number; ag: number; shots: number; onTarget: number; yellows: number; reds: number; injuries: number; crosses: number; headers: number; headerGoals: number; corners: number; styles: string }
 interface LevelRow { kind: 'level'; pts: number; gf: number; ga: number }
 type Row = LeagueRow | LevelRow;
 
@@ -70,6 +70,8 @@ function work(jobs: string): void {
         out({
           kind: 'league', hg: w.score[0], ag: w.score[1], shots: s.shots[0] + s.shots[1], onTarget: s.onTarget[0] + s.onTarget[1],
           yellows: s.yellows[0] + s.yellows[1], reds: s.reds[0] + s.reds[1], injuries: s.injuries[0] + s.injuries[1],
+          crosses: s.crosses[0] + s.crosses[1], headers: s.headers[0] + s.headers[1], headerGoals: s.headerGoals[0] + s.headerGoals[1], corners: s.corners,
+          styles: [g.clubs[30 + a].tactic.style, g.clubs[30 + b].tactic.style].sort().join(' / '),
         });
       }
     } else if (kind === 'level') {
@@ -184,6 +186,13 @@ async function drive(): Promise<void> {
     if (!ok) off++;
     console.log(`${fmt(value)}  ±${err.toFixed(3)}  ${fmt(r.value)} ${(gap >= 0 ? '+' : '') + gap.toFixed(3).padStart(7)}  ${ok ? ' ' : '✗'} ${r.label}`);
   }
+  // Hors référence (le moteur actuel ne les mesure pas) : les centres, les têtes et les corners.
+  const avg = (f: (r: LeagueRow) => number, d = 1): string => mean(L.map(f)).toFixed(d);
+  console.log(`\n  Sans référence, par match : centres ${avg((r) => r.crosses)}, tirs de la tête ${avg((r) => r.headers)}, buts de la tête ${avg((r) => r.headerGoals, 2)}, corners ${avg((r) => r.corners)}.`);
+  // Les buts par affiche : deux styles qui se rencontrent (les matchs sans tirage suffisant sont regroupés quand même).
+  const byStyle = new Map<string, number[]>();
+  for (const r of L) byStyle.set(r.styles, [...(byStyle.get(r.styles) ?? []), r.hg + r.ag]);
+  console.log(`  Buts par affiche : ${[...byStyle].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k} ${mean(v).toFixed(1)} (${v.length})`).join(' · ')}`);
   console.log(`\n${L.length} matchs de championnat, ${V.length} matchs de niveau, en ${((Date.now() - started) / 1000).toFixed(0)} s.`);
   console.log(off === 0 ? 'Le noyau tient la référence sur ces mesures.' : `${off} mesure(s) hors de la référence (au-delà de sa tolérance ou de deux marges d'erreur).`);
   console.log(`Réglages : ${Object.entries(TUNE).map(([k, v]) => `${k}=${v}`).join(', ')}${set ? ` (essai : ${set})` : ''}`);

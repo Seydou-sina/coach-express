@@ -60,6 +60,8 @@ if (traceCount > 0) {
         return `passe ${o.high ? 'aérienne ' : ''}à ${nameOf(w.teams[side][o.to].id)}`;
       case 'through':
         return `passe en profondeur pour ${nameOf(w.teams[side][o.to].id)}`;
+      case 'cross':
+        return `centre pour ${nameOf(w.teams[side][o.to].id)}`;
       case 'carry':
         return 'conduit le ballon';
       case 'hold':
@@ -94,7 +96,7 @@ ${g.clubs[home].short} contre ${g.clubs[away].short} : les ${w.trace.length} pre
 // ---------- 1. Des matchs entiers de 90 minutes ----------
 const SECONDS = 90 * 60;
 console.log(`\nNoyau spatial : ${MATCHES} matchs de 90 minutes, graines ${FROM} à ${FROM + MATCHES - 1} (${SECONDS / DT} pas de ${DT * 1000} ms chacun)\n`);
-const sum = { throughs: 0, throughsOk: 0, fouls: 0, yellows: 0, reds: 0, offsides: 0, penalties: 0, injuries: 0, subs: 0, goals: 0, shots: 0, onTarget: 0, saves: 0, blocks: 0, passes: 0, passesOk: 0, tackles: 0, interceptions: 0, throws: 0, corners: 0, goalKicks: 0, home: 0, draw: 0 };
+const sum = { throughs: 0, throughsOk: 0, crosses: 0, crossesOk: 0, headers: 0, headerGoals: 0, fouls: 0, yellows: 0, reds: 0, offsides: 0, penalties: 0, injuries: 0, subs: 0, goals: 0, shots: 0, onTarget: 0, saves: 0, blocks: 0, passes: 0, passesOk: 0, tackles: 0, interceptions: 0, throws: 0, corners: 0, goalKicks: 0, home: 0, draw: 0 };
 let total = 0;
 let worstIdle = 0;
 const blocked: string[] = [];
@@ -114,6 +116,10 @@ for (let seed = FROM; seed < FROM + MATCHES; seed++) {
   sum.fouls += both(s.fouls);
   sum.throughs += both(s.throughs);
   sum.throughsOk += both(s.throughsOk);
+  sum.crosses += both(s.crosses);
+  sum.crossesOk += both(s.crossesOk);
+  sum.headers += both(s.headers);
+  sum.headerGoals += both(s.headerGoals);
   sum.yellows += both(s.yellows);
   sum.reds += both(s.reds);
   sum.offsides += both(s.offsides);
@@ -146,6 +152,7 @@ console.log(`\nPar match, en moyenne :`);
 console.log(`  buts ${per(sum.goals, 2)}   tirs ${per(sum.shots)}   cadrés ${per(sum.onTarget)}   arrêts ${per(sum.saves)}   contrés ${per(sum.blocks)}`);
 console.log(`  passes ${per(sum.passes, 0)} (${((100 * sum.passesOk) / sum.passes).toFixed(1)} % réussies)   interceptions ${per(sum.interceptions)}   duels gagnés ${per(sum.tackles)}`);
 console.log(`  passes en profondeur ${per(sum.throughs)} (${sum.throughs > 0 ? ((100 * sum.throughsOk) / sum.throughs).toFixed(0) : 0} % reprises par le coureur)`);
+console.log(`  centres ${per(sum.crosses)} (${sum.crosses > 0 ? ((100 * sum.crossesOk) / sum.crosses).toFixed(0) : 0} % touchés d'abord par l'équipe qui centre), têtes au but ${per(sum.headers)}, buts de la tête ${per(sum.headerGoals)}`);
 console.log(`  touches ${per(sum.throws)}   corners ${per(sum.corners)}   six mètres ${per(sum.goalKicks)}`);
 console.log(`  fautes ${per(sum.fouls)}   jaunes ${per(sum.yellows)}   rouges ${per(sum.reds, 2)}   hors-jeu ${per(sum.offsides)}   penalties ${per(sum.penalties, 2)}   blessures ${per(sum.injuries, 2)}   changements ${per(sum.subs)}`);
 console.log(`  victoires à domicile ${((100 * sum.home) / MATCHES).toFixed(0)} %   nuls ${((100 * sum.draw) / MATCHES).toFixed(0)} %`);

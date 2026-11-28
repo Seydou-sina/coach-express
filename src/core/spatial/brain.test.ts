@@ -6,7 +6,9 @@ import { playerMap, squadOf } from '../game';
 import { autoLineup } from '../ratings';
 import { createWorld } from '../world';
 import { act, aims, choose, options, shotChance, threat } from './brain';
-import { throughPass } from './kicks';
+import { stepBall } from './ball';
+import { crossBall, setRestart, throughPass } from './kicks';
+import { stepSpatial } from './step';
 import { H, MID, W } from './pitch';
 import { createSpatial, type Option, type Spatial } from './world';
 
@@ -273,5 +275,98 @@ describe('la passe en profondeur', () => {
     const late = behindTheLine(77);
     throughPass(late, { s: 0, i: 6 }, { s: 0, i: 10 }, 86, MID, true);
     expect(late.kick?.offside).toBe(true);
+  });
+});
+
+describe('le centre', () => {
+  /** Un ailier sur le côté, près de la surface ; l'avant-centre au point de penalty, un défenseur près de lui. */
+  function wing(): Spatial {
+    const w = blank();
+    give(w, 0, 7, W - 16, 6);
+    put(w, 0, 10, W - 12, MID);
+    put(w, 1, 0, W - 2, MID);
+    put(w, 1, 2, W - 8, MID + 4);
+    put(w, 1, 3, W - 7, MID - 6);
+    return w;
+  }
+
+  it('existe pour un joueur sur un côté près de la surface, pas pour un joueur dans l’axe ou loin du but', () => {
+    const opts = options(wing(), { s: 0, i: 7 });
+    const crosses = opts.filter((o) => o.kind === 'cross');
+    // Trois points visés : premier poteau, point de penalty, second poteau ; tous dans la surface.
+    expect(crosses.length).toBe(3);
+    for (const o of crosses) {
+      expect(o.high).toBe(true);
+      expect(o.x).toBeGreaterThan(W - 16.5);
+      expect(Math.abs(o.y - MID)).toBeLessThan(6);
+    }
+    const centre = blank();
+    give(centre, 0, 7, W - 20, MID);
+    expect(options(centre, { s: 0, i: 7 }).some((o) => o.kind === 'cross')).toBe(false);
+    const far = blank();
+    give(far, 0, 7, 50, 6);
+    expect(options(far, { s: 0, i: 7 }).some((o) => o.kind === 'cross')).toBe(false);
+  });
+
+  it('vaut plus quand un attaquant se présente seul que quand la défense est là avant lui', () => {
+    const alone = blank();
+    give(alone, 0, 7, W - 16, 6);
+    put(alone, 0, 10, W - 12, MID);
+    put(alone, 1, 0, W - 2, MID);
+    const crowded = wing();
+    put(crowded, 1, 4, W - 11, MID + 0.8);
+    put(crowded, 1, 5, W - 10, MID - 1);
+    const top = (w: Spatial) => Math.max(...options(w, { s: 0, i: 7 }).filter((o) => o.kind === 'cross').map((o) => o.p));
+    expect(top(alone)).toBeGreaterThan(top(crowded));
+  });
+
+  it('part en cloche, au-dessus des têtes, et redescend à hauteur de tête sur le point visé', () => {
+    const w = wing();
+    crossBall(w, { s: 0, i: 7 }, { s: 0, i: 10 }, W - 11, MID);
+    expect(w.kick?.cross).toBe(true);
+    expect(w.stats.crosses[0]).toBe(1);
+    expect(w.stats.passes[0]).toBe(1);
+    const b = { ...w.ball };
+    let top = 0;
+    for (let n = 0; n < 200 && !(b.vz < 0 && b.z < 1.8); n++) {
+      stepBall(b);
+      top = Math.max(top, b.z);
+    }
+    expect(top).toBeGreaterThan(2.4);
+    // L'imprécision de la frappe l'écarte un peu du point visé.
+    expect(Math.hypot(b.x - (W - 11), b.y - MID)).toBeLessThan(4);
+  });
+
+  it('se joue de la tête : un attaquant seul tire de la tête, un défenseur au contact la lui dispute', () => {
+    let headers = 0;
+    let cleared = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      for (const marked of [false, true]) {
+        const w = blank(seed);
+        give(w, 0, 7, W - 16, 6);
+        put(w, 0, 10, W - 11, MID);
+        put(w, 1, 0, W - 1, MID);
+        // Un défenseur resté près de son poteau, loin du jeu : l'attaquant n'est pas hors jeu.
+        put(w, 1, 9, W - 3, H - 4);
+        if (marked) put(w, 1, 2, W - 10.2, MID + 0.4);
+        crossBall(w, { s: 0, i: 7 }, { s: 0, i: 10 }, W - 11, MID);
+        for (let n = 0; n < 150 && w.kick?.cross; n++) stepSpatial(w);
+        if (!marked && w.stats.headers[0] > 0) headers++;
+        if (marked && w.kick && !w.kick.shot && w.kick.from.s === 1) cleared++;
+      }
+    }
+    // Seul, il reprend presque toujours de la tête ; marqué, le défenseur gagne une partie des duels.
+    expect(headers).toBeGreaterThanOrEqual(8);
+    expect(cleared).toBeGreaterThanOrEqual(2);
+  });
+
+  it('sur un corner, l’équipe qui le tire monte dans la surface et l’autre défend en zone devant son but', () => {
+    const w = blank();
+    w.teams.forEach((team, s) => team.forEach((p, i) => [p.x, p.y] = [s === 0 ? 60 + i : 40 + i, 10 + i * 4]));
+    setRestart(w, 'corner', 0, W - 0.5, 0.5);
+    const want = aims(w);
+    const inBox = (s: 0 | 1) => want[s].filter((a) => a.x > W - 16.5 && Math.abs(a.y - MID) < 20.15).length;
+    expect(inBox(0)).toBeGreaterThanOrEqual(3);
+    expect(inBox(1)).toBeGreaterThanOrEqual(8);
   });
 });

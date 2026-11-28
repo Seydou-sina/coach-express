@@ -56,7 +56,9 @@ describe('traduction des consignes', () => {
     // Pressing haut : partout, à deux, au contact ; bas : seulement près de son but, à distance.
     const high = planOf(tactic({ press: 'haut' }));
     const low = planOf(tactic({ press: 'bas' }));
-    expect(high.pressFrom).toBeGreaterThan(W);
+    // Le pressing haut va chercher le porteur dans le camp adverse, jusqu'à 35 mètres du but adverse.
+    expect(high.pressFrom).toBeGreaterThan(planOf(tactic({ press: 'normal' })).pressFrom);
+    expect(high.pressFrom).toBeLessThan(W - 30);
     expect(high.pressers).toBe(2);
     expect(low.pressFrom).toBeLessThan(W / 2);
     expect(low.pressGap).toBeGreaterThan(high.pressGap);
@@ -134,11 +136,13 @@ describe('le pressing', () => {
     expect(roles('haut', 70).presser).toBeGreaterThan(0);
     // Le second presseur ne sort que pour harceler la relance, à moins de 45 mètres du but adverse.
     expect(roles('haut', 55).presser2).toBe(-1);
-    const high = roles('haut', 80);
+    const high = roles('haut', 68);
     expect(high.presser).toBeGreaterThan(0);
     expect(high.presser2).toBeGreaterThan(0);
     expect(high.presser2).not.toBe(high.presser);
     expect(high.cover).not.toBe(high.presser2);
+    // Plus haut, près du but adverse, il laisse relancer le gardien et les défenseurs.
+    expect(roles('haut', 85).presser).toBe(-1);
   });
 
   it('pressing bas : près de son but, on presse quand même, mais à distance', () => {

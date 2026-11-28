@@ -3,10 +3,10 @@
 
 import { levelAt, slotsOf } from '../ratings';
 import { rnd } from '../rng';
-import type { Pos } from '../types';
+import type { FormationId, Pos } from '../types';
 import { DT } from './ball';
 import { setRestart } from './kicks';
-import { H, MID, W } from './pitch';
+import { anchorOf, H, MID, W } from './pitch';
 import { bodyOf, clamp, dirOf, emit, goalX, makeBody, other, timeOf, type Body, type Ref, type Spatial } from './world';
 
 /** La mi-temps et la fin du match, en secondes de jeu. */
@@ -59,7 +59,7 @@ export function foulChance(w: Spatial, fouler: Ref): number {
   // Un défenseur peu adroit, fatigué, ou dans une équipe qui harcèle, accroche plus souvent ; un joueur averti se retient,
   // et dans sa propre surface, où la faute coûte un penalty, chacun fait bien plus attention.
   const base = clamp(0.05 + (1 - q.tackle) * 0.1 + (plan.pressers > 1 ? 0.03 : 0) + (q.energy < 0.6 ? 0.03 : 0), 0.03, 0.25);
-  return base * (q.yellow ? 0.5 : 1) * (inOwnBox(fouler.s, w.ball.x, w.ball.y) ? 0.5 : 1);
+  return base * (q.yellow ? 0.5 : 1) * (inOwnBox(fouler.s, w.ball.x, w.ball.y) ? 0.5 : 1) * (w.hot.includes(q.id) ? 1.8 : 1);
 }
 
 /**
@@ -87,10 +87,11 @@ export function foul(w: Spatial, fouler: Ref, victim: Ref): void {
   // où il y a déjà penalty).
   // Il faut une vraie occasion : l'attaquant lancé vers le but, à moins de 25 mètres ; l'arbitre ne siffle pas toujours.
   const towards = (v.vx * dirOf(a) > 2);
-  const lastMan = behind === 0 && toGoal < 25 && towards && !box && fouler.i !== 0 && rnd(w.rng) < 0.35;
+  const lastMan = behind === 0 && toGoal < 25 && towards && !box && fouler.i !== 0 && rnd(w.rng) < 0.55;
   if (lastMan) sendOff(w, fouler, true);
   // L'arbitre hésite davantage à sortir un second carton.
-  else if (rnd(w.rng) < clamp(0.1 + (toGoal < 30 ? 0.1 : 0) + (1 - q.calm) * 0.1, 0.05, 0.4) * (q.yellow ? 0.5 : 1)) caution(w, fouler);
+  // Un joueur sur les nerfs proteste et récidive : l'arbitre l'avertit bien plus volontiers.
+  else if (rnd(w.rng) < clamp(0.13 + (toGoal < 30 ? 0.1 : 0) + (1 - q.calm) * 0.1, 0.05, 0.4) * (q.yellow ? 0.5 : 1) * (w.hot.includes(q.id) ? 3 : 1)) caution(w, fouler);
 
   if (rnd(w.rng) < 0.02) injure(w, victim);
   if (box) {
@@ -137,13 +138,15 @@ export function injure(w: Spatial, r: Ref): void {
   emit(w, 'injury', r);
   p.hurt = true;
   p.energy *= 0.6;
+  // L'entraîneur décide lui-même : le pont lui pose la question.
+  if (w.askInjury[r.s]) return;
   const inId = pickBench(w, r.s, p.slot);
   if (inId !== null) substitute(w, r.s, r.i, inId);
 }
 
 /** Le meilleur remplaçant pour ce poste : du même poste si possible, jamais un gardien pour un joueur de champ. */
 export function pickBench(w: Spatial, s: 0 | 1, slot: Pos): number | null {
-  if (w.subs[s] >= MAX_SUBS) return null;
+  if (w.subs[s] >= w.maxSubs) return null;
   let best: number | null = null;
   let top = -Infinity;
   for (const id of w.bench[s]) {
@@ -159,11 +162,51 @@ export function pickBench(w: Spatial, s: 0 | 1, slot: Pos): number | null {
   return best;
 }
 
+/**
+ * Remet une équipe en place dans une formation, ses joueurs dans l'ordre donné (leurs numéros) : après un échange de
+ * postes ou un changement de formation décidé par l'entraîneur. Chacun garde ses qualités, son énergie et sa position
+ * du moment ; seule sa place dans la formation change.
+ */
+export function reform(w: Spatial, s: 0 | 1, formation: FormationId, order: readonly number[]): void {
+  const team = w.teams[s];
+  const byId = new Map(team.map((p) => [p.id, p]));
+  if (order.length !== team.length || order.some((id) => !byId.has(id))) return;
+  const before = [...team];
+  const slots = slotsOf(formation);
+  order.forEach((id, i) => {
+    const p = byId.get(id)!;
+    const a = anchorOf(s, slots, i);
+    p.slot = slots[i];
+    p.ax = a.x;
+    p.ay = a.y;
+    team[i] = p;
+  });
+  w.formations[s] = formation;
+  const field = team.slice(1);
+  w.centre[s] = field.reduce((t, p) => t + p.ax, 0) / Math.max(1, field.length);
+  w.all = [...w.teams[0], ...w.teams[1]];
+  // Ce qui désignait un joueur par son rang le suit à sa nouvelle place.
+  const moved = (i: number): number => (i >= 0 && i < before.length ? team.indexOf(before[i]) : i);
+  const follow = (r: Ref | null): void => {
+    if (r && r.s === s) r.i = moved(r.i);
+  };
+  follow(w.owner);
+  follow(w.last);
+  if (w.kick) {
+    follow(w.kick.from);
+    follow(w.kick.to);
+  }
+  if (w.restart && w.restart.s === s) w.restart.taker = moved(w.restart.taker);
+  const chase = w.chase[s];
+  if (chase) chase.i = moved(chase.i);
+  w.roles[s].marks.length = 0;
+}
+
 /** Un changement : le remplaçant entre près de la ligne médiane et prend la place du sortant dans la formation. */
 export function substitute(w: Spatial, s: 0 | 1, i: number, inId: number): boolean {
   const team = w.teams[s];
   const out = team[i];
-  if (!out || out.off || w.subs[s] >= MAX_SUBS || !w.bench[s].includes(inId)) return false;
+  if (!out || out.off || w.subs[s] >= w.maxSubs || !w.bench[s].includes(inId)) return false;
   const slots = slotsOf(w.formations[s]);
   const fresh = makeBody(s, slots, i, inId, w.pm, w.centres);
   fresh.x = W / 2 + (s === 0 ? -2 : 2);
@@ -197,7 +240,7 @@ export function substitute(w: Spatial, s: 0 | 1, i: number, inId: number): boole
 function autoSubs(w: Spatial): void {
   const minute = Math.floor(timeOf(w) / 60);
   for (const s of [0, 1] as const) {
-    if (!w.autoSubs[s] || w.subs[s] >= MAX_SUBS) continue;
+    if (!w.autoSubs[s] || w.subs[s] >= w.maxSubs) continue;
     if (minute >= 60 && w.subsPlanned[s] < (minute >= 80 ? 3 : minute >= 70 ? 2 : 1)) {
       w.subsPlanned[s]++;
       w.wantSub[s]++;
@@ -256,7 +299,7 @@ function tire(w: Spatial): void {
 export function referee(w: Spatial): boolean {
   if (w.finished) return false;
   const t = timeOf(w);
-  if (t >= FULL_TIME) {
+  if (t >= w.end) {
     w.finished = true;
     w.events.push({ tick: w.tick, type: 'full', s: -1, id: -1, x: w.ball.x, y: w.ball.y });
     return false;

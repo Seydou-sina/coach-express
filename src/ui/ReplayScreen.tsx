@@ -15,6 +15,11 @@ const SPEEDS: { value: number; label: string; hint: string }[] = [
   { value: 1, label: '×1', hint: 'Vitesse du match' },
   { value: 2, label: '×2', hint: 'Deux fois plus vite' },
 ];
+/** Pour un match joué en entier (par le noyau spatial, 90 vraies minutes) : de quoi le parcourir vite. */
+const FAST: { value: number; label: string; hint: string }[] = [
+  { value: 8, label: '×8', hint: 'Huit fois plus vite' },
+  { value: 30, label: '×30', hint: 'Trente fois plus vite : le match en trois minutes' },
+];
 const VIEWS: { id: PitchView; label: string }[] = [
   { id: '2d', label: '2D' },
   { id: '3d', label: '3D' },
@@ -142,7 +147,7 @@ export function ReplayScreen({ file, onClose, closeLabel }: { file: MatchFile; o
               </div>
               <div className="actions">
                 <div className="seg-row" role="group" aria-label="Vitesse de la relecture">
-                  {SPEEDS.map((s) => (
+                  {(player.duration > 600 ? [...SPEEDS, ...FAST] : SPEEDS).map((s) => (
                     <button
                       key={s.value}
                       type="button"

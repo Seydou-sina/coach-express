@@ -743,7 +743,7 @@ function showTake(sim: Sim, a: Take, b: Take, k: number): void {
 }
 
 /** Le ralenti : le terrain ne calcule plus rien, il rejoue l'action enregistrée à l'instant voulu. */
-function playTape(sim: Sim, L: PitchProps, r: Rewind, sc: Script, now: number): { u: number; time: number; dt: number; step: number } {
+export function playTape(sim: Sim, L: PitchProps, r: Rewind, sc: Script, now: number): { u: number; time: number; dt: number; step: number } {
   const dt = clamp((now - sim.last) / 1000, 0, 0.05);
   sim.last = now;
   sim.rewinding = true;

@@ -3,8 +3,8 @@
 
 import { rnd } from '../rng';
 import { DT, stepBall, type Ball } from './ball';
-import { act, aims, foresee } from './brain';
-import { ballOut, setRestart } from './kicks';
+import { act, aims, foresee, shotChance } from './brain';
+import { ballOut, headAway, headerShot, setRestart, shoot } from './kicks';
 import { foul, foulChance, referee } from './rules';
 import { TUNE } from './tune';
 import { H, W } from './pitch';
@@ -111,6 +111,7 @@ function gain(w: Spatial, r: Ref): void {
   if (w.spellSide !== r.s) {
     w.stats.spells[r.s]++;
     w.spellSide = r.s;
+    w.spellStart = w.tick;
   }
   w.owner = r;
   w.plan = null;
@@ -135,6 +136,9 @@ function stepRestart(w: Spatial): void {
     taker.vx = taker.vy = 0;
   }
   if (r.age < r.wait || len(taker.x - r.x, taker.y - r.y) > 0.9) return;
+  // Le corner attend que le gardien monté soit arrivé dans la surface adverse.
+  const keeper = w.teams[r.s][0];
+  if (w.order?.keeperUp && w.order.s === r.s && Math.abs(keeper.x - (r.s === 0 ? W : 0)) > 20 && r.age < 14) return;
   if (r.kind === 'kickoff' && r.age < 7) {
     // Engagement : chacun dans son camp.
     for (const s of [0, 1] as const) for (const p of w.teams[s]) if (s === 0 ? p.x > W / 2 + 0.5 : p.x < W / 2 - 0.5) return;
@@ -183,7 +187,7 @@ function carry(w: Spatial, r: Ref): void {
     return;
   }
   // Le duel : la récupération du défenseur contre le toucher de balle du porteur.
-  if (rnd(w.rng) < clamp(0.42 + 0.55 * (q.tackle - o.tech), 0.12, 0.8)) {
+  if (rnd(w.rng) < clamp(TUNE.duel + 0.55 * (q.tackle - o.tech), 0.08, 0.75)) {
     w.stats.tackles[ref.s]++;
     emit(w, 'tackle', ref);
     o.lock = 0.6;
@@ -231,7 +235,9 @@ function touch(w: Spatial): void {
       // un joueur de champ joue ce qui est à sa hauteur.
       const shot = i === 0 && ((!!w.kick?.shot && w.kick.from.s !== s) || headingIn(w, s));
       const reach = shot ? 2.2 : i === 0 ? 1.1 : 0.9;
-      const high = shot ? 2.6 : i === 0 ? 2.3 : 1.3;
+      // Sur un centre, on saute : un joueur de champ le joue de la tête, le gardien des mains, bras levés.
+      const air = !!kick?.cross;
+      const high = shot ? 2.6 : i === 0 ? (air ? 2.8 : 2.3) : air ? 2.5 : 1.3;
       if (d < reach && b.z < high && d < near) {
         near = d;
         best = { s, i };
@@ -300,6 +306,11 @@ function touch(w: Spatial): void {
     setRestart(w, 'indirect', other(best.s), clamp(p.x, 1, W - 1), clamp(p.y, 1, H - 1));
     return;
   }
+  // Le centre arrive sur un joueur de champ.
+  if (kick?.cross && best.i !== 0) {
+    aerial(w, best, kick.from.s);
+    return;
+  }
   // Le contrôle : sûr pour un ballon qui arrive doucement, plus dur s'il arrive vite ou en l'air,
   // plus facile avec du toucher de balle.
   const rel = Math.sqrt((b.vx - p.vx) ** 2 + (b.vy - p.vy) ** 2 + b.vz * b.vz);
@@ -325,6 +336,74 @@ function touch(w: Spatial): void {
     w.free = 0.1;
     w.pathAt = -1;
     p.lock = 0.35;
+  }
+}
+
+/**
+ * Le centre arrive : si un adversaire est au contact, les deux sautent, et l'attaquant gagne le duel un peu moins souvent
+ * que le défenseur. Gagné en l'air par l'équipe qui centre, c'est une tête au but (de près) ; au sol, une reprise du
+ * pied, une fois sur deux, ou un contrôle. Gagné par la défense, le ballon est renvoyé loin de la tête, ou contrôlé s'il
+ * arrive au sol.
+ */
+function aerial(w: Spatial, first: Ref, from: 0 | 1): void {
+  const b = w.ball;
+  // Le plus proche adversaire de celui qui arrive au ballon, s'il est assez près pour le lui disputer.
+  const foes = w.teams[other(first.s)];
+  let rival: Ref | null = null;
+  let near = 1.6;
+  for (let i = 1; i < foes.length; i++) {
+    const q = foes[i];
+    if (q.off || q.lock > 0) continue;
+    const d = len(q.x - b.x, q.y - b.y);
+    if (d < near) {
+      near = d;
+      rival = { s: other(first.s), i };
+    }
+  }
+  let win = first;
+  if (rival) {
+    const att = first.s === from ? first : rival;
+    const def = first.s === from ? rival : first;
+    const pa = clamp(0.42 + 0.3 * (bodyOf(w, att).tech - bodyOf(w, def).tackle) + (first.s === from ? 0.05 : -0.05), 0.2, 0.7);
+    win = rnd(w.rng) < pa ? att : def;
+    bodyOf(w, win === att ? def : att).lock = 0.5;
+  }
+  const q = bodyOf(w, win);
+  const inAir = b.z > 1.1;
+  if (win.s === from) {
+    w.stats.crossesOk[from]++;
+    const sc = shotChance(q.x, q.y, from);
+    if (inAir && sc > 0.03) {
+      headerShot(w, win);
+      return;
+    }
+    if (!inAir && sc > 0.05 && rnd(w.rng) < 0.5) {
+      // La reprise du pied, sans contrôle.
+      gain(w, win);
+      shoot(w, win);
+      return;
+    }
+  } else if (inAir) {
+    headAway(w, win);
+    return;
+  }
+  // Le ballon est amorti, et joué ensuite comme un autre : un contrôle aérien se rate plus souvent.
+  if (rnd(w.rng) < (inAir ? 0.7 : 0.85) - (1 - q.tech) * 0.2) {
+    if (win.s !== from) {
+      w.stats.interceptions[win.s]++;
+      emit(w, 'interception', win);
+    } else emit(w, 'control', win);
+    gain(w, win);
+  } else {
+    emit(w, 'miscontrol', win);
+    b.vx = b.vx * 0.4 + (rnd(w.rng) - 0.5) * 4;
+    b.vy = b.vy * 0.4 + (rnd(w.rng) - 0.5) * 4;
+    if (b.vz > 1) b.vz = 1;
+    w.last = win;
+    w.kick = null;
+    w.free = 0.1;
+    w.pathAt = -1;
+    q.lock = 0.35;
   }
 }
 
