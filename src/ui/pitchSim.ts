@@ -81,6 +81,11 @@ export interface Rewind {
   from: number;
   to: number;
   speed: number;
+  /**
+   * D'où la vue 3D filme ce passage : 0, derrière le but (si rien n'est précisé) ; 1, au ras de la pelouse, de côté ;
+   * 2, en plongée au-dessus de la surface.
+   */
+  angle?: 0 | 1 | 2;
 }
 
 /** Une image de l'action en cours, gardée pour le ralenti : où étaient le ballon et les joueurs, et où en était la scène. */
@@ -170,6 +175,11 @@ export interface Script {
   /** Hauteur du ballon à l'arrivée du tir : sous la barre pour un but, bien au-dessus pour un tir qui s'envole. */
   rise: number;
   ball: Leg[];
+  /**
+   * Dans un match joué par le noyau : l'endroit où le ballon est posé avant le coup de pied arrêté de l'action, s'il
+   * y en a un dans l'extrait montré. Une occasion mise en scène le dit par le premier trajet de son ballon.
+   */
+  spot?: Pt;
   marks: Mark[];
   end: Pt;
   /** Le gardien a gardé le ballon dans les mains. */

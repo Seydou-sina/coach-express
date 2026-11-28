@@ -10,8 +10,9 @@ import {
   DoubleSide, Fog, Group, HalfFloatType, HemisphereLight, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial,
   MeshStandardMaterial, NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, RepeatWrapping,
   RingGeometry, Scene as World, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TextureLoader, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
-  type Material, type Texture,
+  type Material, type Object3D, type Texture,
 } from 'three';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -40,6 +41,35 @@ const SCALE_WIDE = 2;
 const SCALE_CLOSE = 1.15;
 /** En plein écran, la caméra est assez près pour montrer les joueurs presque à leur taille. */
 const SCALE_CINEMA = 1.2;
+/** Après un but, la caméra reste sur les filets ce temps-là (secondes), puis passe au plan serré sur le buteur. */
+const HUG_AFTER = 0.8;
+/** Le corner se filme du poteau de corner tant que le ballon n'en est pas parti de plus loin que cela (mètres). */
+const FLAG_UNTIL = 12;
+
+/** Ce qu'on voit à travers ou par-dessus l'image : cela ne compte pas dans la mesure des distances du flou. */
+const seeThrough = (o: Object3D): boolean => {
+  const x = o as Mesh;
+  if ((o as Sprite).isSprite || (o as Points).isPoints || (o as Line).isLine) return true;
+  if (!x.isMesh) return false;
+  return Array.isArray(x.material) ? x.material.every((m) => m.transparent) : x.material.transparent;
+};
+
+/**
+ * Le flou d'arrière-plan des plans serrés : ce qui est loin du point visé devient flou, comme avec un téléobjectif.
+ * Les filets, les étiquettes, la pluie et les ombres peintes sont mis de côté le temps de mesurer les distances :
+ * sans cela, tout ce qu'on voit à travers un filet serait flou comme le filet.
+ */
+class FocusPass extends BokehPass {
+  override render(...args: Parameters<BokehPass['render']>): void {
+    const hidden: Object3D[] = [];
+    this.scene.traverse((o) => {
+      if (o.visible && seeThrough(o)) hidden.push(o);
+    });
+    for (const o of hidden) o.visible = false;
+    super.render(...args);
+    for (const o of hidden) o.visible = true;
+  }
+}
 const BALL_R = 0.25;
 const SKIN = ['#f1c9a5', '#e0ac69', '#c68642', '#8d5524', '#5c3a21'];
 const HAIR = ['#17120e', '#3a2414', '#6b4423', '#b8862f', '#8d8d8d'];
@@ -454,10 +484,20 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
 
   // --- Le post-traitement : un halo autour des projecteurs, comme dans l'objectif d'une caméra ---
   const composer = new EffectComposer(renderer, keep(new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4 })));
-  const passes = [new RenderPass(world, cam), new UnrealBloomPass(new Vector2(256, 256), 0.32, 0.75, BLOOM_FROM), new OutputPass()];
+  // Le flou d'arrière-plan ne sert que dans les plans serrés (ralenti, buteur, coup de pied arrêté).
+  const focus = new FocusPass(world, cam, { focus: 30, aperture: 0.0003, maxblur: 0.012 });
+  focus.enabled = false;
+  // Les noms, les cartons et la croix du soigneur se dessinent par-dessus l'image, après le flou : ils restent nets.
+  const overlay = new World();
+  const above = new RenderPass(overlay, cam);
+  above.clear = false;
+  const passes = [new RenderPass(world, cam), focus, above, new UnrealBloomPass(new Vector2(256, 256), 0.32, 0.75, BLOOM_FROM), new OutputPass()];
   for (const p of passes) composer.addPass(p);
   /** Qualité du rendu : 2 = tout, 1 = sans halo, 0 = sans halo, sans ombres et en définition simple. Elle baisse si l'appareil peine. */
   let quality = 2;
+  /** Le flou d'arrière-plan est permis : il saute le premier si l'appareil peine pendant un plan serré. */
+  let blurOk = true;
+  let focusAt = 30;
   let slow = 0;
   let warm = 0;
 
@@ -854,7 +894,9 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       // Le modèle animé : le mouvement capté fait la foulée, à la vitesse du joueur ramenée à sa taille réelle.
       // Bras en croix pour fêter un but, ouverts à demi pour s'équilibrer sur une tête, tendus au-dessus de la tête pour plonger.
       const air = clamp((pose.jump ?? 0) / (0.55 * pose.scale), 0, 1);
-      rig.model.animate(dt, v / pose.scale, { kick, spread: Math.max(rig.open, air * 0.5), reach: rig.dive, back: rig.back > 0.5, look: rig.lie > 0.3 || rig.dive > 0.3 ? 0 : rig.look });
+      // Pour fêter un but, les bras montent en V et s'agitent : entre les bras en croix et les bras tendus au-dessus de la tête.
+      const cheer = rig.open * (0.5 + 0.14 * Math.sin(time * 9 + rig.phase));
+      rig.model.animate(dt, v / pose.scale, { kick, spread: Math.max(rig.open, air * 0.5), reach: Math.max(rig.dive, cheer), back: rig.back > 0.5, look: rig.lie > 0.3 || rig.dive > 0.3 ? 0 : rig.look });
       rig.body.rotation.set(rig.lean * (1 - rig.lie) - rig.lie * (Math.PI / 2), 0, rig.bank * (1 - rig.dive) - rig.diveSign * rig.dive * 1.3);
       rig.body.position.y = rig.lie * 0.14 + rig.dive * 0.3;
     } else if (limbs) {
@@ -942,7 +984,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   const labelMap = texture(labelCanvas);
   const label = new Sprite(keep(new SpriteMaterial({ map: labelMap, transparent: true, depthTest: false })));
   label.renderOrder = 5;
-  world.add(label);
+  overlay.add(label);
   let labelText = '';
   /** Le joueur dont on affiche le nom en plein écran, ce nom, et le temps qu'il reste affiché. */
   let tagRig: Rig | undefined;
@@ -967,7 +1009,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     const s = new Sprite(keep(new SpriteMaterial({ transparent: true, depthTest: false, ...opts })));
     s.renderOrder = 4;
     s.visible = false;
-    world.add(s);
+    overlay.add(s);
     return s;
   };
   const cards = Array.from({ length: 8 }, () => flat({ color: '#facc15' }));
@@ -1084,6 +1126,16 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   let wasWide = false;
   let wasRewind = false;
   let camSide = 1;
+  // --- La réalisation : le plan choisi pour l'action en cours ---
+  /** L'action pour laquelle le plan a été choisi, et l'heure à laquelle on a commencé à fêter son but. */
+  let directed: Script | null = null;
+  let partyAt = -1;
+  /** Le coup de pied arrêté de l'action : d'où il est tiré, et comment on le filme (derrière le ballon, ou du poteau de corner). */
+  const setFrom = new Vector3();
+  let setKind: 'spot' | 'flag' | null = null;
+  /** Le ballon a été vu posé à cet endroit. */
+  let setSeen = false;
+  let lastView = 0;
 
   const fit = (): void => {
     const w = canvas.clientWidth;
@@ -1103,8 +1155,36 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     const sc = sim.script;
     // Le ralenti d'un but se regarde de près, derrière le but : les joueurs y retrouvent presque leur vraie taille.
     const rewind = !!L.rewind && sim.rewinding && !!sc;
+    const angle = rewind ? (L.rewind?.angle ?? 0) : 0;
     const close = !!L.cinema && !wide;
-    const scale = rewind ? SCALE_CLOSE : wide ? SCALE_WIDE : close ? SCALE_CINEMA : SCALE_TV;
+    // --- La réalisation : comme à la télévision, certaines actions ont leur plan ---
+    const party = !!sc && sc.outcome === 'goal' && u >= RESULT_AT && !calm;
+    if (sc !== directed) {
+      directed = sc;
+      partyAt = -1;
+      setKind = null;
+      setSeen = false;
+      // Où le ballon sera posé : le match joué par le noyau le sait, une occasion mise en scène le dit par le premier
+      // trajet de son ballon. Sans cela (le coup de pied est déjà tiré quand l'action commence), pas de plan particulier.
+      const told = sc ? (sim.replay ? sc.spot : sc.ball[0]?.b) : undefined;
+      if (sc && told) {
+        setFrom.set(wx(told.x), 0, wz(told.y));
+        if (sc.play === 'penalty' || sc.play === 'freekick' || sc.play === 'fkcross') setKind = 'spot';
+        else if (sc.play === 'corner' && Math.abs(setFrom.x) > W / 2 - 4 && Math.abs(setFrom.z) > H / 2 - 4) setKind = 'flag';
+      }
+    }
+    if (party && partyAt < 0) partyAt = time;
+    const partyFor = party && partyAt >= 0 ? time - partyAt : 0;
+    if (setKind) {
+      const away = Math.hypot(wx(sim.ball.x) - setFrom.x, wz(sim.ball.y) - setFrom.z);
+      if (away < 3) setSeen = true;
+      // Le ballon est parti du poteau de corner, ou n'y est jamais venu : retour au plan habituel.
+      if (setKind === 'flag' && (setSeen ? away > FLAG_UNTIL : u > 0.5)) setKind = null;
+    }
+    /** Le plan : 0, la caméra habituelle ; 1, derrière le ballon arrêté ; 2, du poteau de corner ; 3, serré sur le buteur. */
+    const plan = !sc || wide || rewind || calm ? 0 : partyFor > HUG_AFTER ? 3 : setKind === 'spot' ? 1 : setKind === 'flag' ? 2 : 0;
+    const tight = rewind || plan > 0;
+    const scale = tight ? SCALE_CLOSE : wide ? SCALE_WIDE : close ? SCALE_CINEMA : SCALE_TV;
     dressTeams(L.colors);
 
     // --- Le ballon : à la hauteur du terrain s'ajoute celle du tir (et de la tête qui le précède) ---
@@ -1114,7 +1194,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     }
     const header = !!sc && isHeader(sc);
     const extra = sc && !sim.replay ? shotLift(sc, u, 1.72 * scale) : 0;
-    const size = wide ? 1.5 : close ? 0.85 : 1;
+    const size = wide ? 1.5 : close || tight ? 0.85 : 1;
     ball.scale.setScalar(size);
     ball.position.set(wx(sim.ball.x), BALL_R * size + sim.z + extra, wz(sim.ball.y));
     spin.set(ball.position.z - lastBall.z, 0, lastBall.x - ball.position.x);
@@ -1127,7 +1207,15 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     ballShade.scale.setScalar(size * (1 + high * 0.12));
     (ballShade.material as MeshBasicMaterial).opacity = 0.42 / (1 + high * 0.35);
 
-    if (sc && u >= SHOT_AT && u < RESULT_AT && trailLen < TRAIL) {
+    if (sim.replay) {
+      // Un match joué par le noyau, ou relu : le terrain connaît déjà la trace du tir, du départ du ballon à son issue.
+      trailLen = sc ? Math.min(sim.trail.length, TRAIL) : 0;
+      for (let i = 0; i < trailLen; i++) {
+        const p = sim.trail[sim.trail.length - trailLen + i];
+        trailPos.setXYZ(i, wx(p.x), BALL_R * size + p.z, wz(p.y));
+      }
+      trailPos.needsUpdate = true;
+    } else if (sc && u >= SHOT_AT && u < RESULT_AT && trailLen < TRAIL) {
       trailPos.setXYZ(trailLen++, ball.position.x, ball.position.y, ball.position.z);
       trailPos.needsUpdate = true;
     }
@@ -1135,7 +1223,6 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     trail.visible = trailLen > 1;
 
     // --- Les joueurs ---
-    const party = !!sc && sc.outcome === 'goal' && u >= RESULT_AT && !calm;
     const where = new Map<number, Vector3>();
     // Les gestes du jeu courant ; dans un match joué par le noyau, on les connaît aussi pendant une occasion.
     const touch = calm || (sc && !sim.replay) ? null : sim.touch;
@@ -1243,9 +1330,10 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       ring.scale.setScalar(scale * (1 + Math.sin(u * 40) * 0.06));
       if (label.visible) {
         if (sc.label !== labelText) writeLabel(sc.label);
-        const tall = 6.2 * scale;
+        // De près, le nom se lit sans avoir besoin d'être aussi grand.
+        const tall = (plan === 3 ? 2.6 : plan > 0 ? 4 : 6.2) * scale;
         label.scale.set(tall, tall * (96 / 512), 1);
-        label.position.set(clamp(star.root.position.x, -W / 2 + 6, W / 2 - 6), star.root.position.y + 2.05 * scale + 0.8, star.root.position.z);
+        label.position.set(clamp(star.root.position.x, -W / 2 + 6, W / 2 - 6), star.root.position.y + 2.05 * scale + (plan === 3 ? 0.35 : 0.8), star.root.position.z);
       }
     }
     let used = 0;
@@ -1332,14 +1420,58 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
 
     // --- La caméra ---
     let wantFov: number;
+    const dir = sc && sc.side === 1 ? -1 : 1;
     if (rewind && sc) {
-      // Derrière le but, un peu en hauteur et de côté : le tir arrive vers la caméra et finit dans les filets devant elle.
-      const d = sc.side === 0 ? 1 : -1;
+      const d = dir;
       const shooter = star ? star.root.position : ball.position;
       if (!wasRewind) camSide = shooter.z >= 0 ? -1 : 1;
-      wantEye.set(d * (W / 2 + 8.5), 5.2, camSide * 8);
-      wantAim.set(lerp(ball.position.x, shooter.x, 0.3), 1, lerp(ball.position.z, shooter.z, 0.3));
-      wantFov = 36;
+      if (angle === 1) {
+        // Au ras de la pelouse, de côté, du côté opposé au tireur : on voit la frappe partir et finir au fond des filets.
+        wantEye.set(d * (W / 2 - 9), 1.4, camSide * 22);
+        wantAim.set(lerp(ball.position.x, d * (W / 2), 0.45), 1.1, lerp(ball.position.z, 0, 0.5));
+        wantFov = 28;
+      } else if (angle === 2) {
+        // En plongée, au-dessus de l'entrée de la surface : on voit le tir partir et le gardien battu.
+        wantEye.set(d * (W / 2 - 20), 13, shooter.z * 0.4 - camSide * 3);
+        wantAim.set(d * (W / 2 - 3), 1, clamp(ball.position.z * 0.5, -7, 7));
+        wantFov = 30;
+      } else {
+        // Derrière le but, un peu en hauteur et de côté : le tir arrive vers la caméra et finit dans les filets devant elle.
+        wantEye.set(d * (W / 2 + 8.5), 5.2, camSide * 8);
+        wantAim.set(lerp(ball.position.x, shooter.x, 0.3), 1, lerp(ball.position.z, shooter.z, 0.3));
+        wantFov = 36;
+      }
+    } else if (plan === 3 && star) {
+      // Le buteur fête son but : un plan serré, à hauteur d'homme, qui se resserre encore doucement.
+      const p = star.root.position;
+      const ez = Math.min(p.z + 8.5, H / 2 + 2.5);
+      const dz = ez - p.z;
+      // Un peu au-dessus des têtes : ses coéquipiers l'entourent sans le cacher.
+      wantEye.set(p.x - dir * Math.sqrt(Math.max(0, 8.5 * 8.5 - dz * dz)), 3.4, ez);
+      wantAim.set(p.x, 1.5 * scale, p.z);
+      wantFov = lerp(26, 21, clamp((partyFor - HUG_AFTER) / 2, 0, 1));
+    } else if (plan === 1) {
+      // Penalty, coup franc : derrière le ballon, dans l'axe du but, un peu décalée pour que le tireur ne cache rien.
+      const gx = (dir * W) / 2;
+      const ax = setFrom.x - gx;
+      const az = setFrom.z;
+      const al = Math.hypot(ax, az) || 1;
+      const off = setFrom.z >= 0 ? -1.8 : 1.8;
+      wantEye.set(
+        clamp(setFrom.x + (ax / al) * 9 - (az / al) * off, -W / 2 - 3, W / 2 + 3),
+        2.6,
+        clamp(setFrom.z + (az / al) * 9 + (ax / al) * off, -H / 2 - 3, H / 2 + 3),
+      );
+      const from = setSeen ? ball.position : setFrom;
+      wantAim.set(lerp(from.x, gx, 0.5), 1.3, lerp(from.z, 0, 0.5));
+      wantFov = 28;
+    } else if (plan === 2) {
+      // Le corner : du poteau de corner, le tireur au premier plan et la surface derrière lui.
+      const sz = setFrom.z >= 0 ? 1 : -1;
+      wantEye.set(setFrom.x + dir * 3.5, 4.2, setFrom.z + sz * 7);
+      const from = setSeen ? ball.position : setFrom;
+      wantAim.set(lerp(from.x, dir * (W / 2 - 8), 0.22), 1, lerp(from.z, 0, 0.22));
+      wantFov = 40;
     } else if (wide) {
       // Tout le terrain, d'en haut : l'angle s'ouvre jusqu'à ce que les deux buts tiennent dans l'image.
       wantEye.set(0, 88, 66);
@@ -1359,18 +1491,22 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       wantAim.set(clamp(focus.x * 0.94, -46, 46), 1, clamp(focus.z * 0.5, -14, 12));
       wantFov = sc ? 25 : 30;
     }
-    // On coupe d'un plan à l'autre, sans glisser : au début du ralenti, puis au retour au direct.
-    if (rewind !== wasRewind) snap = true;
+    // On coupe d'un plan à l'autre, sans glisser : au début du ralenti, à chaque changement d'angle, au retour au direct.
+    const view = rewind ? 10 + angle : plan;
+    if (view !== lastView) snap = true;
+    lastView = view;
     wasRewind = rewind;
     if (close !== wasClose) snap = true;
     wasClose = close;
-    if (snap || calm || wide !== wasWide) {
+    const jumped = snap || calm || wide !== wasWide;
+    if (jumped) {
       eye.copy(wantEye);
       aim.copy(wantAim);
       fov = wantFov;
       snap = false;
     } else {
-      const k = 1 - Math.exp(-dt * 2.6);
+      // De près, le moindre retard se voit : la caméra colle au buteur.
+      const k = 1 - Math.exp(-dt * (plan === 3 ? 18 : 2.6));
       eye.lerp(wantEye, k);
       aim.lerp(wantAim, k);
       fov = lerp(fov, wantFov, k);
@@ -1387,6 +1523,13 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     cam.lookAt(aim);
     cam.fov = fov;
     cam.updateProjectionMatrix();
+    // La mise au point des plans serrés : sur le buteur qui fête son but, sinon sur le ballon.
+    focus.enabled = tight && blurOk && quality === 2;
+    if (focus.enabled) {
+      const far = cam.position.distanceTo(plan === 3 && star ? star.root.position : ball.position);
+      focusAt = jumped ? far : lerp(focusAt, far, 1 - Math.exp(-dt * 6));
+      (focus.uniforms as { focus: { value: number } }).focus.value = focusAt;
+    }
 
     const weather = L.fx ? L.weather : 'clear';
     setSky(weather, wide);
@@ -1399,12 +1542,21 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     // L'écran est caché (tunnel, pause tactique) : le terrain continue de vivre, sans être dessiné.
     if (canvas.clientWidth > 0) {
       if (quality === 2) composer.render(dt);
-      else renderer.render(world, cam);
-      // Si l'appareil peine (moins de 30 images par seconde pendant deux secondes), on allège : d'abord le halo,
-      // puis les ombres et la définition.
+      else {
+        renderer.render(world, cam);
+        renderer.autoClear = false;
+        renderer.render(overlay, cam);
+        renderer.autoClear = true;
+      }
+      // Si l'appareil peine (moins de 30 images par seconde pendant deux secondes), on allège : d'abord le flou des
+      // plans serrés, puis le halo, puis les ombres et la définition.
       warm += dt;
       slow = warm > 4 && dt > 0.034 && document.visibilityState === 'visible' ? slow + dt : 0;
-      if (slow > 2 && quality > 0) {
+      if (slow > 2 && focus.enabled) {
+        blurOk = false;
+        slow = 0;
+        warm = 0;
+      } else if (slow > 2 && quality > 0) {
         quality--;
         slow = 0;
         warm = 0;

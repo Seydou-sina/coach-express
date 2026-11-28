@@ -356,9 +356,14 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
     if (panel || moment) return;
 
     if (rewind) {
-      // Le ralenti va jusqu'au bout de ce qu'il rejoue, puis le match reprend par l'engagement.
+      // Le ralenti va jusqu'au bout de ce qu'il rejoue. Le but se revoit alors d'un second angle (la frappe seulement,
+      // au ras de la pelouse ou en plongée, un but sur deux), puis le match reprend par l'engagement.
       const left = (rewind.to - rewind.from) / rewind.speed - (performance.now() - rewind.at);
-      const id = setTimeout(endRewind, Math.max(0, left));
+      const id = setTimeout(() => {
+        if (!rewind.angle && scene) {
+          setRewind({ at: performance.now(), from: scene.ms * (RESULT_AT - 0.25), to: scene.ms * 0.97, speed: 0.4, angle: scene.id % 2 ? 1 : 2 });
+        } else endRewind();
+      }, Math.max(0, left));
       return () => clearTimeout(id);
     }
 
@@ -378,12 +383,13 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
         return () => clearTimeout(id);
       }
       // Après un but, le temps de fêter le buteur.
-      const celebrate = scene.ev.type === 'goal' ? 1500 / Math.sqrt(speed) : 0;
+      // En 3D, ce temps laisse la caméra passer des filets au buteur.
+      const celebrate = scene.ev.type === 'goal' ? (pitchView !== '2d' ? 2600 : 1500) / Math.sqrt(speed) : 0;
       const id = setTimeout(() => {
         // Un but se revoit au ralenti : de la préparation du tir jusqu'au ballon au fond des filets.
         const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         if (scene.ev.type === 'goal' && fx && !calm && pitchView !== '2d') {
-          setRewind({ at: performance.now(), from: scene.ms * 0.4, to: scene.ms + 350, speed: 0.4 });
+          setRewind({ at: performance.now(), from: scene.ms * 0.5, to: scene.ms + 200, speed: 0.5, angle: 0 });
         } else setScene(null);
       }, scene.ms * (1 - RESULT_AT) + celebrate);
       return () => clearTimeout(id);
@@ -639,7 +645,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
           />
           {rewind && (
             <div className="rewind-bar">
-              <span className="rewind-tag">Ralenti</span>
+              <span className="rewind-tag">Ralenti · {rewind.angle === 1 ? 'au ras de la pelouse' : rewind.angle === 2 ? 'vue plongeante' : 'derrière le but'}</span>
               <button type="button" className="btn btn-quiet" onClick={endRewind}>
                 Passer
               </button>

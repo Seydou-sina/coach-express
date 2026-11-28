@@ -33,6 +33,29 @@ export const clipTime = (ev: MatchEvent, u: number): number => (ev.t ?? 0) + (u 
 export const shotAtU = (ev: MatchEvent): number =>
   clamp(RESULT_AT - (((ev.t ?? 0) - (ev.shotT ?? ev.t ?? 0)) * RESULT_AT) / BEFORE, 0.05, RESULT_AT);
 
+/**
+ * Où le ballon a été posé avant un coup de pied arrêté : sa plus longue immobilité au sol entre deux instants du
+ * match, si elle dure au moins 0,8 s. Rien si le coup de pied était déjà tiré.
+ */
+export function restSpot(live: SpatialLive, from: number, to: number): { x: number; y: number } | undefined {
+  const F = live.frames;
+  const at = (t: number): number => clamp(Math.round((t - F[0]) * RATE), 0, live.count - 1);
+  let best = 0;
+  let run = 0;
+  let spot: { x: number; y: number } | undefined;
+  for (let i = at(from) + 1; i <= at(to); i++) {
+    const a = (i - 1) * STRIDE;
+    const b = i * STRIDE;
+    if (Math.hypot(F[b + 1] - F[a + 1], F[b + 2] - F[a + 2]) < 0.05 && F[b + 3] < 0.3) {
+      if (++run > best) {
+        best = run;
+        spot = { x: F[b + 1], y: F[b + 2] };
+      }
+    } else run = 0;
+  }
+  return best >= 0.8 * RATE ? spot : undefined;
+}
+
 const CAPTION: Partial<Record<Play, string>> = { penalty: 'Penalty', freekick: 'Coup franc', fkcross: 'Coup franc', corner: 'Corner' };
 const CARD_S = 2.6;
 const HURT_S = 3.2;
@@ -46,6 +69,8 @@ const curve = (p0: number, p1: number, p2: number, p3: number, k: number): numbe
 export function spatialDriver(live: SpatialLive): Driver {
   let shown = 0;
   let sceneId = -1;
+  /** La description de l'action en cours : la même tant que la scène dure, pour que les vues la reconnaissent. */
+  let held: Script | null = null;
   let sceneAt = 0;
   let seen = 0;
   let net: Sim['net'] = null;
@@ -122,7 +147,13 @@ export function spatialDriver(live: SpatialLive): Driver {
     if (takeAt < 0) takeAt = now;
 
     // Le ralenti d'un but : il rejoue l'action enregistrée pendant la scène.
-    if (L.rewind && sim.script && sim.tape.length > 1) return playTape(sim, L, L.rewind, sim.script, now);
+    if (L.rewind && sim.script && sim.tape.length > 1) {
+      const out = playTape(sim, L, L.rewind, sim.script, now);
+      // La trace ne commence qu'au départ du tir, que le noyau connaît.
+      const from = L.scene ? shotAtU(L.scene.ev) : 0;
+      sim.trail = sim.tape.filter((x) => x.u >= from && x.u <= Math.min(out.u, RESULT_AT)).map((x) => ({ x: x.ball.x, y: x.ball.y, z: x.z }));
+      return out;
+    }
     sim.rewinding = false;
 
     // Les cartons, blessures et expulsions, dès qu'ils sont annoncés au joueur.
@@ -151,6 +182,7 @@ export function spatialDriver(live: SpatialLive): Driver {
         sceneAt = now;
         sim.tape = [];
         net = null;
+        held = null;
         // On coupe vers le début de l'action.
         sim.cut = ++cuts;
       }
@@ -166,13 +198,15 @@ export function spatialDriver(live: SpatialLive): Driver {
       const idx = ev.playerId !== undefined ? on.indexOf(ev.playerId) : -1;
       const F = live.frames;
       const end = clamp(Math.round((ev.t! + 0.1 - F[0]) * RATE), 0, live.count - 1) * STRIDE;
-      const script: Script = {
+      const script: Script = held ?? {
         side, play: ev.play ?? 'combo', outcome: ev.type, shooter: idx >= 0 ? idx : on.length - 1,
         label: ev.playerId !== undefined ? (L.pm.get(ev.playerId)?.last ?? '') : '',
         caption: CAPTION[ev.play ?? 'combo'] ?? '', rise: 0, ball: [], marks: [],
+        spot: CAPTION[ev.play ?? 'combo'] ? restSpot(live, ev.t! - BEFORE, ev.shotT ?? ev.t!) : undefined,
         end: { x: F[end + 1], y: F[end + 2] },
         held: ev.type === 'save',
       };
+      held = script;
       sim.script = script;
       // La trace du tir, du moment où il part jusqu'à son issue.
       sim.trail = [];

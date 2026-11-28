@@ -401,6 +401,14 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   sur les occasions ; les joueurs y sont presque à leur taille réelle (×1,2 au lieu de ×1,5). Par-dessus, un bandeau de
   score comme à la télévision (clubs, score, minute), le nom du joueur qui a le ballon, le dernier temps fort, et les
   commandes utiles (pause, vitesse, quitter). On en sort tout seul pour une décision, la tactique ou la fin du match.
+- La réalisation télé, en 3D (vue proche et plein écran) : certaines actions ont leur plan, avec une coupe franche d'un
+  plan à l'autre. Un penalty ou un coup franc se filme derrière le ballon, dans l'axe du but ; un corner, du poteau de
+  corner, le tireur au premier plan, jusqu'à ce que le ballon soit parti (dans un match joué par le noyau, seulement si
+  l'extrait montre le ballon posé). Après un but, la caméra reste un instant sur les filets puis passe à un plan serré
+  sur le buteur qui fête son but, qu'elle suit de près ; ses coéquipiers lèvent les bras. Dans ces plans serrés et au
+  ralenti, l'arrière-plan devient flou, comme avec un téléobjectif (la mise au point suit le ballon ou le buteur ; les
+  filets, la pluie et les noms n'entrent pas dans la mesure des distances, et les noms restent nets). Ce flou est le
+  premier effet retiré si l'appareil peine. Dans un match joué par le noyau, la trace du tir suit la vraie trajectoire.
 - Les tenues en 3D : chaque club a son motif de maillot, tiré de ses deux couleurs (uni une fois sur trois, sinon rayures,
   cerceaux, mi-parti, écharpe, manches de l'autre couleur ou fines rayures) ; les chaussettes ont un revers ; le gardien
   porte des manches longues et des gants ; chacun a ses chaussures (noires, blanches ou de couleur vive). Le modèle n'a
@@ -510,10 +518,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   fois), le match continue en 2D.
 - Effets « 4D » (bouton « Couper les effets 4D » pendant le match ; le choix est gardé) : la météo du match, tirée à
   l'entrée des joueurs et annoncée dans le tunnel (ciel dégagé, pluie, brouillard ou neige, ces deux derniers plus
-  fréquents autour de la trêve hivernale), se voit dans les trois vues ; en 3D, chaque but est rejoué au ralenti, filmé
-  de derrière le but, de la préparation du tir jusqu'au ballon au fond des filets (bouton « Passer » ; le terrain garde
-  l'action image par image pendant qu'elle se joue, c'est donc exactement celle qu'on vient de voir), puis le match
-  reprend par l'engagement ; la caméra tremble sur un but et un peu sur un poteau ; le téléphone vibre sur un but, un poteau, une occasion ou un carton rouge (là où l'appareil sait
+  fréquents autour de la trêve hivernale), se voit dans les trois vues ; en 3D, chaque but est rejoué au ralenti sous
+  deux angles : de derrière le but, de la préparation du tir jusqu'au ballon au fond des filets, puis la frappe seule,
+  au ras de la pelouse ou en plongée au-dessus de la surface, un but sur deux (bouton « Passer » ; le bandeau dit
+  l'angle ; le terrain garde l'action image par image pendant qu'elle se joue, c'est donc exactement celle qu'on vient
+  de voir), puis le match reprend par l'engagement ; la caméra tremble sur un but et un peu sur un poteau ; le téléphone vibre sur un but, un poteau, une occasion ou un carton rouge (là où l'appareil sait
   vibrer). Avec le son : la rumeur de la foule en continu, qui enfle sur une occasion et retombe pendant les pauses, et
   le bruit de la pluie. La météo ne change que l'image et le son, jamais le match. Si le système demande de réduire les
   animations : ni gouttes, ni flocons, ni secousses.
