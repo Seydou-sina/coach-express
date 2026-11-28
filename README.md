@@ -374,6 +374,10 @@ recalculé, c'est le même chemin que suivrait un autre moteur de rendu.
 
 ## Installer le jeu (téléphone, ordinateur)
 
+Le jeu est en ligne sur **https://seydou-sina.github.io/coach-express/**. Chaque envoi sur la branche `main` du
+dépôt GitHub le reconstruit et le republie (`.github/workflows/publier.yml`, onglet Actions du dépôt) ; une
+publication prend deux à trois minutes.
+
 Une fois `dist/` mis en ligne sur un site en https (n'importe quel hébergement de fichiers statiques, même dans un
 sous-dossier), le jeu s'installe comme une application : bouton « Installer le jeu » (Chrome, Edge, Android), ou
 menu Partager › « Sur l'écran d'accueil » sur iPhone. Gestion › Sauvegarde explique la marche à suivre.
@@ -759,4 +763,4 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 
 ## Pas encore fait
 
-Mise en ligne de la version installable.
+Rien de prévu pour l'instant.
