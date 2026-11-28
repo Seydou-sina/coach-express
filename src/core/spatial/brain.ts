@@ -17,7 +17,7 @@ import { crossBall, kickTo, pass, passPoint, penaltyKick, pressurePenalty, press
 import { benchSpot, depthOf, offsideLine } from './rules';
 import { TUNE } from './tune';
 import { FOLLOW, GOAL_HALF, H, MID, W } from './pitch';
-import { bodyOf, clamp, dirOf, emit, goalX, len, other, type Body, type Option, type Ref, type Spatial } from './world';
+import { bodyOf, clamp, dirOf, emit, goalX, len, other, timeOf, type Body, type Option, type Ref, type Spatial } from './world';
 
 /** Où un joueur veut aller, et à quelle part de sa vitesse de pointe. */
 export interface Aim {
@@ -102,10 +102,23 @@ function openThreat(w: Spatial, x: number, y: number, s: 0 | 1): number {
   return t * (0.35 + 0.65 * laneSafety(w, s, x, y, goalX(s), MID, 25, false, true));
 }
 
+/**
+ * L'urgence d'une équipe selon le score, de −0,5 à 1 : nulle avant la 55e minute et tant que le score est nul ; ensuite
+ * elle monte jusqu'à la 80e minute, positive pour l'équipe menée (pleine à deux buts d'écart), négative pour celle qui
+ * mène (elle ferme le jeu).
+ */
+export function urgency(w: Spatial, s: 0 | 1): number {
+  const diff = w.score[s] - w.score[other(s)];
+  if (diff === 0) return 0;
+  const late = clamp((timeOf(w) / 60 - 55) / 25, 0, 1);
+  return diff < 0 ? late * (diff <= -2 ? 1 : 0.8) : -0.5 * late;
+}
+
 /** Ce que coûte le ballon perdu à cet endroit : la menace que l'adversaire en tire. */
 const lossCost = (x: number, y: number, s: 0 | 1): number => threat(x, y, other(s)) * 1.1;
 /** Le même coût, vu par une équipe : une équipe offensive le craint moins, une équipe défensive davantage. */
-const lossFor = (w: Spatial, x: number, y: number, s: 0 | 1): number => (lossCost(x, y, s) / w.plans[s].risk) * (1 - TUNE.eager * impatience(w, s));
+const lossFor = (w: Spatial, x: number, y: number, s: 0 | 1): number =>
+  ((lossCost(x, y, s) / w.plans[s].risk) * (1 - TUNE.eager * impatience(w, s))) / (1 + 0.35 * urgency(w, s));
 
 /**
  * L'impatience de l'équipe qui a le ballon, de 0 à 1 : elle monte quand la possession dure sans rien donner. Devant un
@@ -287,7 +300,9 @@ export function options(w: Spatial, r: Ref): Option[] {
   const sc = shotChance(p.x, p.y, s);
   // On ne tente sa chance qu'à moins de 22 mètres environ : de plus loin, le gardien a le temps de voir venir.
   // L'impatience fait tenter sa chance de plus loin.
-  if (sc > TUNE.shotMin * (1 - 0.25 * eager) && r.i !== 0) {
+  // Face à un bloc regroupé devant son but, on tente sa chance de plus loin.
+  const packed = clamp((38 - blockOf(w, other(s))) / 10, 0, 1);
+  if (sc > TUNE.shotMin * (1 - 0.25 * eager) * (1 - TUNE.longShot * packed) && r.i !== 0) {
     const block = laneSafety(w, s, p.x, p.y, goalX(s), MID, 25, false, true);
     const prob = sc * (0.4 + 0.6 * block) * (0.75 + 0.35 * p.calm) * (press < 1.5 ? 0.75 : 1);
     // Un tir qui ne rentre pas peut encore rapporter un corner ou un second ballon, et ne coûte presque rien :
@@ -425,7 +440,7 @@ function postInto(a: Aim, w: Spatial, s: 0 | 1, p: Body, phase: Phase, push: num
   // presser, lui, ne laisse pas cet espace.
   let squeeze = 0;
   // Une possession qui ne mène à rien finit par faire monter tout le monde : l'équipe s'écarte et pousse vers le but.
-  const surge = phase === 'attack' ? TUNE.surge * impatience(w, s) : 0;
+  const surge = (phase === 'attack' ? TUNE.surge * impatience(w, s) : 0) + TUNE.urgency * urgency(w, s) * (phase === 'attack' ? 1 : 0.5);
   if (phase === 'attack') {
     const deep = clamp((38 - blockOf(w, other(s))) / 10, 0, 1);
     if (deep > 0) {
@@ -779,8 +794,19 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
         // reste à au moins 8 mètres du ballon, côté but. Une défense haute recule moins, une défense basse davantage.
         // Pressé, le porteur ne voit pas le jeu : la ligne peut rester haute.
         const open = pressureOn(w, w.owner) > 2.5;
+        const ball = Math.abs(o.x - own);
+        // Une défense haute tient sa ligne : ses défenseurs ne descendent pas plus bas qu'une hauteur qui suit le ballon,
+        // quitte à laisser les attaquants hors jeu derrière eux. Face à un porteur libre, elle recule un peu, sans jamais
+        // passer au-dessus de la hauteur où la ligne protège son dos (voir plus bas).
+        if (w.plans[s].line > 0) {
+          const cap = open ? Math.max(16, ball - 25 + w.plans[s].line * 2.5) : Infinity;
+          const hold = Math.min(cap, Math.max(14, (open ? TUNE.hold - 0.1 : TUNE.hold) * ball + 4 * w.plans[s].line));
+          for (let i = 1; i < team.length; i++) {
+            if (team[i].off || team[i].slot !== 'D' || i === roles.presser || i === roles.presser2) continue;
+            if (Math.abs(out[i].x - own) < hold) out[i].x = own + dir * hold;
+          }
+        }
         if (open) {
-          const ball = Math.abs(o.x - own);
           const lineCap = Math.max(16, ball - 25 + w.plans[s].line * 2.5);
           for (let i = 1; i < team.length; i++) {
             if (team[i].off || i === roles.presser || i === roles.presser2) continue;

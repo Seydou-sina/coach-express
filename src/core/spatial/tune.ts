@@ -11,12 +11,12 @@ export const TUNE = {
   /** L'avantage du terrain : ce que l'équipe à domicile gagne sur chacune de ses qualités (de 0 à 1). */
   home: 0.03,
   /** L'imprécision de base d'un tir : plus elle est grande, moins de tirs sont cadrés. */
-  shotSpread: 0.6,
+  shotSpread: 0.66,
   /** La chance de base qu'un gardien arrête un tir cadré à sa portée, et ce qu'y ajoutent ses arrêts (note de 0 à 1). */
   saveBase: 0.77,
   saveKeep: 0.5,
   /** En dessous de cette chance de marquer, on ne tente pas sa chance (22 mètres environ, en face du but). */
-  shotMin: 0.062,
+  shotMin: 0.064,
   /** Ce que vaut la passe en profondeur aux yeux du passeur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
   through: 1,
   /** Ce que vaut le centre aux yeux du centreur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
@@ -30,6 +30,19 @@ export const TUNE = {
    */
   patience: 12,
   eager: 0.6,
+  /**
+   * L'état du score, en fin de match (de la 55e à la 80e minute, de plus en plus) : l'équipe menée monte et prend des
+   * risques, celle qui mène ferme le jeu. `urgency` : de combien de mètres l'équipe menée monte quand elle attaque, au
+   * plus fort (celle qui mène recule de la moitié).
+   */
+  urgency: 5,
+  /**
+   * Une défense haute tient sa ligne quand le porteur est pressé : ses défenseurs ne descendent pas sous une hauteur qui
+   * suit le ballon (`hold` : la part de la distance du ballon à son but), plutôt que de suivre les attaquants dans leur dos.
+   */
+  hold: 0.38,
+  /** Face à un bloc regroupé devant son but, on tente sa chance de plus loin : la part du seuil de tir qu'on abandonne alors. */
+  longShot: 0.15,
   /** De combien de mètres l'équipe impatiente monte en plus, au plus fort de son impatience. */
   surge: 8,
   /** La chance de base qu'un défenseur au contact prenne le ballon au porteur (avant l'écart entre son tacle et le toucher de balle du porteur). */
@@ -47,7 +60,7 @@ export const TUNE = {
   /** La part des centres au ras du sol, interceptés par un défenseur près de son but, qu'il dévie derrière sa ligne. */
   crossBlock: 0.65,
   /** L'imprécision de base d'une tête au but : une tête est moins précise qu'un tir du pied. */
-  headSpread: 0.72,
+  headSpread: 0.78,
 };
 
 /**
