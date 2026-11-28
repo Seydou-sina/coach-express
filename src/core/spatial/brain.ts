@@ -827,6 +827,20 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
       } else postInto(slot(out, i), w, s, team[i], attacking ? 'attack' : 'defend', attacking ? 4 : -2);
     }
   }
+  // Personne ne se place hors du terrain : un défenseur qui marque « côté but » un attaquant collé à la ligne reste sur la
+  // pelouse, un pas devant elle. Seul celui qui court après un ballon qui sort peut franchir la ligne.
+  for (const s of [0, 1] as const) {
+    const out = scratch[s];
+    const chase = !w.owner && !w.restart ? w.chase[s] : null;
+    for (let i = 0; i < out.length; i++) {
+      if (chase && i === chase.i) continue;
+      // Celui qui joue une remise en jeu se tient sur la ligne ; le gardien, sur la sienne.
+      const edge = (w.restart && w.restart.s === s && w.restart.taker === i) || i === 0 ? 0.2 : 0.9;
+      const a = out[i];
+      a.x = clamp(a.x, edge, W - edge);
+      a.y = clamp(a.y, edge, H - edge);
+    }
+  }
   // Ceux qui se retournent freinent sur place avant de repartir.
   for (const s of [0, 1] as const) {
     w.teams[s].forEach((p, i) => {

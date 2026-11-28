@@ -38,7 +38,7 @@ const wz = (y: number): number => y - MID;
 const SCALE_TV = 1.5;
 const SCALE_WIDE = 2;
 const SCALE_CLOSE = 1.15;
-const BALL_R = 0.34;
+const BALL_R = 0.25;
 const SKIN = ['#f1c9a5', '#e0ac69', '#c68642', '#8d5524', '#5c3a21'];
 const HAIR = ['#17120e', '#3a2414', '#6b4423', '#b8862f', '#8d8d8d'];
 /** Combien de fois plus lumineux que le blanc sont les projecteurs : seul ce qui dépasse le seuil du halo s'entoure de lumière. */
