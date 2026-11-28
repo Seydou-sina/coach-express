@@ -10,7 +10,7 @@
 
 import type { MatchEvent, Play } from '../core/match';
 import { playedUntil, RATE, STRIDE, type SpatialLive } from '../core/spatialMatch';
-import { clamp, H, playTape, RESULT_AT, W, type Driver, type Script, type Sim } from './pitchSim';
+import { clamp, H, playTape, RESULT_AT, touchAt, W, type Driver, type Script, type Sim } from './pitchSim';
 
 /** Durée d'une occasion à l'écran, à vitesse ×1 (millisecondes). */
 export const SPATIAL_SCENE_MS = 5600;
@@ -23,9 +23,6 @@ const PLAY_RATE = 1.15;
 const TAKE_S = 3.4;
 const LAG_S = 14;
 const LEAD_S = 6;
-/** Le geste d'une frappe : il commence avant que le ballon parte (la jambe s'arme), et se prolonge après. */
-const KICK_BEFORE = 0.18;
-const KICK_AFTER = 0.3;
 
 /** L'instant du match montré à l'avancement u d'une occasion : l'issue tombe à RESULT_AT, comme pour toute scène. */
 export const clipTime = (ev: MatchEvent, u: number): number => (ev.t ?? 0) + (u - RESULT_AT) * (BEFORE / RESULT_AT);
@@ -116,26 +113,7 @@ export function spatialDriver(live: SpatialLive): Driver {
 
   /** Le geste du joueur qui frappe le ballon autour de l'instant t : il s'arme avant, il accompagne après. */
   const gesture = (sim: Sim, on: readonly { on: number[] }[], t: number): void => {
-    sim.touch = null;
-    const kicks = live.kicks;
-    // Les frappes sont rangées dans l'ordre du temps : on cherche la première qui n'est pas déjà finie.
-    let lo = 0;
-    let hi = kicks.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (kicks[mid].t < t - KICK_AFTER) lo = mid + 1;
-      else hi = mid;
-    }
-    let best = -1;
-    for (let n = lo; n < kicks.length && kicks[n].t <= t + KICK_BEFORE; n++) {
-      if (best < 0 || Math.abs(kicks[n].t - t) < Math.abs(kicks[best].t - t)) best = n;
-    }
-    if (best < 0) return;
-    const kk = kicks[best];
-    const idx = on[kk.s].on.indexOf(kk.id);
-    if (idx < 0) return;
-    const p = clamp((t - (kk.t - KICK_BEFORE)) / (KICK_BEFORE + KICK_AFTER), 0, 1);
-    sim.touch = { side: kk.s, idx, life: 1 - p, long: kk.long, p, head: kk.head };
+    sim.touch = touchAt(live.kicks, t, (s, id) => on[s].on.indexOf(id));
   };
 
   return (sim, L, now) => {

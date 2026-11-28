@@ -184,6 +184,18 @@ describe('le match rejouable d’un match joué par le noyau spatial', () => {
     player.fill(sim, 1234.5);
     expect(sim.ball.x).toBeGreaterThanOrEqual(-3);
     expect(sim.ball.x).toBeLessThanOrEqual(W + 3);
+    // Les frappes sont gardées, dans l'ordre du temps : à l'instant de l'une, le joueur qui frappe fait son geste.
+    const kicks = file.kicks ?? [];
+    expect(kicks.length).toBeGreaterThan(500);
+    for (let i = 1; i < kicks.length; i++) expect(kicks[i].t).toBeGreaterThanOrEqual(kicks[i - 1].t);
+    const kick = kicks.find((k) => k.t > 600 && k.long)!;
+    player.fill(sim, kick.t);
+    expect(sim.touch?.side).toBe(kick.side);
+    expect(player.viewAt(kick.t).match.teams[kick.side].on[sim.touch!.idx]).toBe(kick.playerId);
+    expect(sim.touch?.long).toBe(true);
+    // Loin de toute frappe (pendant une remise en jeu, par exemple), personne ne frappe : le geste s'éteint.
+    player.fill(sim, file.match.duration + 5);
+    expect(sim.touch).toBeNull();
     const text = JSON.stringify(file);
     expect(parseMatchFile(text).frames.length).toBe(file.frames.length);
     // Une dizaine de mégaoctets au plus.

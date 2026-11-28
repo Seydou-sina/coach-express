@@ -72,6 +72,11 @@ export interface MatchFile {
   }[];
   /** Les occasions jouées sur le terrain : début, frappe, issue et fin de chaque scène, en secondes. */
   scenes: { t0: number; shot: number; result: number; t1: number; side: 0 | 1; play: string; outcome: MatchEvent['type']; playerId?: number; assistId?: number }[];
+  /**
+   * Les frappes d'un match joué par le noyau, dans l'ordre du temps (absentes des autres fichiers) : l'instant, le camp,
+   * le joueur, un long ballon (centre, tir, dégagement), une tête. La relecture en tire le geste de chaque joueur.
+   */
+  kicks?: { t: number; side: 0 | 1; playerId: number; long: boolean; head?: boolean }[];
   /** `home` et `away` suivent l'ordre de la composition en cours (voir `lineups`). */
   frames: { t: number; minute: number; ball: [number, number, number]; home: Spot[]; away: Spot[] }[];
 }
@@ -344,6 +349,9 @@ export function recordSpatialMatch(src: Omit<MatchSource, 'steps'> & { live: Spa
     lineups: live.lineups.map((l) => ({ ...l, t: Math.round(l.t * 1000) / 1000, players: [...l.players] })),
     events,
     scenes,
+    kicks: live.kicks
+      .filter((k) => k.t <= duration)
+      .map((k) => ({ t: Math.round(k.t * 1000) / 1000, side: k.s, playerId: k.id, long: k.long, ...(k.head && { head: true }) })),
     frames,
   };
 }

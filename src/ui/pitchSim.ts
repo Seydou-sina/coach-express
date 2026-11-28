@@ -89,6 +89,45 @@ export interface Rewind {
   angle?: 0 | 1 | 2;
 }
 
+/** Une frappe : son instant (en secondes de match), le camp et le joueur qui frappe, un long ballon, une tête. */
+export interface Kick {
+  t: number;
+  s: 0 | 1;
+  id: number;
+  long: boolean;
+  head?: boolean;
+}
+
+/** Le geste d'une frappe : il commence avant que le ballon parte (la jambe s'arme), et se prolonge après. */
+export const KICK_BEFORE = 0.18;
+export const KICK_AFTER = 0.3;
+
+/**
+ * Le geste du joueur qui frappe le ballon autour de l'instant t, d'après les frappes rangées dans l'ordre du temps :
+ * il s'arme avant, il accompagne après. `idxOf` donne le rang du joueur dans la composition en cours (−1 s'il n'y est
+ * plus).
+ */
+export function touchAt(kicks: readonly Kick[], t: number, idxOf: (s: 0 | 1, id: number) => number): Sim['touch'] {
+  // On cherche la première frappe qui n'est pas déjà finie.
+  let lo = 0;
+  let hi = kicks.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (kicks[mid].t < t - KICK_AFTER) lo = mid + 1;
+    else hi = mid;
+  }
+  let best = -1;
+  for (let n = lo; n < kicks.length && kicks[n].t <= t + KICK_BEFORE; n++) {
+    if (best < 0 || Math.abs(kicks[n].t - t) < Math.abs(kicks[best].t - t)) best = n;
+  }
+  if (best < 0) return null;
+  const kk = kicks[best];
+  const idx = idxOf(kk.s, kk.id);
+  if (idx < 0) return null;
+  const p = clamp((t - (kk.t - KICK_BEFORE)) / (KICK_BEFORE + KICK_AFTER), 0, 1);
+  return { side: kk.s, idx, life: 1 - p, long: kk.long, p, head: kk.head };
+}
+
 /** Une image de l'action en cours, gardée pour le ralenti : où étaient le ballon et les joueurs, et où en était la scène. */
 interface Take {
   t: number;

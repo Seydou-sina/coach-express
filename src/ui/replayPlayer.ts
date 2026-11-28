@@ -3,7 +3,7 @@
 // tout ce qu'on voit vient du fichier. Rien ici ne touche au navigateur : on peut le lancer dans les tests.
 
 import type { MatchEvent, Play } from '../core/match';
-import { clamp, H, lerp, RESULT_AT, W, type Driver, type PitchMatch, type Script, type Sim } from './pitchSim';
+import { clamp, H, lerp, RESULT_AT, touchAt, W, type Driver, type Kick, type PitchMatch, type Script, type Sim } from './pitchSim';
 import type { MatchFile } from './replay';
 
 /** L'horloge de la relecture : l'instant montré, en secondes depuis le début du fichier. */
@@ -59,6 +59,8 @@ export function createReplayPlayer(file: MatchFile): ReplayPlayer {
     return cur;
   };
   const frameAt = (t: number): MatchFile['frames'][number] => frames[clamp(Math.round(t * rate) - 1, 0, frames.length - 1)];
+  // Les frappes, s'il y en a (un match joué par le noyau) : chacune redonne son geste au joueur qui frappe.
+  const kicks: Kick[] = (file.kicks ?? []).map((k) => ({ t: k.t, s: k.side, id: k.playerId, long: k.long, head: k.head }));
 
   // Chaque scène du fichier redevient une mise en scène pour les vues : qui frappe, quel coup de pied arrêté, quelle issue.
   const scripts = new Map<FileScene, Script>();
@@ -148,6 +150,7 @@ export function createReplayPlayer(file: MatchFile): ReplayPlayer {
     }
     sim.ghosts = [];
     sim.confetti = [];
+    sim.touch = touchAt(kicks, t, (s, id) => lineupAt(s, t).players.indexOf(id));
     return u;
   };
 

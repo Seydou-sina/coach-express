@@ -351,11 +351,12 @@ qu'il ait été regardé ou joué en accéléré. Les compositions sont notées 
 | `format`, `version` | `coach-express-match`, version 1 |
 | `pitch` | Terrain de 105 × 68 m. x va du but de l'équipe à domicile (0) à celui de l'équipe à l'extérieur (105), y de 0 à 68 (bancs du côté 68), z est la hauteur du ballon. L'équipe à domicile attaque vers les x croissants pendant tout le match |
 | `rate` | 10 images par seconde |
-| `match` | Titre, météo, minutes jouées, prolongation, score, tirs au but, durée du fichier en secondes |
+| `match` | Titre, météo, stade (places, part des places occupées et de la tribune des visiteurs), minutes jouées, prolongation, score, tirs au but, durée du fichier en secondes |
 | `teams` | Domicile puis extérieur : nom, sigle, deux couleurs, joueurs de la feuille de match (identifiant, nom, poste) |
 | `lineups` | Les compositions à chaque changement : instant, camp, formation, joueurs dans l'ordre de la formation (gardien d'abord) |
 | `events` | Tous les événements du match : instant en secondes, minute, type, camp, importance (0 à 2), joueur, passeur, façon de jouer, buts attendus, texte |
 | `scenes` | Les occasions jouées sur le terrain : début, frappe, issue et fin en secondes, camp, façon de jouer, issue, tireur |
+| `kicks` | Match joué par le noyau seulement : chaque frappe dans l'ordre du temps (instant, camp, joueur, long ballon, tête). La relecture en tire le geste du joueur qui frappe, comme en direct |
 | `frames` | Pour chaque image : instant, minute, ballon `[x, y, z]`, puis `home` et `away`, une position `[x, y]` par joueur dans l'ordre de la composition en cours (`null` pour un expulsé sorti du terrain) |
 
 Une minute de match sans action dure 0,52 seconde ; une occasion dure de 2,4 à 3,4 secondes, plus 1,5 seconde de fête
