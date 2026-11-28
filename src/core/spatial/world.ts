@@ -1,0 +1,392 @@
+// Le noyau spatial : l'état d'un match où 22 joueurs et un ballon se déplacent vraiment sur le terrain.
+// Étape 1 : chaque joueur a une position, une vitesse, une vitesse de pointe et une accélération tirées de sa note
+// physique ; il ne peut ni démarrer ni s'arrêter d'un coup, et deux joueurs ne se traversent pas.
+// Étape 2 : le ballon vit. Un joueur le contrôle, le conduit, le passe ou tire ; un adversaire peut le lui prendre ou
+// couper la passe ; le gardien arrête, repousse ou s'incline ; un ballon sorti revient par une touche, un corner, un
+// six mètres ou un engagement.
+// Étape 3 : les joueurs décident (`brain.ts`). Le porteur pèse ses options une à une ; sans ballon, chacun cherche la
+// meilleure place. Étape 4 : la tactique (`tactics.ts`). Étape 5 : les règles (`rules.ts`).
+// Même graine, mêmes équipes : même match, au bit près. Aucun accès au navigateur ni à l'horloge.
+
+import type { PlayerMap } from '../match';
+import { slotsOf } from '../ratings';
+import { hashSeed, makeRng, type Rng } from '../rng';
+import type { FormationId, Pos, Tactic } from '../types';
+import { DT, newBall, type Ball } from './ball';
+import { anchorOf, MID, W } from './pitch';
+import { planOf, type TeamPlan } from './tactics';
+import { ability, TUNE } from './tune';
+
+export interface SpatialTeam {
+  /** Les onze joueurs, dans l'ordre de la formation, le gardien d'abord. */
+  on: number[];
+  formation: FormationId;
+  /** La tactique de l'équipe (style, état d'esprit, consignes) ; sans elle, une équipe sans consigne particulière. */
+  tactic?: Tactic;
+  /** Les remplaçants. */
+  bench?: number[];
+  /** Le noyau fait lui-même les changements de cette équipe (joueurs à bout de forces, blessés). Vrai par défaut. */
+  autoSubs?: boolean;
+}
+
+export interface Body {
+  id: number;
+  slot: Pos;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** Où il regarde : un vecteur de longueur 1. */
+  fx: number;
+  fy: number;
+  /** Vitesse de pointe (m/s) et accélération (m/s²) du moment, et celles du joueur frais. */
+  top: number;
+  acc: number;
+  topBase: number;
+  accBase: number;
+  /** Ce qu'il lui reste d'énergie, de 1 (frais) à 0. */
+  energy: number;
+  /** Averti ; expulsé (il ne joue plus) ; blessé (il joue diminué). */
+  yellow: boolean;
+  off: boolean;
+  hurt: boolean;
+  /** Sa place de base dans la formation, ballon au centre. */
+  ax: number;
+  ay: number;
+  /** Secondes avant qu'il puisse retoucher le ballon. */
+  lock: number;
+  /** Secondes pendant lesquelles il se retourne (un ballon vient de passer derrière lui) : il freine au lieu de courir. */
+  react: number;
+  /** Là où il a décidé d'aller, quand il n'a pas le ballon. */
+  gx: number;
+  gy: number;
+  /** Ses qualités, de 0 à 1 : toucher de balle, récupération du ballon, sang-froid, et pour un gardien ses arrêts. */
+  tech: number;
+  tackle: number;
+  calm: number;
+  keep: number;
+}
+
+/** Un joueur sur le terrain : son camp (0 = domicile) et son rang dans la formation. */
+export interface Ref {
+  s: 0 | 1;
+  i: number;
+}
+
+/** Une action possible pour le porteur du ballon, avec ce qu'il en attend. */
+export interface Option {
+  /** `through` : la passe en profondeur, jouée dans l'espace derrière la défense pour un coéquipier qui s'y lance. */
+  kind: 'pass' | 'through' | 'carry' | 'hold' | 'shoot' | 'clear';
+  /** Le rang du coéquipier visé (-1 s'il n'y en a pas), et si le ballon part par les airs. */
+  to: number;
+  high: boolean;
+  /** Là où va le ballon, ou le joueur. */
+  x: number;
+  y: number;
+  /** Sa chance de réussir, de 0 à 1. */
+  p: number;
+  /** Ce que vaut l'action : la chance qu'elle mène à un but, moins celle qu'elle en coûte un. */
+  u: number;
+}
+
+/** Une décision du porteur, gardée pour pouvoir la relire : qui, quand, ses meilleures options, et son choix. */
+export interface Trace {
+  tick: number;
+  s: 0 | 1;
+  id: number;
+  options: Option[];
+  chosen: Option;
+}
+
+/**
+ * Qui fait quoi dans l'équipe qui défend : le rang de celui qui presse (et du second, sur un pressing à deux), de celui
+ * qui couvre, et qui marque qui (-1 : personne).
+ */
+export interface Roles {
+  presser: number;
+  presser2: number;
+  cover: number;
+  marks: number[];
+}
+
+/** Les remises en jeu : `freekick` est un coup franc direct, `indirect` un coup franc indirect (après un hors-jeu). */
+export type RestartKind = 'kickoff' | 'throw' | 'corner' | 'goalkick' | 'freekick' | 'indirect' | 'penalty';
+
+/** Une remise en jeu en attente : le ballon est posé, le joueur désigné vient le jouer. */
+export interface Restart {
+  kind: RestartKind;
+  s: 0 | 1;
+  x: number;
+  y: number;
+  taker: number;
+  /** Attente minimale avant de jouer, et temps déjà écoulé (secondes). */
+  wait: number;
+  age: number;
+}
+
+export type SpatialEventType =
+  | 'kickoff' | 'pass' | 'control' | 'miscontrol' | 'interception' | 'tackle' | 'shot' | 'block' | 'save' | 'parry' | 'post' | 'miss' | 'goal'
+  | 'throw' | 'corner' | 'goalkick' | 'freekick' | 'indirect' | 'penalty' | 'foul' | 'offside' | 'yellow' | 'red' | 'injury' | 'sub'
+  | 'half' | 'full';
+
+export interface SpatialEvent {
+  tick: number;
+  type: SpatialEventType;
+  /** Le camp concerné (-1 : aucun, pour la mi-temps et la fin). */
+  s: 0 | 1 | -1;
+  /** Le joueur concerné (-1 : aucun) ; pour un changement, celui qui entre. */
+  id: number;
+  x: number;
+  y: number;
+  /** Pour un changement : celui qui sort. Pour un carton rouge : direct (et non un second jaune). */
+  out?: number;
+  straight?: boolean;
+}
+
+type Pair = [number, number];
+
+export interface Spatial {
+  seed: number;
+  rng: Rng;
+  /** Nombre de pas joués : un pas dure 20 ms. */
+  tick: number;
+  ball: Ball;
+  teams: [Body[], Body[]];
+  /** Le porteur du ballon, et depuis combien de secondes il l'a. */
+  owner: Ref | null;
+  held: number;
+  /** Le porteur vient de recevoir une remise en jeu : il doit la jouer d'une passe. */
+  mustPass: boolean;
+  /** Là où le porteur a décidé d'emmener le ballon, et le pas de sa dernière décision. */
+  plan: { x: number; y: number } | null;
+  thinkAt: number;
+  roles: [Roles, Roles];
+  /** Les réglages tactiques de chaque équipe, et le centre (en longueur) de sa formation, autour duquel le bloc se resserre. */
+  plans: [TeamPlan, TeamPlan];
+  centre: [number, number];
+  /** Les décisions du porteur, si on a demandé à les garder (`null` : on ne garde rien). */
+  trace: Trace[] | null;
+  /** Le dernier joueur à avoir touché le ballon : c'est lui qui dit à qui revient une remise en jeu. */
+  last: Ref | null;
+  /**
+   * Le ballon vient d'être frappé : par qui, vers quel coéquipier, et si c'est un tir. `offside` : le receveur était hors
+   * jeu quand le ballon est parti. `penalty` : l'issue décidée d'un penalty.
+   */
+  kick: { from: Ref; to: Ref | null; shot: boolean; offside?: boolean; penalty?: 'goal' | 'save' | 'miss'; through?: boolean } | null;
+  /** La remise en jeu que le porteur est en train de jouer (null en jeu courant). */
+  taken: RestartKind | null;
+  restart: Restart | null;
+  /** Secondes pendant lesquelles personne ne peut toucher le ballon qui vient d'être frappé. */
+  free: number;
+  score: Pair;
+  events: SpatialEvent[];
+  /** Les chiffres du match, par camp. */
+  stats: {
+    passes: Pair; passesOk: Pair; shots: Pair; onTarget: Pair; saves: Pair; blocks: Pair; tackles: Pair; interceptions: Pair;
+    /** Passes de plus de 30 mètres, et ballons gagnés (duel, interception) dans le dernier tiers adverse. */
+    longPasses: Pair; recoveries: Pair;
+    /** Somme et nombre des espaces laissés au porteur adverse (distance du défenseur le plus proche, jusqu'à 15 m). */
+    roomSum: Pair; roomN: Pair;
+    /** Passes en profondeur tentées, et celles reprises par le coéquipier visé. */
+    throughs: Pair; throughsOk: Pair;
+    /** Possessions : chaque fois que le ballon change d'équipe (pour le nombre de passes par possession). */
+    spells: Pair;
+    /**
+     * Relevés de la forme des équipes, toutes les demi-secondes : distance de son but au défenseur le plus reculé quand on
+     * défend, et écartement des joueurs (écart type de leur position en largeur) quand on attaque.
+     */
+    lineSum: Pair; lineN: Pair; spreadSum: Pair; spreadN: Pair;
+    /** Les règles : fautes commises, cartons reçus, hors-jeu signalés, penalties obtenus, blessures, changements. */
+    fouls: Pair; yellows: Pair; reds: Pair; offsides: Pair; penalties: Pair; injuries: Pair; subsMade: Pair;
+    /** Pas pendant lesquels chaque camp a eu le ballon. */
+    possession: Pair;
+    throws: number; corners: number; goalKicks: number;
+    topSpeed: number; closest: number;
+    /** Plus longue durée (secondes) pendant laquelle le ballon est resté immobile et sans maître, hors remise en jeu. */
+    idle: number;
+    /** Remises en jeu qu'il a fallu débloquer de force : il ne doit pas y en avoir. */
+    stalls: number;
+  };
+  /** Depuis combien de secondes le ballon traîne, immobile et sans maître. */
+  idleNow: number;
+  /** Où sera le ballon dans les secondes qui viennent, s'il n'est touché par personne, et le pas où on l'a calculé. */
+  path: { x: number; y: number; z: number; t: number }[];
+  pathAt: number;
+  /** D'après cette prévision : qui va chercher le ballon dans chaque équipe et où, et où il franchirait chaque ligne de but. */
+  chase: [{ i: number; x: number; y: number } | null, { i: number; x: number; y: number } | null];
+  cross: [number | null, number | null];
+  /** Les 22 joueurs à la suite, l'équipe à domicile d'abord. */
+  all: Body[];
+  /** Les fiches des joueurs (pour faire entrer un remplaçant), les formations, les remplaçants et les changements faits. */
+  pm: PlayerMap;
+  formations: [FormationId, FormationId];
+  /** Les notes moyennes des titulaires du match, qualité par qualité : c'est par rapport à elles que se règlent les joueurs. */
+  centres: Centres;
+  bench: [number[], number[]];
+  subs: [number, number];
+  /** Les changements que le noyau fait lui-même : s'il les fait, combien sont prévus, combien attendent un arrêt de jeu. */
+  autoSubs: [boolean, boolean];
+  subsPlanned: [number, number];
+  wantSub: [number, number];
+  /** L'équipe qui a le ballon dans la possession en cours (-1 avant le premier contact). */
+  spellSide: 0 | 1 | -1;
+  /** La mi-temps est passée ; le match est terminé. */
+  half: boolean;
+  finished: boolean;
+}
+
+export const len = (x: number, y: number): number => Math.sqrt(x * x + y * y);
+export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+/** Le joueur désigné par une référence. */
+export const bodyOf = (w: Spatial, r: Ref): Body => w.teams[r.s][r.i];
+/** Le but que vise un camp : l'équipe à domicile attaque vers les x croissants. */
+export const goalX = (s: 0 | 1): number => (s === 0 ? W : 0);
+export const dirOf = (s: 0 | 1): number => (s === 0 ? 1 : -1);
+export const other = (s: 0 | 1): 0 | 1 => (s === 0 ? 1 : 0);
+
+export function emit(w: Spatial, type: SpatialEventType, r: Ref): void {
+  w.events.push({ tick: w.tick, type, s: r.s, id: bodyOf(w, r).id, x: w.ball.x, y: w.ball.y });
+}
+
+/** Les notes d'un joueur, ramenées de 0 à 1, telles que les utilisent ses qualités sur le terrain. */
+function notesOf(pm: PlayerMap, id: number): Centres {
+  const p = pm.get(id);
+  const phy = (p?.phy ?? 50) / 99;
+  const att = (p?.att ?? 50) / 99;
+  const def = (p?.def ?? 50) / 99;
+  const men = (p?.men ?? 50) / 99;
+  return { quick: phy, tech: (att + men) / 2, tackle: 0.7 * def + 0.3 * phy, calm: men, keep: def };
+}
+
+/** Les notes moyennes de titulaires (le gardien ne compte que pour les arrêts). */
+export interface Centres {
+  quick: number;
+  tech: number;
+  tackle: number;
+  calm: number;
+  keep: number;
+}
+
+/** La moyenne des notes des 22 titulaires ; pour les arrêts, celle des deux gardiens. */
+export function centresOf(teams: [SpatialTeam, SpatialTeam], pm: PlayerMap): Centres {
+  const field = [...teams[0].on.slice(1), ...teams[1].on.slice(1)].map((id) => notesOf(pm, id));
+  const keepers = [teams[0].on[0], teams[1].on[0]].map((id) => notesOf(pm, id));
+  const avg = (list: Centres[], k: keyof Centres): number => list.reduce((t, n) => t + n[k], 0) / Math.max(1, list.length);
+  return { quick: avg(field, 'quick'), tech: avg(field, 'tech'), tackle: avg(field, 'tackle'), calm: avg(field, 'calm'), keep: avg(keepers, 'keep') };
+}
+
+const MIDDLE: Centres = { quick: 0.5, tech: 0.5, tackle: 0.5, calm: 0.5, keep: 0.5 };
+
+/**
+ * Un joueur prêt à jouer au rang `i` de la formation : ses qualités sont tirées de ses notes comparées à celles des
+ * titulaires du match (`centres`), l'écart amplifié selon le poids du niveau (`TUNE.skill`), avec l'avantage du
+ * terrain pour l'équipe à domicile.
+ */
+export function makeBody(s: 0 | 1, slots: readonly Pos[], i: number, id: number, pm: PlayerMap, centres: Centres = MIDDLE): Body {
+  const bonus = s === 0 ? TUNE.home : 0;
+  const a = anchorOf(s, slots, i);
+  const n = notesOf(pm, id);
+  const c = centres;
+  // D'un joueur lent (6 m/s) à un sprinteur (8,6 m/s) ; l'accélération suit.
+  const quick = ability(n.quick, c.quick, bonus);
+  const top = 6 + 2.6 * quick;
+  const acc = 3.2 + 2.3 * quick;
+  // Il démarre dans son camp, tourné vers le but adverse.
+  const x = s === 0 ? Math.min(a.x, W / 2 - 1.5) : Math.max(a.x, W / 2 + 1.5);
+  return {
+    id, slot: slots[i], x, y: a.y, vx: 0, vy: 0, fx: s === 0 ? 1 : -1, fy: 0,
+    top, acc, topBase: top, accBase: acc, energy: 1, yellow: false, off: false, hurt: false,
+    ax: a.x, ay: a.y, lock: 0, react: 0, gx: a.x, gy: a.y,
+    tech: ability(n.tech, c.tech, bonus),
+    tackle: ability(n.tackle, c.tackle, bonus),
+    calm: ability(n.calm, c.calm, bonus),
+    keep: ability(n.keep, c.keep, bonus),
+  };
+}
+
+/** Met deux équipes en place pour le coup d'envoi. */
+export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], pm: PlayerMap): Spatial {
+  const centres = centresOf(teams, pm);
+  const side = (s: 0 | 1): Body[] => {
+    const slots = slotsOf(teams[s].formation);
+    return teams[s].on.map((id, i) => makeBody(s, slots, i, id, pm, centres));
+  };
+  const home = side(0);
+  const away = side(1);
+  const w: Spatial = {
+    seed,
+    rng: makeRng(hashSeed(seed, 20261)),
+    tick: 0,
+    ball: newBall(W / 2, MID),
+    teams: [home, away],
+    owner: null,
+    held: 0,
+    mustPass: false,
+    plan: null,
+    thinkAt: 0,
+    roles: [{ presser: -1, presser2: -1, cover: -1, marks: [] }, { presser: -1, presser2: -1, cover: -1, marks: [] }],
+    trace: null,
+    last: null,
+    kick: null,
+    taken: null,
+    // L'équipe à domicile donne le coup d'envoi.
+    restart: { kind: 'kickoff', s: 0, x: W / 2, y: MID, taker: home.length - 1, wait: 1.5, age: 0 },
+    free: 0,
+    score: [0, 0],
+    events: [],
+    stats: {
+      passes: [0, 0], passesOk: [0, 0], shots: [0, 0], onTarget: [0, 0], saves: [0, 0], blocks: [0, 0], tackles: [0, 0],
+      longPasses: [0, 0], recoveries: [0, 0], roomSum: [0, 0], roomN: [0, 0], throughs: [0, 0], throughsOk: [0, 0], spells: [0, 0], lineSum: [0, 0], lineN: [0, 0], spreadSum: [0, 0], spreadN: [0, 0], interceptions: [0, 0], possession: [0, 0],
+      fouls: [0, 0], yellows: [0, 0], reds: [0, 0], offsides: [0, 0], penalties: [0, 0], injuries: [0, 0], subsMade: [0, 0],
+      throws: 0, corners: 0, goalKicks: 0, topSpeed: 0, closest: Infinity, idle: 0, stalls: 0,
+    },
+    idleNow: 0,
+    path: [],
+    pathAt: -1,
+    chase: [null, null],
+    cross: [null, null],
+    all: [],
+    plans: [planOf(teams[0].tactic), planOf(teams[1].tactic)],
+    centre: [0, 0],
+    pm,
+    formations: [teams[0].formation, teams[1].formation],
+    centres,
+    bench: [[...(teams[0].bench ?? [])], [...(teams[1].bench ?? [])]],
+    subs: [0, 0],
+    autoSubs: [teams[0].autoSubs ?? true, teams[1].autoSubs ?? true],
+    subsPlanned: [0, 0],
+    wantSub: [0, 0],
+    spellSide: -1,
+    half: false,
+    finished: false,
+  };
+  w.all = [...home, ...away];
+  for (const s of [0, 1] as const) {
+    const field = w.teams[s].slice(1);
+    w.centre[s] = field.reduce((t, p) => t + p.ax, 0) / Math.max(1, field.length);
+  }
+  return w;
+}
+
+/** Le temps écoulé depuis le coup d'envoi, en secondes. */
+export const timeOf = (w: Spatial): number => w.tick * DT;
+
+/**
+ * L'empreinte de l'état du match : deux matchs dans le même état, au bit près, ont la même empreinte.
+ * C'est elle qui prouve qu'une graine redonne le même match.
+ */
+export function hashSpatial(w: Spatial): string {
+  const v: number[] = [w.tick, w.rng.s, w.free, w.held, w.ball.x, w.ball.y, w.ball.z, w.ball.vx, w.ball.vy, w.ball.vz, w.score[0], w.score[1]];
+  v.push(w.owner ? w.owner.s * 100 + w.owner.i : -1, w.restart ? w.restart.age : -1, w.events.length);
+  for (const team of w.teams) for (const p of team) v.push(p.id, p.x, p.y, p.vx, p.vy, p.fx, p.fy, p.lock, p.gx, p.gy, p.energy, p.off ? 1 : 0);
+  const s = w.stats;
+  v.push(s.passes[0], s.passes[1], s.passesOk[0], s.passesOk[1], s.shots[0], s.shots[1], s.possession[0], s.possession[1]);
+  const bytes = new Uint8Array(new Float64Array(v).buffer);
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (const byte of bytes) {
+    a = Math.imul(a ^ byte, 0x01000193);
+    b = Math.imul(b + byte, 0x85ebca6b) ^ (b >>> 13);
+  }
+  return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0');
+}

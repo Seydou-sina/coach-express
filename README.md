@@ -14,6 +14,9 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm test` | Lance les tests du cœur du jeu (environ 20 à 50 secondes : plusieurs tests jouent des saisons entières) |
 | `npm run balance` | Simule plus de 10 000 matchs et compare avec le vrai football (quelques minutes) |
 | `npm run reference` | Mesure la « signature » du moteur de match sur 16 200 matchs et la compare à `tools/reference.json` (2 minutes environ ; `-- --write` pour l'enregistrer) |
+| `npm run calibrate` | Rejoue avec le noyau spatial le championnat type et l'effet du niveau de la référence, sur 4 processus, et compare chaque mesure à `tools/reference.json` (6 minutes environ ; `-- --set skill=3,home=0.03` pour essayer d'autres réglages) |
+| `npm run tactics` | Vérifie que chaque consigne tactique déplace sa mesure dans le noyau spatial (quelques minutes ; `-- --only pressing` pour une seule consigne, `-- --matches 24` pour plus de matchs) |
+| `npm run spatial` | Banc d'essai du noyau spatial : joue 5 matchs de 90 minutes sans écran, compte ce qui s'y passe, mesure le temps par match, vérifie qu'aucun ne se bloque et qu'une graine redonne le même match, et écrit un extrait à revoir dans `sauvegardes/noyau-spatial.json` (une vingtaine de secondes ; `-- --matches 250` pour une épreuve d'endurance) |
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
 | `npm run preview` | Sert la version construite (dans `dist/`) sur http://localhost:4173, avec l'installation et le hors-connexion |
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
@@ -54,6 +57,186 @@ desserrer quand le nouveau moteur existera.
 Conventions déjà fixées, communes au terrain, au fichier de match et au futur noyau : terrain de 105 × 68 m, x vers le
 but de l'équipe à l'extérieur, y vers les bancs, z vers le haut ; le terrain avance par pas fixes de 20 ms (50 fois par
 seconde) et le fichier garde une image sur cinq ; tout hasard passe par un tirage à graine.
+
+## Noyau spatial (en chantier)
+
+`src/core/spatial/` est le début d'un moteur qui calcule vraiment où sont les joueurs et le ballon. Il vit à côté du
+moteur actuel et ne change rien au jeu tant qu'il ne tient pas la référence ci-dessus.
+
+Étapes 1 à 5, faites : les déplacements, le ballon vivant, les décisions des joueurs, la tactique, puis les règles.
+
+- `pitch.ts` — le terrain, ses buts, la place de base de chaque joueur dans sa formation (l'affichage s'en sert aussi).
+- `ball.ts` — la physique du ballon : il roule en ralentissant (une passe à 15 m/s fait une trentaine de mètres), vole
+  sous la pesanteur et le freinage de l'air, rebondit de moins en moins haut, puis roule.
+- `world.ts` — l'état du match : les 22 joueurs (vitesse de pointe de 6 à 8,6 m/s et accélération tirées de la note
+  physique ; toucher de balle, récupération, sang-froid et arrêts tirés des autres notes), le porteur du ballon, la
+  remise en jeu en attente, le score, les événements et les chiffres du match.
+- `step.ts` — un pas de match : chacun court (freinage à l'approche, pas de démarrage ni d'arrêt instantané, deux
+  joueurs ne se traversent pas), puis les rencontres se règlent. Un joueur à portée d'un ballon libre tente de le
+  contrôler, plus difficilement s'il arrive vite ou en l'air : réussi par un coéquipier du passeur, c'est une passe
+  réussie ; par un adversaire, une interception. Un adversaire au contact du porteur tente de lui prendre le ballon
+  (sa récupération contre le toucher de balle du porteur). Sur un tir, le gardien plonge : il capte, repousse ou
+  s'incline, selon ses arrêts, la force du tir et la distance.
+- `kicks.ts` — la passe (au sol, ou par les airs au-delà de 30 mètres), le tir, et les sorties : touche, corner ou six
+  mètres selon le dernier joueur à avoir touché le ballon, engagement après un but, poteaux et barre qui renvoient le
+  ballon en jeu. Aucune frappe n'est parfaite : son écart dépend du joueur, de la distance et de la pression.
+- `brain.ts` — les décisions des joueurs. Chaque endroit du terrain a une valeur : la chance qu'un ballon gardé là mène
+  à un but (presque rien dans son camp, à peu près la moitié de la chance de marquer d'un tir pris de là près du but).
+  Le porteur pèse ses options une à une : chaque passe possible (au sol ou par les airs), conduire le ballon (droit
+  devant ou en repiquant), le protéger, tirer (à moins de 25 mètres environ), dégager (seulement le gardien, ou dans son
+  camp sous la pression). Pour chacune il estime sa chance de réussir (un adversaire peut-il couper la trajectoire à
+  temps ? le receveur est-il démarqué ? sur un dribble, chaque défenseur sur le chemin est un duel) et ce qu'elle vaut :
+  ce qu'elle rapporte si elle réussit, moins ce que coûte le ballon perdu à cet endroit. Il prend la meilleure, avec
+  une hésitation à la mesure de son sang-froid : un joueur calme ne choisit jamais une option nettement moins bonne, un
+  joueur nerveux parfois. Sans le ballon, chaque attaquant cherche la place la plus dangereuse et la plus facile à
+  servir près de son poste ; en défense, le plus rapide presse le porteur, le suivant couvre derrière lui, les autres
+  marquent l'attaquant le plus dangereux de leur zone, côté but. Le gardien se place sur la ligne ballon-but et va là
+  où un tir, ou un ballon qui file vers son but, va franchir sa ligne. Un défenseur sur la trajectoire d'un tir le
+  contre une fois sur trois. La passe en profondeur : quand le porteur a du temps au milieu du terrain et qu'il y a de
+  l'espace derrière la défense, l'avant-centre lance son appel jusqu'à la ligne des défenseurs ; le porteur peut alors
+  jouer le ballon dans l'espace derrière eux, au sol (entre les défenseurs) ou lobé (par-dessus), et elle réussit si le
+  coureur y arrive avant tout adversaire, gardien compris. Les défenseurs dépassés doivent d'abord se retourner (un
+  demi-temps), le gardien non.
+- `tactics.ts` — la tactique du jeu (formation, style, état d'esprit, consignes) traduite en réglages du terrain :
+  hauteur du bloc (défense basse, normale, haute, et l'état d'esprit qui l'avance ou la recule encore), bloc qui se
+  resserre en défense (d'autant plus qu'il est bas), largeur en attaque, zone de pressing (bas : seulement près de son
+  but, en tenant le porteur à distance ; normal : jusqu'au milieu de terrain adverse ; haut : partout, à deux), jeu court
+  ou long (les passes de plus de 25 mètres valent moins ou plus), goût du risque (une équipe offensive craint moins de
+  perdre le ballon et tire plus volontiers), rythme (la contre-attaque rejoue vite, la possession pose le jeu), piège du
+  hors-jeu (la ligne de défense monte d'un bloc, à plat, quand le porteur est loin de son but).
+- `rules.ts` — les règles. Un défenseur qui va au contact commet parfois une faute (plus souvent s'il est peu adroit,
+  fatigué, ou si son équipe presse haut ; deux fois moins s'il est averti, et deux fois moins dans sa propre surface) :
+  coup franc direct à l'endroit de la faute, ou penalty dans la surface. Carton jaune selon le danger de l'action et le
+  sang-froid du fautif ; second jaune (l'arbitre hésite davantage) ou dernier défenseur qui fauche un attaquant lancé
+  vers le but : rouge, et l'expulsé va se ranger le long de la touche, son équipe joue à dix. Sur un coup franc proche du
+  but, trois défenseurs font le mur à 9,15 m ; le tireur peut tirer directement. Le penalty : tout le monde hors de la
+  surface, le gardien sur sa ligne, but environ trois fois sur quatre (un peu plus pour un tireur calme). Le hors-jeu se
+  juge quand le ballon part (pas sur une touche, un corner ni un six mètres) et se siffle quand le joueur hors jeu touche
+  le ballon : coup franc indirect. Mi-temps à la 45e minute (chacun récupère un peu, l'équipe à l'extérieur engage), fin à
+  la 90e. Chacun se fatigue en courant, d'autant plus qu'il sprinte et que son équipe presse haut ; sa vitesse de pointe
+  et son accélération suivent son énergie. Un joueur fauché se blesse parfois : il est remplacé s'il reste un changement,
+  sinon il joue diminué. Le noyau fait les changements d'une équipe qui les lui laisse : à la 60e, 70e et 80e minute, le
+  joueur le plus fatigué sort, cinq changements au plus.
+
+Le noyau avance par pas fixes de 20 ms et n'utilise que l'addition, la multiplication, la division et la racine carrée,
+qui donnent le même résultat sur toutes les machines : la même graine redonne le même match au bit près, ce que prouve
+une empreinte de l'état (`hashSpatial`).
+
+Mesures sur cet ordinateur, à prendre avec prudence (le processeur était souvent occupé par d'autres programmes) :
+entre 3 et 5 secondes pour un match de 90 minutes (270 000 pas), soit environ 1 000 fois plus vite que le temps réel,
+mais des centaines de fois plus lent que le moteur actuel (6 ms) : les matchs des autres clubs resteront sur le moteur
+actuel. Épreuves d'endurance : 1 000 matchs sans aucun blocage avec les choix provisoires de l'étape 2, puis 50 matchs
+avec les vraies décisions de l'étape 3 (pas une remise en jeu forcée, jamais plus d'une seconde de ballon abandonné).
+
+Chaque consigne déplace bien ce qu'elle promet : `npm run tactics` fait jouer l'équipe à domicile avec chacune des
+valeurs d'une consigne contre le même adversaire (6 matchs de 30 minutes par valeur, chiffres ramenés à 90 minutes) :
+
+| Consigne | Mesure | Valeurs |
+|---|---|---|
+| Pressing | espace laissé au porteur adverse (distance du défenseur le plus proche) | bas 9,6 m · normal 8,8 m · haut 6,7 m |
+| Hauteur de la défense | distance de son but au défenseur le plus reculé | basse 23,6 m · normale 27,9 m · haute 28,4 m |
+| Piège du hors-jeu | distance de son but au défenseur le plus reculé | sans 27,2 m · avec 27,9 m |
+| Largeur | écartement en attaque (écart type) | étroit 11,9 m · normal 14,3 m · large 16,6 m |
+| Jeu court ou long | part des passes de plus de 30 mètres | court 1,5 % · mixte 4,0 % · long 11,7 % |
+| État d'esprit | tirs | défensif 2,5 · équilibré 6,5 · offensif 12,5 |
+| Style | passes par possession | contre 3,3 · pressing 6,9 · possession 7,3 |
+
+Les sept consignes déplacent leur mesure dans l'ordre attendu, après le calibrage (étape 6, plus bas). Deux mesures ont
+changé en chemin, parce que les anciennes comptaient trop peu d'événements et sortaient dans le désordre au gré du
+hasard : le pressing se mesure à l'espace laissé au porteur (relevé à chaque pas) plutôt qu'aux ballons gagnés près du
+but adverse (une dizaine par match), et le style au nombre de passes par possession plutôt qu'au total des passes.
+L'état d'esprit, qui compte des tirs, reste la mesure la plus bruitée. `npm run tactics -- --only pressing --matches 24`
+refait une seule mesure, plus solidement.
+
+Où en sont les chiffres du jeu (50 matchs entre équipes sans consigne particulière, après la passe en profondeur) :
+
+| Par match | Noyau | Référence (moteur actuel) |
+|---|---|---|
+| Buts | 3,8 | 2,4 |
+| Tirs | 22,8 | 24 |
+| Tirs cadrés | 11,3 | 8,4 |
+| Passes | 1 580, dont 86 % réussies | non mesuré (environ 900 et 80 % dans le vrai football) |
+| Passes en profondeur | 0,4, dont 18 % reprises par le coureur | non mesuré |
+| Fautes | 26,1 | non mesuré (environ 22 dans le vrai football) |
+| Cartons jaunes | 3,8 | 3,85 |
+| Cartons rouges | 0,18 | 0,23 |
+| Blessures | 0,4 | 0,55 |
+| Changements | 6,2 | non mesuré |
+| Penalties | 0,12 | environ 0,35 (15 % des buts) |
+| Hors-jeu | 0,1 | non mesuré (environ 4 dans le vrai football) |
+| Victoires à domicile | 34 % | 42 % |
+| Matchs nuls | 20 % | 27 % |
+
+Les appels de l'avant-centre étirent la défense : les tirs sont presque au niveau de la référence (22,8 contre 15,6
+avant la passe en profondeur), mais trop sont cadrés et les buts sont maintenant trop nombreux (3,8 contre 2,7 avant).
+La passe en profondeur elle-même reste rare, et ne trouve son coureur qu'une fois sur cinq : les défenseurs se
+replacent encore trop vite et le gardien sort trop bien ; d'où aussi presque aucun hors-jeu. Les cartons et les
+blessures sont au niveau de la référence ; il y a toujours presque deux fois trop de passes, trop sûres, et trop peu de
+penalties. Tout cela est l'objet du calibrage. Épreuve d'endurance : 50 matchs, aucun blocage.
+
+Pour le voir : `npm run spatial`, puis « Revoir un match exporté » et le fichier `sauvegardes/noyau-spatial.json` (cinq
+minutes de jeu). `npm run spatial -- --trace 30` affiche les 30 premières décisions d'un porteur du ballon : ce qu'il a
+choisi, avec sa chance de réussite et sa valeur, et les meilleures options qu'il a écartées. `npm run spatial --
+--matches 250 --from 251` joue un lot d'une épreuve d'endurance.
+
+### Calibrage (étape 6, en cours)
+
+`npm run calibrate` rejoue avec le noyau le championnat type de la référence (les dix clubs d'une division, avec leur
+vraie tactique) et l'effet du niveau (deux équipes jumelles, l'une relevée de 10 points), et compare chaque mesure à
+`tools/reference.json`. Le noyau étant des centaines de fois plus lent que le moteur actuel, il joue 180 matchs au lieu
+de 16 200 : un écart n'est compté que s'il dépasse la tolérance de la référence et deux marges d'erreur de l'échantillon.
+Les réglages sont rassemblés dans `src/core/spatial/tune.ts`.
+
+Ce que le calibrage a changé dans le noyau :
+
+- Les qualités d'un joueur se calculent par rapport à la moyenne des 22 titulaires du match, l'écart étant amplifié trois
+  fois (`skill`). Comme dans le moteur actuel, seul l'écart entre les équipes compte : sans cela, un meilleur effectif ne
+  gagnait pas plus souvent, et en Division 1 tous les joueurs auraient buté contre le plafond.
+- L'équipe à domicile gagne 3 points sur chacune de ses qualités (`home`).
+- Les tirs sont moins précis et les gardiens meilleurs (`shotSpread`, `saveBase`) ; on tente sa chance d'un peu plus loin
+  (`shotMin`).
+- Garder ou passer le ballon devant un bloc regroupé vaut moins, comme le tir : une équipe de possession ne tourne plus
+  indéfiniment sans tirer.
+- Quand le porteur adverse a du temps, la ligne de défense recule pour protéger son dos ; le gardien sort au-devant des
+  ballons qui filent vers sa zone et les prend à la main dans sa surface.
+- La hauteur de la défense ne décale plus l'équipe quand elle attaque, et une défense haute monte de 2 m (au lieu de 7) ;
+  le second presseur d'un pressing haut ne sort que pour harceler la relance adverse.
+- Pour rendre aux consignes leur effet : l'état d'esprit avance ou recule aussi l'équipe quand elle attaque (4 m) ; un
+  pressing bas fait reculer le bloc de 3 m et n'attaque le porteur qu'à 34 m de son but ; une défense basse ou haute
+  pèse plus sur la ligne qui recule quand le porteur a du temps ; et un joueur pressé de près rate plus souvent sa passe
+  ou son tir.
+
+Résultat (120 matchs de championnat, 60 matchs de niveau) :
+
+| Mesure | Avant le calibrage | Maintenant | Référence |
+|---|---|---|---|
+| Buts par match | 10,6 | 3,0 | 2,4 |
+| Tirs par match | 52 | 28,6 | 23,6 |
+| Tirs cadrés | 27 | 10,0 | 8,4 |
+| Victoires à domicile / nuls / extérieur | 37 / 19 / 44 % | 36 / 32 / 32 % | 42 / 27 / 31 % |
+| Matchs sans but | 9 % | 22 % | 10 % |
+| Matchs à 4 buts ou plus | 52 % | 38 % | 22 % |
+| Points par match avec 10 points de niveau en plus | 1,77 | 2,32 | 2,44 |
+| Cartons jaunes / rouges | 4,6 / 0,36 | 3,3 / 0,16 | 3,85 / 0,23 |
+| Blessures | 0,43 | 0,55 | 0,55 |
+
+Sept mesures sur treize tiennent la référence, dont les plus importantes pour le jeu : le poids du niveau, l'avantage
+du terrain et la part des nuls. Avec 120 matchs, une mesure bouge d'un tirage à l'autre : un essai de marquage tenu sur
+une ligne haute a fait remonter les buts à 3,25 et a été retiré. Ce qui reste :
+
+- **Les affiches ne se ressemblent pas assez.** Entre deux équipes de pressing, le jeu reste bien trop ouvert (près de 7
+  buts par match) ; entre une équipe de possession et une équipe qui défend bas, il est trop fermé (environ un but). La
+  moyenne cache ces deux excès, d'où trop de matchs à 4 buts et plus. Il manque surtout le centre venu des ailes, qui est
+  la manière de forcer un bloc bas ; et une défense qui encaisse moins quand elle presse haut.
+- **La défense haute et le piège du hors-jeu** sont dans l'ordre mais à peine plus hauts que la défense normale (moins
+  d'un mètre) : la ligne qui recule quand le porteur a du temps ramène toutes les défenses à la même hauteur. Monter
+  davantage rouvre les matchs.
+- **Les cartons** sont un peu trop rares depuis le calibrage (les fautes se règlent dans `rules.ts`).
+- **Les buts de l'équipe la meilleure** dans le test du niveau (1,2 contre 2,4) : elle gagne autant que dans la
+  référence, mais par des scores plus serrés, parce que ce test oppose deux équipes de possession, dont les matchs sont
+  trop fermés.
+
+Reste ensuite à brancher le match du joueur sur le noyau, les autres matchs restant sur le moteur actuel.
 
 ## Fichier de match rejouable
 

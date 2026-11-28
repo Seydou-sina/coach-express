@@ -1,0 +1,416 @@
+// Un pas de match du noyau spatial (20 ms) : chacun court vers ce qu'il veut, le ballon suit son porteur ou sa course,
+// et les rencontres se règlent : contrôle, interception, tacle, arrêt du gardien, sortie.
+
+import { rnd } from '../rng';
+import { DT, stepBall, type Ball } from './ball';
+import { act, aims, foresee } from './brain';
+import { ballOut, setRestart } from './kicks';
+import { foul, foulChance, referee } from './rules';
+import { TUNE } from './tune';
+import { H, W } from './pitch';
+import { bodyOf, clamp, emit, len, other, type Body, type Ref, type Spatial } from './world';
+
+/** Deux joueurs ne s'approchent pas à moins de cette distance (mètres, de centre à centre). */
+const SPACE = 0.9;
+/** Marge autour du terrain où un joueur peut encore mettre le pied. */
+const APRON = 3;
+
+/** Un joueur va vers un point : il accélère, freine en arrivant, et ne dépasse jamais sa vitesse de pointe. */
+function move(p: Body, tx: number, ty: number, k: number, ball: Ball): void {
+  const dx = tx - p.x;
+  const dy = ty - p.y;
+  const d = len(dx, dy);
+  // Il ralentit à l'approche : la vitesse voulue baisse avec la distance qui reste.
+  const want = Math.min(p.top * k, d * 2.2);
+  const wx = d > 1e-9 ? (dx / d) * want : 0;
+  const wy = d > 1e-9 ? (dy / d) * want : 0;
+  let ax = wx - p.vx;
+  let ay = wy - p.vy;
+  const a = len(ax, ay);
+  // On freine plus fort qu'on n'accélère.
+  const most = (ax * p.vx + ay * p.vy < 0 ? 1.6 : 1) * p.acc * DT;
+  if (a > most) {
+    ax *= most / a;
+    ay *= most / a;
+  }
+  p.vx += ax;
+  p.vy += ay;
+  // Jamais plus vite que sa vitesse de pointe du moment (elle baisse avec la fatigue).
+  const v = len(p.vx, p.vy);
+  if (v > p.top) {
+    p.vx *= p.top / v;
+    p.vy *= p.top / v;
+  }
+  p.x += p.vx * DT;
+  p.y += p.vy * DT;
+  if (p.x < -APRON || p.x > W + APRON) {
+    p.x = clamp(p.x, -APRON, W + APRON);
+    p.vx = 0;
+  }
+  if (p.y < -APRON || p.y > H + APRON) {
+    p.y = clamp(p.y, -APRON, H + APRON);
+    p.vy = 0;
+  }
+  // Il regarde où il court ; à l'arrêt, il regarde le ballon.
+  const speed = len(p.vx, p.vy);
+  if (speed > 0.4) {
+    p.fx = p.vx / speed;
+    p.fy = p.vy / speed;
+  } else {
+    const bd = len(ball.x - p.x, ball.y - p.y);
+    if (bd > 1e-6) {
+      p.fx = (ball.x - p.x) / bd;
+      p.fy = (ball.y - p.y) / bd;
+    }
+  }
+}
+
+/** Le ballon file vers le but de ce camp, entre les poteaux, et y sera dans moins de deux secondes. */
+function headingIn(w: Spatial, s: 0 | 1): boolean {
+  const b = w.ball;
+  const gx = s === 0 ? 0 : W;
+  const vx = b.vx;
+  if (s === 0 ? vx >= -0.5 : vx <= 0.5) return false;
+  const t = (gx - b.x) / vx;
+  return t > 0 && t < 2 && Math.abs(b.y + b.vy * t - H / 2) < 4.7;
+}
+
+/** Un ballon gagné dans le dernier tiers adverse, près du but : c'est ce que cherche un pressing haut. */
+function recovered(w: Spatial, s: 0 | 1): void {
+  if (s === 0 ? w.ball.x > (2 * W) / 3 : w.ball.x < W / 3) w.stats.recoveries[s]++;
+}
+
+/** Relève la forme des deux équipes : profondeur de la ligne qui défend, écartement de celle qui attaque, et l'espace
+ * que la défense laisse au porteur (distance du défenseur le plus proche, comptée jusqu'à 15 mètres). */
+function sample(w: Spatial): void {
+  if (!w.owner) return;
+  const a = w.owner.s;
+  const d: 0 | 1 = a === 0 ? 1 : 0;
+  const own = d === 0 ? 0 : W;
+  let deepest = Infinity;
+  for (let i = 1; i < w.teams[d].length; i++) if (!w.teams[d][i].off) deepest = Math.min(deepest, Math.abs(w.teams[d][i].x - own));
+  w.stats.lineSum[d] += deepest;
+  w.stats.lineN[d]++;
+  const o = w.teams[a][w.owner.i];
+  let room = 15;
+  for (let i = 1; i < w.teams[d].length; i++) {
+    const q = w.teams[d][i];
+    if (!q.off) room = Math.min(room, Math.hypot(q.x - o.x, q.y - o.y));
+  }
+  w.stats.roomSum[d] += room;
+  w.stats.roomN[d]++;
+  const field = w.teams[a].slice(1).filter((p) => !p.off);
+  const my = field.reduce((t, p) => t + p.y, 0) / field.length;
+  w.stats.spreadSum[a] += Math.sqrt(field.reduce((t, p) => t + (p.y - my) ** 2, 0) / field.length);
+  w.stats.spreadN[a]++;
+}
+
+/** Un joueur prend le ballon dans les pieds (ou dans les mains, pour le gardien). */
+function gain(w: Spatial, r: Ref): void {
+  // Une nouvelle possession commence quand le ballon change d'équipe.
+  if (w.spellSide !== r.s) {
+    w.stats.spells[r.s]++;
+    w.spellSide = r.s;
+  }
+  w.owner = r;
+  w.plan = null;
+  w.held = 0;
+  w.mustPass = false;
+  w.last = r;
+  w.kick = null;
+  w.taken = null;
+}
+
+/** La remise en jeu attend que son joueur soit au ballon, et que chacun ait eu le temps de se placer. */
+function stepRestart(w: Spatial): void {
+  const r = w.restart;
+  if (!r) return;
+  r.age += DT;
+  const taker = w.teams[r.s][r.taker];
+  if (r.age > 10) {
+    // Il n'arrive pas au ballon : on l'y pose, et on le note. Cela ne doit jamais arriver.
+    w.stats.stalls++;
+    taker.x = r.x;
+    taker.y = r.y;
+    taker.vx = taker.vy = 0;
+  }
+  if (r.age < r.wait || len(taker.x - r.x, taker.y - r.y) > 0.9) return;
+  if (r.kind === 'kickoff' && r.age < 7) {
+    // Engagement : chacun dans son camp.
+    for (const s of [0, 1] as const) for (const p of w.teams[s]) if (s === 0 ? p.x > W / 2 + 0.5 : p.x < W / 2 - 0.5) return;
+  }
+  const ref: Ref = { s: r.s, i: r.taker };
+  emit(w, r.kind, ref);
+  w.restart = null;
+  gain(w, ref);
+  w.mustPass = true;
+  w.taken = r.kind;
+}
+
+/** Le porteur a le ballon dans les pieds : un adversaire au contact peut le lui prendre. */
+function carry(w: Spatial, r: Ref): void {
+  const o = bodyOf(w, r);
+  const b = w.ball;
+  const inside = o.x >= 0 && o.x <= W && o.y >= 0 && o.y <= H;
+  // Tant que le porteur est sur le terrain, le ballon y est aussi : il ne sort que si le joueur sort.
+  b.x = inside ? clamp(o.x + o.fx * 0.7, 0.1, W - 0.1) : o.x;
+  b.y = inside ? clamp(o.y + o.fy * 0.7, 0.1, H - 0.1) : o.y;
+  b.z = 0;
+  b.vx = o.vx;
+  b.vy = o.vy;
+  b.vz = 0;
+  w.held += DT;
+  w.stats.possession[r.s]++;
+  if (w.held < 0.3) return;
+  const foes = w.teams[r.s === 0 ? 1 : 0];
+  let who = -1;
+  let near = 1;
+  for (let i = 0; i < foes.length; i++) {
+    if (foes[i].lock > 0 || foes[i].off) continue;
+    const d = len(foes[i].x - b.x, foes[i].y - b.y);
+    if (d < near) {
+      near = d;
+      who = i;
+    }
+  }
+  if (who < 0) return;
+  const q = foes[who];
+  const ref: Ref = { s: r.s === 0 ? 1 : 0, i: who };
+  // La faute : le défenseur accroche au lieu de jouer le ballon.
+  if (rnd(w.rng) < foulChance(w, ref)) {
+    q.lock = 0.9;
+    foul(w, ref, r);
+    return;
+  }
+  // Le duel : la récupération du défenseur contre le toucher de balle du porteur.
+  if (rnd(w.rng) < clamp(0.42 + 0.55 * (q.tackle - o.tech), 0.12, 0.8)) {
+    w.stats.tackles[ref.s]++;
+    emit(w, 'tackle', ref);
+    o.lock = 0.6;
+    if (rnd(w.rng) < 0.55) {
+      recovered(w, ref.s);
+      gain(w, ref);
+    }
+    else {
+      // Le ballon est poussé hors de portée des deux : il est à qui le prendra.
+      const ux = rnd(w.rng) - 0.5;
+      const uy = rnd(w.rng) - 0.5;
+      const u = Math.max(0.05, len(ux, uy));
+      b.vx = (ux / u) * 4.5;
+      b.vy = (uy / u) * 4.5;
+      w.owner = null;
+      w.plan = null;
+      w.kick = null;
+      w.last = ref;
+      w.free = 0.1;
+      w.pathAt = -1;
+      q.lock = 0.3;
+    }
+  } else q.lock = 0.9;
+}
+
+/** Ballon libre : le joueur le plus proche, s'il est à portée, tente de le contrôler ; le gardien tente l'arrêt sur un tir. */
+function touch(w: Spatial): void {
+  if (w.free > 0) return;
+  const b = w.ball;
+  const kick = w.kick;
+  const speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
+  // Un tir encore lancé n'est pas à la portée des coéquipiers du tireur : il file vers le but.
+  const shotSide = kick?.shot && speed > 8 ? kick.from.s : -1;
+  let best: Ref | null = null;
+  let near = Infinity;
+  let saving = false;
+  for (const s of [0, 1] as const) {
+    if (s === shotSide) continue;
+    const team = w.teams[s];
+    for (let i = 0; i < team.length; i++) {
+      const p = team[i];
+      if (p.lock > 0 || p.off) continue;
+      const d = len(b.x - p.x, b.y - p.y);
+      // Un gardien plonge sur un tir ou un ballon qui file dans son but, et va chercher les ballons hauts ;
+      // un joueur de champ joue ce qui est à sa hauteur.
+      const shot = i === 0 && ((!!w.kick?.shot && w.kick.from.s !== s) || headingIn(w, s));
+      const reach = shot ? 2.2 : i === 0 ? 1.1 : 0.9;
+      const high = shot ? 2.6 : i === 0 ? 2.3 : 1.3;
+      if (d < reach && b.z < high && d < near) {
+        near = d;
+        best = { s, i };
+        saving = shot;
+      }
+    }
+  }
+  if (!best) return;
+  const p = bodyOf(w, best);
+  if (!saving && shotSide >= 0 && speed > 8) {
+    // Un défenseur sur la trajectoire d'un tir : il ne le contrôle pas, il le contre, une fois sur trois.
+    p.lock = 0.6;
+    if (rnd(w.rng) < 0.33) {
+      emit(w, 'block', best);
+      w.stats.blocks[best.s]++;
+      b.vx = -b.vx * 0.3 + (rnd(w.rng) - 0.5) * 6;
+      b.vy = b.vy * 0.3 + (rnd(w.rng) - 0.5) * 6;
+      b.vz = Math.min(b.vz, 1.5);
+      w.last = best;
+      w.kick = null;
+      w.free = 0.1;
+      w.pathAt = -1;
+    }
+    return;
+  }
+  if (saving) {
+    // L'arrêt : plus dur si le tir est fort ou loin de lui.
+    // Sur un penalty, l'issue est déjà décidée.
+    const saved = kick?.penalty ? kick.penalty === 'save' : rnd(w.rng) < clamp(TUNE.saveBase + TUNE.saveKeep * p.keep - (speed - 20) * 0.015 - (near > 1.2 ? 0.15 : 0), 0.1, 0.94);
+    if (saved) {
+      if (kick?.shot) {
+        w.stats.saves[best.s]++;
+        w.stats.onTarget[kick.from.s]++;
+      }
+      if (rnd(w.rng) < 0.6) {
+        emit(w, 'save', best);
+        gain(w, best);
+      } else {
+        // Il repousse : le ballon repart de côté, en l'air.
+        emit(w, 'parry', best);
+        b.vx = -b.vx * 0.25;
+        b.vy = (rnd(w.rng) < 0.5 ? -1 : 1) * (5 + rnd(w.rng) * 4);
+        b.vz = 2 + rnd(w.rng) * 2;
+        w.last = best;
+        w.kick = null;
+        w.free = 0.1;
+        w.pathAt = -1;
+        p.lock = 0.5;
+      }
+    } else p.lock = 1;
+    return;
+  }
+  // Le gardien dans sa surface prend le ballon à la main, presque à coup sûr.
+  if (best.i === 0 && Math.abs(p.x - (best.s === 0 ? 0 : W)) < 16.5 && Math.abs(p.y - H / 2) < 20.15 && b.z < 2.3 && rnd(w.rng) < 0.92) {
+    if (kick && kick.from.s !== best.s && kick.to) {
+      w.stats.interceptions[best.s]++;
+      emit(w, 'interception', best);
+    }
+    gain(w, best);
+    return;
+  }
+  // Le hors-jeu : le receveur était hors jeu quand le ballon est parti ; il le touche, l'arbitre siffle.
+  if (kick?.offside && kick.to && best.s === kick.to.s && best.i === kick.to.i) {
+    w.stats.offsides[best.s]++;
+    emit(w, 'offside', best);
+    setRestart(w, 'indirect', other(best.s), clamp(p.x, 1, W - 1), clamp(p.y, 1, H - 1));
+    return;
+  }
+  // Le contrôle : sûr pour un ballon qui arrive doucement, plus dur s'il arrive vite ou en l'air,
+  // plus facile avec du toucher de balle.
+  const rel = Math.sqrt((b.vx - p.vx) ** 2 + (b.vy - p.vy) ** 2 + b.vz * b.vz);
+  if (rnd(w.rng) < clamp(0.97 - Math.max(0, rel - 10) * 0.01 * (1.6 - p.tech) - (b.z > 0.6 ? 0.1 : 0), 0.3, 0.98)) {
+    if (kick && kick.from.s === best.s && kick.to) {
+      w.stats.passesOk[best.s]++;
+      if (kick.through && best.i === kick.to.i) w.stats.throughsOk[best.s]++;
+      emit(w, 'control', best);
+    } else if (kick && kick.from.s !== best.s && kick.to) {
+      w.stats.interceptions[best.s]++;
+      recovered(w, best.s);
+      emit(w, 'interception', best);
+    }
+    gain(w, best);
+  } else {
+    // Contrôle manqué : le ballon lui échappe, ralenti et dévié.
+    emit(w, 'miscontrol', best);
+    b.vx = b.vx * 0.45 + (rnd(w.rng) - 0.5) * 4;
+    b.vy = b.vy * 0.45 + (rnd(w.rng) - 0.5) * 4;
+    if (b.vz > 1) b.vz = 1;
+    w.last = best;
+    w.kick = null;
+    w.free = 0.1;
+    w.pathAt = -1;
+    p.lock = 0.35;
+  }
+}
+
+/** Fait avancer le match d'un pas de 20 ms. */
+export function stepSpatial(w: Spatial): void {
+  // L'horloge : mi-temps, fin du match, fatigue, changements. Le match terminé, plus rien ne bouge.
+  if (!referee(w)) return;
+  const b = w.ball;
+  if (w.free > 0) w.free -= DT;
+  // Ballon libre : on revoit de temps en temps où il va, pour savoir qui peut y être le premier.
+  if (!w.owner && !w.restart && (w.pathAt < 0 || w.tick - w.pathAt >= 5)) foresee(w);
+
+  // --- 1. Chacun court vers ce qu'il veut ---
+  const want = aims(w);
+  for (const s of [0, 1] as const) {
+    const team = w.teams[s];
+    for (let i = 0; i < team.length; i++) {
+      const p = team[i];
+      if (p.lock > 0) p.lock -= DT;
+      if (p.react > 0) p.react -= DT;
+      move(p, want[s][i].x, want[s][i].y, want[s][i].k, b);
+    }
+  }
+
+  // --- 2. Deux joueurs ne se traversent pas : trop proches, ils s'écartent l'un de l'autre ---
+  const all = w.all;
+  let closest = Infinity;
+  let top = 0;
+  for (let i = 0; i < all.length; i++) {
+    const p = all[i];
+    const speed2 = p.vx * p.vx + p.vy * p.vy;
+    if (speed2 > top) top = speed2;
+    for (let j = i + 1; j < all.length; j++) {
+      const q = all[j];
+      let dx = q.x - p.x;
+      let dy = q.y - p.y;
+      // On compare les carrés des distances : la racine carrée n'est calculée que pour deux joueurs trop proches.
+      const d2 = dx * dx + dy * dy;
+      if (d2 < closest) closest = d2;
+      if (d2 < SPACE * SPACE) {
+        let d = Math.sqrt(d2);
+        if (d < 1e-6) {
+          // Exactement au même endroit : on les sépare dans le sens de la longueur, toujours de la même façon.
+          dx = 1;
+          dy = 0;
+          d = 1;
+        }
+        const push = (SPACE - d) / 2;
+        p.x -= (dx / d) * push;
+        p.y -= (dy / d) * push;
+        q.x += (dx / d) * push;
+        q.y += (dy / d) * push;
+        closest = Math.min(closest, SPACE * SPACE);
+      }
+    }
+  }
+  top = Math.sqrt(top);
+  closest = Math.sqrt(closest);
+  if (top > w.stats.topSpeed) w.stats.topSpeed = top;
+  if (closest < w.stats.closest) w.stats.closest = closest;
+
+  // --- 3. Le ballon : il attend une remise en jeu, suit son porteur, ou suit sa course ---
+  if (w.restart) stepRestart(w);
+  else if (w.owner) {
+    const owner = w.owner;
+    carry(w, owner);
+    if (w.owner === owner) act(w);
+  } else {
+    stepBall(b);
+    touch(w);
+  }
+
+  // --- 4. Le ballon est sorti : but, montant, ou remise en jeu ---
+  if (!w.restart && (b.x < 0 || b.x > W || b.y < 0 || b.y > H)) ballOut(w);
+
+  if (w.tick % 25 === 0) sample(w);
+
+  // Un ballon qui traîne, immobile et sans maître, est le signe d'un blocage : on mesure combien de temps cela dure.
+  if (!w.owner && !w.restart && b.vx * b.vx + b.vy * b.vy < 0.09 && b.z === 0) {
+    w.idleNow += DT;
+    if (w.idleNow > w.stats.idle) w.stats.idle = w.idleNow;
+  } else w.idleNow = 0;
+  w.tick++;
+}
+
+/** Fait avancer le match de `seconds` secondes. */
+export function runSpatial(w: Spatial, seconds: number): void {
+  for (let n = Math.round(seconds / DT); n > 0; n--) stepSpatial(w);
+}

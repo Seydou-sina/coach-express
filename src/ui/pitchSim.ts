@@ -7,7 +7,8 @@
 
 import type { MatchEvent, Play, PlayerMap } from '../core/match';
 import { slotsOf } from '../core/ratings';
-import type { FormationId, Pos } from '../core/types';
+import { anchorOf as basePos, FOLLOW, H, MID, W } from '../core/spatial/pitch';
+import type { FormationId } from '../core/types';
 
 export interface Scene {
   id: number;
@@ -122,11 +123,7 @@ export interface Pt {
   y: number;
 }
 
-export const W = 105;
-export const H = 68;
-export const MID = H / 2;
-const LINE_X: Record<Pos, number> = { G: 5, D: 22, M: 43, A: 63 };
-const FOLLOW: Record<Pos, number> = { G: 0.07, D: 0.42, M: 0.52, A: 0.5 };
+export { H, MID, W };
 
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 export const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
@@ -245,19 +242,6 @@ function liveIdx(on: readonly number[], off: readonly number[], want: number): n
   if (want >= 0 && want < on.length && !off.includes(on[want])) return want;
   const live = fieldLive(on, off);
   return live.length > 0 ? live[live.length - 1] : Math.max(0, Math.min(want, on.length - 1));
-}
-
-/** Position de base d'un joueur dans sa formation (l'équipe à domicile attaque vers la droite). */
-function basePos(side: 0 | 1, slots: readonly Pos[], idx: number): Pt {
-  const pos = slots[idx];
-  const line = slots.map((s, i) => (s === pos ? i : -1)).filter((i) => i >= 0);
-  const k = line.indexOf(idx);
-  const n = line.length;
-  let x = LINE_X[pos];
-  // Les joueurs de couloir montent un peu plus haut que ceux de l'axe.
-  if (pos !== 'G' && n >= 4 && (k === 0 || k === n - 1)) x += 3;
-  const y = pos === 'G' ? MID : (H * (k + 1)) / (n + 1);
-  return side === 0 ? { x, y } : { x: W - x, y: H - y };
 }
 
 export function hexToRgb(hex: string): [number, number, number] {

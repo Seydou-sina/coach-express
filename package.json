@@ -10,6 +10,9 @@
     "test": "vitest run",
     "balance": "tsx tools/balance.ts",
     "reference": "tsx tools/reference.ts",
+    "spatial": "tsx tools/spatial.ts",
+    "tactics": "tsx tools/tactics.ts",
+    "calibrate": "tsx tools/calibrate.ts",
     "save": "tsx tools/save-report.ts",
     "icons": "tsx tools/icons.ts",
     "career": "tsx tools/career.ts"

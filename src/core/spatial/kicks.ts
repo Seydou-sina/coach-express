@@ -1,0 +1,244 @@
+// Les gestes qui envoient le ballon : la passe, le long ballon, le tir, et les remises en jeu.
+// Aucune frappe n'est parfaite : son écart dépend du toucher de balle du joueur, de la distance, et d'un adversaire sur lui.
+
+import { rnd } from '../rng';
+import { GOAL_HALF, GOAL_HEIGHT, H, MID, W } from './pitch';
+import { isOffside } from './rules';
+import { TUNE } from './tune';
+import { bodyOf, clamp, emit, goalX, len, other, type Ref, type RestartKind, type Spatial } from './world';
+
+/** Un écart tiré au hasard autour de zéro, le plus souvent petit. */
+const noise = (w: Spatial): number => rnd(w.rng) + rnd(w.rng) + rnd(w.rng) - 1.5;
+
+/** La distance du joueur à son adversaire le plus proche. */
+export function pressureOn(w: Spatial, r: Ref): number {
+  const p = bodyOf(w, r);
+  let near = Infinity;
+  for (const o of w.teams[other(r.s)]) {
+    if (o.off) continue;
+    const d = len(o.x - p.x, o.y - p.y);
+    if (d < near) near = d;
+  }
+  return near;
+}
+
+/**
+ * Le ballon quitte le joueur vers un point, à une vitesse et avec une élévation données.
+ * `spread` : l'imprécision de la frappe. `to` : le coéquipier visé, s'il y en a un. `shot` : c'est un tir au but.
+ */
+function strike(w: Spatial, from: Ref, tx: number, ty: number, speed: number, lift: number, spread: number, to: Ref | null, shot: boolean, z0 = 0): void {
+  const p = bodyOf(w, from);
+  const b = w.ball;
+  const dx = tx - p.x;
+  const dy = ty - p.y;
+  const d = Math.max(0.5, len(dx, dy));
+  const off = noise(w) * spread;
+  let ux = dx / d - (dy / d) * off;
+  let uy = dy / d + (dx / d) * off;
+  const u = len(ux, uy);
+  ux /= u;
+  uy /= u;
+  b.x = p.x + ux * 0.8;
+  b.y = p.y + uy * 0.8;
+  b.z = z0;
+  b.vx = ux * speed;
+  b.vy = uy * speed;
+  b.vz = lift;
+  p.lock = 0.45;
+  p.fx = ux;
+  p.fy = uy;
+  w.owner = null;
+  w.plan = null;
+  w.held = 0;
+  w.mustPass = false;
+  w.free = 0.14;
+  w.taken = null;
+  w.pathAt = -1;
+  w.last = from;
+  w.kick = { from, to, shot };
+}
+
+/** L'imprécision d'une frappe : meilleure avec du toucher de balle, moins bonne de loin ou sous la pression. */
+const spreadOf = (w: Spatial, from: Ref, base: number, d: number, far: number): number =>
+  base + 0.09 * (1 - bodyOf(w, from).tech) + pressurePenalty(pressureOn(w, from)) + d / far;
+
+/** L'imprécision qu'ajoute un adversaire tout près : collé (moins de 1,2 m), on rate bien plus souvent sa passe. */
+const pressurePenalty = (gap: number): number => (gap < 1.2 ? 0.12 : gap < 2 ? 0.05 : 0);
+
+/** Envoie le ballon vers un point : au sol s'il est proche, par les airs s'il est loin ou si `high` le demande. */
+export function kickTo(w: Spatial, from: Ref, tx: number, ty: number, to: Ref | null, high = false): void {
+  const p = bodyOf(w, from);
+  const d = Math.max(1, len(tx - p.x, ty - p.y));
+  const spread = spreadOf(w, from, 0.025, d, 700);
+  if (high || d > 30) {
+    // Un long ballon : on règle sa vitesse pour qu'il retombe près de la cible.
+    const lift = Math.min(8.5, 3 + d * 0.11);
+    strike(w, from, tx, ty, Math.min(26, ((d * 0.92) / (2 * lift)) * 9.81), lift, spread, to, false);
+  } else strike(w, from, tx, ty, clamp(6.5 + d * 0.62, 8, 22), 0, spread, to, false);
+}
+
+/** Le point visé par une passe à un coéquipier : là où il sera quand le ballon arrivera. */
+export function passPoint(w: Spatial, from: Ref, to: Ref): { x: number; y: number } {
+  const p = bodyOf(w, from);
+  const m = bodyOf(w, to);
+  const lead = (len(m.x - p.x, m.y - p.y) / 14) * 0.7;
+  return { x: clamp(m.x + m.vx * lead, 1, W - 1), y: clamp(m.y + m.vy * lead, 1, H - 1) };
+}
+
+/** Une passe à un coéquipier. */
+export function pass(w: Spatial, from: Ref, to: Ref, high = false): void {
+  const at = passPoint(w, from, to);
+  const p = bodyOf(w, from);
+  // Le hors-jeu se juge quand le ballon part ; il n'y en a pas sur une touche, un corner ni un six mètres.
+  const exempt = w.taken === 'throw' || w.taken === 'corner' || w.taken === 'goalkick';
+  const offside = !exempt && to.i !== 0 && isOffside(w, from.s, bodyOf(w, to));
+  if (len(at.x - p.x, at.y - p.y) > 30) w.stats.longPasses[from.s]++;
+  kickTo(w, from, at.x, at.y, to, high);
+  if (offside && w.kick) w.kick.offside = true;
+  w.stats.passes[from.s]++;
+  emit(w, 'pass', from);
+}
+
+/**
+ * La passe en profondeur : le ballon part au sol dans l'espace, devant le coéquipier qui s'y lance. Le hors-jeu se juge
+ * sur sa position au moment où le ballon part, comme pour toute passe.
+ */
+export function throughPass(w: Spatial, from: Ref, to: Ref, tx: number, ty: number, high = false): void {
+  const exempt = w.taken === 'throw' || w.taken === 'corner' || w.taken === 'goalkick';
+  const offside = !exempt && isOffside(w, from.s, bodyOf(w, to));
+  kickTo(w, from, tx, ty, to, high);
+  if (w.kick) {
+    w.kick.through = true;
+    if (offside) w.kick.offside = true;
+  }
+  // Les défenseurs qui font face au jeu, devant le point visé, doivent se retourner avant de courir après le ballon.
+  const s = from.s;
+  const target = s === 0 ? tx : W - tx;
+  w.teams[other(s)].forEach((q, i) => {
+    if (i > 0 && !q.off && (s === 0 ? q.x : W - q.x) < target) q.react = 0.45;
+  });
+  w.stats.passes[from.s]++;
+  w.stats.throughs[from.s]++;
+  emit(w, 'pass', from);
+}
+
+/** Un tir : il vise un point du but, à une hauteur choisie, fort. */
+export function shoot(w: Spatial, from: Ref): void {
+  const p = bodyOf(w, from);
+  const gx = goalX(from.s);
+  const d = Math.max(1, len(gx - p.x, MID - p.y));
+  const ty = MID + (rnd(w.rng) - 0.5) * 2 * (GOAL_HALF - 0.6);
+  const speed = 23 + rnd(w.rng) * 6;
+  const spread = spreadOf(w, from, TUNE.shotSpread, d, 160);
+  // L'élévation qu'il faut pour arriver à la hauteur voulue, plus l'erreur du tireur : c'est elle qui envoie le ballon au-dessus.
+  const t = d / speed;
+  const lift = (rnd(w.rng) * 2.1 + 4.905 * t * t) / t + noise(w) * spread * 14;
+  strike(w, from, gx, ty, speed, Math.max(0, lift), spread, null, true);
+  w.stats.shots[from.s]++;
+  emit(w, 'shot', from);
+}
+
+/**
+ * Le penalty : son issue se décide au moment de la frappe (but trois fois sur quatre environ, un peu plus pour un tireur
+ * calme), puis le ballon part là où elle le mène : dans un coin, gardien parti du mauvais côté ; sur le gardien ; ou à côté.
+ */
+export function penaltyKick(w: Spatial, from: Ref): void {
+  const p = bodyOf(w, from);
+  const gx = goalX(from.s);
+  const scoreP = clamp(0.68 + 0.16 * p.calm, 0.6, 0.86);
+  const u = rnd(w.rng);
+  const outcome = u < scoreP ? 'goal' : u < scoreP + 0.07 ? 'miss' : 'save';
+  const side = rnd(w.rng) < 0.5 ? -1 : 1;
+  const ty = outcome === 'miss' ? MID + side * (GOAL_HALF + 0.8) : outcome === 'save' ? MID + side * 1.2 : MID + side * (2.4 + rnd(w.rng) * 0.8);
+  const d = Math.max(1, len(gx - p.x, ty - p.y));
+  const t = d / 24;
+  strike(w, from, gx, ty, 24, (0.6 + 4.905 * t * t) / t, 0, null, true);
+  if (w.kick) w.kick.penalty = outcome;
+  // Sur un penalty réussi, le gardien est parti de l'autre côté : il ne peut plus rien.
+  if (outcome === 'goal') w.teams[other(from.s)][0].lock = 1.5;
+  w.stats.shots[from.s]++;
+  emit(w, 'shot', from);
+}
+
+/** Pose le ballon pour une remise en jeu et désigne celui qui vient la jouer. */
+export function setRestart(w: Spatial, kind: RestartKind, s: 0 | 1, x: number, y: number): void {
+  const b = w.ball;
+  b.x = x;
+  b.y = y;
+  b.z = 0;
+  b.vx = b.vy = b.vz = 0;
+  w.owner = null;
+  w.plan = null;
+  w.kick = null;
+  w.taken = null;
+  w.held = 0;
+  w.mustPass = false;
+  const team = w.teams[s];
+  /** Le joueur de champ encore sur le terrain qui a la meilleure note donnée. */
+  const best = (score: (i: number) => number): number => {
+    let pick = 0;
+    let top = -Infinity;
+    for (let i = 1; i < team.length; i++) {
+      if (team[i].off) continue;
+      const v = score(i);
+      if (v > top) {
+        top = v;
+        pick = i;
+      }
+    }
+    return pick;
+  };
+  let taker = 0;
+  // L'engagement : l'avant-centre (le dernier de la formation) ; le penalty : le plus calme et le plus adroit ; un coup
+  // franc près du but : le plus adroit ; la touche, le corner et les autres coups francs : le plus proche.
+  if (kind === 'kickoff') taker = best((i) => i);
+  else if (kind === 'penalty') taker = best((i) => team[i].calm + team[i].tech);
+  else if (kind === 'freekick' && Math.abs(goalX(s) - x) < 32) taker = best((i) => team[i].tech);
+  else if (kind !== 'goalkick') taker = best((i) => -len(team[i].x - x, team[i].y - y));
+  if (kind === 'throw') w.stats.throws++;
+  else if (kind === 'corner') w.stats.corners++;
+  else if (kind === 'goalkick') w.stats.goalKicks++;
+  w.restart = { kind, s, x, y, taker, wait: kind === 'kickoff' || kind === 'penalty' ? 2.5 : kind === 'freekick' ? 1.8 : 1.6, age: 0 };
+}
+
+/**
+ * Le ballon a franchi une ligne. Entre les poteaux et sous la barre : but. Sur un montant : il revient en jeu.
+ * Sinon, la remise en jeu revient à l'équipe qui ne l'a pas touché en dernier.
+ */
+export function ballOut(w: Spatial): void {
+  const b = w.ball;
+  const lastSide: 0 | 1 = w.last ? w.last.s : 0;
+  if (b.x >= 0 && b.x <= W) {
+    // Ligne de touche : une touche.
+    setRestart(w, 'throw', other(lastSide), clamp(b.x, 1, W - 1), b.y < 0 ? 0.3 : H - 0.3);
+    return;
+  }
+  const right = b.x > W;
+  /** L'équipe qui défend ce but, et celle qui l'attaque. */
+  const defender: 0 | 1 = right ? 1 : 0;
+  const attacker = other(defender);
+  const wide = Math.abs(b.y - MID);
+  const onPost = b.z < GOAL_HEIGHT + 0.12 && Math.abs(wide - GOAL_HALF) < 0.12;
+  const onBar = wide < GOAL_HALF && Math.abs(b.z - GOAL_HEIGHT) < 0.12;
+  if (onPost || onBar) {
+    // Poteau ou barre : le ballon revient dans le terrain, moins vite, un peu de côté.
+    b.x = right ? W - 0.05 : 0.05;
+    b.vx = -b.vx * 0.45;
+    b.vy = b.vy * 0.6 + noise(w) * 3;
+    if (w.last) emit(w, 'post', w.last);
+    w.kick = null;
+    w.pathAt = -1;
+    return;
+  }
+  if (wide < GOAL_HALF && b.z < GOAL_HEIGHT) {
+    w.score[attacker]++;
+    if (w.kick?.shot && w.kick.from.s === attacker) w.stats.onTarget[attacker]++;
+    emit(w, 'goal', w.last ?? { s: attacker, i: 0 });
+    setRestart(w, 'kickoff', defender, W / 2, MID);
+    return;
+  }
+  if (w.kick?.shot) emit(w, 'miss', w.kick.from);
+  // Sortie de but : corner si un défenseur l'a touché en dernier, six mètres sinon.
+  if (lastSide === defender) setRestart(w, 'corner', attacker, right ? W - 0.5 : 0.5, b.y < MID ? 0.5 : H - 0.5);
+  else setRestart(w, 'goalkick', defender, right ? W - 5.5 : 5.5, MID + (b.y < MID ? -5 : 5));
+}
