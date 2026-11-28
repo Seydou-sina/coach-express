@@ -246,45 +246,57 @@ Ce que le calibrage a changé dans le noyau :
   n'est tentée que sur un tir à portée du gardien, et qu'elle plafonne à 94 %, c'est la précision des tirs, plus que le
   gardien, qui règle le nombre de buts.
 - Un carton rouge direct pour une faute grossière : rare (0,1 à 0,4 % des fautes, selon le sang-froid du fautif).
+- **Les corners** (1 par match, au lieu d'une dizaine dans le vrai football). Un corner suit un ballon touché en dernier
+  par un défenseur avant de sortir derrière sa ligne, et presque rien n'y menait : un tir contré repartait vers le
+  terrain, une parade aussi, une tête défensive partait toujours vers l'avant. Il y en a maintenant quatre sources :
+  le tir contré qui garde sa course mais file de côté, hors du cadre (`deflect`) ; la parade d'un gardien près de sa
+  ligne détournée au-dessus de la barre (`tipOver`) ; la tête défensive à peine effleurée près de son but (`glance`) ;
+  le centre au ras du sol contré par un défenseur (`crossBlock`). Chaque corner amenant des têtes, le duel aérien sur un
+  centre donne maintenant l'avantage au défenseur, qui fait face au jeu et saute avec l'attaquant dès 2,2 m (`aerial` :
+  36 % de base pour l'attaquant, au lieu de 42 %, et l'attaquant n'est plus seul dès que le défenseur est à 1,6 m) ; les
+  têtes sont moins précises, et le poids du niveau un peu plus faible (`skill` : 2,9).
 
 Résultat (200 matchs de championnat, 100 matchs de niveau) :
 
-| Mesure | Avant le calibrage | Après le premier tour | Maintenant | Référence |
+| Mesure | Avant le calibrage | Premier tour | Second tour | Maintenant (corners) | Référence |
+|---|---|---|---|---|---|
+| Buts par match | 10,6 | 2,7 | 2,4 | 2,6 | 2,4 |
+| Tirs par match | 52 | 28,5 | 24,2 | 23,8 | 23,6 |
+| Tirs cadrés | 27 | 11,2 | 8,7 | 8,6 | 8,4 |
+| Victoires à domicile / nuls / extérieur | 37 / 19 / 44 % | 48 / 27 / 26 % | 38 / 29 / 34 % | 45 / 21 / 34 % | 42 / 27 / 31 % |
+| Matchs sans but | 9 % | 12 % | 12 % | 12 % | 10 % |
+| Matchs à 4 buts ou plus | 52 % | 29 % | 22 % | 27 % | 22 % |
+| Points par match avec 10 points de niveau en plus | 1,77 | 2,37 | 2,63 | 2,67 | 2,44 |
+| Buts de cette équipe | — | 1,5 | 2,2 | 2,4 | 2,4 |
+| Cartons jaunes / rouges | 4,6 / 0,36 | 3,8 / 0,15 | 4,0 / 0,19 | 4,3 / 0,22 | 3,85 / 0,23 |
+| Blessures | 0,43 | 0,53 | 0,61 | 0,42 | 0,55 |
+| Corners (sans référence) | — | 2,3 | 1,1 | 8,2 | une dizaine |
+
+| Buts par affiche | Avant le travail sur les affiches | Premier tour | Second tour | Maintenant |
 |---|---|---|---|---|
-| Buts par match | 10,6 | 2,7 | 2,4 | 2,4 |
-| Tirs par match | 52 | 28,5 | 24,2 | 23,6 |
-| Tirs cadrés | 27 | 11,2 | 8,7 | 8,4 |
-| Victoires à domicile / nuls / extérieur | 37 / 19 / 44 % | 48 / 27 / 26 % | 38 / 29 / 34 % | 42 / 27 / 31 % |
-| Matchs sans but | 9 % | 12 % | 12 % | 10 % |
-| Matchs à 4 buts ou plus | 52 % | 29 % | 22 % | 22 % |
-| Points par match avec 10 points de niveau en plus | 1,77 | 2,37 | 2,63 | 2,44 |
-| Buts de cette équipe | — | 1,5 | 2,2 | 2,4 |
-| Cartons jaunes / rouges | 4,6 / 0,36 | 3,8 / 0,15 | 4,0 / 0,19 | 3,85 / 0,23 |
-| Blessures | 0,43 | 0,53 | 0,61 | 0,55 |
+| Contre-attaque contre possession | 1,0 | 1,9 | 2,3 | 2,0 |
+| Possession contre possession | 1,5 | 1,7 | 2,4 | 2,6 |
+| Pressing contre pressing | 5,3 | 4,1 | 2,6 | 3,0 |
 
-| Buts par affiche | Avant le travail sur les affiches | Après le premier tour | Maintenant |
-|---|---|---|---|
-| Contre-attaque contre possession | 1,0 | 1,9 | 2,3 |
-| Possession contre possession | 1,5 | 1,7 | 2,4 |
-| Pressing contre pressing | 5,3 | 4,1 | 2,6 |
-
-Douze mesures sur treize tiennent la référence. Il y a environ 19 centres par match, dont 6 finissent en tête au but
-(0,4 but de la tête par match). Avec 120 matchs, une mesure bouge d'un tirage à l'autre (les points du test du niveau,
-par exemple, de plus ou moins 0,15) : les derniers réglages ont été vérifiés sur 200 et 100 matchs. Les essais écartés :
-un marquage tenu sur une ligne haute (3,25 buts par match) ; monter seulement les gardiens (sans effet, voir plus haut).
+Dix mesures sur treize tiennent la référence ; les trois autres en sortent de peu (les nuls, les blessures, et les
+points de l'équipe la meilleure). Il y a environ 26 centres et 8 corners par match ; 8 finissent en tête au but (0,5 but
+de la tête par match). Avec 120 matchs, une mesure bouge d'un tirage à l'autre (les nuls de 21 à 33 %, les blessures
+de 0,42 à 0,6, les points du test du niveau de plus ou moins 0,15) : les derniers réglages ont été vérifiés sur 200 et
+100 matchs. Les essais écartés : un marquage tenu sur une ligne haute (3,25 buts par match) ; monter seulement les
+gardiens (sans effet, voir plus haut) ; un poids du niveau plus faible sur les seules qualités défensives (le tacle, les
+arrêts), qui n'a pas fait baisser les points de l'équipe la meilleure et a fait monter tous les scores à 3 buts.
 `npm run calibrate` donne aussi les centres, les têtes, les corners et les buts par affiche, qui n'ont pas de
 référence. Ce qui reste :
 
-- **Le poids du niveau** : l'équipe plus forte de 10 points gagne un peu trop (2,63 points contre 2,44) tout en marquant
-  un peu moins (2,2 buts contre 2,4) : elle encaisse trop peu. Un seul réglage (`skill`) agit à la fois sur l'attaque et
-  la défense ; il faudrait les séparer.
+- **Le poids du niveau** : l'équipe plus forte de 10 points marque ce qu'il faut (2,4 buts) mais gagne un peu trop
+  (2,67 points contre 2,44) : elle encaisse trop peu. Ni le poids du niveau, ni son application aux seules qualités
+  défensives n'y changent assez.
 - **Deux équipes de contre-attaque** restent le match le plus fermé (environ 1 but par match sur 16 matchs, contre 0,4
   avant) : deux équipes qui attendent l'adversaire dans leur camp. Cette affiche n'est pas dans le championnat type.
-- **Les corners restent rares** (1,1 par match, contre une dizaine dans le vrai football).
+- **Les corners** (8 par match) restent un peu en dessous du vrai football.
 - **La défense haute et le piège du hors-jeu** sont dans l'ordre mais à peine plus hauts que la défense normale (moins
   d'un mètre) : la ligne qui recule quand le porteur a du temps ramène toutes les défenses à la même hauteur. Monter
   davantage rouvre les matchs.
-- **Les victoires à domicile** sont un peu basses (38 % contre 42 %), dans la marge d'erreur.
 
 ### Le match du joueur sur le noyau (expérimental)
 

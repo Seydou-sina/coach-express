@@ -7,7 +7,7 @@ export const TUNE = {
    * Le poids du niveau : à 1, les qualités d'un joueur suivent directement ses notes ; au-dessus, l'écart entre un bon et
    * un moins bon joueur est amplifié (un meilleur effectif gagne plus souvent).
    */
-  skill: 3.05,
+  skill: 2.9,
   /** L'avantage du terrain : ce que l'équipe à domicile gagne sur chacune de ses qualités (de 0 à 1). */
   home: 0.03,
   /** L'imprécision de base d'un tir : plus elle est grande, moins de tirs sont cadrés. */
@@ -16,7 +16,7 @@ export const TUNE = {
   saveBase: 0.77,
   saveKeep: 0.5,
   /** En dessous de cette chance de marquer, on ne tente pas sa chance (22 mètres environ, en face du but). */
-  shotMin: 0.058,
+  shotMin: 0.062,
   /** Ce que vaut la passe en profondeur aux yeux du passeur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
   through: 1,
   /** Ce que vaut le centre aux yeux du centreur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
@@ -34,8 +34,20 @@ export const TUNE = {
   surge: 8,
   /** La chance de base qu'un défenseur au contact prenne le ballon au porteur (avant l'écart entre son tacle et le toucher de balle du porteur). */
   duel: 0.3,
+  /**
+   * Les corners (une dizaine par match dans le vrai football) : la part des tirs contrés qui filent derrière la ligne (`deflect`), des parades près de la ligne
+   * détournées au-dessus de la barre (`tipOver`), et des têtes défensives près de son but qui ne font qu'effleurer le
+   * ballon (`glance`).
+   */
+  deflect: 0.75,
+  tipOver: 0.85,
+  glance: 0.55,
+  /** La chance de base de l'attaquant dans un duel aérien sur un centre (avant l'écart entre les joueurs). */
+  aerial: 0.36,
+  /** La part des centres au ras du sol, interceptés par un défenseur près de son but, qu'il dévie derrière sa ligne. */
+  crossBlock: 0.65,
   /** L'imprécision de base d'une tête au but : une tête est moins précise qu'un tir du pied. */
-  headSpread: 0.64,
+  headSpread: 0.72,
 };
 
 /**

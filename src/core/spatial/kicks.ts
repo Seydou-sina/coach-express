@@ -185,10 +185,22 @@ export function headerShot(w: Spatial, from: Ref): void {
   emit(w, 'header', from);
 }
 
-/** Le défenseur gagne le duel aérien : il renvoie le ballon de la tête, loin de son but et vers un côté. */
+/**
+ * Le défenseur gagne le duel aérien : il renvoie le ballon de la tête, loin de son but et vers un côté. Près de sa
+ * ligne, il ne fait parfois que l'effleurer, et le ballon file derrière, de côté : corner.
+ */
 export function headAway(w: Spatial, from: Ref): void {
   const p = bodyOf(w, from);
   const b = w.ball;
+  const line = from.s === 0 ? 0 : W;
+  if (Math.abs(p.x - line) < 14 && rnd(w.rng) < TUNE.glance) {
+    const side = p.y >= MID ? 1 : -1;
+    const tx = line - dirOf(from.s) * 3;
+    const ty = MID + side * (GOAL_HALF + 5 + rnd(w.rng) * 9);
+    strike(w, from, tx, ty, 9 + rnd(w.rng) * 4, 2.5 + rnd(w.rng) * 2, 0.05, null, false, clamp(b.z, 0.5, 2.6));
+    emit(w, 'header', from);
+    return;
+  }
   const tx = clamp(p.x + dirOf(from.s) * (12 + rnd(w.rng) * 12), 1, W - 1);
   const ty = clamp(p.y + (rnd(w.rng) - 0.5) * 30, 2, H - 2);
   strike(w, from, tx, ty, 11 + rnd(w.rng) * 5, 3.5 + rnd(w.rng) * 2, 0.2, null, false, clamp(b.z, 0.5, 2.6));

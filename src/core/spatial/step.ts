@@ -7,7 +7,7 @@ import { act, aims, foresee, shotChance } from './brain';
 import { ballOut, headAway, headerShot, setRestart, shoot } from './kicks';
 import { foul, foulChance, referee } from './rules';
 import { TUNE } from './tune';
-import { H, W } from './pitch';
+import { GOAL_HALF, H, W } from './pitch';
 import { bodyOf, clamp, emit, len, other, type Body, type Ref, type Spatial } from './world';
 
 /** Deux joueurs ne s'approchent pas à moins de cette distance (mètres, de centre à centre). */
@@ -247,15 +247,30 @@ function touch(w: Spatial): void {
   }
   if (!best) return;
   const p = bodyOf(w, best);
+  // Un centre au ras du sol contré par un défenseur près de son but : il le dévie, souvent derrière sa ligne.
+  if (!saving && kick?.cross && best.s !== kick.from.s && best.i !== 0 && b.z < 1.6 && speed > 8 && Math.abs((best.s === 0 ? 0 : W) - b.x) < 20 && rnd(w.rng) < TUNE.crossBlock) {
+    emit(w, 'block', best);
+    w.stats.blocks[best.s]++;
+    p.lock = 0.6;
+    deflectBehind(w, best);
+    w.last = best;
+    w.kick = null;
+    w.free = 0.1;
+    w.pathAt = -1;
+    return;
+  }
   if (!saving && shotSide >= 0 && speed > 8) {
     // Un défenseur sur la trajectoire d'un tir : il ne le contrôle pas, il le contre, une fois sur trois.
     p.lock = 0.6;
     if (rnd(w.rng) < 0.33) {
       emit(w, 'block', best);
       w.stats.blocks[best.s]++;
-      b.vx = -b.vx * 0.3 + (rnd(w.rng) - 0.5) * 6;
-      b.vy = b.vy * 0.3 + (rnd(w.rng) - 0.5) * 6;
-      b.vz = Math.min(b.vz, 1.5);
+      if (rnd(w.rng) < TUNE.deflect) deflectBehind(w, best);
+      else {
+        b.vx = -b.vx * 0.3 + (rnd(w.rng) - 0.5) * 6;
+        b.vy = b.vy * 0.3 + (rnd(w.rng) - 0.5) * 6;
+        b.vz = Math.min(b.vz, 1.5);
+      }
       w.last = best;
       w.kick = null;
       w.free = 0.1;
@@ -272,9 +287,22 @@ function touch(w: Spatial): void {
         w.stats.saves[best.s]++;
         w.stats.onTarget[kick.from.s]++;
       }
+      const line = best.s === 0 ? 0 : W;
+      const fromLine = Math.abs(line - p.x);
       if (rnd(w.rng) < 0.6) {
         emit(w, 'save', best);
         gain(w, best);
+      } else if (fromLine < 6 && rnd(w.rng) < TUNE.tipOver) {
+        // Il le détourne au-dessus de sa barre : le ballon passe la ligne en 0,4 s, bien au-dessus : corner.
+        emit(w, 'parry', best);
+        b.vx = (Math.sign(line - p.x) || 1) * ((fromLine + 0.4) / 0.4);
+        b.vy = (rnd(w.rng) - 0.5) * 2;
+        b.vz = 9.5;
+        w.last = best;
+        w.kick = null;
+        w.free = 0.1;
+        w.pathAt = -1;
+        p.lock = 0.5;
       } else {
         // Il repousse : le ballon repart de côté, en l'air.
         emit(w, 'parry', best);
@@ -347,10 +375,10 @@ function touch(w: Spatial): void {
  */
 function aerial(w: Spatial, first: Ref, from: 0 | 1): void {
   const b = w.ball;
-  // Le plus proche adversaire de celui qui arrive au ballon, s'il est assez près pour le lui disputer.
+  // Le plus proche adversaire de celui qui arrive au ballon, s'il est assez près pour sauter avec lui.
   const foes = w.teams[other(first.s)];
   let rival: Ref | null = null;
-  let near = 1.6;
+  let near = 2.2;
   for (let i = 1; i < foes.length; i++) {
     const q = foes[i];
     if (q.off || q.lock > 0) continue;
@@ -364,7 +392,9 @@ function aerial(w: Spatial, first: Ref, from: 0 | 1): void {
   if (rival) {
     const att = first.s === from ? first : rival;
     const def = first.s === from ? rival : first;
-    const pa = clamp(0.42 + 0.3 * (bodyOf(w, att).tech - bodyOf(w, def).tackle) + (first.s === from ? 0.05 : -0.05), 0.2, 0.7);
+    // Le défenseur fait face au jeu et saute le premier : il gagne le plus souvent le duel (`aerial` : la chance de base
+    // de l'attaquant).
+    const pa = clamp(TUNE.aerial + 0.3 * (bodyOf(w, att).tech - bodyOf(w, def).tackle) + (first.s === from ? 0.05 : -0.05), 0.15, 0.65);
     win = rnd(w.rng) < pa ? att : def;
     bodyOf(w, win === att ? def : att).lock = 0.5;
   }
@@ -492,4 +522,21 @@ export function stepSpatial(w: Spatial): void {
 /** Fait avancer le match de `seconds` secondes. */
 export function runSpatial(w: Spatial, seconds: number): void {
   for (let n = Math.round(seconds / DT); n > 0; n--) stepSpatial(w);
+}
+
+/**
+ * Le ballon dévié par un défenseur garde sa course vers la ligne de but de celui-ci, mais part de côté, assez pour passer
+ * hors du cadre : il sort derrière, et c'est corner.
+ */
+function deflectBehind(w: Spatial, by: Ref): void {
+  const b = w.ball;
+  const line = by.s === 0 ? 0 : W;
+  const toward = Math.sign(line - b.x) || 1;
+  const vx = toward * Math.max(4, Math.abs(b.vx) * 0.55);
+  const t = Math.max(0.2, Math.abs(line - b.x) / Math.abs(vx));
+  const side = b.y === H / 2 ? (rnd(w.rng) < 0.5 ? -1 : 1) : Math.sign(b.y - H / 2);
+  const want = GOAL_HALF + 1.5 + rnd(w.rng) * 6 - Math.abs(b.y - H / 2);
+  b.vx = vx;
+  b.vy = side * Math.max(4, want / t);
+  b.vz = 0.5 + rnd(w.rng) * 2.5;
 }

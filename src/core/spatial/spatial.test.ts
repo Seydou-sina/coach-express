@@ -7,6 +7,7 @@ import { autoLineup } from '../ratings';
 import { createWorld } from '../world';
 import { DT, newBall, stepBall } from './ball';
 import { H, W } from './pitch';
+import { headAway } from './kicks';
 import { runSpatial, stepSpatial } from './step';
 import { TUNE } from './tune';
 import { createSpatial, hashSpatial, timeOf, type Spatial } from './world';
@@ -149,6 +150,32 @@ describe('noyau spatial', () => {
     expect(goals.length).toBe(w.score[0] + w.score[1]);
     expect(w.events.filter((e) => e.type === 'kickoff').length).toBeGreaterThanOrEqual(goals.length);
   }, LONG);
+
+  it('donne des corners : une tête défensive à peine effleurée près de sa ligne file derrière, hors du cadre', () => {
+    const keep = TUNE.glance;
+    TUNE.glance = 1;
+    try {
+      for (const seed of [1, 2, 3, 4, 5, 6]) {
+        const w = kickOff(seed);
+        w.restart = null;
+        // Un défenseur de l'équipe à l'extérieur, qui défend le but x = W, à 6 m de sa ligne, le ballon à hauteur de tête.
+        const d = w.teams[1][2];
+        d.x = W - 6;
+        d.y = H / 2 + 5;
+        w.ball.x = d.x;
+        w.ball.y = d.y;
+        w.ball.z = 1.8;
+        headAway(w, { s: 1, i: 2 });
+        const restartOf = (x: Spatial) => x.restart;
+        for (let n = 0; n < 400 && !restartOf(w); n++) stepSpatial(w);
+        expect(restartOf(w)?.kind).toBe('corner');
+        expect(restartOf(w)?.s).toBe(0);
+        expect(w.score).toEqual([0, 0]);
+      }
+    } finally {
+      TUNE.glance = keep;
+    }
+  });
 
   it('donne aux joueurs des qualités qui suivent leurs notes, comparées à celles des titulaires du match', () => {
     const g = createWorld(2024);
