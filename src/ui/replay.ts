@@ -5,6 +5,7 @@
 // la graine du match : le même match donne toujours le même fichier, qu'il ait été regardé ou joué en accéléré.
 // Rien ici ne touche au navigateur : on peut le lancer dans les tests.
 
+import type { MatchStadium } from '../core/stadium';
 import type { MatchEvent, MatchState, PlayerMap } from '../core/match';
 import { hashSeed, makeRng, rnd } from '../core/rng';
 import { RATE as SPATIAL_FRAMES, STRIDE, type SpatialLive } from '../core/spatialMatch';
@@ -42,6 +43,8 @@ export interface MatchFile {
   match: {
     title: string;
     weather: Weather;
+    /** Le stade : places, part des places occupées et de la tribune des visiteurs (absent des fichiers plus anciens). */
+    stadium?: MatchStadium;
     /** Minutes jouées : 90, ou 120 après une prolongation. */
     minutes: number;
     extraTime: boolean;
@@ -79,6 +82,7 @@ export interface MatchSource {
   clubs: readonly [Pick<Club, 'name' | 'short' | 'colors'>, Pick<Club, 'name' | 'short' | 'colors'>];
   title: string;
   weather: Weather;
+  stadium?: MatchStadium;
   steps: LineupStep[];
 }
 
@@ -127,7 +131,7 @@ export function recordMatch(src: MatchSource): MatchFile {
     },
     rate: RATE,
     match: {
-      title: src.title, weather: src.weather, minutes: m.minute, extraTime: m.aet,
+      title: src.title, weather: src.weather, ...(src.stadium && { stadium: src.stadium }), minutes: m.minute, extraTime: m.aet,
       score: [m.teams[0].goals, m.teams[1].goals], penalties: m.pens ? [m.pens[0], m.pens[1]] : null, duration: 0,
     },
     teams: sides.map((s) => {
@@ -325,7 +329,7 @@ export function recordSpatialMatch(src: Omit<MatchSource, 'steps'> & { live: Spa
     },
     rate: SPATIAL_RATE,
     match: {
-      title: src.title, weather: src.weather, minutes: m.minute, extraTime: m.aet,
+      title: src.title, weather: src.weather, ...(src.stadium && { stadium: src.stadium }), minutes: m.minute, extraTime: m.aet,
       score: [m.teams[0].goals, m.teams[1].goals], penalties: m.pens ? [m.pens[0], m.pens[1]] : null, duration,
     },
     teams: sides.map((s) => ({

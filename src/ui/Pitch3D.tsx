@@ -20,6 +20,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { loadPlayerModel, type Body, type PlayerModel } from './playerModel';
 import { createGoalNet, DEPTH as NET_DEPTH } from './goalNet';
 import { createLedBoards, type GoalShow } from './ledBoards';
+import { crowdExcite, GOAL_S, liveCrowd, stadiumPlan, tierLayout, type CrowdUniforms, type StandPlan } from './stands';
 import { clamp, H, hexToRgb, isHeader, kits, lerp, MID, RESULT_AT, runPitch, shotLift, SHOT_AT, W, type PitchProps, type Script, type Sim, type Weather } from './pitchSim';
 
 interface Props extends PitchProps {
@@ -602,12 +603,30 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     }
   }
 
-  // --- Les tribunes à deux étages, leur toit, les panneaux et les projecteurs ---
+  // --- Le stade : des tribunes à la mesure de ses places, la foule, les panneaux et les projecteurs ---
   const home = first.colors[0];
-  const crowdMap = texture(paintCrowd(home), true);
+  const arena = first.stadium;
+  const num = (x: number | undefined, lo: number, hi: number, dflt: number): number => (Number.isFinite(x) ? clamp(x!, lo, hi) : dflt);
+  const capacity = num(arena?.capacity, 500, 120000, 20000);
+  const layout = stadiumPlan(capacity);
   // Pas de netteté forcée sur la foule : vue de biais et de loin, elle doit se fondre en une masse de couleurs.
-  crowdMap.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  const crowdMat = keep(new MeshBasicMaterial({ map: crowdMap }));
+  const crowdTexture = (colors: [string, string]): CanvasTexture => {
+    const t = texture(paintCrowd(colors), true);
+    t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    return t;
+  };
+  // La foule vit : places vides selon l'affluence, supporters qui se lèvent sur une occasion et sautent sur un but.
+  // Les sièges sont aux couleurs du club qui reçoit ; les visiteurs ont leur tribune, derrière un but.
+  const seatColor = new Color(home[0]).multiplyScalar(0.55);
+  const crowdTime = { value: 0 };
+  const homeCrowd: CrowdUniforms = { crowdTime, crowdExcite: { value: 0 }, crowdFill: { value: num(arena?.fill, 0.05, 1, 0.88) }, crowdSeat: { value: seatColor } };
+  const awayCrowd: CrowdUniforms = { crowdTime, crowdExcite: { value: 0 }, crowdFill: { value: num(arena?.away, 0.05, 1, 0.6) }, crowdSeat: { value: seatColor } };
+  const crowdMat = keep(new MeshBasicMaterial({ map: crowdTexture(home) }));
+  liveCrowd(crowdMat, homeCrowd);
+  const awayMat = keep(new MeshBasicMaterial({ map: crowdTexture(first.colors[1]) }));
+  liveCrowd(awayMat, awayCrowd);
+  /** L'enthousiasme des supporters de chaque équipe après un but : 1 au but, puis il retombe. */
+  const cheer = [0, 0];
   // Les panneaux LED : redessinés pendant le match (messages, sponsors, but), un peu plus lumineux que le reste.
   const ledBoards = createLedBoards(home, kits(first.colors));
   const ledMap = texture(ledBoards.canvas, true);
@@ -624,51 +643,175 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   ledMat.color.multiplyScalar(2.2);
   const lampGeo = keep(new BoxGeometry(3.4, 1, 0.5));
   const glowMat = keep(new SpriteMaterial({ map: texture(paintGlow()), blending: AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0.55 }));
-  const stand = (len: number, x: number, z: number, turn: number): void => {
+  /**
+   * Une tribune : ses étages de gradins (ils montent à 30° en s'éloignant du terrain), le muret et ses panneaux, le mur
+   * du fond et, si elle en a un, le toit et ses projecteurs. `lower` : la foule de l'étage du bas.
+   */
+  const stand = (len: number, x: number, z: number, turn: number, plan: StandPlan, lower = crowdMat): void => {
     const g = new Group();
-    /** Un étage de gradins : il monte à 30° en s'éloignant du terrain. */
-    const tier = (slope: number, y0: number, z0: number, rows: number): void => {
-      const seats = new Mesh(keep(tile(new PlaneGeometry(len, slope), len / 30, rows)), crowdMat);
+    const tiers = tierLayout(plan.tiers);
+    tiers.forEach((t, i) => {
+      // Une rangée de la texture fait environ 1,2 m de gradin.
+      const seats = new Mesh(keep(tile(new PlaneGeometry(len, t.slope), len / 30, t.slope / 9.5)), i === 0 ? lower : crowdMat);
       seats.rotation.x = -Math.PI / 3;
-      seats.position.set(0, y0 + slope * 0.25, z0 - slope * 0.433);
+      seats.position.set(0, t.y0 + t.slope * 0.25, t.z0 - t.slope * 0.433);
       g.add(seats);
-    };
-    tier(18, 1.3, 0, 1.9);
-    tier(16, 12.9, -16.5, 1.7);
+      if (i > 0) {
+        // Entre deux étages : un bandeau, souligné d'un ruban lumineux.
+        const fascia = new Mesh(keep(new BoxGeometry(len, 2.7, 0.9)), wallMat);
+        fascia.position.set(0, t.y0 - 1.3, t.z0 + 0.6);
+        const led = new Mesh(keep(new PlaneGeometry(len, 0.35)), ledMat);
+        led.position.set(0, t.y0 - 1.7, t.z0 + 1.08);
+        g.add(fascia, led);
+      }
+    });
+    const last = tiers[tiers.length - 1];
     const wall = new Mesh(keep(new BoxGeometry(len, 1.3, 0.4)), wallMat);
     wall.position.set(0, 0.65, 0);
     const boards = new Mesh(keep(tile(new PlaneGeometry(len, 1.1), len / 40, 1)), boardMat);
     boards.position.set(0, 0.66, 0.22);
-    // Entre les deux étages : un bandeau, souligné d'un ruban lumineux.
-    const fascia = new Mesh(keep(new BoxGeometry(len, 2.7, 0.9)), wallMat);
-    fascia.position.set(0, 11.6, -15.9);
-    const led = new Mesh(keep(new PlaneGeometry(len, 0.35)), ledMat);
-    led.position.set(0, 11.2, -15.42);
-    const backWall = new Mesh(keep(new BoxGeometry(len, 26, 0.6)), wallMat);
-    backWall.position.set(0, 13, -30.9);
-    const roof = new Mesh(keep(new BoxGeometry(len, 0.7, 26)), roofMat);
-    roof.position.set(0, 25.6, -18.4);
-    roof.rotation.x = 0.05;
-    g.add(wall, boards, fascia, led, backWall, roof);
-    // Les projecteurs, alignés sous le bord du toit.
-    const lamps = Math.max(2, Math.round(len / 16));
-    for (let i = 0; i < lamps; i++) {
-      const lx = ((i + 0.5) / lamps - 0.5) * len;
-      const lamp = new Mesh(lampGeo, lampMat);
-      lamp.position.set(lx, 25.1, -5.6);
-      lamp.rotation.x = 0.5;
-      const glow = new Sprite(glowMat);
-      glow.position.set(lx, 25.1, -5.2);
-      glow.scale.setScalar(13);
-      g.add(lamp, glow);
+    const tall = last.top + (plan.roof ? 5.1 : 1.4);
+    const backWall = new Mesh(keep(new BoxGeometry(len, tall, 0.6)), wallMat);
+    backWall.position.set(0, tall / 2, last.back - 0.5);
+    g.add(wall, boards, backWall);
+    if (plan.roof) {
+      const roofY = last.top + 4.7;
+      const front = -5.4;
+      const depth = front - (last.back - 1);
+      const roof = new Mesh(keep(new BoxGeometry(len, 0.7, depth)), roofMat);
+      roof.position.set(0, roofY, front - depth / 2);
+      roof.rotation.x = 0.05;
+      g.add(roof);
+      // Les projecteurs, alignés sous le bord du toit.
+      const lamps = Math.max(2, Math.round(len / 16));
+      for (let i = 0; i < lamps; i++) {
+        const lx = ((i + 0.5) / lamps - 0.5) * len;
+        const lamp = new Mesh(lampGeo, lampMat);
+        lamp.position.set(lx, roofY - 0.5, -5.6);
+        lamp.rotation.x = 0.5;
+        const glow = new Sprite(glowMat);
+        glow.position.set(lx, roofY - 0.5, -5.2);
+        glow.scale.setScalar(13);
+        g.add(lamp, glow);
+      }
     }
     g.position.set(x, 0, z);
     g.rotation.y = turn;
     world.add(g);
   };
-  stand(W + 34, 0, -MID - 7, 0);
-  stand(H + 14, W / 2 + 9, 0, -Math.PI / 2);
-  stand(H + 14, -W / 2 - 9, 0, Math.PI / 2);
+  // La tribune principale, en face de la caméra ; derrière les buts, celle de gauche reçoit les visiteurs en bas.
+  stand((W + 34) * layout.span, 0, -MID - 7, 0, layout.main);
+  stand(H + 14, W / 2 + 9, 0, -Math.PI / 2, layout.ends);
+  stand(H + 14, -W / 2 - 9, 0, Math.PI / 2, layout.ends, awayMat);
+  if (layout.masts) {
+    // Un petit stade n'a pas de toit partout pour porter les projecteurs : ils sont sur quatre pylônes aux coins.
+    const mastGeo = keep(new CylinderGeometry(0.3, 0.45, 34, 8));
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const mast = new Mesh(mastGeo, roofMat);
+        mast.position.set(sx * (W / 2 + 15), 17, sz * (MID + 13));
+        const head = new Group();
+        head.position.set(sx * (W / 2 + 15), 34.5, sz * (MID + 13));
+        head.lookAt(0, 0, 0);
+        for (const [lx, ly] of [[-1.8, 0.6], [1.8, 0.6], [-1.8, -0.6], [1.8, -0.6]]) {
+          const lamp = new Mesh(lampGeo, lampMat);
+          lamp.scale.set(0.5, 1, 1);
+          lamp.position.set(lx, ly, 0.3);
+          head.add(lamp);
+        }
+        const glow = new Sprite(glowMat);
+        glow.position.set(0, 0, 1);
+        glow.scale.setScalar(15);
+        head.add(glow);
+        world.add(mast, head);
+      }
+    }
+  }
+
+  // --- Autour du terrain : les bancs de touche et les photographes ---
+  // Ils sont à l'échelle des joueurs (plus grands que nature, comme eux) : on les redimensionne à chaque image.
+  const figTorso = keep(new CapsuleGeometry(0.2, 0.42, 4, 8));
+  const figHead = keep(new SphereGeometry(0.12, 10, 8));
+  const legGeo = keep(new CapsuleGeometry(0.085, 0.6, 3, 6));
+  const trousers = lambert('#1d232b');
+  const faces = SKIN.map((c) => lambert(c));
+  /** Une silhouette, tournée vers -z : debout, assise ou à genoux. */
+  const figure = (top: Material, pose: 'stand' | 'sit' | 'kneel'): Group => {
+    const f = new Group();
+    const torso = new Mesh(figTorso, top);
+    const head = new Mesh(figHead, faces[Math.floor(Math.random() * faces.length)]);
+    const legs = [new Mesh(legGeo, trousers), new Mesh(legGeo, trousers)];
+    const hip = pose === 'stand' ? 0.78 : pose === 'sit' ? 0.47 : 0.42;
+    torso.position.y = hip + 0.38;
+    head.position.y = hip + 0.86;
+    legs.forEach((leg, i) => {
+      const lx = i === 0 ? -0.11 : 0.11;
+      if (pose === 'stand') leg.position.set(lx, 0.39, 0);
+      else if (pose === 'sit') {
+        // Les cuisses à plat sur le banc, les jambes ramenées : on ne voit que les cuisses.
+        leg.rotation.x = Math.PI / 2;
+        leg.position.set(lx, hip, -0.3);
+      } else {
+        // Un genou à terre, l'autre jambe pliée devant.
+        leg.rotation.x = i === 0 ? Math.PI / 2 : 0.2;
+        leg.position.set(lx, i === 0 ? 0.1 : 0.3, i === 0 ? 0.2 : -0.25);
+      }
+    });
+    f.add(torso, head, ...legs);
+    return f;
+  };
+  /** Les tenues des remplaçants, aux couleurs de leur équipe (voir `dressTeams`). */
+  const benchMat = [lambert('#ffffff'), lambert('#ffffff')];
+  const coachMat = lambert('#1f2933');
+  const plexi = keep(new MeshStandardMaterial({ color: '#cfe3ea', transparent: true, opacity: 0.32, roughness: 0.1, depthWrite: false }));
+  const dugoutWall = lambert('#2b3a33');
+  /** Les bancs : celui de l'équipe à domicile à gauche de la ligne médiane, du côté où entrent les remplaçants. */
+  const dugouts = ([0, 1] as const).map((s) => {
+    const g = new Group();
+    const seat = new Mesh(keep(new BoxGeometry(5.6, 0.45, 0.55)), dugoutWall);
+    seat.position.set(0, 0.22, 0.25);
+    const back = new Mesh(keep(new BoxGeometry(6, 2.1, 0.12)), dugoutWall);
+    back.position.set(0, 1.05, 0.75);
+    const roof = new Mesh(keep(new BoxGeometry(6, 0.08, 2)), plexi);
+    roof.position.set(0, 2.1, -0.15);
+    g.add(seat, back, roof);
+    for (const sx of [-3, 3]) {
+      const side = new Mesh(keep(new PlaneGeometry(2, 2.1)), plexi);
+      side.rotation.y = Math.PI / 2;
+      side.position.set(sx, 1.05, -0.15);
+      g.add(side);
+    }
+    for (let i = 0; i < 7; i++) {
+      const sub = figure(benchMat[s], 'sit');
+      sub.position.set(-2.4 + i * 0.8, 0, 0.3);
+      g.add(sub);
+    }
+    // L'entraîneur, debout dans sa zone technique.
+    const coach = figure(coachMat, 'stand');
+    coach.position.set(s === 0 ? 1.6 : -1.6, 0, -1.7);
+    g.add(coach);
+    world.add(g);
+    return g;
+  });
+  const vests = [lambert('#f59e0b'), lambert('#facc15'), lambert('#f97316')];
+  const lensGeo = keep(new CylinderGeometry(0.06, 0.07, 0.3, 8));
+  const bodyGeo = keep(new BoxGeometry(0.16, 0.14, 0.14));
+  /** Les photographes, à genoux derrière les buts, l'objectif vers la surface. */
+  const snappers = [-1, 1].flatMap((d) =>
+    [-12.5, -9.5, -6.5, 6.5, 9.5, 12.5].map((pz, i) => {
+      const f = figure(vests[i % vests.length], 'kneel');
+      const cam = new Group();
+      const box = new Mesh(bodyGeo, trousers);
+      const lens = new Mesh(lensGeo, trousers);
+      lens.rotation.x = Math.PI / 2;
+      lens.position.z = -0.2;
+      cam.add(box, lens);
+      cam.position.set(0, 1.18, -0.12);
+      f.add(cam);
+      world.add(f);
+      return { f, d, z: pz };
+    }),
+  );
 
   // --- Les joueurs ---
   let kitKey = '';
@@ -700,6 +843,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     const keepers = keeperKits(kit);
     players?.forget();
     for (const s of [0, 1] as const) {
+      benchMat[s].color.set(kit[s][0]);
       shirtMat[s].color.set(kit[s][0]);
       socksMat[s].color.set(kit[s][0]);
       shortsMat[s].color.set(kit[s][1]);
@@ -1375,6 +1519,26 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       goal.mat.opacity = 0.5 + 0.3 * shake;
     });
     crowdMat.color.setScalar(0.82 + 0.18 * (sim.net ? sim.net.life : 0));
+    awayMat.color.copy(crowdMat.color);
+    // Les supporters de l'équipe qui marque sautent ; tout le stade se lève quand une occasion se dessine.
+    if (sim.net && sim.net !== lastNet && !rewind) cheer[sim.net.side] = 1;
+    for (const s of [0, 1]) cheer[s] = Math.max(0, cheer[s] - dt / GOAL_S);
+    const chance = !!sc && !rewind && u > SHOT_AT - 0.25 && u < RESULT_AT + 0.03;
+    homeCrowd.crowdExcite.value = calm ? 0 : crowdExcite(cheer[0], chance);
+    awayCrowd.crowdExcite.value = calm ? 0 : crowdExcite(cheer[1], chance);
+    if (!calm) crowdTime.value = time % 1000;
+    // Les bancs et les photographes, à l'échelle des joueurs et sans empiéter sur le terrain.
+    dugouts.forEach((g, s) => {
+      g.scale.setScalar(scale);
+      g.position.set(s === 0 ? -9 : 9, 0, MID + 0.6 + 1.9 * scale);
+    });
+    for (const p of snappers) {
+      const x = p.d * (W / 2 + 0.8 + 0.9 * scale);
+      p.f.scale.setScalar(scale);
+      p.f.position.set(x, 0, p.z * (0.7 + 0.2 * scale));
+      // L'objectif vers le point de penalty.
+      p.f.rotation.y = Math.atan2(x - p.d * (W / 2 - 11), p.f.position.z);
+    }
     if (sim.net && sim.net !== lastNet && sim.net.side === L.me && !calm && !rewind) {
       const gx = sim.net.side === 0 ? W / 2 : -W / 2;
       const palette = [L.colors[L.me][0], L.colors[L.me][1], '#ffffff', '#ffc857'];

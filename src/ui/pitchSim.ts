@@ -5,6 +5,7 @@
 // Les deux vues du match (2D vue du dessus dans `Pitch2D.tsx`, 3D dans `Pitch3D.tsx`) dessinent ce même terrain.
 // Tout ce qui est ici n'est que de l'affichage : le hasard utilisé ne change jamais le résultat.
 
+import type { MatchStadium } from '../core/stadium';
 import type { MatchEvent, Play, PlayerMap } from '../core/match';
 import { slotsOf } from '../core/ratings';
 import { anchorOf as basePos, FOLLOW, H, MID, W } from '../core/spatial/pitch';
@@ -109,6 +110,11 @@ export interface PitchProps {
   cinema?: boolean;
   /** Le temps qu'il fait. */
   weather: Weather;
+  /**
+   * Le stade : son nombre de places (la vue 3D en tire la taille des tribunes), la part des places occupées et celle de
+   * la tribune des visiteurs. Un grand stade bien rempli si rien n'est précisé.
+   */
+  stadium?: MatchStadium;
   /** Les effets « 4D » sont activés : météo à l'écran, caméra qui tremble. */
   fx: boolean;
   m: PitchMatch;

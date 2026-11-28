@@ -401,6 +401,17 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   sur les occasions ; les joueurs y sont presque à leur taille réelle (×1,2 au lieu de ×1,5). Par-dessus, un bandeau de
   score comme à la télévision (clubs, score, minute), le nom du joueur qui a le ballon, le dernier temps fort, et les
   commandes utiles (pause, vitesse, quitter). On en sort tout seul pour une décision, la tactique ou la fin du match.
+- Le stade vivant, en 3D (`ui/stands.ts`) : sa taille suit le nombre de places du club qui reçoit (le stade du joueur
+  grandit avec ses travaux ; celui d'un club de l'ordinateur dépend de sa division et de son importance). Sous 6 000
+  places, une seule tribune couverte, plus courte, des gradins bas sans toit derrière les buts et des projecteurs sur
+  quatre pylônes ; jusqu'à 16 000, un étage couvert partout ; au-delà, deux étages. Les places vides suivent l'affluence,
+  par blocs, et les rangs du fond se vident d'abord ; les sièges sont aux couleurs du club qui reçoit. Les visiteurs ont
+  leur tribune derrière le but de gauche, remplie selon le nombre de supporters venus. La foule se balance, se lève
+  quand une occasion se dessine, et les supporters de l'équipe qui marque sautent pendant une dizaine de secondes.
+  Au bord du terrain : les deux bancs de touche (celui de l'équipe à domicile à gauche, du côté où entrent les
+  remplaçants), sept remplaçants assis à ses couleurs sous un abri transparent, l'entraîneur debout dans sa zone
+  technique ; derrière chaque but, six photographes à genoux, l'objectif vers la surface. Le fichier de match garde le
+  stade, pour le revoir tel quel.
 - La réalisation télé, en 3D (vue proche et plein écran) : certaines actions ont leur plan, avec une coupe franche d'un
   plan à l'autre. Un penalty ou un coup franc se filme derrière le ballon, dans l'axe du but ; un corner, du poteau de
   corner, le tireur au premier plan, jusqu'à ce que le ballon soit parti (dans un match joué par le noyau, seulement si

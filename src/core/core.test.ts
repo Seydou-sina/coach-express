@@ -29,7 +29,7 @@ import { canRenew, contractsReminder, demandOf, endContracts, expiring, maxYears
 import { askBoard, boardAfterMatch, boardVerdict, nextSeasonTrust, trustOf } from './board';
 import { checkPromises, moraleAfterMatch, moraleBonus, moraleOf, talkTo } from './morale';
 import { firedOffer } from './jobs';
-import { borrow, capacityOf, crowdOf, earlyRepayment, gateFactor, LOAN_PLANS, loanMax, loanRemaining, repayLoan, startWorks, worksAfterRound, worksRefusal } from './stadium';
+import { borrow, capacityOf, crowdOf, matchStadium, earlyRepayment, gateFactor, LOAN_PLANS, loanMax, loanRemaining, repayLoan, startWorks, worksAfterRound, worksRefusal } from './stadium';
 import { homeGate } from './economy';
 import { finishingWord } from './stats';
 import { acceptNational, autoNationalSquad, nationalOffer, nationalOffers, nationalPool, nationalSquad, nationOf, picksRefusal, playNations, reputation, reputationWord, rivalNations, setNationalPicks } from './coach';
@@ -3075,5 +3075,25 @@ describe("l'interface aux couleurs du club", () => {
     expect(capacityOf(g)).toBeGreaterThan(small);
     g.fans = 100;
     expect(crowdOf(g, true, true)).toBe(capacityOf(g));
+  });
+
+  it('montre le stade du match : le sien quand on reçoit, un plus grand chez un club de division plus haute', () => {
+    const g = createWorld(2024);
+    initCareer(g, 33);
+    const mine = matchStadium(g, g.userClubId, false);
+    expect(mine.capacity).toBe(capacityOf(g));
+    expect(mine.fill).toBeCloseTo(crowdOf(g, true, false) / capacityOf(g), 5);
+    const top = g.clubs.find((c) => c.division === 0 && c.id !== g.userClubId)!;
+    const low = g.clubs.find((c) => c.division === 3 && c.id !== g.userClubId)!;
+    const big = matchStadium(g, top.id, false);
+    const small = matchStadium(g, low.id, false);
+    expect(big.capacity).toBeGreaterThan(small.capacity);
+    for (const s of [mine, big, small, matchStadium(g, top.id, true)]) {
+      expect(s.fill).toBeGreaterThan(0);
+      expect(s.fill).toBeLessThanOrEqual(1);
+      expect(s.away).toBeGreaterThanOrEqual(0);
+      expect(s.away).toBeLessThanOrEqual(1);
+    }
+    expect(matchStadium(g, top.id, true).fill).toBeGreaterThan(big.fill);
   });
 });

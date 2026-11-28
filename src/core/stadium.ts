@@ -154,3 +154,38 @@ export function crowdOf(g: Game, home: boolean, derby: boolean): number {
   const fill = Math.min(1, 0.4 + 0.55 * (g.fans / 100) + (derby ? 0.25 : 0));
   return Math.round((capacityOf(g) * fill) / 50) * 50;
 }
+
+/** Les places du stade d'un club de l'ordinateur, selon sa division (Division 1 à 4), avant sa taille propre. */
+const AI_CAPACITY = [28000, 15000, 8000, 4000];
+/** Un grand club étranger reçoit dans un grand stade. */
+const FOREIGN_CAPACITY = 40000;
+/** La tribune des visiteurs : la part du stade qui leur est réservée. */
+export const AWAY_SHARE = 0.12;
+
+/** Le stade d'un match, tel que la vue 3D le montre. */
+export interface MatchStadium {
+  /** Nombre de places. */
+  capacity: number;
+  /** Part des places occupées, de 0 à 1. */
+  fill: number;
+  /** Part de la tribune des visiteurs qui est occupée, de 0 à 1. */
+  away: number;
+}
+
+/**
+ * Le stade où se joue un match : celui du club du joueur s'il reçoit (ses places, ses supporters), sinon celui du club
+ * qui reçoit, d'autant plus grand que sa division est haute et le club important. Pour un derby, tout le monde vient.
+ */
+export function matchStadium(g: Game, homeId: number, derby: boolean): MatchStadium {
+  const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
+  if (homeId === g.userClubId) {
+    const capacity = capacityOf(g);
+    return { capacity, fill: crowdOf(g, true, derby) / capacity, away: derby ? 1 : 0.45 };
+  }
+  const club = g.clubs[homeId];
+  const stature = club?.stature ?? 1;
+  const base = !club ? AI_CAPACITY[1] : club.division >= 0 && club.division < AI_CAPACITY.length ? AI_CAPACITY[club.division] : FOREIGN_CAPACITY;
+  const capacity = Math.round((base * stature) / 500) * 500;
+  const fill = clamp01(0.5 + 0.35 * (stature - 0.75) / 0.55 + (derby ? 0.25 : 0));
+  return { capacity, fill, away: clamp01(crowdOf(g, false, derby) / (AWAY_SHARE * capacity)) };
+}

@@ -9,7 +9,7 @@ import {
 } from '../core/match';
 import { applyChoice, nextMoment } from '../core/moments';
 import { levelAt, STYLE_LABEL, slotsOf } from '../core/ratings';
-import { crowdOf } from '../core/stadium';
+import { crowdOf, matchStadium, type MatchStadium } from '../core/stadium';
 import { MatchHype } from './hooksUi';
 import type { Club, Player, Pos, Tactic } from '../core/types';
 import { useStore, type PitchView } from '../store';
@@ -107,6 +107,8 @@ interface MatchSetup {
   /** La compétition et le tour, au-dessus du score. */
   title: string;
   derby: boolean;
+  /** Le stade du match, tel que la vue 3D le montre. */
+  stadium: MatchStadium;
   /** Élimination directe : on parle de qualification, pas de victoire. */
   knockout: boolean;
   /** Une finale : le vainqueur soulève le trophée. */
@@ -163,6 +165,7 @@ export function MatchScreen() {
               ? `Coupe · ${CUP_ROUND_NAMES[game.cup.round]}`
               : `Journée ${game.round + 1}`,
         derby,
+        stadium: matchStadium(game, clubs[0].id, derby),
         knockout: uf.kind !== 'league',
         final: false,
         // Les journées autour de la trêve hivernale.
@@ -206,6 +209,8 @@ export function NationsMatchScreen() {
         clubs,
         title: `Coupe des nations · ${NATION_ROUND_NAME[round]}`,
         derby: false,
+        // Une phase finale entre nations : un grand stade plein, des supporters des deux pays.
+        stadium: { capacity: 45000, fill: 0.92, away: 0.8 },
         knockout: true,
         final: round === NATION_ROUNDS.length - 1,
         // La Coupe des nations se joue en fin de saison.
@@ -511,8 +516,8 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   /** Le fichier du match : les vraies positions s'il a été joué par le noyau spatial, sinon le terrain rejoué hors de l'écran. */
   const matchFile = (): MatchFile =>
     spatial.current
-      ? recordSpatialMatch({ m, pm, clubs, title: setup.title, weather, live: spatial.current.live })
-      : recordMatch({ m, pm, clubs, title: setup.title, weather, steps: steps.current });
+      ? recordSpatialMatch({ m, pm, clubs, title: setup.title, weather, stadium: setup.stadium, live: spatial.current.live })
+      : recordMatch({ m, pm, clubs, title: setup.title, weather, stadium: setup.stadium, steps: steps.current });
   const exportMatch = (): void => {
     const file = matchFile();
     download(matchFileName(file), JSON.stringify(file));
@@ -637,6 +642,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
             speed={speed}
             share={m.minute > 0 ? controlShare(m, pm) : 0.5}
             weather={weather}
+            stadium={setup.stadium}
             fx={fx}
             rewind={rewind}
             me={me}

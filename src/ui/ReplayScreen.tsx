@@ -102,6 +102,7 @@ export function ReplayScreen({ file, onClose, closeLabel }: { file: MatchFile; o
                   off={view.off}
                   events={NO_EVENTS}
                   weather={file.match.weather}
+                  stadium={file.match.stadium}
                   fx={fx}
                   drive={drive}
                 />
