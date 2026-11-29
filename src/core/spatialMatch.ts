@@ -30,6 +30,8 @@ import { createSpatial, timeOf, type Spatial, type SpatialEvent } from './spatia
 export const RATE = 10;
 /** Une image : l'instant, le ballon (x, y, hauteur), puis x et y de chacun des 22 titulaires du moment (NaN : sorti). */
 export const STRIDE = 4 + 22 * 2;
+/** Le ballon est gardé plus finement que les joueurs : à chaque pas du noyau (cinquante fois par seconde), x, y et hauteur. */
+export const BALL_STRIDE = 3;
 const TICKS_PER_FRAME = Math.round(1 / (RATE * DT));
 
 /** Un tir parti, dont on attend l'issue. */
@@ -51,6 +53,12 @@ export interface SpatialLive {
   /** Les images du match, à la suite : `count` images de `STRIDE` nombres. */
   frames: Float32Array;
   count: number;
+  /**
+   * Le ballon à chaque pas du noyau, depuis le coup d'envoi : `ballCount` positions de `BALL_STRIDE` nombres, la k-ième à
+   * k × DT secondes. Il part ainsi du pied à l'instant exact de la frappe, et rebondit vraiment sur la pelouse.
+   */
+  balls: Float32Array;
+  ballCount: number;
   /** Les frappes de balle (passe, centre, tir, tête) : les vues font faire le geste au joueur. */
   kicks: { t: number; s: 0 | 1; id: number; long: boolean; head?: boolean; move?: KickMove }[];
   /** La minute en cours s'est arrêtée en route, faute de temps de calcul : elle reprend sans rien resynchroniser. */
@@ -107,8 +115,9 @@ export function attachSpatial(m: MatchState, pm: PlayerMap): SpatialLive {
   // C'est ce pont qui siffle la fin, prolongation comprise.
   w.end = Infinity;
   const frames = new Float32Array(STRIDE * RATE * 60 * (EXTRA_END + 5));
+  const balls = new Float32Array(BALL_STRIDE * Math.round(1 / DT) * 60 * (EXTRA_END + 5));
   return {
-    w, frames, count: 0, kicks: [], gestures: [], taking: null, sliced: false, seen: 0,
+    w, frames, count: 0, balls, ballCount: 0, kicks: [], gestures: [], taking: null, sliced: false, seen: 0,
     tactic: [JSON.stringify(m.teams[0].tactic), JSON.stringify(m.teams[1].tactic)],
     shot: null, lastPass: [null, null], lastSet: [null, null], lastCross: [-99, -99], lastThrough: [-99, -99], poss: [0, 0],
     until: null, askedPen: null, lineups: [],
@@ -176,6 +185,33 @@ function syncIn(m: MatchState, live: SpatialLive): void {
   }
   w.hot = [...m.teams[0].hot, ...m.teams[1].hot];
   w.maxSubs = maxSubs(m);
+}
+
+/** Garde la position du ballon, à chaque pas du noyau. */
+function keepBall(live: SpatialLive): void {
+  if (live.ballCount * BALL_STRIDE + BALL_STRIDE > live.balls.length) return;
+  const b = live.w.ball;
+  const k = live.ballCount * BALL_STRIDE;
+  live.balls[k] = b.x;
+  live.balls[k + 1] = b.y;
+  live.balls[k + 2] = b.z;
+  live.ballCount++;
+}
+
+/**
+ * Le ballon à l'instant t (secondes de match) : entre les deux pas du noyau qui l'encadrent, là où le noyau l'a vu.
+ * Rien avant le coup d'envoi.
+ */
+export function ballAt(live: SpatialLive, t: number): { x: number; y: number; z: number } | null {
+  if (live.ballCount === 0) return null;
+  const pos = Math.max(0, Math.min(live.ballCount - 1, t / DT));
+  const i = Math.floor(pos);
+  const j = Math.min(live.ballCount - 1, i + 1);
+  const k = pos - i;
+  const B = live.balls;
+  const a = i * BALL_STRIDE;
+  const b = j * BALL_STRIDE;
+  return { x: B[a] + (B[b] - B[a]) * k, y: B[a + 1] + (B[b + 1] - B[a + 1]) * k, z: B[a + 2] + (B[b + 2] - B[a + 2]) * k };
 }
 
 /** Garde une image du terrain. */
@@ -449,6 +485,7 @@ export function stepMinuteSpatial(m: MatchState, pm: PlayerMap, live: SpatialLiv
     if (start === 1) {
       m.events.push({ minute: 1, side: -1, type: 'kickoff', weight: 1, text: "Coup d'envoi !", t: 0 });
       record(live);
+      keepBall(live);
     }
     // L'ordinateur dirige son équipe, l'adjoint fait les changements qu'on lui a confiés.
     for (const side of [0, 1] as const) {
@@ -481,6 +518,7 @@ export function stepMinuteSpatial(m: MatchState, pm: PlayerMap, live: SpatialLiv
 
   while (timeOf(w) < live.until - 1e-9) {
     stepSpatial(w);
+    keepBall(live);
     if (w.tick % TICKS_PER_FRAME === 0) record(live);
     for (; live.seen < w.events.length; live.seen++) {
       const e = w.events[live.seen];

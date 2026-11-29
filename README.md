@@ -399,6 +399,7 @@ qu'il ait été regardé ou joué en accéléré. Les compositions sont notées 
 | `kicks` | Match joué par le noyau seulement : chaque frappe dans l'ordre du temps (instant, camp, joueur, long ballon, tête). La relecture en tire le geste du joueur qui frappe, comme en direct |
 | `gestures` | Match joué par le noyau seulement : les gestes de duel dans l'ordre du temps (instant du contact, camp, joueur, `tacle` ou `chute`) |
 | `frames` | Pour chaque image : instant, minute, ballon `[x, y, z]`, puis `home` et `away`, une position `[x, y]` par joueur dans l'ordre de la composition en cours (`null` pour un expulsé sorti du terrain) |
+| `ball` | Match joué par le noyau seulement (absent des fichiers plus anciens) : le ballon plus finement que dans les images, `rate` (25) positions par seconde depuis le coup d'envoi, à la suite dans `xyz` (x, y, hauteur, au centimètre). La relecture le montre de préférence aux images ; une piste abîmée est laissée de côté. Il ajoute environ 2 Mo à un fichier de 9 Mo |
 
 Une minute de match sans action dure 0,52 seconde ; une occasion dure de 2,4 à 3,4 secondes, plus 1,5 seconde de fête
 après un but. Un match de 90 minutes tient en une minute et demie environ. `parseMatchFile` (`src/ui/replay.ts`) relit le fichier et
@@ -454,6 +455,15 @@ la même scène 40 fois d'affilée : la version d'avant coûtait 23 ms par image
 - **Le calcul du match entre deux images** : une minute du noyau se calcule par tranches de 5 ms (au lieu de 12), et
   l'écran du match (score, statistiques, fil) ne se met à jour qu'une fois la minute finie : entre deux tranches, seul
   le terrain se redessine.
+
+**Le ballon exact.** Le noyau garde les joueurs dix fois par seconde, mais le ballon à chacun de ses pas (cinquante fois
+par seconde, `ballAt` dans `src/core/spatialMatch.ts`) : le terrain le montre là où le noyau l'a vu, au lieu d'une
+courbe arrondie tracée entre deux images. Mesuré sur un match entier (2 300 frappes), la courbe d'avant montrait le
+ballon à 32 cm de sa vraie place à l'instant de la frappe (95 cm une fois sur dix, jusqu'à 1,7 m) : il partait avant le
+pied, ou après. Il part maintenant au contact, à 20 ms près, et le ralenti d'un but rejoue ce même ballon. Le fichier
+d'un match exporté le garde 25 fois par seconde (champ `ball`). En vol, le ballon ne roule plus dans le vide : il tourne
+à l'envers de sa course, moins vite (l'effet rétro d'un ballon frappé sous lui), et passe de l'un à l'autre à chaque
+rebond. Au-delà de 18 m/s (une frappe, un long ballon), un voile clair étiré le suit, comme sur une image de télévision.
 
 Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont dans une barre fixe en bas de l'écran.
 

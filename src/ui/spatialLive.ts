@@ -9,7 +9,7 @@
 // images gardées par le noyau.
 
 import type { MatchEvent, Play } from '../core/match';
-import { playedUntil, RATE, STRIDE, type SpatialLive } from '../core/spatialMatch';
+import { ballAt, playedUntil, RATE, STRIDE, type SpatialLive } from '../core/spatialMatch';
 import { clamp, gesturesAt, H, playTape, RESULT_AT, touchAt, W, type Driver, type Script, type Sim } from './pitchSim';
 
 /** Durée d'une occasion à l'écran, à vitesse ×1 (millisecondes). */
@@ -76,8 +76,8 @@ export function spatialDriver(live: SpatialLive): Driver {
   let cuts = 0;
 
   /**
-   * Met le terrain à l'instant t. Entre deux images gardées (dix par seconde), les joueurs et le ballon suivent une
-   * courbe lisse : les changements de direction s'arrondissent et le ballon vole en cloche, sans angles.
+   * Met le terrain à l'instant t. Entre deux images gardées (dix par seconde), les joueurs suivent une
+   * courbe lisse : les changements de direction s'arrondissent ; le ballon, lui, est exact (voir `ballAt`).
    */
   const fill = (sim: Sim, t: number): void => {
     if (live.count === 0) return;
@@ -94,8 +94,11 @@ export function spatialDriver(live: SpatialLive): Driver {
       if (Number.isNaN(p0) || Number.isNaN(p3)) return p1 + (p2 - p1) * k;
       return curve(p0, p1, p2, p3, k);
     };
-    sim.ball = { x: value(1), y: value(2) };
-    sim.z = Math.max(0, value(3));
+    // Le ballon, lui, est gardé à chaque pas du noyau : il part du pied à l'instant exact de la frappe et rebondit
+    // vraiment, sans l'arrondi d'une courbe tracée entre deux images.
+    const fine = ballAt(live, t);
+    sim.ball = fine ? { x: fine.x, y: fine.y } : { x: value(1), y: value(2) };
+    sim.z = Math.max(0, fine ? fine.z : value(3));
     for (const s of [0, 1] as const) {
       for (let n = 0; n < 11; n++) {
         const j = 4 + (s * 11 + n) * 2;

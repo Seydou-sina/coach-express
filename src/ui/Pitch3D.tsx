@@ -1178,6 +1178,15 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   world.add(ballShade);
   const lastBall = new Vector3();
   const spin = new Vector3();
+  /**
+   * La traînée d'un ballon frappé fort : un voile clair étiré entre sa place à l'image d'avant et sa place actuelle, comme
+   * sur une image de télévision. Elle apparaît au-delà de 18 m/s (une frappe, un long ballon) et s'efface quand il ralentit.
+   */
+  const streak = new Mesh(keep(new SphereGeometry(1, 12, 8)), keep(new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false })));
+  streak.visible = false;
+  world.add(streak);
+  const along = new Vector3();
+  const AXIS_Z = new Vector3(0, 0, 1);
   /** La dernière coupe vue, et le fondu qui l'accompagne (de 1 à 0). */
   let lastCut: number | undefined;
   let cutDip = 0;
@@ -1423,12 +1432,30 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     const size = wide ? 1.5 : close || tight ? 0.85 : 1;
     ball.scale.setScalar(size);
     ball.position.set(wx(sim.ball.x), BALL_R * size + sim.z + extra, wz(sim.ball.y));
+    const high = Math.max(0, ball.position.y - BALL_R * size);
     spin.set(ball.position.z - lastBall.z, 0, lastBall.x - ball.position.x);
     const rolled = spin.length();
-    if (rolled > 1e-4 && rolled < 6) ball.rotateOnWorldAxis(spin.divideScalar(rolled), rolled / (BALL_R * size));
+    if (rolled > 1e-4 && rolled < 6) {
+      // Au sol, il roule ; en l'air, il tourne à l'envers de sa course, moins vite (l'effet rétro d'un ballon frappé
+      // sous lui), et passe de l'un à l'autre en douceur à chaque rebond.
+      const air = clamp((high - 0.15) / 0.3, 0, 1);
+      ball.rotateOnWorldAxis(spin.divideScalar(rolled), (rolled / (BALL_R * size)) * (1 - 1.35 * air));
+    }
+    // La traînée : la vitesse du ballon en jeu (mètres par seconde de match), et son chemin depuis l'image d'avant.
+    along.subVectors(ball.position, lastBall);
+    const moved = along.length();
+    const speed = step > 1e-4 ? moved / step : 0;
+    const blur = moved < 6 && !calm ? clamp((speed - 18) / 14, 0, 1) * 0.3 : 0;
+    streak.visible = blur > 0.01 && moved > BALL_R * size;
+    if (streak.visible) {
+      const mat = streak.material as MeshBasicMaterial;
+      mat.opacity = blur;
+      streak.position.copy(ball.position).addScaledVector(along, -0.5);
+      streak.quaternion.setFromUnitVectors(AXIS_Z, along.divideScalar(moved));
+      streak.scale.set(BALL_R * size * 0.85, BALL_R * size * 0.85, moved / 2 + BALL_R * size);
+    }
     lastBall.copy(ball.position);
     // Son ombre : nette et sombre quand il roule, plus large et plus pâle quand il monte.
-    const high = Math.max(0, ball.position.y - BALL_R * size);
     ballShade.position.set(ball.position.x - high * 0.18, 0.03, ball.position.z + high * 0.22);
     ballShade.scale.setScalar(size * (1 + high * 0.12));
     (ballShade.material as MeshBasicMaterial).opacity = 0.42 / (1 + high * 0.35);

@@ -92,6 +92,19 @@ export function createReplayPlayer(file: MatchFile): ReplayPlayer {
   // Les filets : un même objet tant qu'ils tremblent, pour que la vue ne fête chaque but qu'une fois.
   const nets = new Map<FileScene, NonNullable<Sim['net']>>();
 
+  /** Le ballon fin à l'instant t, s'il est dans le fichier : entre les deux positions qui l'encadrent. */
+  const ballOf = (t: number): [number, number, number] | null => {
+    const b = file.ball;
+    const n = b ? Math.floor(b.xyz.length / 3) : 0;
+    if (!b || n === 0) return null;
+    const pos = clamp(t * b.rate, 0, n - 1);
+    const i = Math.floor(pos);
+    const j = Math.min(n - 1, i + 1);
+    const k = pos - i;
+    const x = b.xyz;
+    return [lerp(x[i * 3], x[j * 3], k), lerp(x[i * 3 + 1], x[j * 3 + 1], k), lerp(x[i * 3 + 2], x[j * 3 + 2], k)];
+  };
+
   const fill = (sim: Sim, t: number): number => {
     sim.replay = true;
     // --- Positions : entre deux images du fichier, on glisse de l'une à l'autre ---
@@ -100,8 +113,9 @@ export function createReplayPlayer(file: MatchFile): ReplayPlayer {
     const k = f - i;
     const a = frames[i];
     const b = frames[Math.min(i + 1, frames.length - 1)];
-    sim.ball = { x: lerp(a.ball[0], b.ball[0], k), y: lerp(a.ball[1], b.ball[1], k) };
-    sim.z = lerp(a.ball[2], b.ball[2], k);
+    const fine = ballOf(t);
+    sim.ball = fine ? { x: fine[0], y: fine[1] } : { x: lerp(a.ball[0], b.ball[0], k), y: lerp(a.ball[1], b.ball[1], k) };
+    sim.z = fine ? fine[2] : lerp(a.ball[2], b.ball[2], k);
     ([a.home, a.away] as const).forEach((from, s) => {
       const to = s === 0 ? b.home : b.away;
       sim.pos[s].length = from.length;
@@ -120,9 +134,16 @@ export function createReplayPlayer(file: MatchFile): ReplayPlayer {
     const u = sc ? clamp(((t - sc.t0) / Math.max(0.01, sc.result - sc.t0)) * RESULT_AT, 0, 1) : 0;
     sim.trail = [];
     if (sc && t >= sc.shot) {
-      for (const fr of frames) {
-        if (fr.t > Math.min(t, sc.result)) break;
-        if (fr.t >= sc.shot) sim.trail.push({ x: fr.ball[0], y: fr.ball[1], z: fr.ball[2] });
+      const fineBall = file.ball;
+      if (fineBall) {
+        // La trace du tir suit le ballon fin, de la frappe jusqu'à l'instant montré (ou l'issue).
+        const last = Math.min(Math.floor(Math.min(t, sc.result) * fineBall.rate), fineBall.xyz.length / 3 - 1);
+        for (let i = Math.ceil(sc.shot * fineBall.rate); i <= last; i++) sim.trail.push({ x: fineBall.xyz[i * 3], y: fineBall.xyz[i * 3 + 1], z: fineBall.xyz[i * 3 + 2] });
+      } else {
+        for (const fr of frames) {
+          if (fr.t > Math.min(t, sc.result)) break;
+          if (fr.t >= sc.shot) sim.trail.push({ x: fr.ball[0], y: fr.ball[1], z: fr.ball[2] });
+        }
       }
     }
 

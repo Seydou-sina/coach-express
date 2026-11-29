@@ -8,7 +8,8 @@
 import type { MatchStadium } from '../core/stadium';
 import type { MatchEvent, MatchState, PlayerMap } from '../core/match';
 import { hashSeed, makeRng, rnd } from '../core/rng';
-import { RATE as SPATIAL_FRAMES, STRIDE, type SpatialLive } from '../core/spatialMatch';
+import { BALL_STRIDE, RATE as SPATIAL_FRAMES, STRIDE, type SpatialLive } from '../core/spatialMatch';
+import { DT } from '../core/spatial/ball';
 import type { Club, FormationId, Pos } from '../core/types';
 import { createSim, H, isStaged, playOf, RESULT_AT, sceneMs, SHOT_AT, shotLift, stepSim, W, type PitchMatch, type PitchProps, type Scene, type Weather } from './pitchSim';
 
@@ -81,6 +82,12 @@ export interface MatchFile {
   gestures?: { t: number; side: 0 | 1; playerId: number; move: 'tacle' | 'chute' }[];
   /** `home` et `away` suivent l'ordre de la composition en cours (voir `lineups`). */
   frames: { t: number; minute: number; ball: [number, number, number]; home: Spot[]; away: Spot[] }[];
+  /**
+   * Le ballon, plus finement que dans les images, pour un match joué par le noyau (absent des autres fichiers et des
+   * fichiers plus anciens) : `rate` positions par seconde depuis le coup d'envoi, à la suite dans `xyz` (x, y et
+   * hauteur, au centimètre). La position d'indice k est prise à k / `rate` secondes.
+   */
+  ball?: { rate: number; xyz: number[] };
 }
 
 export interface MatchSource {
@@ -268,6 +275,8 @@ export function recordMatch(src: MatchSource): MatchFile {
 
 /** Images par seconde d'un match joué par le noyau spatial : 90 vraies minutes, d'où moins d'images que pour un match mis en scène. */
 const SPATIAL_RATE = 5;
+/** Positions du ballon par seconde dans le fichier d'un match joué par le noyau : une sur deux de celles du noyau. */
+const BALL_RATE = 25;
 /** Ce qu'on montre d'une occasion jouée par le noyau : sa préparation avant l'issue, et un peu après. */
 const SCENE_BEFORE = 7;
 const SCENE_AFTER = 1.3;
@@ -297,6 +306,13 @@ export function recordSpatialMatch(src: Omit<MatchSource, 'steps'> & { live: Spa
     frames.push({ t: Math.round(t * 1000) / 1000, minute: Math.max(1, Math.min(m.minute, Math.floor(t / 60) + 1)), ball: [dm(F[a + 1]), dm(F[a + 2]), dm(F[a + 3])], home: spots(0), away: spots(1) });
   }
   const duration = frames.length > 0 ? frames[frames.length - 1].t : 0;
+  // Le ballon, finement : il part du pied et rebondit comme dans le match joué.
+  const every = Math.max(1, Math.round(1 / (DT * BALL_RATE)));
+  const xyz: number[] = [];
+  for (let k = 0; k < live.ballCount && k * DT <= duration + 1e-6; k += every) {
+    const a = k * BALL_STRIDE;
+    xyz.push(cm(live.balls[a]), cm(live.balls[a + 1]), cm(live.balls[a + 2]));
+  }
 
   // Les événements, dans l'ordre du temps : ceux que le pont a datés gardent leur instant, les autres (une consigne, un
   // changement décidé à la pause) prennent celui de l'événement d'avant.
@@ -335,6 +351,7 @@ export function recordSpatialMatch(src: Omit<MatchSource, 'steps'> & { live: Spa
         "z : hauteur du ballon. L'équipe à domicile attaque vers les x croissants pendant tout le match.",
     },
     rate: SPATIAL_RATE,
+    ...(xyz.length > 0 && { ball: { rate: Math.round(1 / (DT * every)), xyz } }),
     match: {
       title: src.title, weather: src.weather, ...(src.stadium && { stadium: src.stadium }), minutes: m.minute, extraTime: m.aet,
       score: [m.teams[0].goals, m.teams[1].goals], penalties: m.pens ? [m.pens[0], m.pens[1]] : null, duration,
@@ -387,5 +404,8 @@ export function parseMatchFile(text: string): MatchFile {
   if (!Array.isArray(file.frames) || !Array.isArray(file.events) || !Array.isArray(file.teams) || file.teams.length !== 2) {
     throw new Error('Ce fichier de match est incomplet.');
   }
+  // Une piste fine du ballon abîmée : on s'en passe, les images suffisent à rejouer le match.
+  const fine = file.ball;
+  if (fine && !(typeof fine.rate === 'number' && fine.rate > 0 && Array.isArray(fine.xyz) && fine.xyz.length % 3 === 0 && fine.xyz.every((v) => typeof v === 'number'))) delete file.ball;
   return file as MatchFile;
 }

@@ -216,9 +216,20 @@ describe('le match rejouable d’un match joué par le noyau spatial', () => {
     // Loin de toute frappe (pendant une remise en jeu, par exemple), personne ne frappe : le geste s'éteint.
     player.fill(sim, file.match.duration + 5);
     expect(sim.touch).toBeNull();
+    // Le ballon fin : 25 positions par seconde, au centimètre, et c'est lui que le terrain montre.
+    const fine = file.ball!;
+    expect(fine.rate).toBe(25);
+    expect(fine.xyz.length % 3).toBe(0);
+    expect(fine.xyz.length / 3).toBeGreaterThanOrEqual(Math.floor(file.match.duration * 25));
+    const i = 25 * 700;
+    player.fill(sim, i / 25);
+    expect([sim.ball.x, sim.ball.y, sim.z]).toEqual(fine.xyz.slice(i * 3, i * 3 + 3));
     const text = JSON.stringify(file);
     expect(parseMatchFile(text).frames.length).toBe(file.frames.length);
-    // Une dizaine de mégaoctets au plus.
-    expect(text.length).toBeLessThan(12_000_000);
+    expect(parseMatchFile(text).ball?.xyz.length).toBe(fine.xyz.length);
+    // Une piste du ballon abîmée est laissée de côté : le match se rejoue avec ses images.
+    expect(parseMatchFile(JSON.stringify({ ...file, ball: { rate: 25, xyz: ['x'] } })).ball).toBeUndefined();
+    // Une quinzaine de mégaoctets au plus.
+    expect(text.length).toBeLessThan(15_000_000);
   }, 120_000);
 });

@@ -7,7 +7,7 @@ import { resultOf, setTactic, substitute } from './match';
 import { freeKick, nextMoment } from './moments';
 import { setRestart } from './spatial/kicks';
 import { injure } from './spatial/rules';
-import { applyChoiceSpatial, attachSpatial, framesAround, minuteDone, RATE, simulateSpatial, stepMinuteSpatial, STRIDE } from './spatialMatch';
+import { applyChoiceSpatial, attachSpatial, ballAt, BALL_STRIDE, framesAround, minuteDone, RATE, simulateSpatial, stepMinuteSpatial, STRIDE } from './spatialMatch';
 import { hashSpatial } from './spatial/world';
 import { isShotEvent } from './stats';
 import { createWorld } from './world';
@@ -87,6 +87,16 @@ describe('le match du joueur sur le noyau spatial', () => {
     expect(live.frames[a]).toBeCloseTo(600, 1);
     expect(b).toBe(a + STRIDE);
     expect(k).toBeCloseTo(0.5, 1);
+    // Le ballon, lui, est gardé à chaque pas du noyau : depuis le coup d'envoi jusqu'au dernier pas joué.
+    expect(live.ballCount).toBe(live.w.tick + 1);
+    const at = ballAt(live, live.frames[a])!;
+    expect([at.x, at.y, at.z]).toEqual([live.frames[a + 1], live.frames[a + 2], live.frames[a + 3]]);
+    // Entre deux pas, il glisse de l'un à l'autre.
+    const tick = Math.round(live.frames[a] / 0.02);
+    const mid = ballAt(live, (tick + 0.5) * 0.02)!;
+    const [p, q] = [tick * BALL_STRIDE, (tick + 1) * BALL_STRIDE];
+    expect(mid.x).toBeCloseTo((live.balls[p] + live.balls[q]) / 2, 5);
+    expect(mid.z).toBeCloseTo((live.balls[p + 2] + live.balls[q + 2]) / 2, 5);
     // Le résultat se calcule comme avec le moteur par temps forts : notes, lignes des joueurs, buts attendus.
     const r = resultOf(m, pm);
     expect([r.hg, r.ag]).toEqual(live.w.score);
