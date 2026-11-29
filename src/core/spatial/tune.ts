@@ -9,14 +9,14 @@ export const TUNE = {
    */
   skill: 2.9,
   /** L'avantage du terrain : ce que l'équipe à domicile gagne sur chacune de ses qualités (de 0 à 1). */
-  home: 0.03,
+  home: 0.04,
   /** L'imprécision de base d'un tir : plus elle est grande, moins de tirs sont cadrés. */
   shotSpread: 0.7,
   /** La chance de base qu'un gardien arrête un tir cadré à sa portée, et ce qu'y ajoutent ses arrêts (note de 0 à 1). */
-  saveBase: 0.83,
+  saveBase: 0.85,
   saveKeep: 0.5,
   /** En dessous de cette chance de marquer, on ne tente pas sa chance (16 mètres environ en face du but ; un peu plus loin pour une équipe impatiente, ou face à un bloc regroupé). */
-  shotMin: 0.08,
+  shotMin: 0.084,
   /** Ce que vaut la passe en profondeur aux yeux du passeur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
   through: 1,
   /** Ce que vaut le centre aux yeux du centreur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
@@ -35,7 +35,7 @@ export const TUNE = {
    * risques, celle qui mène ferme le jeu. `urgency` : de combien de mètres l'équipe menée monte quand elle attaque, au
    * plus fort (celle qui mène recule de la moitié).
    */
-  urgency: 5,
+  urgency: 3,
   /**
    * Une défense haute tient sa ligne quand le porteur est pressé : ses défenseurs ne descendent pas sous une hauteur qui
    * suit le ballon (`hold` : la part de la distance du ballon à son but), plutôt que de suivre les attaquants dans leur dos.

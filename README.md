@@ -196,7 +196,7 @@ Ce que le calibrage a changé dans le noyau :
 - Les qualités d'un joueur se calculent par rapport à la moyenne des 22 titulaires du match, l'écart étant amplifié trois
   fois (`skill`). Comme dans le moteur actuel, seul l'écart entre les équipes compte : sans cela, un meilleur effectif ne
   gagnait pas plus souvent, et en Division 1 tous les joueurs auraient buté contre le plafond.
-- L'équipe à domicile gagne 3 points sur chacune de ses qualités (`home`).
+- L'équipe à domicile gagne 4 points sur chacune de ses qualités (`home`).
 - Les tirs sont moins précis et les gardiens meilleurs (`shotSpread`, `saveBase`) ; on tente sa chance d'un peu plus loin
   (`shotMin`).
 - Garder ou passer le ballon devant un bloc regroupé vaut moins, comme le tir : une équipe de possession ne tourne plus
@@ -284,33 +284,44 @@ Ce que le calibrage a changé dans le noyau :
   peu plus (`possRisk` : 1,3). Essais écartés : un seuil de tête à 6 % (sans effet : une tête se prend presque
   toujours à moins de 12 m, où elle a plus de 6 % de chances), moins de frappes de loin face à un bloc bas (sans
   effet), une possession plus rapide (`possTempo` 0,55 : le niveau moins juste).
+- **Le sixième tour : les buts et les nuls.** Mesuré sur 600 matchs (au lieu de 200), le championnat donnait 2,56 buts
+  par match (2,37 dans la référence), 31 % de nuls (27 %) et 27 % de matchs à 4 buts ou plus (22 %), avec trop peu de
+  victoires à domicile (39,5 % contre 42 %). Quatre petits réglages ensemble : des gardiens un peu meilleurs
+  (`saveBase` : 0,85), un seuil de frappe un peu plus exigeant (`shotMin` : 8,4 %), un avantage du terrain plus marqué
+  (`home` : 4 points au lieu de 3), et une équipe menée qui pousse moins en fin de match (`urgency` : 3 m au lieu de 5),
+  donc moins d'égalisations. Essais écartés : l'avantage du terrain seul (à 4,5 ou 6 points, il transforme bien des
+  nuls en victoires à domicile, mais les victoires à l'extérieur tombent à 26 %). Une leçon de mesure : sur 600 matchs,
+  deux essais qui ne différaient que par l'avantage du terrain ont donné 2,55 et 2,37 buts par match ; un écart de
+  0,1 but ne se lit qu'au-delà de 900 matchs.
 
-Résultat (200 matchs de championnat, 200 matchs de niveau par écart) :
+Résultat (900 matchs de championnat pour la dernière colonne, 200 pour les autres ; 200 matchs de niveau par écart) :
 
-| Mesure | Avant le calibrage | Premier tour | Second tour | Corners | Troisième tour | Quatrième tour | Maintenant (les tirs) | Référence |
+| Mesure | Avant le calibrage | Premier tour | Second tour | Corners | Troisième tour | Quatrième tour | Les tirs | Maintenant (sixième tour) | Référence |
+|---|---|---|---|---|---|---|---|---|---|
+| Buts par match | 10,6 | 2,7 | 2,4 | 2,6 | 2,4 | 2,6 | 2,4 | 2,5 | 2,4 |
+| Tirs par match | 52 | 28,5 | 24,2 | 23,8 | 26,8 | 27,6 | 23,8 | 23,1 | 23,6 |
+| Tirs cadrés | 27 | 11,2 | 8,7 | 8,6 | 8,7 | 8,9 | 8,4 | 8,3 | 8,4 |
+| Victoires à domicile / nuls / extérieur | 37 / 19 / 44 % | 48 / 27 / 26 % | 38 / 29 / 34 % | 45 / 21 / 34 % | 42 / 25 / 33 % | 34 / 31 / 35 % | 38 / 32 / 30 % | 45 / 27 / 28 % | 42 / 27 / 31 % |
+| Matchs sans but | 9 % | 12 % | 12 % | 12 % | 7 % | 9 % | 10 % | 10 % | 10 % |
+| Matchs à 4 buts ou plus | 52 % | 29 % | 22 % | 27 % | 20 % | 25 % | 21 % | 25 % | 22 % |
+| Points par match à forces égales | — | — | — | — | 1,20 | 1,39 | 1,31 | 1,30 | 1,37 |
+| Points par match avec 10 points de niveau en plus | 1,77 | 2,37 | 2,63 | 2,67 | 2,76 | 2,54 | 2,54 | 2,56 | 2,44 |
+| Buts de cette équipe | — | 1,5 | 2,2 | 2,4 | 2,1 | 2,0 | 1,9 | 1,9 | 2,4 |
+| Cartons jaunes / rouges | 4,6 / 0,36 | 3,8 / 0,15 | 4,0 / 0,19 | 4,3 / 0,22 | 4,3 / 0,26 | 4,1 / 0,28 | 4,1 / 0,29 | 4,1 / 0,28 | 3,85 / 0,23 |
+| Blessures | 0,43 | 0,53 | 0,61 | 0,42 | 0,44 | 0,48 | 0,50 | 0,46 | 0,55 |
+| Corners (sans référence) | — | 2,3 | 1,1 | 8,2 | 8,4 | 8,8 | 8,4 | 8,1 | une dizaine |
+| Tirs de la tête (sans référence) | — | — | — | — | — | 7,7 | 4,3 | 4,2 | 3 à 5 |
+
+| Buts par affiche | Avant le travail sur les affiches | Premier tour | Second tour | Corners | Troisième tour | Quatrième tour | Les tirs | Maintenant |
 |---|---|---|---|---|---|---|---|---|
-| Buts par match | 10,6 | 2,7 | 2,4 | 2,6 | 2,4 | 2,6 | 2,4 | 2,4 |
-| Tirs par match | 52 | 28,5 | 24,2 | 23,8 | 26,8 | 27,6 | 23,8 | 23,6 |
-| Tirs cadrés | 27 | 11,2 | 8,7 | 8,6 | 8,7 | 8,9 | 8,4 | 8,4 |
-| Victoires à domicile / nuls / extérieur | 37 / 19 / 44 % | 48 / 27 / 26 % | 38 / 29 / 34 % | 45 / 21 / 34 % | 42 / 25 / 33 % | 34 / 31 / 35 % | 38 / 32 / 30 % | 42 / 27 / 31 % |
-| Matchs sans but | 9 % | 12 % | 12 % | 12 % | 7 % | 9 % | 10 % | 10 % |
-| Matchs à 4 buts ou plus | 52 % | 29 % | 22 % | 27 % | 20 % | 25 % | 21 % | 22 % |
-| Points par match à forces égales | — | — | — | — | 1,20 | 1,39 | 1,31 | 1,37 |
-| Points par match avec 10 points de niveau en plus | 1,77 | 2,37 | 2,63 | 2,67 | 2,76 | 2,54 | 2,54 | 2,44 |
-| Buts de cette équipe | — | 1,5 | 2,2 | 2,4 | 2,1 | 2,0 | 1,9 | 2,4 |
-| Cartons jaunes / rouges | 4,6 / 0,36 | 3,8 / 0,15 | 4,0 / 0,19 | 4,3 / 0,22 | 4,3 / 0,26 | 4,1 / 0,28 | 4,1 / 0,29 | 3,85 / 0,23 |
-| Blessures | 0,43 | 0,53 | 0,61 | 0,42 | 0,44 | 0,48 | 0,50 | 0,55 |
-| Corners (sans référence) | — | 2,3 | 1,1 | 8,2 | 8,4 | 8,8 | 8,4 | une dizaine |
-| Tirs de la tête (sans référence) | — | — | — | — | — | 7,7 | 4,3 | 3 à 5 |
+| Contre-attaque contre possession | 1,0 | 1,9 | 2,3 | 2,0 | 1,9 | 2,4 | 2,1 | 2,2 |
+| Possession contre possession | 1,5 | 1,7 | 2,4 | 2,6 | 2,3 | 2,1 | 2,0 | 2,1 |
+| Pressing contre pressing | 5,3 | 4,1 | 2,6 | 3,0 | 3,0 | 3,0 | 2,9 | 3,0 |
 
-| Buts par affiche | Avant le travail sur les affiches | Premier tour | Second tour | Corners | Troisième tour | Quatrième tour | Maintenant |
-|---|---|---|---|---|---|---|---|
-| Contre-attaque contre possession | 1,0 | 1,9 | 2,3 | 2,0 | 1,9 | 2,4 | 2,1 |
-| Possession contre possession | 1,5 | 1,7 | 2,4 | 2,6 | 2,3 | 2,1 | 2,0 |
-| Pressing contre pressing | 5,3 | 4,1 | 2,6 | 3,0 | 3,0 | 3,0 | 2,9 |
-
-Le dernier calibrage (200 matchs de championnat, et 200 matchs pour chacun des écarts 0 et 10) tient la référence sur
-les onze mesures du championnat et sur les points du test du niveau ; seuls les buts de ce test restent bas. Il y a
+Le dernier calibrage (900 matchs de championnat, et 200 matchs pour chacun des écarts 0 et 10) tient la référence sur
+les onze mesures du championnat et sur les points du test du niveau ; seuls les buts de ce test restent bas. Les
+victoires penchent encore un peu vers le terrain (45 % à domicile et 28 % à l'extérieur, contre 42 et 31 %), dans la
+tolérance. Il y a
 environ 28 centres et 8 corners par match ; 4 finissent en tête au but (0,4 but de la tête par match). Avec 120 matchs, une mesure bouge d'un tirage à l'autre (les nuls de 21 à 33 %, les blessures
 de 0,42 à 0,6, les points du test du niveau de plus ou moins 0,15) : les derniers réglages ont été vérifiés sur 200 et
 100 matchs. Les essais écartés : un marquage tenu sur une ligne haute (3,25 buts par match) ; monter seulement les
