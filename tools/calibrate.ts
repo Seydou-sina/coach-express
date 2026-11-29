@@ -6,6 +6,8 @@
 //   npm run calibrate                                 120 matchs de championnat et 60 matchs de niveau, sur 4 processus
 //   npm run calibrate -- --league 200 --level 100     davantage de matchs
 //   npm run calibrate -- --set skill=1.6,home=0.02    essaie d'autres réglages (voir src/core/spatial/tune.ts)
+//   npm run calibrate -- --league 0 --levels 0,5,10,20 --level 400
+//                                                     l'effet du niveau seul, pour plusieurs écarts (400 matchs chacun)
 //
 // Code de sortie 1 si une mesure s'écarte de la référence au-delà de sa tolérance (ou de sa marge d'erreur).
 
@@ -37,7 +39,7 @@ function applySet(text: string | undefined): void {
 }
 
 interface LeagueRow { kind: 'league'; hg: number; ag: number; shots: number; onTarget: number; yellows: number; reds: number; injuries: number; crosses: number; headers: number; headerGoals: number; corners: number; styles: string }
-interface LevelRow { kind: 'level'; pts: number; gf: number; ga: number }
+interface LevelRow { kind: 'level'; plus: number; pts: number; gf: number; ga: number; homePts: number }
 type Row = LeagueRow | LevelRow;
 
 // ---------------------------------------------------------------------------------------------------------- travailleur
@@ -75,8 +77,9 @@ function work(jobs: string): void {
         });
       }
     } else if (kind === 'level') {
-      // L'effet du niveau : deux équipes jumelles, l'une relevée de 10 points sur ses quatre notes, autant à domicile qu'à
-      // l'extérieur.
+      // L'effet du niveau : deux équipes jumelles, l'une relevée de `plus` points sur ses quatre notes, autant à domicile
+      // qu'à l'extérieur.
+      const plus = Number(job.split(':')[3] ?? 10);
       const world = createWorld(99);
       const pm = playerMap(world);
       const base = squadOf(world, 35);
@@ -86,7 +89,7 @@ function work(jobs: string): void {
         for (const p of squad) pm.set(p.id, p);
         return squad;
       };
-      const strong = twin(921000, 10);
+      const strong = twin(921000, plus);
       const even = twin(910000, 0);
       const team = (clubId: number, squad: Player[]) => {
         const tactic: Tactic = { ...world.clubs[clubId].tactic, formation: '4-4-2', style: 'possession' as Style, mentality: 'equilibre' as Mentality };
@@ -97,11 +100,12 @@ function work(jobs: string): void {
         const aHome = i % 2 === 0;
         const A = team(35, strong);
         const B = team(36, even);
-        const w = createSpatial(51000 + i, aHome ? [A, B] : [B, A], pm);
+        const w = createSpatial(51000 + plus * 2000 + i, aHome ? [A, B] : [B, A], pm);
         runSpatial(w, FULL_TIME);
         const gf = w.score[aHome ? 0 : 1];
         const ga = w.score[aHome ? 1 : 0];
-        out({ kind: 'level', pts: gf > ga ? 3 : gf === ga ? 1 : 0, gf, ga });
+        const [h, a] = w.score;
+        out({ kind: 'level', plus, pts: gf > ga ? 3 : gf === ga ? 1 : 0, gf, ga, homePts: h > a ? 3 : h === a ? 1 : 0 });
       }
     }
   }
@@ -112,6 +116,8 @@ function work(jobs: string): void {
 async function drive(): Promise<void> {
   const league = Number(argOf('league') ?? 120);
   const level = Number(argOf('level') ?? 60);
+  /** Les écarts de niveau essayés (10 seulement par défaut) : la référence mesure aussi 0, 5 et 20. */
+  const levels = (argOf('levels') ?? '10').split(',').map(Number);
   const procs = Math.max(1, Number(argOf('procs') ?? 4));
   const set = argOf('set');
   const self = fileURLToPath(import.meta.url);
@@ -121,13 +127,13 @@ async function drive(): Promise<void> {
     return [from, Math.max(0, Math.min(size, total - from))];
   };
   const started = Date.now();
-  console.log(`\nCalibrage du noyau spatial : ${league} matchs de championnat et ${level} matchs de niveau, sur ${procs} processus${set ? `, réglages essayés : ${set}` : ''}`);
+  console.log(`\nCalibrage du noyau spatial : ${league} matchs de championnat et ${level} matchs de niveau (écarts : ${levels.join(', ')}), sur ${procs} processus${set ? `, réglages essayés : ${set}` : ''}`);
   const rows: Row[] = [];
   await Promise.all(
     Array.from({ length: procs }, (_, k) => {
       const [lf, lc] = slice(league, k);
       const [vf, vc] = slice(level, k);
-      const jobs = [lc > 0 ? `league:${lf}:${lc}` : '', vc > 0 ? `level:${vf}:${vc}` : ''].filter(Boolean).join(',');
+      const jobs = [lc > 0 ? `league:${lf}:${lc}` : '', ...levels.map((plus) => (vc > 0 ? `level:${vf}:${vc}:${plus}` : ''))].filter(Boolean).join(',');
       if (!jobs) return Promise.resolve();
       return new Promise<void>((resolve, reject) => {
         const child = spawn(process.execPath, ['--import', 'tsx', self, '--worker', jobs, ...(set ? ['--set', set] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -157,7 +163,8 @@ async function drive(): Promise<void> {
     const p = v.filter(Boolean).length / Math.max(1, v.length);
     return [p, Math.sqrt((p * (1 - p)) / Math.max(1, v.length))];
   };
-  const measures: Record<string, [number, number]> = {
+  const measures: Record<string, [number, number]> = {};
+  if (L.length > 0) Object.assign(measures, {
     buts: [mean(L.map((r) => r.hg + r.ag)), se(L.map((r) => r.hg + r.ag))],
     tirs: [mean(L.map((r) => r.shots)), se(L.map((r) => r.shots))],
     tirsCadres: [mean(L.map((r) => r.onTarget)), se(L.map((r) => r.onTarget))],
@@ -169,9 +176,14 @@ async function drive(): Promise<void> {
     exterieur: share(L.map((r) => r.hg < r.ag)),
     zeroZero: share(L.map((r) => r.hg + r.ag === 0)),
     quatreButs: share(L.map((r) => r.hg + r.ag >= 4)),
-    'niveau+10_points': [mean(V.map((r) => r.pts)), se(V.map((r) => r.pts))],
-    'niveau+10_buts': [mean(V.map((r) => r.gf)), se(V.map((r) => r.gf))],
-  };
+  });
+  for (const plus of levels) {
+    const R = V.filter((r) => r.plus === plus);
+    if (R.length === 0) continue;
+    measures[`niveau+${plus}_points`] = [mean(R.map((r) => r.pts)), se(R.map((r) => r.pts))];
+    measures[`niveau+${plus}_buts`] = [mean(R.map((r) => r.gf)), se(R.map((r) => r.gf))];
+    if (plus === 0) measures.avantageDomicile = [mean(R.map((r) => r.homePts)), se(R.map((r) => r.homePts))];
+  }
 
   const ref = JSON.parse(readFileSync(new URL('./reference.json', import.meta.url), 'utf8')) as { metrics: Record<string, { label: string; value: number; tol: number }> };
   const fmt = (v: number): string => v.toFixed(3).padStart(8);
@@ -187,6 +199,13 @@ async function drive(): Promise<void> {
     console.log(`${fmt(value)}  ±${err.toFixed(3)}  ${fmt(r.value)} ${(gap >= 0 ? '+' : '') + gap.toFixed(3).padStart(7)}  ${ok ? ' ' : '✗'} ${r.label}`);
   }
   // Hors référence (le moteur actuel ne les mesure pas) : les centres, les têtes et les corners.
+  if (L.length === 0) {
+    console.log(`\n${V.length} matchs de niveau, en ${((Date.now() - started) / 1000).toFixed(0)} s.`);
+    console.log(off === 0 ? 'Le noyau tient la référence sur ces mesures.' : `${off} mesure(s) hors de la référence.`);
+    console.log(`Réglages : ${Object.entries(TUNE).map(([k, v]) => `${k}=${v}`).join(', ')}${set ? ` (essai : ${set})` : ''}`);
+    if (off > 0) process.exitCode = 1;
+    return;
+  }
   const avg = (f: (r: LeagueRow) => number, d = 1): string => mean(L.map(f)).toFixed(d);
   console.log(`\n  Sans référence, par match : centres ${avg((r) => r.crosses)}, tirs de la tête ${avg((r) => r.headers)}, buts de la tête ${avg((r) => r.headerGoals, 2)}, corners ${avg((r) => r.corners)}.`);
   // Les buts par affiche : deux styles qui se rencontrent (les matchs sans tirage suffisant sont regroupés quand même).

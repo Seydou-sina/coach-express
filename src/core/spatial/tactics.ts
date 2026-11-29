@@ -5,6 +5,7 @@
 
 import { ordersOf } from '../orders';
 import type { Tactic } from '../types';
+import { TUNE } from './tune';
 
 export interface TeamPlan {
   /** Hauteur du bloc : toute l'équipe avance (+) ou recule (−) de tant de mètres. */
@@ -64,9 +65,9 @@ export function planOf(t: Tactic | undefined): TeamPlan {
   plan.direct = o.passing === 'long' ? 1 : o.passing === 'court' ? -1 : 0;
   plan.risk = t.mentality === 'offensif' ? 1.3 : t.mentality === 'defensif' ? 0.75 : 1;
   // Le style donne le rythme : la contre-attaque joue vite, la possession pose le jeu.
-  plan.tempo = t.style === 'contre' ? 0.45 : t.style === 'possession' ? 0.95 : 0.65;
+  plan.tempo = t.style === 'contre' ? 0.45 : t.style === 'possession' ? TUNE.possTempo : 0.65;
   // La possession tient au ballon : elle craint davantage de le perdre ; la contre-attaque accepte le risque.
-  plan.risk *= t.style === 'possession' ? 0.9 : t.style === 'contre' ? 1.15 : 1;
+  plan.risk *= t.style === 'possession' ? TUNE.possRisk : t.style === 'contre' ? 1.15 : 1;
   // L'état d'esprit avance ou recule encore un peu le bloc, en défense comme en attaque.
   plan.line += t.mentality === 'offensif' ? 3 : t.mentality === 'defensif' ? -3 : 0;
   plan.attack = t.mentality === 'offensif' ? 4 : t.mentality === 'defensif' ? -4 : 0;

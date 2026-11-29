@@ -11,7 +11,7 @@ export const TUNE = {
   /** L'avantage du terrain : ce que l'équipe à domicile gagne sur chacune de ses qualités (de 0 à 1). */
   home: 0.03,
   /** L'imprécision de base d'un tir : plus elle est grande, moins de tirs sont cadrés. */
-  shotSpread: 0.66,
+  shotSpread: 0.7,
   /** La chance de base qu'un gardien arrête un tir cadré à sa portée, et ce qu'y ajoutent ses arrêts (note de 0 à 1). */
   saveBase: 0.77,
   saveKeep: 0.5,
@@ -43,6 +43,10 @@ export const TUNE = {
   hold: 0.38,
   /** Face à un bloc regroupé devant son but, on tente sa chance de plus loin : la part du seuil de tir qu'on abandonne alors. */
   longShot: 0.15,
+  /** Le goût du risque d'une équipe de possession, par rapport à une équipe sans style (1) : au-dessous, elle craint davantage de perdre le ballon. */
+  possRisk: 1.15,
+  /** Le temps (secondes) qu'un joueur d'une équipe de possession que personne ne presse prend avant de rejouer. */
+  possTempo: 0.7,
   /** De combien de mètres l'équipe impatiente monte en plus, au plus fort de son impatience. */
   surge: 8,
   /** La chance de base qu'un défenseur au contact prenne le ballon au porteur (avant l'écart entre son tacle et le toucher de balle du porteur). */
@@ -60,7 +64,7 @@ export const TUNE = {
   /** La part des centres au ras du sol, interceptés par un défenseur près de son but, qu'il dévie derrière sa ligne. */
   crossBlock: 0.65,
   /** L'imprécision de base d'une tête au but : une tête est moins précise qu'un tir du pied. */
-  headSpread: 0.78,
+  headSpread: 0.82,
 };
 
 /**
