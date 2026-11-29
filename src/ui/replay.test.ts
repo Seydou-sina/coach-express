@@ -195,7 +195,9 @@ describe('le match rejouable d’un match joué par le noyau spatial', () => {
     expect(sim.touch?.long).toBe(true);
     // Les frappes ont leur geste propre : la touche, un coup de pied arrêté avec sa course d'élan, la relance du gardien.
     const moves = new Set(kicks.map((k) => k.move).filter(Boolean));
-    for (const m of ['touche', 'penalty', 'relance']) expect(moves.has(m as 'touche')).toBe(true);
+    for (const m of ['touche', 'penalty', 'relance', 'corner']) expect(moves.has(m as 'touche')).toBe(true);
+    // Le tireur d'un corner a le temps de poser le ballon et de prendre son élan : le geste capté du corner.
+    for (const k of kicks.filter((x) => x.move === 'corner')) expect(k.lead).toBeCloseTo(4.9, 1);
     const throwIn = kicks.find((k) => k.move === 'touche')!;
     player.fill(sim, throwIn.t - 0.5);
     expect(sim.touch?.move).toBe('touche');
@@ -211,6 +213,11 @@ describe('le match rejouable d’un match joué par le noyau spatial', () => {
     expect(down).toBeDefined();
     expect(player.viewAt(fall!.t).match.teams[fall!.side].on[down!.idx]).toBe(fall!.playerId);
     expect(down!.from).toBeCloseTo(0.3, 3);
+    // Les autres gestes sans frappe : le contrôle du pied d'un joueur presque arrêté, la feinte d'un porteur qui garde le
+    // ballon face à son défenseur.
+    const names = new Set(gestures.map((g) => g.move));
+    expect(names.has('controle')).toBe(true);
+    expect(names.has('feinte')).toBe(true);
     // Le fautif est de l'autre camp, au même instant.
     expect(gestures.some((g) => g.move === 'tacle' && g.t === fall!.t && g.side !== fall!.side)).toBe(true);
     // Loin de toute frappe (pendant une remise en jeu, par exemple), personne ne frappe : le geste s'éteint.

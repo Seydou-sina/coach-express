@@ -8,7 +8,7 @@
 import type { MatchStadium } from '../core/stadium';
 import type { MatchEvent, MatchState, PlayerMap } from '../core/match';
 import { hashSeed, makeRng, rnd } from '../core/rng';
-import { BALL_STRIDE, RATE as SPATIAL_FRAMES, STRIDE, type SpatialLive } from '../core/spatialMatch';
+import { BALL_STRIDE, RATE as SPATIAL_FRAMES, STRIDE, type GestureName, type KickMove, type SpatialLive } from '../core/spatialMatch';
 import { DT } from '../core/spatial/ball';
 import type { Club, FormationId, Pos } from '../core/types';
 import { createSim, H, isStaged, playOf, RESULT_AT, sceneMs, SHOT_AT, shotLift, stepSim, W, type PitchMatch, type PitchProps, type Scene, type Weather } from './pitchSim';
@@ -77,9 +77,9 @@ export interface MatchFile {
    * Les frappes d'un match joué par le noyau, dans l'ordre du temps (absentes des autres fichiers) : l'instant, le camp,
    * le joueur, un long ballon (centre, tir, dégagement), une tête. La relecture en tire le geste de chaque joueur.
    */
-  kicks?: { t: number; side: 0 | 1; playerId: number; long: boolean; head?: boolean; move?: 'touche' | 'penalty' | 'relance' | 'degagement' }[];
-  /** Les gestes de duel d'un match joué par le noyau, dans l'ordre du temps : le tacle glissé, la chute du joueur fauché. */
-  gestures?: { t: number; side: 0 | 1; playerId: number; move: 'tacle' | 'chute' }[];
+  kicks?: { t: number; side: 0 | 1; playerId: number; long: boolean; head?: boolean; move?: KickMove; lead?: number }[];
+  /** Les gestes sans frappe d'un match joué par le noyau, dans l'ordre du temps : le tacle glissé, la chute du joueur fauché, le contrôle du pied, l'amorti de la poitrine, la feinte. */
+  gestures?: { t: number; side: 0 | 1; playerId: number; move: GestureName }[];
   /** `home` et `away` suivent l'ordre de la composition en cours (voir `lineups`). */
   frames: { t: number; minute: number; ball: [number, number, number]; home: Spot[]; away: Spot[] }[];
   /**
@@ -370,7 +370,7 @@ export function recordSpatialMatch(src: Omit<MatchSource, 'steps'> & { live: Spa
     scenes,
     kicks: live.kicks
       .filter((k) => k.t <= duration)
-      .map((k) => ({ t: Math.round(k.t * 1000) / 1000, side: k.s, playerId: k.id, long: k.long, ...(k.head && { head: true }), ...(k.move && { move: k.move }) })),
+      .map((k) => ({ t: Math.round(k.t * 1000) / 1000, side: k.s, playerId: k.id, long: k.long, ...(k.head && { head: true }), ...(k.move && { move: k.move }), ...(k.lead !== undefined && { lead: k.lead }) })),
     gestures: live.gestures
       .filter((g) => g.t <= duration)
       .map((g) => ({ t: Math.round(g.t * 1000) / 1000, side: g.s, playerId: g.id, move: g.name })),

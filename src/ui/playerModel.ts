@@ -13,8 +13,8 @@
 // La frappe, les bras écartés (fête d'un but, plongeon du gardien) s'ajoutent par-dessus le mouvement capté.
 
 import {
-  AnimationMixer, BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, Float32BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  PlaneGeometry, Quaternion, SkinnedMesh, SRGBColorSpace, Vector3, type AnimationAction, type AnimationClip, type Material, type Object3D,
+  AnimationClip, AnimationMixer, BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, Float32BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  PlaneGeometry, Quaternion, SkinnedMesh, SRGBColorSpace, Vector3, type AnimationAction, type Material, type Object3D,
   type Texture,
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -91,6 +91,8 @@ export interface PlayerModel {
  * à la course de 5,6 à 7,4 m/s. Ses pieds sont en phase avec ceux de la course : on passe de l'une à l'autre sans saut.
  */
 const SPRINT_STRIDE = 4.3;
+/** Le temps (secondes de jeu) qu'un geste capté met à s'effacer quand un autre le remplace. */
+const FADE = 0.2;
 const SPRINT_FROM = 5.6;
 const SPRINT_FULL = 7.4;
 
@@ -452,6 +454,16 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
   const clips = { idle: clipOf(kind.clips.idle), walk: clipOf(kind.clips.walk), run: clipOf(kind.clips.run) };
   // Les gestes captés (Mixamo), transposés sur le footballeur : sans eux, les gestes restent faits à la main.
   const moves = kind === FOOTBALLER ? await loadMoves() : new Map<MoveName, Move>();
+  // Le double de chaque mouvement capté, partagé par tous les joueurs : les mêmes pistes, sous un autre nom (voir `actionOf`).
+  const twins = new Map<MoveName, AnimationClip>();
+  const twinOf = (name: MoveName, clip: AnimationClip): AnimationClip => {
+    let twin = twins.get(name);
+    if (!twin) {
+      twin = new AnimationClip(`${clip.name}-bis`, clip.duration, clip.tracks);
+      twins.set(name, twin);
+    }
+    return twin;
+  };
   const skinned = (root: Object3D): SkinnedMesh[] => {
     const out: SkinnedMesh[] = [];
     root.traverse((o) => {
@@ -658,8 +670,23 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     const dash = moves.get('sprint');
     const sprint = dash ? play(dash.clip) : null;
     // Le geste en cours, et les gestes déjà préparés.
-    const acts = new Map<MoveName, AnimationAction>();
-    let current: AnimationAction | null = null;
+    const acts = new Map<MoveName, [AnimationAction, AnimationAction]>();
+    /** Le geste en cours (son nom, son exemplaire, où il en est, son poids), et celui qui s'efface. */
+    let current: { name: MoveName; action: AnimationAction; t: number; w: number; loop: boolean } | null = null;
+    let fading: { action: AnimationAction; w: number; loop: boolean } | null = null;
+    /**
+     * Un exemplaire d'un geste, prêt à jouer : chaque geste en a deux (le second sur le double partagé de son mouvement,
+     * voir `twinOf`), pour qu'un même geste qui recommence puisse se fondre dans celui qui s'efface.
+     */
+    const actionOf = (name: MoveName, busy?: AnimationAction): AnimationAction => {
+      let pair = acts.get(name);
+      if (!pair) {
+        const clip = moves.get(name)!.clip;
+        pair = [mixer.clipAction(clip), mixer.clipAction(twinOf(name, clip))];
+        acts.set(name, pair);
+      }
+      return pair[0] === busy ? pair[1] : pair[0];
+    };
     const q = new Quaternion();
     let dressed = '';
 
@@ -709,10 +736,41 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
         // On ne court pas à reculons : en reculant, on trottine à petits pas.
         const fast = pose.back ? 0 : smooth(1.9, 3.6, speed);
         const stroll = Math.max(0, 1 - still - fast);
-        // Un geste capté prend la place de la foulée, selon son poids.
+        // Un geste capté prend la place de la foulée, selon son poids. Quand un autre geste le remplace (ou que le même
+        // recommence), il ne s'arrête pas net : il s'efface en FADE secondes, d'où il en était, pendant que le suivant monte.
         const act = pose.act && moves.has(pose.act.name) ? pose.act : undefined;
-        const aw = act ? Math.max(0, Math.min(1, act.w)) : 0;
-        const left = 1 - aw;
+        let aw = act ? Math.max(0, Math.min(1, act.w)) : 0;
+        const again = !!act && !!current && current.name === act.name && !act.loop && act.t < current.t - 0.15;
+        if (current && (!act || current.name !== act.name || again)) {
+          fading?.action.stop();
+          fading = current.w > 0.02 ? { action: current.action, w: current.w, loop: current.loop } : null;
+          if (!fading) current.action.stop();
+          current = null;
+        }
+        if (act && !current) {
+          current = { name: act.name, action: actionOf(act.name, fading?.action), t: act.t, w: aw, loop: !!act.loop };
+          current.action.play();
+        }
+        let fw = 0;
+        if (fading) {
+          fading.w = Math.max(0, fading.w - step / FADE);
+          const f = fading.action;
+          const d = f.getClip().duration;
+          // Il continue son mouvement en s'effaçant : en boucle pour une fête, sinon jusqu'à sa dernière pose.
+          f.time = fading.loop ? (f.time + step) % d : Math.min(d - 1e-3, f.time + step);
+          if (fading.w <= 0) {
+            f.stop();
+            fading = null;
+          } else fw = fading.w;
+        }
+        // Les deux gestes ensemble ne dépassent pas le corps entier.
+        if (aw + fw > 1) {
+          const n = aw + fw;
+          aw /= n;
+          fw /= n;
+        }
+        fading?.action.setEffectiveWeight(fw);
+        const left = Math.max(0, 1 - aw - fw);
         if (restField && restKeeper) {
           idle.setEffectiveWeight(0);
           restField.setEffectiveWeight(pose.keeper ? 0 : still * left);
@@ -725,23 +783,14 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
         run.setEffectiveWeight(fast * (1 - sp) * left);
         sprint?.setEffectiveWeight(fast * sp * left);
         walk.setEffectiveWeight(stroll * left);
-        if (act) {
-          let a = acts.get(act.name);
-          if (!a) {
-            a = mixer.clipAction(moves.get(act.name)!.clip);
-            acts.set(act.name, a);
-          }
-          if (current !== a) {
-            current?.stop();
-            a.play();
-            current = a;
-          }
+        if (act && current) {
+          const a = current.action;
           const d = a.getClip().duration;
           a.time = act.loop ? ((act.t % d) + d) % d : Math.max(0, Math.min(d, act.t));
           a.setEffectiveWeight(aw);
-        } else if (current) {
-          current.stop();
-          current = null;
+          current.loop = !!act.loop;
+          current.t = act.t;
+          current.w = aw;
         }
         // La longueur d'un cycle de jambes à cette allure : celle de la marche et de la course, mêlées comme les mouvements
         // (à petite vitesse, le repos qui s'y mêle raccourcit le pas). Le cycle avance de la distance parcourue.

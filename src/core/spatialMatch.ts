@@ -45,8 +45,14 @@ interface PendingShot {
   assistId?: number;
 }
 
+/**
+ * Les gestes sans frappe : le tacle glissé et la chute du joueur fauché, le contrôle du pied d'un joueur presque arrêté,
+ * l'amorti de la poitrine, et la feinte du porteur qui dribble son défenseur.
+ */
+export type GestureName = 'tacle' | 'chute' | 'controle' | 'amorti' | 'feinte';
+
 /** Le geste propre à une frappe : la touche, un coup de pied arrêté (avec la course d'élan), la relance ou le dégagement du gardien. */
-export type KickMove = 'touche' | 'penalty' | 'relance' | 'degagement';
+export type KickMove = 'touche' | 'penalty' | 'relance' | 'degagement' | 'corner';
 
 export interface SpatialLive {
   w: Spatial;
@@ -60,16 +66,16 @@ export interface SpatialLive {
   balls: Float32Array;
   ballCount: number;
   /** Les frappes de balle (passe, centre, tir, tête) : les vues font faire le geste au joueur. */
-  kicks: { t: number; s: 0 | 1; id: number; long: boolean; head?: boolean; move?: KickMove }[];
+  kicks: { t: number; s: 0 | 1; id: number; long: boolean; head?: boolean; move?: KickMove; lead?: number }[];
   /** La minute en cours s'est arrêtée en route, faute de temps de calcul : elle reprend sans rien resynchroniser. */
   sliced: boolean;
   /** La remise en jeu en cours : qui la joue, et laquelle ; sa première frappe a son propre geste. */
-  taking: { s: 0 | 1; id: number; kind: string } | null;
+  taking: { s: 0 | 1; id: number; kind: string; settled?: number } | null;
   /**
    * Les gestes de duel, dans l'ordre du temps : le tacle glissé (un tacle sur trois, et chaque faute) et la chute du
    * joueur fauché. La vue 3D en tire le geste capté de chacun.
    */
-  gestures: { t: number; s: 0 | 1; id: number; name: 'tacle' | 'chute' }[];
+  gestures: { t: number; s: 0 | 1; id: number; name: GestureName }[];
   /** Les événements du noyau déjà traduits. */
   seen: number;
   tactic: [string, string];
@@ -214,6 +220,13 @@ export function ballAt(live: SpatialLive, t: number): { x: number; y: number; z:
   return { x: B[a] + (B[b] - B[a]) * k, y: B[a + 1] + (B[b + 1] - B[a + 1]) * k, z: B[a + 2] + (B[b + 2] - B[a + 2]) * k };
 }
 
+/** La plus grande hauteur du ballon pendant les quatre pas qui précèdent le pas `tick` (un ballon reçu y arrive). */
+function highBall(live: SpatialLive, tick: number): number {
+  let z = 0;
+  for (let k = Math.max(0, tick - 4); k <= Math.min(live.ballCount - 1, tick); k++) z = Math.max(z, live.balls[k * BALL_STRIDE + 2]);
+  return z;
+}
+
 /** Garde une image du terrain. */
 function record(live: SpatialLive): void {
   const w = live.w;
@@ -294,10 +307,16 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
    * Le geste d'une frappe : la touche à la main ; un coup de pied arrêté (corner, coup franc, six mètres, penalty) avec la
    * course d'élan du penalty ; pour le gardien dans sa surface, la relance à la main, ou le dégagement s'il frappe loin.
    */
+  /** Le temps que le tireur d'un corner a passé au ballon : les vues y jouent la pose du ballon, puis l'élan. */
+  let lead: number | undefined;
   const moveOf = (kind: 'pass' | 'cross' | 'shot' | 'clear'): KickMove | undefined => {
     const tk = live.taking;
     if (tk && tk.s === s && tk.id === e.id) {
       live.taking = null;
+      if (tk.kind === 'corner') {
+        lead = tk.settled;
+        return 'corner';
+      }
       return tk.kind === 'throw' ? 'touche' : tk.kind === 'kickoff' ? undefined : 'penalty';
     }
     live.taking = null;
@@ -326,7 +345,7 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
       if (e.type === 'cross') live.lastCross[s] = t;
       else if (w.kick?.through) live.lastThrough[s] = t;
       const move = moveOf(e.type);
-      live.kicks.push({ t, s, id: e.id, long: e.type === 'cross', ...(move && { move }) });
+      live.kicks.push({ t, s, id: e.id, long: e.type === 'cross', ...(move && { move }), ...(lead !== undefined && { lead: Math.round(lead * 100) / 100 }) });
       return;
     }
     case 'foul':
@@ -334,6 +353,23 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
       live.gestures.push({ t, s, id: e.id, name: 'tacle' });
       if (e.victim !== undefined) live.gestures.push({ t, s: other, id: e.victim, name: 'chute' });
       return;
+    case 'control': {
+      // Un ballon reçu : à la poitrine s'il arrive à sa hauteur ; du pied pour un joueur presque arrêté (un joueur lancé
+      // le prend dans sa course, sans geste à lui).
+      const p = w.teams[s].find((q) => q.id === e.id);
+      const z = highBall(live, e.tick);
+      if (z > 1 && z < 1.7) live.gestures.push({ t, s, id: e.id, name: 'amorti' });
+      else if (z < 0.5 && p && Math.hypot(p.vx, p.vy) < 2) live.gestures.push({ t, s, id: e.id, name: 'controle' });
+      return;
+    }
+    case 'dribble': {
+      // Le porteur garde le ballon face à son défenseur : une fois sur deux, il le passe d'une feinte, s'il court et
+      // n'en a pas fait depuis quatre secondes.
+      const p = w.teams[s].find((q) => q.id === e.id);
+      const recent = live.gestures.some((g) => g.name === 'feinte' && g.s === s && g.id === e.id && t - g.t < 4);
+      if (p && Math.hypot(p.vx, p.vy) > 2 && !recent && e.tick % 2 === 0) live.gestures.push({ t, s, id: e.id, name: 'feinte' });
+      return;
+    }
     case 'interception':
     case 'tackle':
       // Un tacle sur trois se fait en glissant.
@@ -345,7 +381,7 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
     case 'corner':
     case 'freekick':
     case 'penalty':
-      live.taking = { s, id: e.id, kind: e.type };
+      live.taking = { s, id: e.id, kind: e.type, ...(e.settled !== undefined && { settled: e.settled }) };
       live.lastSet[s] = { kind: e.type, id: e.id, t };
       if (e.type === 'penalty') push({ side: s, type: 'info', weight: 1, text: `Penalty pour ${mt.name} ! ${name(pm, e.id)} s'élance.` });
       return;
@@ -388,6 +424,11 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
       live.kicks.push({ t, s, id: e.id, long: true, head: header, ...(move && { move }) });
       return;
     }
+    case 'dead':
+      // Le ballon est arrêté : un tir qui n'a pas encore d'issue est manqué, à cet instant (et non quand la remise en
+      // jeu est jouée, quelques secondes plus tard, après la pose du ballon au corner).
+      if (live.shot) resolve('miss');
+      return;
     case 'save':
     case 'parry':
       // Le gardien (camp s) arrête le tir de l'autre camp.

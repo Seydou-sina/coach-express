@@ -465,6 +465,12 @@ d'un match exporté le garde 25 fois par seconde (champ `ball`). En vol, le ball
 à l'envers de sa course, moins vite (l'effet rétro d'un ballon frappé sous lui), et passe de l'un à l'autre à chaque
 rebond. Au-delà de 18 m/s (une frappe, un long ballon), un voile clair étiré le suit, comme sur une image de télévision.
 
+**Les gestes qui se suivent.** Un geste capté (une frappe, une tête, un tacle, une fête) qui en remplace un autre ne
+coupe plus net celui d'avant : l'ancien s'efface en 0,2 s en continuant son mouvement, pendant que le nouveau monte
+(`src/ui/playerModel.ts`). Chaque geste a deux exemplaires, sur les mêmes pistes : un même geste qui recommence (deux
+passes de suite) se fond dans le précédent au lieu de sauter à son début. Sur un match entier, 18 gestes sur 2 372
+(0,8 %) commencent avant que le précédent du même joueur soit fini : ce sont eux qui sautaient.
+
 Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont dans une barre fixe en bas de l'écran.
 
 ## Organisation
@@ -508,12 +514,13 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) : utilisation commerciale permise, à condition de citer
   l'auteur ; il est ici recolorisé. Le crédit figure sur l'écran d'accueil et dans le fichier lui-même. Un gardien n'a
   pas de gants avec ce modèle : seul son maillot change.
-- Les mouvements captés (Mixamo, Adobe) : dix-neuf gestes enregistrés sur de vrais acteurs, transposés sur le squelette
+- Les mouvements captés (Mixamo, Adobe) : vingt-trois gestes enregistrés sur de vrais acteurs, transposés sur le squelette
   du footballeur (17 os, contre 65 pour Mixamo, et des bras écartés au repos) : chaque membre pointe dans la même
   direction que dans le mouvement capté, le reste suit sa rotation depuis le repos (`ui/retarget.ts`). `npm run
-  mouvements` les convertit une fois pour toutes en un fichier de 363 Ko, qui mesure aussi l'instant du contact avec le
+  mouvements` les convertit une fois pour toutes en un fichier de 462 Ko, qui mesure aussi l'instant du contact avec le
   ballon dans chaque frappe (le pied le plus rapide), dans la tête (la tête au plus haut) et dans un lancer (la main la
-  plus rapide), et ne garde qu'une seconde avant et après ce contact. En match, ils se jouent
+  plus rapide), ou le prend tel qu'il a été fixé à l'œil (`at` : le ballon sur la poitrine, le tour d'une feinte), et
+  ne garde qu'une seconde avant et après ce contact. En match, ils se jouent
   par-dessus la foulée et prennent le pas sur les gestes faits à la main : la passe, le tir et la tête sont calés sur
   l'instant où le joueur touche le ballon, le penalty sur sa course d'élan ; le gardien plonge (en miroir quand il part à
   gauche) ou capte le ballon ; un blessé se tord au sol ; après un but, l'équipe qui marque fête et l'autre accuse le
@@ -526,6 +533,19 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   relance à la main dans sa surface, ou dégage au pied quand il frappe loin (le noyau signale désormais chaque
   dégagement, et le pont reconnaît la première frappe d'une remise en jeu). Ces gestes commencent 0,8 s avant le
   contact, le temps de l'élan. Après un but, chacun fête à sa façon : trois célébrations, réparties selon le joueur.
+  Le ballon reçu a aussi son geste : à hauteur de poitrine, le joueur l'amortit de la poitrine ; au sol, un joueur
+  presque arrêté le contrôle du pied (un joueur lancé le prend dans sa course) ; et le porteur qui garde le ballon face
+  à son défenseur le passe une fois sur deux d'une feinte, un tour sur lui-même (le noyau signale désormais ce duel
+  gagné, sans rien changer au match joué). Sur un match : environ 380 contrôles, une vingtaine de feintes et quelques
+  amortis. Le corner a son propre geste (« Goalkeeper Placing Ball To Long Pass ») : le tireur pose le ballon au pied du
+  poteau, se relève, recule, prend son élan et frappe un long ballon ; pour qu'il ait le temps de le faire, le noyau le
+  laisse 4,9 s au ballon avant de le frapper (`CORNER_SETTLE`, dans `src/core/spatial/step.ts` ; un vrai corner se tire
+  en 20 à 40 secondes), et le pont donne ce temps aux vues avec la frappe (`lead`), qui y calent le geste. Seule
+  l'attente change, mais elle décale la suite de chaque match : mesuré sur 600 matchs de championnat, 2,56 buts par
+  match contre 2,46 avec le corner frappé dès l'arrivée du tireur (un écart de l'ordre de la marge d'erreur, qui ne
+  vient pas des corners : 0,33 but de la tête par match, contre 0,36), et les mêmes nuls (31 %). Le noyau signale aussi
+  chaque arrêt du jeu (`dead`) : l'issue d'un tir dévié en corner est notée quand le ballon sort, et non quand le
+  corner est frappé, quelques secondes plus tard.
   Sans le fichier (ou avec le mannequin de secours), les gestes restent faits à la main. Le crédit est sur l'écran
   d'accueil et sous le terrain.
 - Le plein écran du match (bouton « Plein écran », en vue 3D) : le terrain couvre toute la fenêtre (et tout l'écran quand

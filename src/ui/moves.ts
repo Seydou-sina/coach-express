@@ -6,7 +6,7 @@ import { AnimationClip, QuaternionKeyframeTrack, VectorKeyframeTrack } from 'thr
 /** Les mouvements : passe, frappe, penalty, tête, tacle, chute, blessé, plongeon, prise, attente, sprint, joie, déception… */
 export type MoveName =
   | 'passe' | 'frappe' | 'penalty' | 'tete' | 'tacle' | 'chute' | 'blesse' | 'plongeon' | 'prise' | 'gardien' | 'attente' | 'sprint'
-  | 'joie' | 'poings' | 'poing' | 'deception' | 'touche' | 'relance' | 'degagement';
+  | 'joie' | 'poings' | 'poing' | 'deception' | 'touche' | 'relance' | 'degagement' | 'controle' | 'amorti' | 'feinte' | 'corner';
 
 export interface MovesFile {
   source: string;

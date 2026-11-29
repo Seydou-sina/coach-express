@@ -17,8 +17,11 @@ const OUT = 'public/models/mouvements.json';
 /** Images par seconde gardées : assez pour un geste vif, sans alourdir le fichier. */
 const FPS = 24;
 
-/** Les mouvements : le fichier brut, et ce que le jeu en fait. */
-const MOVES: Record<string, { file: string; what: string; max?: number; fps?: number }> = {
+/**
+ * Les mouvements : le fichier brut, et ce que le jeu en fait. `at` : l'instant du contact, fixé à l'œil quand le
+ * mouvement ne le dit pas de lui-même (le ballon reçu sur la poitrine, le tour d'une feinte).
+ */
+const MOVES: Record<string, { file: string; what: string; max?: number; fps?: number; at?: number; before?: number }> = {
   passe: { file: 'passe.fbx', what: 'une passe, du plat du pied' },
   frappe: { file: 'frappe.fbx', what: 'un tir en pleine course' },
   penalty: { file: 'penalty.fbx', what: 'un penalty, après la course d’élan' },
@@ -38,6 +41,12 @@ const MOVES: Record<string, { file: string; what: string; max?: number; fps?: nu
   touche: { file: 'touche.fbx', what: 'une touche, à deux mains' },
   relance: { file: 'relance.fbx', what: 'la relance à la main du gardien' },
   degagement: { file: 'degagement.fbx', what: 'le dégagement au pied du gardien' },
+  controle: { file: 'controle.fbx', what: 'un contrôle du pied, ballon reçu à l’arrêt', at: 0.3 },
+  amorti: { file: 'amorti.fbx', what: 'un amorti de la poitrine', at: 0.15 },
+  feinte: { file: 'feinte.fbx', what: 'une feinte : un tour sur soi-même, ballon au pied', at: 0.5 },
+  // Le corner : le ballon posé au pied du poteau, le recul, l'élan, puis un long ballon. Il en garde 4,9 s avant la
+  // frappe (le temps que le tireur passe au ballon, voir CORNER_SETTLE dans src/core/spatial/step.ts).
+  corner: { file: 'corner.fbx', what: 'un corner : le ballon posé, le recul, l’élan, puis un long ballon', before: 4.9 },
 };
 
 /** Le squelette du footballeur, tiré du fichier du modèle : les nœuds, leur place, sans les maillages ni les textures. */
@@ -133,7 +142,7 @@ function hitOf(target: Object3D, clip: AnimationClip, kind: 'pied' | 'tete' | 'c
 
 /** Les gestes calés sur le contact avec le ballon. */
 const HIT: Record<string, 'pied' | 'tete' | 'chute' | 'glisse' | 'mains'> = {
-  passe: 'pied', frappe: 'pied', penalty: 'pied', tete: 'tete', tacle: 'glisse', chute: 'chute', touche: 'mains', relance: 'mains', degagement: 'pied',
+  passe: 'pied', frappe: 'pied', penalty: 'pied', corner: 'pied', tete: 'tete', tacle: 'glisse', chute: 'chute', touche: 'mains', relance: 'mains', degagement: 'pied',
 };
 
 const target = footballer();
@@ -166,9 +175,9 @@ for (const [key, move] of Object.entries(MOVES)) {
   // Un geste calé sur le contact ne se voit qu'autour de lui : on garde une seconde avant (deux pour une chute ou un
   // tacle, qui commencent plus tôt) et une après, le reste ne servirait jamais.
   let first = 0;
-  let hit = HIT[key] ? hitOf(target, clip, HIT[key], fps) : undefined;
+  let hit = move.at ?? (HIT[key] ? hitOf(target, clip, HIT[key], fps) : undefined);
   if (hit !== undefined) {
-    first = Math.max(0, Math.floor((hit - 1) * fps));
+    first = Math.max(0, Math.floor((hit - (move.before ?? 1)) * fps));
     const after = key === 'chute' ? 1.9 : 1;
     frames = Math.min(frames, Math.ceil((hit + after) * fps) + 1);
     hit -= first / fps;

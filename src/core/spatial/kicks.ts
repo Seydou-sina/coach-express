@@ -247,6 +247,8 @@ export function penaltyKick(w: Spatial, from: Ref): void {
 
 /** Pose le ballon pour une remise en jeu et désigne celui qui vient la jouer. */
 export function setRestart(w: Spatial, kind: RestartKind, s: 0 | 1, x: number, y: number): void {
+  // Le jeu s'arrête ici : un tir encore en l'air (dévié en corner, par exemple) a trouvé son issue.
+  w.events.push({ tick: w.tick, type: 'dead', s, id: -1, x, y });
   const b = w.ball;
   b.x = x;
   b.y = y;

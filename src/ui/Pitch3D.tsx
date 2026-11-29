@@ -1526,7 +1526,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
             const name: MoveName = mine.move ?? (mine.head ? 'tete' : mine.long ? 'frappe' : 'passe');
             const from = mine.from ?? (mine.p ?? 0.375 + 0.625 * (1 - mine.life)) * (KICK_BEFORE + KICK_AFTER) - KICK_BEFORE;
             act = mine.move
-              ? { name, t: hitOf(name) + from, w: envelope(from, MOVE_BEFORE, MOVE_AFTER) }
+              ? { name, t: hitOf(name) + from, w: envelope(from, mine.before ?? MOVE_BEFORE, MOVE_AFTER) }
               : { name, t: hitOf(name) + from, w: envelope(from, KICK_BEFORE, KICK_AFTER) };
           } else if (hero && sc && L.scene) {
             const name: MoveName = sc.play === 'penalty' ? 'penalty' : header ? 'tete' : 'frappe';

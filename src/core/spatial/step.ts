@@ -122,20 +122,29 @@ function gain(w: Spatial, r: Ref): void {
   w.taken = null;
 }
 
+/**
+ * Le tireur d'un corner reste ce temps-là au ballon avant de le frapper (secondes) : il le pose au pied du poteau, recule,
+ * prend son élan. Les vues y jouent le geste capté du corner.
+ */
+export const CORNER_SETTLE = 4.9;
+
 /** La remise en jeu attend que son joueur soit au ballon, et que chacun ait eu le temps de se placer. */
 function stepRestart(w: Spatial): void {
   const r = w.restart;
   if (!r) return;
   r.age += DT;
   const taker = w.teams[r.s][r.taker];
-  if (r.age > 10) {
+  const there = len(taker.x - r.x, taker.y - r.y) <= 0.9;
+  if (there && r.at === undefined) r.at = r.age;
+  if (r.age > 10 && r.at === undefined) {
     // Il n'arrive pas au ballon : on l'y pose, et on le note. Cela ne doit jamais arriver.
     w.stats.stalls++;
     taker.x = r.x;
     taker.y = r.y;
     taker.vx = taker.vy = 0;
   }
-  if (r.age < r.wait || len(taker.x - r.x, taker.y - r.y) > 0.9) return;
+  if (r.age < r.wait || !there) return;
+  if (r.kind === 'corner' && r.age - (r.at ?? 0) < CORNER_SETTLE) return;
   // Le corner attend que le gardien monté soit arrivé dans la surface adverse.
   const keeper = w.teams[r.s][0];
   if (w.order?.keeperUp && w.order.s === r.s && Math.abs(keeper.x - (r.s === 0 ? W : 0)) > 20 && r.age < 14) return;
@@ -145,6 +154,7 @@ function stepRestart(w: Spatial): void {
   }
   const ref: Ref = { s: r.s, i: r.taker };
   emit(w, r.kind, ref);
+  w.events[w.events.length - 1].settled = r.age - (r.at ?? r.age);
   w.restart = null;
   gain(w, ref);
   w.mustPass = true;
@@ -210,7 +220,11 @@ function carry(w: Spatial, r: Ref): void {
       w.pathAt = -1;
       q.lock = 0.3;
     }
-  } else q.lock = 0.9;
+  } else {
+    // Le porteur a gardé le ballon face au défenseur : il l'a dribblé (les vues en font une feinte).
+    q.lock = 0.9;
+    emit(w, 'dribble', r);
+  }
 }
 
 /** Ballon libre : le joueur le plus proche, s'il est à portée, tente de le contrôler ; le gardien tente l'arrêt sur un tir. */

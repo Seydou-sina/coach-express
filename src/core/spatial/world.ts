@@ -125,12 +125,16 @@ export interface Restart {
   /** Attente minimale avant de jouer, et temps déjà écoulé (secondes). */
   wait: number;
   age: number;
+  /** Le temps écoulé quand le tireur est arrivé au ballon (absent tant qu'il n'y est pas). */
+  at?: number;
 }
 
 export type SpatialEventType =
-  | 'kickoff' | 'pass' | 'clear' | 'cross' | 'header' | 'control' | 'miscontrol' | 'interception' | 'tackle' | 'shot' | 'block' | 'save' | 'parry' | 'post' | 'miss' | 'goal'
+  | 'kickoff' | 'pass' | 'clear' | 'cross' | 'header' | 'control' | 'miscontrol' | 'interception' | 'tackle' | 'dribble' | 'shot' | 'block' | 'save' | 'parry' | 'post' | 'miss' | 'goal'
   | 'throw' | 'corner' | 'goalkick' | 'freekick' | 'indirect' | 'penalty' | 'foul' | 'offside' | 'yellow' | 'red' | 'injury' | 'sub'
-  | 'half' | 'full';
+  | 'half' | 'full'
+  /** Le ballon est arrêté (sorti, faute, but, mi-temps) : une remise en jeu se prépare, pour le camp `s`. */
+  | 'dead';
 
 export interface SpatialEvent {
   tick: number;
@@ -146,6 +150,8 @@ export interface SpatialEvent {
   straight?: boolean;
   /** Pour une faute : le joueur fauché. */
   victim?: number;
+  /** Pour une remise en jeu : le temps que le tireur a passé au ballon avant de le jouer (secondes). */
+  settled?: number;
 }
 
 type Pair = [number, number];

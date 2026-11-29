@@ -9,6 +9,7 @@ import type { MatchStadium } from '../core/stadium';
 import type { MatchEvent, Play, PlayerMap } from '../core/match';
 import { slotsOf } from '../core/ratings';
 import { anchorOf as basePos, FOLLOW, H, MID, W } from '../core/spatial/pitch';
+import type { GestureName } from '../core/spatialMatch';
 import type { FormationId } from '../core/types';
 
 export interface Scene {
@@ -97,16 +98,29 @@ export interface Kick {
   long: boolean;
   head?: boolean;
   /** Un geste propre : la touche, un coup de pied arrêté avec sa course d'élan, la relance ou le dégagement du gardien. */
-  move?: 'touche' | 'penalty' | 'relance' | 'degagement';
+  move?: 'touche' | 'penalty' | 'relance' | 'degagement' | 'corner';
+  /** Pour un corner : le temps que le tireur a passé au ballon avant de le frapper (secondes). */
+  lead?: number;
 }
 
 /** Un geste propre se voit plus longtemps : la course d'élan, le lancer de la touche commencent bien avant le contact. */
 export const MOVE_BEFORE = 0.8;
 export const MOVE_AFTER = 0.6;
+/**
+ * Le geste du corner commence bien plus tôt : le tireur pose le ballon, recule, puis prend son élan (4,9 s avant la
+ * frappe, au plus le temps qu'il a passé au ballon).
+ */
+export const CORNER_BEFORE = 4.9;
 
 /** Le geste d'une frappe : il commence avant que le ballon parte (la jambe s'arme), et se prolonge après. */
 export const KICK_BEFORE = 0.18;
 export const KICK_AFTER = 0.3;
+
+/** La fenêtre d'une frappe autour du contact : avant, et après (secondes). */
+export function kickWindow(k: Pick<Kick, 'move' | 'lead'>): [number, number] {
+  if (k.move === 'corner') return [Math.max(MOVE_BEFORE, Math.min(CORNER_BEFORE, k.lead ?? CORNER_BEFORE)), MOVE_AFTER];
+  return k.move ? [MOVE_BEFORE, MOVE_AFTER] : [KICK_BEFORE, KICK_AFTER];
+}
 
 /**
  * Le geste du joueur qui frappe le ballon autour de l'instant t, d'après les frappes rangées dans l'ordre du temps :
@@ -124,10 +138,9 @@ export function touchAt(kicks: readonly Kick[], t: number, idxOf: (s: 0 | 1, id:
   }
   let best = -1;
   // Un geste propre (course d'élan, touche) commence plus tôt : on regarde aussi les frappes un peu plus lointaines.
-  for (let n = Math.max(0, lo - 4); n < kicks.length && kicks[n].t <= t + MOVE_BEFORE; n++) {
+  for (let n = Math.max(0, lo - 4); n < kicks.length && kicks[n].t <= t + CORNER_BEFORE; n++) {
     const k = kicks[n];
-    const before = k.move ? MOVE_BEFORE : KICK_BEFORE;
-    const after = k.move ? MOVE_AFTER : KICK_AFTER;
+    const [before, after] = kickWindow(k);
     if (t < k.t - before || t > k.t + after) continue;
     if (best < 0 || Math.abs(k.t - t) < Math.abs(kicks[best].t - t)) best = n;
   }
@@ -135,10 +148,9 @@ export function touchAt(kicks: readonly Kick[], t: number, idxOf: (s: 0 | 1, id:
   const kk = kicks[best];
   const idx = idxOf(kk.s, kk.id);
   if (idx < 0) return null;
-  const before = kk.move ? MOVE_BEFORE : KICK_BEFORE;
-  const after = kk.move ? MOVE_AFTER : KICK_AFTER;
+  const [before, after] = kickWindow(kk);
   const p = clamp((t - (kk.t - before)) / (before + after), 0, 1);
-  return { side: kk.s, idx, life: 1 - p, long: kk.long, p, head: kk.head, move: kk.move, from: t - kk.t };
+  return { side: kk.s, idx, life: 1 - p, long: kk.long, p, head: kk.head, move: kk.move, from: t - kk.t, before };
 }
 
 /** Un geste de duel : son instant (le contact), le camp et le joueur, et lequel (le tacle glissé, la chute). */
@@ -146,11 +158,13 @@ export interface Gesture {
   t: number;
   s: 0 | 1;
   id: number;
-  name: 'tacle' | 'chute';
+  name: GestureName;
 }
 
 /** Combien de temps avant et après le contact chaque geste de duel se voit (secondes). */
-export const GESTURE_WINDOW: Record<Gesture['name'], [number, number]> = { tacle: [0.45, 0.9], chute: [0.25, 1.8] };
+export const GESTURE_WINDOW: Record<Gesture['name'], [number, number]> = {
+  tacle: [0.45, 0.9], chute: [0.25, 1.8], controle: [0.3, 0.8], amorti: [0.15, 0.9], feinte: [0.5, 0.7],
+};
 
 /**
  * Les gestes de duel en cours à l'instant t, d'après la liste rangée dans l'ordre du temps : pour chacun, le joueur
@@ -294,7 +308,7 @@ export interface Sim {
    * `long` : un long ballon, frappé plus fort. `p` : l'avancement du geste quand on le connaît à l'avance (de 0, la
    * jambe s'arme, à 1, le geste est fini ; le pied touche le ballon à 0,375). `head` : c'est une tête, il saute.
    */
-  touch: { side: 0 | 1; idx: number; life: number; long: boolean; p?: number; head?: boolean; move?: Kick['move']; from?: number } | null;
+  touch: { side: 0 | 1; idx: number; life: number; long: boolean; p?: number; head?: boolean; move?: Kick['move']; from?: number; before?: number } | null;
   /** Les gestes de duel en cours (un match joué par le noyau) : qui tacle, qui tombe, et depuis quand (secondes). */
   acts: { side: 0 | 1; idx: number; name: Gesture['name']; from: number }[];
   /**
