@@ -83,6 +83,8 @@ export interface PlayerModel {
   move: (name: MoveName) => { duration: number; hit: number } | undefined;
   /** Les couleurs des équipes ont changé : les tenues déjà peintes ne valent plus. */
   forget: () => void;
+  /** Le reflet du stade sur les tenues et la peau (une image de reflets), et sa force. */
+  shine: (env: Texture, intensity: number) => void;
   dispose: () => void;
 }
 
@@ -493,6 +495,7 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
    * partie y a sa couleur (découpée en zones), sa texture, son relief et sa rugosité.
    */
   let kits = new Map<string, MeshStandardMaterial>();
+  let gloss: { env: Texture; intensity: number } | null = null;
   const kit = (key: string, look: () => Look): MeshStandardMaterial => {
     let mat = kits.get(key);
     if (!mat) {
@@ -543,6 +546,10 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
           .replace('#include <normal_fragment_maps>', FUSED_NORMAL);
       };
       made.customProgramCacheKey = () => 'footballeur-d-un-seul-tenant';
+      if (gloss) {
+        made.envMap = gloss.env;
+        made.envMapIntensity = gloss.intensity;
+      }
       mat = made;
       kits.set(key, mat);
     }
@@ -839,6 +846,14 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     move: (name) => {
       const m = moves.get(name);
       return m ? { duration: m.clip.duration, hit: m.hit } : undefined;
+    },
+    shine: (env, intensity) => {
+      gloss = { env, intensity };
+      for (const mat of kits.values()) {
+        mat.envMap = env;
+        mat.envMapIntensity = intensity;
+        mat.needsUpdate = true;
+      }
     },
     forget: () => {
       for (const geos of outfits.values()) for (const geo of geos) geo.dispose();

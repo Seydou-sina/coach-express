@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react';
 import {
   AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, CircleGeometry, Color, CylinderGeometry, DirectionalLight,
   DoubleSide, Fog, Group, HalfFloatType, HemisphereLight, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  MeshStandardMaterial, NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, RepeatWrapping,
+  MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, NoColorSpace, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, PointsMaterial, RepeatWrapping,
   RingGeometry, Scene as World, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TextureLoader, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
   type Material, type Object3D, type Texture,
 } from 'three';
@@ -227,7 +227,7 @@ const GRASS_TILE = 2;
  * pour ne garder que le grain (plus clair, plus sombre, plus jaune) sans changer la teinte des bandes de tonte. Le grain
  * s'efface sur les lignes blanches. Sans les fichiers (hors ligne), la pelouse peinte reste telle quelle.
  */
-function grassDetail(mat: MeshStandardMaterial, anisotropy: number, keep: (t: Texture) => Texture, ru: number, rv: number): void {
+function grassDetail(mat: MeshStandardMaterial, anisotropy: number, keep: (t: Texture) => Texture, ru: number, rv: number, pad: number): void {
   const loader = new TextureLoader();
   const load = (url: string, srgb: boolean): Promise<Texture> =>
     loader.loadAsync(url).then((t) => {
@@ -253,8 +253,14 @@ function grassDetail(mat: MeshStandardMaterial, anisotropy: number, keep: (t: Te
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.grainMap = { value: color };
         shader.uniforms.grainGain = { value: gain };
+        // Les bandes de tonte : leur début et leur largeur dans l'image de la pelouse (douze bandes sur la longueur).
+        shader.uniforms.mowFrom = { value: pad / (W + 2 * pad) };
+        shader.uniforms.mowWidth = { value: W / 12 / (W + 2 * pad) };
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vGrassWorld;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrassWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform sampler2D grainMap;\nuniform vec3 grainGain;')
+          .replace('#include <common>', '#include <common>\nuniform sampler2D grainMap;\nuniform vec3 grainGain;\nuniform float mowFrom;\nuniform float mowWidth;\nvarying vec3 vGrassWorld;')
           .replace(
             '#include <map_fragment>',
             [
@@ -266,6 +272,14 @@ function grassDetail(mat: MeshStandardMaterial, anisotropy: number, keep: (t: Te
               'grain *= mix( vec3( 1.0 ), clump, 0.55 );',
               'float chalk = smoothstep( 0.35, 0.7, dot( diffuseColor.rgb, vec3( 0.333 ) ) );',
               'diffuseColor.rgb *= mix( vec3( 1.0 ), grain, 0.6 * ( 1.0 - chalk ) );',
+              // Le reflet de la tonte : les brins d'une bande sont couchés dans un sens, ceux de la suivante dans l'autre.
+              // Vue dans le sens où ils se couchent, une bande paraît claire ; à contresens, sombre : les bandes
+              // s'inversent quand la caméra passe d'un but à l'autre.
+              'float lane = floor( ( vMapUv.x - mowFrom ) / mowWidth );',
+              'float leaning = mod( lane, 2.0 ) < 0.5 ? 1.0 : -1.0;',
+              'vec3 toEye = normalize( cameraPosition - vGrassWorld );',
+              'float inside = step( mowFrom, vMapUv.x ) * step( vMapUv.x, 1.0 - mowFrom );',
+              'diffuseColor.rgb *= 1.0 + 0.14 * leaning * toEye.x * inside * ( 1.0 - chalk );',
             ].join('\n'),
           );
       };
@@ -305,40 +319,91 @@ function paintPitch(pad: number, px: number): HTMLCanvasElement {
     g.fillStyle = worn;
     g.fillRect(x - r, y - r, 2 * r, 2 * r);
   }
-  const chalk = 'rgba(255,255,255,0.88)';
-  g.strokeStyle = chalk;
-  g.fillStyle = chalk;
-  g.lineWidth = 0.24;
-  g.strokeRect(0, 0, W, H);
-  g.beginPath();
-  g.moveTo(W / 2, 0);
-  g.lineTo(W / 2, H);
-  g.moveTo(W / 2 + 9.15, MID);
-  g.arc(W / 2, MID, 9.15, 0, Math.PI * 2);
-  g.stroke();
-  g.beginPath();
-  g.arc(W / 2, MID, 0.45, 0, Math.PI * 2);
-  g.fill();
+  // Les lignes sont posées par-dessus, en vraies bandes (voir `chalkLines`).
+  return c;
+}
+
+/** La largeur des lignes à la craie (mètres) : un peu plus que les 12 cm du règlement, pour qu'on les voie de loin. */
+const CHALK = 0.15;
+
+/**
+ * Les lignes du terrain, en un seul maillage posé à plat dans le monde 3D : le contour, la ligne médiane et son rond, les
+ * surfaces de réparation et de but, leurs arcs, les points de penalty et le point central, les quarts de cercle des
+ * corners. Chaque trait est une bande de `CHALK` de large ; chaque point, un petit disque.
+ */
+function chalkLines(): BufferGeometry {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const at = (x: number, y: number): number => {
+    pos.push(wx(x), 0, wz(y));
+    return pos.length / 3 - 1;
+  };
+  /** Un trait suivant des points du terrain (x, y), fermé ou non. */
+  const strip = (pts: [number, number][], closed = false): void => {
+    const n = pts.length;
+    const first = pos.length / 3;
+    for (let i = 0; i < n; i++) {
+      const [x, y] = pts[i];
+      const [px, py] = pts[closed ? (i - 1 + n) % n : Math.max(0, i - 1)];
+      const [nx, ny] = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)];
+      // La normale moyenne des deux segments voisins, pour des angles nets.
+      let tx = nx - px;
+      let ty = ny - py;
+      const tl = Math.hypot(tx, ty) || 1;
+      tx /= tl;
+      ty /= tl;
+      let ox = -ty;
+      let oy = tx;
+      // Aux angles d'un rectangle, la bande s'élargit d'autant pour garder sa largeur sur les deux côtés.
+      const [ax, ay] = [x - px, y - py];
+      const al = Math.hypot(ax, ay) || 1;
+      const miter = Math.max(0.5, Math.abs(ox * (-ay / al) + oy * (ax / al)) || 1);
+      ox /= miter;
+      oy /= miter;
+      at(x - (ox * CHALK) / 2, y - (oy * CHALK) / 2);
+      at(x + (ox * CHALK) / 2, y + (oy * CHALK) / 2);
+    }
+    const segs = closed ? n : n - 1;
+    for (let i = 0; i < segs; i++) {
+      const a = first + i * 2;
+      const b = first + ((i + 1) % n) * 2;
+      idx.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  };
+  const arc = (cx: number, cy: number, r: number, from: number, to: number, steps = 64): [number, number][] =>
+    Array.from({ length: steps + 1 }, (_, i) => {
+      const a = from + ((to - from) * i) / steps;
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a)] as [number, number];
+    });
+  const dot = (cx: number, cy: number, r: number): void => {
+    const c = at(cx, cy);
+    const ring = arc(cx, cy, r, 0, Math.PI * 2, 20).map(([x, y]) => at(x, y));
+    for (let i = 0; i < 20; i++) idx.push(c, ring[i + 1], ring[i]);
+  };
+  const rect = (x0: number, y0: number, x1: number, y1: number): void =>
+    strip([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], true);
+  rect(0, 0, W, H);
+  strip([[W / 2, 0], [W / 2, H]]);
+  strip(arc(W / 2, MID, 9.15, 0, Math.PI * 2, 96).slice(0, 96), true);
+  dot(W / 2, MID, 0.3);
   for (const side of [0, 1] as const) {
     const x0 = side === 0 ? 0 : W;
     const d = side === 0 ? 1 : -1;
-    g.strokeRect(Math.min(x0, x0 + d * 16.5), MID - 20.15, 16.5, 40.3);
-    g.strokeRect(Math.min(x0, x0 + d * 5.5), MID - 9.16, 5.5, 18.32);
-    g.beginPath();
-    g.arc(x0 + d * 11, MID, 0.4, 0, Math.PI * 2);
-    g.fill();
+    rect(x0, MID - 20.15, x0 + d * 16.5, MID + 20.15);
+    rect(x0, MID - 9.16, x0 + d * 5.5, MID + 9.16);
+    dot(x0 + d * 11, MID, 0.2);
     const open = Math.acos(5.5 / 9.15);
-    g.beginPath();
-    g.arc(x0 + d * 11, MID, 9.15, side === 0 ? -open : Math.PI - open, side === 0 ? open : Math.PI + open);
-    g.stroke();
+    strip(side === 0 ? arc(x0 + d * 11, MID, 9.15, -open, open, 32) : arc(x0 + d * 11, MID, 9.15, Math.PI - open, Math.PI + open, 32));
     for (const cy of [0, H]) {
       const from = side === 0 ? (cy === 0 ? 0 : -Math.PI / 2) : cy === 0 ? Math.PI / 2 : Math.PI;
-      g.beginPath();
-      g.arc(x0, cy, 1, from, from + Math.PI / 2);
-      g.stroke();
+      strip(arc(x0, cy, 1, from, from + Math.PI / 2, 12));
     }
   }
-  return c;
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  geo.setAttribute('normal', new BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  geo.setIndex(idx);
+  return geo;
 }
 
 /** La foule : des rangées de spectateurs, pour beaucoup aux couleurs du club qui reçoit. */
@@ -387,21 +452,32 @@ function paintGlow(): HTMLCanvasElement {
   return c;
 }
 
+/** Une maille du filet : quatre cordes fines, et un nœud plus épais à chaque coin. */
 function paintNet(): HTMLCanvasElement {
-  const [c, g] = canvasOf(64, 64);
-  g.strokeStyle = 'rgba(255,255,255,0.95)';
-  g.lineWidth = 5;
-  g.strokeRect(0, 0, 64, 64);
+  const [c, g] = canvasOf(128, 128);
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 6;
+  g.strokeRect(0, 0, 128, 128);
+  g.fillStyle = '#ffffff';
+  for (const [x, y] of [[0, 0], [128, 0], [0, 128], [128, 128]]) {
+    g.beginPath();
+    g.arc(x, y, 6, 0, Math.PI * 2);
+    g.fill();
+  }
   return c;
 }
 
 /**
  * Le ballon classique : douze pentagones noirs et vingt hexagones blancs, séparés par leurs coutures. Chaque point de
  * l'image est rangé dans le panneau dont le centre est le plus proche sur la sphère (les pentagones, plus petits, sont
- * aux douze sommets d'un icosaèdre ; les hexagones, au centre de ses vingt faces).
+ * aux douze sommets d'un icosaèdre ; les hexagones, au centre de ses vingt faces). Avec ses couleurs, son relief : les
+ * coutures se creusent entre des panneaux bombés.
  */
-function paintBall(): HTMLCanvasElement {
-  const [c, g] = canvasOf(256, 128);
+function paintBall(): [HTMLCanvasElement, HTMLCanvasElement] {
+  const BW = 512;
+  const BH = 256;
+  const [c, g] = canvasOf(BW, BH);
+  const [r, gr] = canvasOf(BW, BH);
   const PHI = (1 + Math.sqrt(5)) / 2;
   const unit = (v: number[]): number[] => {
     const n = Math.hypot(v[0], v[1], v[2]);
@@ -417,11 +493,12 @@ function paintBall(): HTMLCanvasElement {
       for (const d of signs) hexagons.push(unit([a, b, d]));
     }
   }
-  const img = g.createImageData(256, 128);
-  for (let y = 0; y < 128; y++) {
-    const theta = ((y + 0.5) / 128) * Math.PI;
-    for (let x = 0; x < 256; x++) {
-      const phi = ((x + 0.5) / 256) * Math.PI * 2;
+  const img = g.createImageData(BW, BH);
+  const relief = gr.createImageData(BW, BH);
+  for (let y = 0; y < BH; y++) {
+    const theta = ((y + 0.5) / BH) * Math.PI;
+    for (let x = 0; x < BW; x++) {
+      const phi = ((x + 0.5) / BW) * Math.PI * 2;
       const p = [-Math.cos(phi) * Math.sin(theta), Math.cos(theta), Math.sin(phi) * Math.sin(theta)];
       // L'écart à chaque centre, rapporté à la taille du panneau : le plus petit désigne le panneau, le suivant la couture.
       let best = 9;
@@ -437,17 +514,23 @@ function paintBall(): HTMLCanvasElement {
       };
       for (const v of pentagons) see(v, 0.35, true);
       for (const v of hexagons) see(v, 0.415, false);
-      const seam = next - best < 0.07;
-      const tone = seam ? 0x8a : dark ? 0x18 : 0xf6;
-      const k = (y * 256 + x) * 4;
+      const edge = next - best;
+      const seam = edge < 0.045;
+      const tone = seam ? 0x9a : dark ? 0x18 : 0xf6;
+      const k = (y * BW + x) * 4;
       img.data[k] = tone;
       img.data[k + 1] = tone + (dark || seam ? 4 : 0);
       img.data[k + 2] = tone;
       img.data[k + 3] = 255;
+      // Le relief : creux à la couture, il remonte vers le milieu du panneau.
+      const h = Math.round(255 * Math.min(1, Math.max(0, (edge - 0.01) / 0.12)) ** 0.6);
+      relief.data[k] = relief.data[k + 1] = relief.data[k + 2] = h;
+      relief.data[k + 3] = 255;
     }
   }
   g.putImageData(img, 0, 0);
-  return c;
+  gr.putImageData(relief, 0, 0);
+  return [c, r];
 }
 
 function paintCross(): HTMLCanvasElement {
@@ -541,6 +624,36 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   let raised = Infinity;
 
   // --- La lumière des projecteurs ---
+  // Le reflet du stade : une petite scène de lumière (le ciel de nuit, quatre rampes de projecteurs, la pelouse), dont la
+  // carte graphique tire une fois pour toutes une image de reflets. Seuls les objets qui brillent la reçoivent (le ballon,
+  // les poteaux et les tubes des buts, les tenues et la peau des joueurs) : la pelouse et les tribunes, qui couvrent
+  // presque toute l'image, n'en ont pas besoin, et ce calcul y coûterait cher (4 ms par image sur une petite carte
+  // graphique).
+  const shine = ((): Texture => {
+    const room = new World();
+    room.background = new Color('#0a1520');
+    const pitchGlow = new Mesh(new PlaneGeometry(400, 400), new MeshBasicMaterial({ color: new Color('#1f6a3c').multiplyScalar(0.55) }));
+    pitchGlow.rotation.x = -Math.PI / 2;
+    pitchGlow.position.y = -6;
+    room.add(pitchGlow);
+    const lamp = new MeshBasicMaterial({ color: new Color('#fff6e6').multiplyScalar(9) });
+    for (const [x, z] of [[70, 50], [-70, 50], [70, -50], [-70, -50]]) {
+      const bank = new Mesh(new BoxGeometry(26, 5, 2), lamp);
+      bank.position.set(x, 42, z);
+      bank.lookAt(0, 0, 0);
+      room.add(bank);
+    }
+    const pmrem = new PMREMGenerator(renderer);
+    const made = keep(pmrem.fromScene(room, 0.03).texture);
+    pmrem.dispose();
+    room.traverse((o) => {
+      if (o instanceof Mesh) {
+        o.geometry.dispose();
+        (o.material as Material).dispose();
+      }
+    });
+    return made;
+  })();
   world.add(new HemisphereLight('#e6f0ff', '#1c3d29', 1.25));
   // Quatre rampes de projecteurs : une seule porte les ombres, les trois autres débouchent les joueurs de tous les côtés.
   for (const [x, z] of [[62, 48], [-62, -48], [62, -48]]) {
@@ -562,6 +675,52 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   sun.shadow.normalBias = 0.04;
   // Les ombres des joueurs viennent de leur double allégé, que seule cette lumière voit.
   sun.shadow.camera.layers.enable(SHADOW_LAYER);
+  /**
+   * Les ombres suivent le plan : la lumière qui les porte ne couvre que la part du terrain que la caméra voit (plus une
+   * marge), et ses 2048 points y sont d'autant plus serrés : nettes dans un plan serré, comme avant dans le plan large.
+   * Ses bords et sa taille sont calés sur une grille : les ombres ne scintillent pas quand la caméra bouge.
+   */
+  const shadowCam = sun.shadow.camera;
+  const ray = new Vector3();
+  const seen = new Vector3();
+  const fitShadow = (): void => {
+    cam.updateMatrixWorld();
+    sun.updateMatrixWorld();
+    shadowCam.position.setFromMatrixPosition(sun.matrixWorld);
+    shadowCam.lookAt(sun.target.position);
+    shadowCam.updateMatrixWorld();
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    // Là où les coins et le centre de l'image touchent la pelouse (au plus loin, le bout du stade), au sol et à hauteur
+    // d'homme : la lumière doit couvrir tout ce qui peut porter une ombre dans le champ.
+    for (const [nx, ny] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0], [0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      ray.set(nx, ny, 0.5).unproject(cam).sub(cam.position).normalize();
+      const d = ray.y < -0.02 ? Math.min(-cam.position.y / ray.y, 160) : 160;
+      seen.copy(cam.position).addScaledVector(ray, d);
+      seen.x = clamp(seen.x, -W / 2 - 12, W / 2 + 12);
+      seen.z = clamp(seen.z, -H / 2 - 12, H / 2 + 12);
+      for (const y of [0, 3]) {
+        seen.y = y;
+        const p = ray.copy(seen).applyMatrix4(shadowCam.matrixWorldInverse);
+        x0 = Math.min(x0, p.x);
+        x1 = Math.max(x1, p.x);
+        y0 = Math.min(y0, p.y);
+        y1 = Math.max(y1, p.y);
+      }
+    }
+    // Une marge de 6 m, une taille arrondie à 8 m près, et des bords posés sur la grille des points de l'ombre.
+    const size = Math.ceil((Math.max(x1 - x0, y1 - y0) + 12) / 8) * 8;
+    const texel = size / sun.shadow.mapSize.x;
+    const cx = Math.round((x0 + x1) / 2 / texel) * texel;
+    const cy = Math.round((y0 + y1) / 2 / texel) * texel;
+    shadowCam.left = cx - size / 2;
+    shadowCam.right = cx + size / 2;
+    shadowCam.bottom = cy - size / 2;
+    shadowCam.top = cy + size / 2;
+    shadowCam.updateProjectionMatrix();
+  };
   world.add(sun);
   trash.push(sun.shadow);
 
@@ -578,23 +737,30 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   grass.rotation.x = -Math.PI / 2;
   grass.receiveShadow = true;
   world.add(grass);
-  grassDetail(turf, renderer.capabilities.getMaxAnisotropy(), (t) => keep(t), (W + 2 * PAD) / GRASS_TILE, (H + 2 * PAD) / GRASS_TILE);
+  grassDetail(turf, renderer.capabilities.getMaxAnisotropy(), (t) => keep(t), (W + 2 * PAD) / GRASS_TILE, (H + 2 * PAD) / GRASS_TILE, PAD);
+  // Les lignes à la craie : de vraies bandes posées sur l'herbe, nettes de près comme de loin, qui reçoivent les ombres.
+  const chalk = new Mesh(keep(chalkLines()), keep(new MeshStandardMaterial({ color: '#eef1ee', roughness: 0.9, metalness: 0, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+  chalk.position.y = 0.004;
+  chalk.receiveShadow = true;
+  world.add(chalk);
 
   // --- Les buts, leurs filets, les poteaux de corner ---
-  const white = keep(new MeshStandardMaterial({ color: '#f4f6f5', roughness: 0.35, metalness: 0.1 }));
+  const white = keep(new MeshStandardMaterial({ color: '#f4f6f5', roughness: 0.35, metalness: 0.1, envMap: shine, envMapIntensity: 0.6 }));
   const netMap = texture(paintNet(), true);
   const postGeo = keep(new CylinderGeometry(0.1, 0.1, 2.44, 10));
   const barGeo = keep(new CylinderGeometry(0.1, 0.1, 7.52, 10));
   const sideNet = keep(tile(new PlaneGeometry(NET_DEPTH, 2.44), 7, 8));
   // L'armature du fond, plus fine et un peu grise : les tubes qui tiennent le filet.
-  const frame = keep(new MeshStandardMaterial({ color: '#c9ced1', roughness: 0.45, metalness: 0.3 }));
+  const frame = keep(new MeshStandardMaterial({ color: '#c9ced1', roughness: 0.45, metalness: 0.3, envMap: shine, envMapIntensity: 0.6 }));
   const tubeAcross = keep(new CylinderGeometry(0.035, 0.035, 7.32, 8));
   const tubeBack = keep(new CylinderGeometry(0.035, 0.035, NET_DEPTH, 8));
   const tubeUp = keep(new CylinderGeometry(0.035, 0.035, 2.44, 8));
   const goals = ([0, 1] as const).map((side) => {
     const gx = side === 0 ? -W / 2 : W / 2;
     const d = side === 0 ? -1 : 1;
-    const mat = keep(new MeshBasicMaterial({ map: netMap, transparent: true, opacity: 0.5, side: DoubleSide, depthWrite: false }));
+    // Un vrai maillage : seules les cordes se dessinent (leurs bords lissés par l'anticrénelage), et elles portent leur
+    // ombre sur la pelouse.
+    const mat = keep(new MeshBasicMaterial({ map: netMap, color: '#cfd5d8', alphaTest: 0.05, alphaToCoverage: true, side: DoubleSide }));
     for (const z of [-3.66, 3.66]) {
       const post = new Mesh(postGeo, white);
       post.position.set(gx, 1.22, z);
@@ -602,6 +768,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       // Les côtés du filet, tendus entre le poteau et le tube du fond.
       const flank = new Mesh(sideNet, mat);
       flank.position.set(gx + (d * NET_DEPTH) / 2, 1.22, z);
+      flank.castShadow = true;
       // Le tube du haut, du poteau vers le fond, et le montant du fond.
       const roofTube = new Mesh(tubeBack, frame);
       roofTube.rotation.z = Math.PI / 2;
@@ -626,6 +793,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     }
     // Le toit et le fond : une toile qui se creuse sous le ballon.
     const net = createGoalNet(gx, d, mat);
+    net.mesh.castShadow = true;
     keep(net);
     world.add(bar, net.mesh);
     return { net, mat };
@@ -1157,6 +1325,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         return;
       }
       players = model;
+      // Les tenues et la peau prennent un léger lustre sous les projecteurs.
+      model.shine(shine, 0.45);
       // Les corps de secours quittent la scène : à l'image suivante, chaque joueur reçoit son corps animé.
       for (const rig of [...rigs[0], ...rigs[1], ...ghosts]) world.remove(rig.root);
       rigs[0].length = rigs[1].length = ghosts.length = 0;
@@ -1166,7 +1336,14 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     });
 
   // --- Le ballon, la trace du tir, les repères au-dessus des joueurs ---
-  const ball = new Mesh(keep(new SphereGeometry(BALL_R, 28, 18)), keep(new MeshStandardMaterial({ map: texture(paintBall()), roughness: 0.42 })));
+  // Le ballon : ses panneaux, ses coutures en creux, et un vernis brillant qui reflète les projecteurs.
+  const [ballColors, ballRelief] = paintBall();
+  const reliefMap = texture(ballRelief);
+  reliefMap.colorSpace = NoColorSpace;
+  const ball = new Mesh(
+    keep(new SphereGeometry(BALL_R, 40, 28)),
+    keep(new MeshPhysicalMaterial({ map: texture(ballColors), bumpMap: reliefMap, bumpScale: 1.2, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.18, envMap: shine, envMapIntensity: 0.8 })),
+  );
   ball.castShadow = true;
   world.add(ball);
   // L'ombre du ballon sur la pelouse, toujours là : elle dit s'il roule ou s'il vole, et à quelle hauteur.
@@ -1654,7 +1831,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       // Le ballon vient d'entrer dans ce but : la toile se creuse là où il est arrivé, d'autant plus qu'il arrivait fort.
       if (sim.net && sim.net !== lastNet && sim.net.side !== side) goal.net.hit(wz(sim.net.y), sim.z > 0.05 ? sim.z : 0.6 + Math.random() * 1.2, 0.8 + Math.random() * 0.2);
       goal.net.update(step);
-      goal.mat.opacity = 0.5 + 0.3 * shake;
+      // Il s'éclaire en tremblant, sous les projecteurs.
+      goal.mat.color.setRGB(0.62 + 0.3 * shake, 0.66 + 0.28 * shake, 0.68 + 0.27 * shake);
     });
     crowdMat.color.setScalar(0.82 + 0.18 * (sim.net ? sim.net.life : 0));
     awayMat.color.copy(crowdMat.color);
@@ -1840,6 +2018,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     // Une coupe se voit : l'image s'assombrit un court instant, comme un fondu entre deux plans.
     if (cutDip > 0) cutDip = Math.max(0, cutDip - dt / 0.4);
     renderer.toneMappingExposure = 1.05 * (1 - 0.6 * cutDip * cutDip);
+
+    if (sun.castShadow) fitShadow();
 
     // Le détail des joueurs : leur corps complet quand ils sont grands à l'écran, sa version allégée quand ils sont petits
     // (le plan large, le plus courant). `tall` : la hauteur à l'écran (en pixels) d'un joueur placé à un mètre.

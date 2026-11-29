@@ -465,6 +465,26 @@ d'un match exporté le garde 25 fois par seconde (champ `ball`). En vol, le ball
 à l'envers de sa course, moins vite (l'effet rétro d'un ballon frappé sous lui), et passe de l'un à l'autre à chaque
 rebond. Au-delà de 18 m/s (une frappe, un long ballon), un voile clair étiré le suit, comme sur une image de télévision.
 
+**La qualité de l'image** (`src/ui/Pitch3D.tsx`) :
+- **Les lignes à la craie** ne sont plus peintes dans l'image de la pelouse (16 points par mètre, floues de près) : ce
+  sont de vraies bandes de 15 cm posées sur l'herbe (`chalkLines`), nettes à toutes les distances et qui reçoivent les
+  ombres, jusqu'aux arcs des corners.
+- **Le reflet de la tonte** : les brins d'une bande sont couchés dans un sens, ceux de la suivante dans l'autre ; une
+  bande paraît plus claire vue dans le sens où elle est couchée, plus sombre à contresens, et les bandes s'inversent quand
+  la caméra passe d'un but à l'autre.
+- **Les ombres suivent le plan** : la lumière qui les porte ne couvre que la part du terrain que la caméra voit (plus une
+  marge de 6 m), et ses 2048 points y sont d'autant plus serrés : nettes dans un plan serré, comme avant dans le plan
+  large. Ses bords et sa taille sont calés sur une grille, pour qu'elles ne scintillent pas quand la caméra bouge.
+- **Le reflet du stade** : une petite scène de lumière (ciel de nuit, quatre rampes de projecteurs, pelouse) donne une
+  image de reflets au ballon, aux poteaux et aux tubes des buts, et aux tenues et à la peau des joueurs. La pelouse et
+  les tribunes, qui couvrent presque toute l'image, ne la reçoivent pas : ce calcul y coûtait 4 ms par image.
+- **Le ballon** : une image quatre fois plus fine (512 × 256 points), des coutures en creux (une carte de relief tirée
+  des mêmes panneaux) et un vernis brillant.
+- **Les filets** : un vrai maillage (seules les cordes se dessinent, leurs bords lissés par l'anticrénelage) au lieu d'un
+  voile transparent à moitié, une maille plus fine avec ses nœuds, et ils portent leur ombre sur la pelouse ; un filet
+  qui tremble après un but s'éclaire sous les projecteurs.
+Mesuré sur la même image, avec et sans ces changements : aucun écart au-delà du bruit de mesure.
+
 **Les gestes qui se suivent.** Un geste capté (une frappe, une tête, un tacle, une fête) qui en remplace un autre ne
 coupe plus net celui d'avant : l'ancien s'efface en 0,2 s en continuant son mouvement, pendant que le nouveau monte
 (`src/ui/playerModel.ts`). Chaque geste a deux exemplaires, sur les mêmes pistes : un même geste qui recommence (deux
