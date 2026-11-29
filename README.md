@@ -326,6 +326,18 @@ référence. Ce qui reste :
   les points sont justes (1,31 et 2,54, contre 1,37 et 2,44). Dans ce test, l'avantage du terrain à forces égales sort
   aussi un peu bas (1,29 point contre 1,50), alors qu'il est juste en championnat (38 % de victoires à domicile, 30 %
   à l'extérieur).
+  Le diagnostic (60 matchs de ces deux équipes jumelles, à forces égales) : en possession, chacune fait environ 1 100
+  passes par match, deux fois plus qu'en vrai, et 4 % seulement de ses possessions finissent par un tir. Le ballon passe
+  les trois quarts de la possession dans le camp de l'équipe qui l'a, 5 % dans le dernier tiers adverse ; ce sont les
+  milieux qui l'ont (58 % du temps), les attaquants 10 %. Les mêmes équipes en pressing marquent 2,7 buts par match (les
+  ballons récupérés haut), en contre-attaque 0,9. La cause probable : au milieu du terrain, gagner du terrain ne
+  rapporte presque rien au porteur (la menace d'une position y monte à peine), alors que perdre le ballon dans son camp
+  coûte cher ; et chaque attaquant menaçant est marqué à 1,6 m partout sur le terrain. Essais écartés, faute d'effet sur
+  ce test : moins de patience, plus de goût du risque ou d'impatience, un seuil de tir plus bas, plus de frappes de loin,
+  un jeu plus posé, une prime aux passes qui laissent des adversaires derrière elles (interceptées), des appels dans
+  les intervalles (le défenseur suit), un marquage relâché loin du but et une prime au terrain gagné (jusqu'à 1,9 but
+  par match sur 60 matchs, mais rien sur 200 : 0,71 à 0,76 but par équipe, et le championnat passait à 26 tirs). Le vrai
+  remède demande sans doute de revoir l'organisation d'une équipe en possession face à un bloc qui attend.
 - **Deux équipes de contre-attaque** restent le match le plus fermé (0,7 à 1,1 but par match sur 16 matchs) : entre
   deux blocs bas, le porteur n'approche presque jamais à moins de 30 m du but. Cette affiche n'est pas dans le
   championnat type.
