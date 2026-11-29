@@ -339,7 +339,7 @@ réglage par défaut) passe au noyau. Avec le noyau, le match du joueur est vrai
 terrain montre ce qui s'est passé ; les autres matchs de la journée restent sur le moteur par temps forts.
 
 - **Sans figer l'écran.** Une minute de match coûte environ 25 ms de calcul sur un ordinateur (un match entier, 2 à
-  3 secondes), quatre à six fois plus sur un téléphone d'entrée de gamme. Elle se calcule donc par tranches de 12 ms au
+  3 secondes), quatre à six fois plus sur un téléphone d'entrée de gamme. Elle se calcule donc par tranches de 5 ms au
   plus, l'écran se redessinant entre deux : la minute s'arrête en route et reprend exactement où elle en était (le match
   joué est le même, au pas près : un test le vérifie). « Aller au coup de sifflet final » calcule la fin du match de la
   même façon, en affichant la minute en cours, au lieu de figer l'écran plusieurs secondes.
@@ -432,6 +432,28 @@ le service hors connexion les met tous en cache dès l'installation : un match e
 n'a jamais été ouvert avant. À chaque ouverture en ligne, il relit cette liste : les fichiers d'une nouvelle version
 sont gardés aussitôt, en arrière-plan, et ceux des anciennes versions sont retirés. Quand un fichier au nom fixe change (modèle, mouvements, textures), changer le nom du
 cache dans `public/sw.js` le fait renouveler.
+
+**Un rendu fluide.** Mesuré sur une Surface (puce graphique Intel Iris Plus), image de 1630 × 1056 pixels, en dessinant
+la même scène 40 fois d'affilée : la version d'avant coûtait 23 ms par image pour la scène et 34 ms avec le halo
+(29 images par seconde au mieux), avec 477 dessins et 617 000 triangles par image ; la version actuelle, 6,5 ms et
+15,5 ms (plus de 60 images par seconde), avec 143 dessins et 100 000 triangles. Quatre changements :
+- **Un joueur d'un seul tenant** (`src/ui/playerModel.ts`) : les neuf parties du footballeur (peau, visage, cheveux,
+  maillot, short, chaussettes, chaussures, semelles, crampons) sont fondues en un seul corps à la lecture du modèle, et
+  une seule matière les peint toutes, en reconnaissant la partie de chaque point (sa couleur découpée en zones, sa
+  texture, son relief, sa rugosité). Un joueur coûte un dessin au lieu de neuf, et un seul squelette à envoyer à la
+  carte graphique au lieu de neuf. Son flocage (le dos et la poitrine) ne fait plus qu'un dessin lui aussi.
+- **Un joueur allégé quand il est petit à l'écran** : à la lecture du modèle, la bibliothèque meshoptimizer (licence
+  MIT) en tire une version à 15 % des triangles (2 000 au lieu de 14 000, pour moins d'un centimètre d'écart), qui
+  partage ses points avec le corps complet. Elle sert dès qu'un joueur mesure moins de 150 pixels à l'écran (le plan
+  large), et toujours pour son ombre, portée par un double invisible que seule la lumière des ombres voit.
+- **La finesse de l'image suit l'appareil** : elle baisse par marches de 10 % quand les images tardent (moins de 45 par
+  seconde pendant une seconde), jusqu'à 60 % de la définition de l'écran, avant de couper le flou, le halo puis les
+  ombres ; elle remonte de 5 % après cinq secondes de marge (plus de 55 images par seconde), jamais dans les quinze
+  secondes qui suivent une baisse, et jamais plus haut qu'une finesse qui a déjà échoué. Une pause de l'affichage
+  (onglet en arrière-plan) ne compte pas.
+- **Le calcul du match entre deux images** : une minute du noyau se calcule par tranches de 5 ms (au lieu de 12), et
+  l'écran du match (score, statistiques, fil) ne se met à jour qu'une fois la minute finie : entre deux tranches, seul
+  le terrain se redessine.
 
 Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont dans une barre fixe en bas de l'écran.
 
@@ -622,8 +644,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   à terre ; tant que ce modèle n'est pas
   chargé (ou s'il ne peut pas l'être), un corps de secours dessiné par le code le remplace ; leurs ombres douces sur la
   pelouse, le halo des projecteurs, et une caméra de
-  télévision qui suit le ballon et serre le plan sur les occasions. Si l'appareil peine (moins de 30 images par
-  seconde), le rendu s'allège tout seul : d'abord le halo, puis les ombres et la définition ; « 3D large » montre tout le terrain du haut de la
+  télévision qui suit le ballon et serre le plan sur les occasions. Si l'appareil peine (moins de 45 images par
+  seconde), le rendu s'allège tout seul : d'abord la finesse de l'image, par petites marches (jusqu'à 60 % de la
+  définition de l'écran), puis le flou des plans serrés, le halo et enfin les ombres ; quand il y a de la marge, la
+  finesse remonte doucement (voir « Un rendu fluide » plus bas) ; « 3D large » montre tout le terrain du haut de la
   tribune (c'est aussi la vue utilisée si le système demande de réduire les animations). La 3D n'est téléchargée que si
   on la choisit ; si elle ne peut pas s'afficher (pas de carte graphique, ou hors connexion avant de l'avoir vue une
   fois), le match continue en 2D.

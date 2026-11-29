@@ -98,7 +98,7 @@ function Tunnel({ m, pm, clubs, me, info, onEnter }: { m: MatchState; pm: Player
 }
 
 /** Le temps de calcul d'une tranche de minute du noyau (millisecondes) : l'écran se redessine entre deux tranches. */
-const SLICE_MS = 12;
+const SLICE_MS = 5;
 
 /** Tout ce que l'écran de match doit savoir du match à jouer : un match du club, ou un match de la sélection. */
 interface MatchSetup {
@@ -285,7 +285,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   };
   /**
    * Le noyau spatial, si le match se joue avec lui (le moteur par défaut) : il est mis en place au coup d'envoi, et le
-   * choix du moteur ne change plus ensuite. Une minute se calcule par tranches de 12 ms au plus : l'écran reste fluide,
+   * choix du moteur ne change plus ensuite. Une minute se calcule par tranches de 5 ms au plus : l'écran reste fluide,
    * même sur un appareil lent.
    */
   const spatial = useRef<{ live: SpatialLive; drive: Driver } | null>(null);
@@ -440,14 +440,21 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
     }
 
     if (!running || m.finished) return;
-    // Une minute commencée se termine aussitôt, tranche après tranche ; la suivante attend son tour.
-    const pending = midMinute();
-    const id = setTimeout(() => {
+    // Une minute commencée se termine aussitôt, tranche après tranche ; la suivante attend son tour. Entre deux tranches,
+    // seul le terrain se redessine : l'écran du match ne se met à jour qu'une fois la minute finie (ou arrêtée par un
+    // penalty, qui attend le choix du tireur).
+    let id = 0;
+    const slice = (): void => {
       advance();
+      if (midMinute()) {
+        id = window.setTimeout(slice, 0);
+        return;
+      }
       // Pauses : la mi-temps, et l'avant-prolongation en coupe (une fois la minute finie).
-      if (!midMinute() && (m.minute === 45 || (m.aet && m.minute === FULL_TIME) || m.finished)) setRunning(false);
+      if (m.minute === 45 || (m.aet && m.minute === FULL_TIME) || m.finished) setRunning(false);
       bump();
-    }, pending ? 0 : 520 / speed);
+    };
+    id = window.setTimeout(slice, midMinute() ? 0 : 520 / speed);
     return () => clearTimeout(id);
   });
 

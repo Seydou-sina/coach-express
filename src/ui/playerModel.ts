@@ -1,8 +1,9 @@
 // Le modèle de joueur animé de la vue 3D : un corps aux proportions humaines, avec un squelette et trois mouvements
 // (immobile, marche, course). Deux modèles sont reconnus :
 // - le footballeur (`public/models/footballer.glb`) : « Footballer » par vinish.dev
-//   (https://vinish.dev/free-3d-models/), licence CC BY 4.0, recolorisé aux couleurs des équipes. Chaque partie de sa
-//   tenue a sa propre matière (maillot, short, chaussettes, peau, visage, cheveux) : on la teinte pour chaque joueur.
+//   (https://vinish.dev/free-3d-models/), licence CC BY 4.0, recolorisé aux couleurs des équipes. Ses neuf parties
+//   (peau, visage, cheveux, maillot, short, chaussettes, chaussures…) sont fondues en un seul corps, peint par une seule
+//   matière par tenue (voir `fuse`) ; une version allégée (voir `lighten`) sert à son ombre et quand il est petit à l'écran.
 // - le mannequin de secours (`public/models/joueur.glb`) : Xbot.glb, dépôt three.js (examples/models/gltf), personnage
 //   et mouvements Mixamo (Adobe). Il n'a pas de texture : chaque sommet est peint selon l'endroit du corps où il se
 //   trouve, aux couleurs de l'équipe.
@@ -12,8 +13,9 @@
 // La frappe, les bras écartés (fête d'un but, plongeon du gardien) s'ajoutent par-dessus le mouvement capté.
 
 import {
-  AnimationMixer, BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion,
-  SRGBColorSpace, Vector3, type AnimationAction, type AnimationClip, type BufferAttribute, type Material, type Object3D, type SkinnedMesh,
+  AnimationMixer, BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, Float32BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  PlaneGeometry, Quaternion, SkinnedMesh, SRGBColorSpace, Vector3, type AnimationAction, type AnimationClip, type Material, type Object3D,
+  type Texture,
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -38,6 +40,12 @@ export interface Look {
 /** Les motifs de maillot : uni, rayures verticales, cerceaux, mi-parti, écharpe, manches de l'autre couleur, fines rayures. */
 export const PATTERNS = 7;
 
+/**
+ * Le calque des ombres des joueurs : leur double allégé n'y est vu que par la lumière qui porte les ombres (elle doit
+ * l'activer : `light.shadow.camera.layers.enable(SHADOW_LAYER)`), jamais par la caméra.
+ */
+export const SHADOW_LAYER = 1;
+
 export interface Body {
   /** À poser dans la scène : le joueur regarde vers les z croissants, les pieds à l'origine. */
   group: Object3D;
@@ -45,6 +53,8 @@ export interface Body {
   wear: (key: string, look: () => Look) => void;
   /** Le numéro dans le dos et sur la poitrine (0 = aucun), et le nom au-dessus du numéro du dos s'il est donné. */
   number: (n: number, ink: string, name?: string) => void;
+  /** Le corps complet (le joueur est grand à l'écran) ou sa version allégée (il est petit). */
+  detail: (near: boolean) => void;
   /**
    * Fait avancer le mouvement de `step` secondes pour un joueur qui va à `speed` mètres par seconde (à sa taille réelle).
    * La foulée suit la distance parcourue : les pieds ne patinent pas. `back` : il recule sans se retourner.
@@ -191,26 +201,244 @@ const ZONES = [
   'diffuseColor.rgb *= mix( zcol, zoneB, zf );',
 ].join('\n');
 
-/** Une copie d'une matière du modèle, découpée en zones de couleur. */
-function zoned(base: MeshStandardMaterial, a: Color, b: Color, c: Color, kindOf: number, level = 0): MeshStandardMaterial {
-  const mat = base.clone();
-  // La couleur vient des zones : la matière elle-même reste blanche (sa texture, s'il y en a une, garde son grain).
-  mat.color = new Color(1, 1, 1);
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.zoneA = { value: a };
-    shader.uniforms.zoneB = { value: b };
-    shader.uniforms.zoneC = { value: c };
-    shader.uniforms.zoneKind = { value: kindOf };
-    shader.uniforms.zoneY = { value: level };
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform vec3 zoneA;\nuniform vec3 zoneB;\nuniform vec3 zoneC;\nuniform float zoneKind;\nuniform float zoneY;')
-      .replace('#include <map_fragment>', `#include <map_fragment>\n${ZONES}`);
+/**
+ * Les parties du footballeur (le nom de leur matière d'origine), dans l'ordre de leur numéro : peau, cheveux, semelles,
+ * visage, maillot, short, chaussettes, chaussures, crampons.
+ */
+export const PARTS = ['Skin_5', 'Hair_Black', 'Sole_White', 'Face_A', 'Kit_Red', 'Kit_White', 'Sock_Red', 'Cleat_Black', 'Stud_Grey'];
+const PART = { skin: 0, hair: 1, face: 3, shirt: 4, shorts: 5, socks: 6, cleat: 7 } as const;
+
+/**
+ * Fond les parties du footballeur en un seul corps : un seul dessin (et une seule ombre) par joueur au lieu de neuf, et un
+ * seul squelette à envoyer à la carte graphique. Chaque point garde le numéro de sa partie (`part`) : la matière unique
+ * s'en sert pour le peindre. Les parties sans texture ou sans relief reçoivent des valeurs neutres.
+ */
+export function fuse(scene: Object3D, meshes: SkinnedMesh[]): SkinnedMesh {
+  const parts = meshes.map((m) => PARTS.indexOf((m.material as Material).name));
+  if (meshes.length === 0 || parts.some((p) => p < 0)) throw new Error('Parties du footballeur inattendues');
+  let verts = 0;
+  let count = 0;
+  for (const m of meshes) {
+    const n = m.geometry.getAttribute('position').count;
+    verts += n;
+    count += m.geometry.index ? m.geometry.index.count : n;
+  }
+  const out: Record<string, { array: Float32Array | Uint16Array; size: number; fill: number[] }> = {
+    position: { array: new Float32Array(verts * 3), size: 3, fill: [0, 0, 0] },
+    normal: { array: new Float32Array(verts * 3), size: 3, fill: [0, 1, 0] },
+    uv: { array: new Float32Array(verts * 2), size: 2, fill: [0, 0] },
+    tangent: { array: new Float32Array(verts * 4), size: 4, fill: [1, 0, 0, 1] },
+    skinIndex: { array: new Uint16Array(verts * 4), size: 4, fill: [0, 0, 0, 0] },
+    skinWeight: { array: new Float32Array(verts * 4), size: 4, fill: [1, 0, 0, 0] },
   };
-  mat.customProgramCacheKey = () => 'tenue-en-zones';
-  return mat;
+  const part = new Float32Array(verts);
+  const index = verts < 65536 ? new Uint16Array(count) : new Uint32Array(count);
+  let v0 = 0;
+  let i0 = 0;
+  meshes.forEach((m, k) => {
+    const g = m.geometry;
+    const n = g.getAttribute('position').count;
+    for (const [name, o] of Object.entries(out)) {
+      const a = g.getAttribute(name) as BufferAttribute | undefined;
+      for (let i = 0; i < n; i++) for (let c = 0; c < o.size; c++) o.array[(v0 + i) * o.size + c] = a ? a.getComponent(i, c) : o.fill[c];
+    }
+    part.fill(parts[k], v0, v0 + n);
+    if (g.index) for (let i = 0; i < g.index.count; i++) index[i0 + i] = g.index.getX(i) + v0;
+    else for (let i = 0; i < n; i++) index[i0 + i] = v0 + i;
+    v0 += n;
+    i0 += g.index ? g.index.count : n;
+  });
+  const geo = new BufferGeometry();
+  for (const [name, o] of Object.entries(out)) geo.setAttribute(name, new BufferAttribute(o.array, o.size));
+  geo.setAttribute('part', new BufferAttribute(part, 1));
+  geo.setIndex(new BufferAttribute(index, 1));
+  geo.computeBoundingSphere();
+  // Le corps fondu prend la place de la première partie, avec son squelette (toutes les parties ont les mêmes os).
+  const first = meshes[0];
+  const body = new SkinnedMesh(geo, first.material);
+  body.name = 'Footballeur';
+  body.position.copy(first.position);
+  body.quaternion.copy(first.quaternion);
+  body.scale.copy(first.scale);
+  first.parent?.add(body);
+  body.bind(first.skeleton, first.bindMatrix);
+  for (const m of meshes) {
+    m.parent?.remove(m);
+    m.geometry.dispose();
+  }
+  scene.updateMatrixWorld(true);
+  return body;
+}
+
+/**
+ * La version allégée du corps fondu : 15 % de ses triangles (environ 2 000 au lieu de 14 000), pour moins d'un
+ * centimètre d'écart avec la forme complète. Elle partage tous ses points avec elle (seuls les triangles changent) et sert
+ * pour l'ombre du joueur, et pour son image quand il est petit à l'écran. Les bords de chaque partie restent en place :
+ * aucun jour ne s'ouvre entre le maillot et les bras.
+ */
+export async function lighten(geo: BufferGeometry): Promise<BufferGeometry | null> {
+  const index = geo.getIndex();
+  if (!index) return null;
+  try {
+    const { MeshoptSimplifier } = await import('meshoptimizer/simplifier');
+    await MeshoptSimplifier.ready;
+    const positions = new Float32Array((geo.getAttribute('position') as BufferAttribute).array);
+    const indices = new Uint32Array(index.array);
+    const target = Math.floor((indices.length * 0.15) / 3) * 3;
+    const [kept] = MeshoptSimplifier.simplify(indices, positions, 3, target, 0.02, ['LockBorder']);
+    const low = new BufferGeometry();
+    for (const name of Object.keys(geo.attributes)) low.setAttribute(name, geo.getAttribute(name));
+    low.setIndex(new BufferAttribute(positions.length / 3 < 65536 ? new Uint16Array(kept) : kept, 1));
+    low.boundingSphere = geo.boundingSphere;
+    return low;
+  } catch {
+    // Sans simplificateur (navigateur trop ancien), le corps complet sert partout.
+    return null;
+  }
+}
+
+/**
+ * Le flocage en un seul morceau : un carré par pièce (`size` de côté, centré sur `at`, tourné vers l'arrière pour le
+ * dos), chacun prenant sa moitié de la texture (`u0` : 0 à gauche, 0,5 à droite).
+ */
+function flocking(pieces: { size: number; at: Vector3; behind: boolean; u0: number }[]): BufferGeometry {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  for (const p of pieces) {
+    const plane = new PlaneGeometry(p.size, p.size);
+    if (p.behind) plane.rotateY(Math.PI);
+    plane.translate(p.at.x, p.at.y, p.at.z);
+    const base = pos.length / 3;
+    const P = plane.getAttribute('position');
+    const N = plane.getAttribute('normal');
+    const U = plane.getAttribute('uv');
+    for (let i = 0; i < P.count; i++) {
+      pos.push(P.getX(i), P.getY(i), P.getZ(i));
+      nor.push(N.getX(i), N.getY(i), N.getZ(i));
+      uv.push(p.u0 + U.getX(i) * 0.5, U.getY(i));
+    }
+    const I = plane.getIndex();
+    if (I) for (let i = 0; i < I.count; i++) idx.push(I.getX(i) + base);
+    plane.dispose();
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  return geo;
+}
+
+/**
+ * Le dessin d'une partie, selon son numéro : sa texture (le grain du tissu, le visage, les cheveux, la chaussure), son
+ * relief, sa couleur (découpée en zones, voir `ZONES`) et sa rugosité. Toutes les tenues partagent ce programme ; seules
+ * leurs couleurs changent.
+ */
+const FUSED_HEAD = [
+  'varying float vPart;',
+  'varying vec3 vRest;',
+  'uniform vec3 partA[9];',
+  'uniform vec3 partB[9];',
+  'uniform vec3 partC[9];',
+  'uniform float partKind[9];',
+  'uniform float partY[9];',
+  'uniform float partRough[9];',
+  'uniform sampler2D mapHair;',
+  'uniform sampler2D mapFace;',
+  'uniform sampler2D mapCleat;',
+  'uniform sampler2D normalHair;',
+  'uniform sampler2D normalCleat;',
+].join('\n');
+const FUSED_MAP = [
+  'int fp = int( vPart + 0.5 );',
+  // Les dérivées se prennent avant de choisir la texture : elles restent justes d'une partie à l'autre.
+  'vec2 fdx = dFdx( vMapUv );',
+  'vec2 fdy = dFdy( vMapUv );',
+  'vec4 ftex = vec4( 1.0 );',
+  'if ( fp == 1 ) ftex = textureGrad( mapHair, vMapUv, fdx, fdy );',
+  'else if ( fp == 3 ) ftex = textureGrad( mapFace, vMapUv, fdx, fdy );',
+  'else if ( fp >= 4 && fp <= 6 ) ftex = textureGrad( map, vMapUv, fdx, fdy );',
+  'else if ( fp == 7 ) ftex = textureGrad( mapCleat, vMapUv, fdx, fdy );',
+  'diffuseColor *= ftex;',
+  'vec3 zoneA = partA[ fp ];',
+  'vec3 zoneB = partB[ fp ];',
+  'vec3 zoneC = partC[ fp ];',
+  'float zoneKind = partKind[ fp ];',
+  'float zoneY = partY[ fp ];',
+  ZONES,
+].join('\n');
+const FUSED_NORMAL = [
+  'int np = int( vPart + 0.5 );',
+  'vec2 ndx = dFdx( vNormalMapUv );',
+  'vec2 ndy = dFdy( vNormalMapUv );',
+  // Le relief : les cheveux, le tissu de la tenue et les chaussures en ont un ; la peau et le visage, non.
+  'if ( np == 1 || ( np >= 4 && np <= 7 ) ) {',
+  '  vec3 mapN = np == 1 ? textureGrad( normalHair, vNormalMapUv, ndx, ndy ).xyz : np == 7 ? textureGrad( normalCleat, vNormalMapUv, ndx, ndy ).xyz : textureGrad( normalMap, vNormalMapUv, ndx, ndy ).xyz;',
+  '  mapN = mapN * 2.0 - 1.0;',
+  '  mapN.xy *= normalScale;',
+  '  normal = normalize( tbn * mapN );',
+  '}',
+].join('\n');
+
+/** Ce qu'on tire du modèle à sa première lecture, avant d'en fondre les parties. */
+interface Prepared {
+  /** Les matières d'origine du footballeur, par nom (leurs couleurs, textures, reliefs et rugosités). */
+  originals: Map<string, MeshStandardMaterial>;
+  /** Le haut du dos et la poitrine (où coudre le flocage), et le haut des chaussettes (leur revers). */
+  back: Vector3 | null;
+  front: Vector3 | null;
+  sockTop: number;
+  /** Le corps fondu, en entier et allégé (voir `lighten`). */
+  high: BufferGeometry | null;
+  low: BufferGeometry | null;
+}
+const prepared = new WeakMap<GLTF, Promise<Prepared>>();
+
+/**
+ * Lit le footballeur une seule fois par fichier chargé (le fichier sert ensuite à tous les matchs) : ses matières
+ * d'origine, les mesures de son maillot au repos (les points le plus en arrière et le plus en avant, à hauteur de
+ * poitrine, et le haut de ses chaussettes), puis la fusion de ses parties en un seul corps, et sa version allégée.
+ */
+function prepare(gltf: GLTF, footballer: boolean, skinned: (root: Object3D) => SkinnedMesh[]): Promise<Prepared> {
+  const known = prepared.get(gltf);
+  if (known) return known;
+  const done = read(gltf, footballer, skinned);
+  prepared.set(gltf, done);
+  return done;
+}
+
+async function read(gltf: GLTF, footballer: boolean, skinned: (root: Object3D) => SkinnedMesh[]): Promise<Prepared> {
+  const out: Prepared = { originals: new Map(), back: null, front: null, sockTop: 0, high: null, low: null };
+  for (const m of skinned(gltf.scene)) {
+    const mat = m.material as MeshStandardMaterial;
+    if (!Array.isArray(m.material) && mat.name) out.originals.set(mat.name, mat);
+  }
+  if (footballer) {
+    gltf.scene.updateMatrixWorld(true);
+    let minZ = 0;
+    let maxZ = 0;
+    let sockTop = 0;
+    for (const m of skinned(gltf.scene)) {
+      const name = (m.material as Material).name;
+      const pos = m.geometry.getAttribute('position') as BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        if (name === 'Sock_Red') sockTop = Math.max(sockTop, y);
+        if (name !== 'Kit_Red') continue;
+        if (Math.abs(pos.getX(i)) < 0.08 && y > 1.25 && y < 1.45) minZ = Math.min(minZ, pos.getZ(i));
+        if (Math.abs(pos.getX(i)) < 0.06 && y > 1.28 && y < 1.4) maxZ = Math.max(maxZ, pos.getZ(i));
+      }
+    }
+    out.back = new Vector3(0, 1.34, minZ - 0.012);
+    out.front = new Vector3(0, 1.33, maxZ + 0.012);
+    // Le revers des chaussettes : leurs cinq centimètres du haut.
+    out.sockTop = sockTop - 0.05;
+    out.high = fuse(gltf.scene, skinned(gltf.scene)).geometry;
+    out.low = await lighten(out.high);
+  }
+  return out;
 }
 
 export async function loadPlayerModel(url: string): Promise<PlayerModel> {
@@ -236,47 +464,77 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
 
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
   const trash: { dispose: () => void }[] = [material];
-  // Le footballeur : ses matières d'origine, par nom, et la couleur de sa peau (pour teinter le visage).
-  const originals = new Map<string, MeshStandardMaterial>();
-  for (const m of skinned(gltf.scene)) {
-    const mat = m.material as MeshStandardMaterial;
-    if (!Array.isArray(m.material) && mat.name) originals.set(mat.name, mat);
-  }
+  const { originals, back, front, sockTop, high, low } = await prepare(gltf, kind.dress === 'materials', skinned);
+  // L'ombre des joueurs se dessine avec leur corps allégé : une ombre n'a pas besoin du détail des doigts ou du visage.
+  const shade = new MeshBasicMaterial();
+  trash.push(shade);
   const baseSkin = originals.get('Skin_5')?.color.clone() ?? new Color(1, 1, 1);
-  /** Une tenue du footballeur : une matière par partie teintée, partagée par tous les joueurs qui la portent. */
-  let kits = new Map<string, Map<string, Material>>();
-  const kit = (key: string, look: () => Look): Map<string, Material> => {
-    let mats = kits.get(key);
-    if (!mats) {
+  // Les textures et le relief des parties : ceux du modèle, ou une valeur neutre s'il n'en a pas.
+  const white = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  const flat = new DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
+  white.needsUpdate = flat.needsUpdate = true;
+  trash.push(white, flat);
+  const mapOf = (name: string): Texture => originals.get(name)?.map ?? white;
+  const normalOf = (name: string): Texture => originals.get(name)?.normalMap ?? flat;
+  /**
+   * Une tenue du footballeur : une seule matière pour tout le corps, partagée par tous les joueurs qui la portent. Chaque
+   * partie y a sa couleur (découpée en zones), sa texture, son relief et sa rugosité.
+   */
+  let kits = new Map<string, MeshStandardMaterial>();
+  const kit = (key: string, look: () => Look): MeshStandardMaterial => {
+    let mat = kits.get(key);
+    if (!mat) {
       const colors = look();
       const skin = new Color(colors.skin);
-      const ratio = new Color(skin.r / Math.max(0.01, baseSkin.r), skin.g / Math.max(0.01, baseSkin.g), skin.b / Math.max(0.01, baseSkin.b));
-      mats = new Map();
-      const made = mats;
       const shirt = new Color(colors.shirt);
       const trim = new Color(colors.trim);
-      const part = (name: string, make: (base: MeshStandardMaterial) => MeshStandardMaterial): void => {
-        const base = originals.get(name);
-        if (base) made.set(name, make(base));
-      };
-      const tint = (color: Color) => (base: MeshStandardMaterial): MeshStandardMaterial => {
-        const mat = base.clone();
-        mat.color = color;
-        return mat;
-      };
-      // Le maillot et son motif ; le short, uni ; les chaussettes et leur revers.
-      part('Kit_Red', (base) => zoned(base, shirt, trim, trim, colors.gloves ? 0 : (colors.pattern ?? 0) % PATTERNS));
-      part('Kit_White', tint(new Color(colors.shorts)));
-      part('Sock_Red', (base) => zoned(base, new Color(colors.socks), trim, trim, 11, sockTop));
+      // Sans consigne, une partie garde la couleur du modèle (les semelles, les crampons, les chaussures noires).
+      const A = PARTS.map((n) => originals.get(n)?.color.clone() ?? new Color(1, 1, 1));
+      const B = PARTS.map(() => trim);
+      const C = PARTS.map(() => trim);
+      const kinds = PARTS.map(() => 0);
+      const levels = PARTS.map(() => 0);
       // La peau ; pour un gardien, ses bras deviennent des manches longues et ses mains des gants.
-      part('Skin_5', (base) => (colors.gloves ? zoned(base, skin, new Color(colors.gloves), shirt, 10) : tint(skin)(base)));
+      A[PART.skin] = skin;
+      if (colors.gloves) {
+        B[PART.skin] = new Color(colors.gloves);
+        C[PART.skin] = shirt;
+        kinds[PART.skin] = 10;
+      }
       // Le visage est dessiné sur une peau foncée : on le teinte dans la même proportion que le reste de la peau.
-      part('Face_A', tint(ratio));
-      part('Hair_Black', tint(new Color(colors.hair)));
-      if (colors.boots) part('Cleat_Black', tint(new Color(colors.boots)));
-      kits.set(key, mats);
+      A[PART.face] = new Color(skin.r / Math.max(0.01, baseSkin.r), skin.g / Math.max(0.01, baseSkin.g), skin.b / Math.max(0.01, baseSkin.b));
+      A[PART.hair] = new Color(colors.hair);
+      // Le maillot et son motif ; le short, uni ; les chaussettes et leur revers.
+      A[PART.shirt] = shirt;
+      kinds[PART.shirt] = colors.gloves ? 0 : (colors.pattern ?? 0) % PATTERNS;
+      A[PART.shorts] = new Color(colors.shorts);
+      A[PART.socks] = new Color(colors.socks);
+      kinds[PART.socks] = 11;
+      levels[PART.socks] = sockTop;
+      if (colors.boots) A[PART.cleat] = new Color(colors.boots);
+      const rough = PARTS.map((n) => originals.get(n)?.roughness ?? 0.8);
+      const made = new MeshStandardMaterial({ map: mapOf('Kit_Red'), normalMap: normalOf('Kit_Red'), roughness: 1, metalness: 0 });
+      made.normalScale.copy(originals.get('Kit_Red')?.normalScale ?? made.normalScale);
+      made.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, {
+          partA: { value: A }, partB: { value: B }, partC: { value: C }, partKind: { value: kinds }, partY: { value: levels }, partRough: { value: rough },
+          mapHair: { value: mapOf('Hair_Black') }, mapFace: { value: mapOf('Face_A') }, mapCleat: { value: mapOf('Cleat_Black') },
+          normalHair: { value: normalOf('Hair_Black') }, normalCleat: { value: normalOf('Cleat_Black') },
+        });
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute float part;\nvarying float vPart;\nvarying vec3 vRest;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = part;\nvRest = position;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', `#include <common>\n${FUSED_HEAD}`)
+          .replace('#include <map_fragment>', FUSED_MAP)
+          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = partRough[ int( vPart + 0.5 ) ];')
+          .replace('#include <normal_fragment_maps>', FUSED_NORMAL);
+      };
+      made.customProgramCacheKey = () => 'footballeur-d-un-seul-tenant';
+      mat = made;
+      kits.set(key, mat);
     }
-    return mats;
+    return mat;
   };
   // Une tenue = les mêmes corps, avec leurs propres couleurs : tout le reste (forme, squelette) est partagé.
   let outfits = new Map<string, BufferGeometry[]>();
@@ -297,46 +555,41 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     }
     return geos;
   };
-  // Le flocage du dos (le nom, puis le numéro) mesure 30 cm ; le numéro de la poitrine, 11 cm. Dans l'unité des os.
-  const numberGeo = new PlaneGeometry(0.3 / kind.unit, 0.3 / kind.unit);
-  const chestGeo = new PlaneGeometry(0.11 / kind.unit, 0.11 / kind.unit);
-  trash.push(numberGeo, chestGeo);
-  // Le footballeur : le haut du dos et la poitrine, mesurés sur son maillot au repos (les points le plus en arrière et le
-  // plus en avant, à hauteur de poitrine), et le haut de ses chaussettes.
-  let back: Vector3 | null = null;
-  let front: Vector3 | null = null;
-  let sockTop = 0;
-  if (kind.dress === 'materials') {
-    gltf.scene.updateMatrixWorld(true);
-    let minZ = 0;
-    let maxZ = 0;
-    for (const m of skinned(gltf.scene)) {
-      const name = (m.material as Material).name;
-      const pos = m.geometry.getAttribute('position') as BufferAttribute;
-      for (let i = 0; i < pos.count; i++) {
-        const y = pos.getY(i);
-        if (name === 'Sock_Red') sockTop = Math.max(sockTop, y);
-        if (name !== 'Kit_Red') continue;
-        if (Math.abs(pos.getX(i)) < 0.08 && y > 1.25 && y < 1.45) minZ = Math.min(minZ, pos.getZ(i));
-        if (Math.abs(pos.getX(i)) < 0.06 && y > 1.28 && y < 1.4) maxZ = Math.max(maxZ, pos.getZ(i));
-      }
-    }
-    back = new Vector3(0, 1.34, minZ - 0.012);
-    front = new Vector3(0, 1.33, maxZ + 0.012);
-    // Le revers des chaussettes : leurs cinq centimètres du haut.
-    sockTop -= 0.05;
-  }
+  // Le flocage, cousu sur la poitrine du squelette (il suit la colonne), en un seul dessin : le dos (le nom, puis le
+  // numéro, 30 cm) et la poitrine (le numéro, 11 cm, le footballeur seulement). Sa texture a deux moitiés : le dos à
+  // gauche, la poitrine à droite. Dans l'unité des os (le mannequin compte en centimètres).
+  const chestBone = gltf.scene.getObjectByName(kind.bones.chest);
+  if (!chestBone) throw new Error(`Os « ${kind.bones.chest} » absent du modèle`);
+  gltf.scene.updateMatrixWorld(true);
+  const flockGeo = flocking([
+    { size: 0.3 / kind.unit, at: back ? chestBone.worldToLocal(back.clone()) : new Vector3(0, 4, -13.2), behind: true, u0: 0 },
+    ...(front ? [{ size: 0.11 / kind.unit, at: chestBone.worldToLocal(front.clone()), behind: false, u0: 0.5 }] : []),
+  ]);
+  trash.push(flockGeo);
 
   const create = (): Body => {
     const group = cloneSkinned(gltf.scene);
     const meshes = skinned(group);
-    // Le nom de la matière d'origine de chaque partie du corps : c'est elle qu'une tenue remplace.
-    const names = meshes.map((m) => (m.material as Material).name);
     for (const m of meshes) {
       if (kind.dress === 'paint') m.material = material;
       m.castShadow = true;
       // Le mouvement déplace le corps bien au-delà de sa forme au repos : on ne le fait jamais disparaître du champ.
       m.frustumCulled = false;
+    }
+    // L'ombre, portée par un double allégé du corps, sur le même squelette : la caméra ne le voit pas (il n'est que sur
+    // le calque des ombres, `SHADOW_LAYER`).
+    const body = meshes[0];
+    if (low && high && body.geometry === high) {
+      const shadow = new SkinnedMesh(low, shade);
+      shadow.position.copy(body.position);
+      shadow.quaternion.copy(body.quaternion);
+      shadow.scale.copy(body.scale);
+      body.parent?.add(shadow);
+      shadow.bind(body.skeleton, body.bindMatrix);
+      shadow.layers.set(SHADOW_LAYER);
+      shadow.castShadow = true;
+      shadow.frustumCulled = false;
+      body.castShadow = false;
     }
     const bone = (name: string): Object3D => {
       const b = group.getObjectByName(name);
@@ -364,35 +617,17 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     const neck = bone(B.neck);
     const head = bone(B.head);
 
-    // Le flocage, cousu sur le haut du dos : le nom, puis le numéro. Il suit la colonne. (Le mannequin compte en centimètres.)
+    // Le flocage : sa texture, le dos à gauche, la poitrine à droite.
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 128;
+    canvas.width = 256;
+    canvas.height = 128;
     const g = canvas.getContext('2d');
     const map = new CanvasTexture(canvas);
     map.colorSpace = SRGBColorSpace;
-    const label = new Mesh(numberGeo, new MeshStandardMaterial({ map, transparent: true, roughness: 0.78, polygonOffset: true, polygonOffsetFactor: -2 }));
-    label.rotation.y = Math.PI;
+    const label = new Mesh(flockGeo, new MeshStandardMaterial({ map, transparent: true, roughness: 0.78, polygonOffset: true, polygonOffsetFactor: -2 }));
     label.visible = false;
-    const chest = bone(B.chest);
-    if (back) {
-      group.updateMatrixWorld(true);
-      label.position.copy(chest.worldToLocal(back.clone()));
-    } else label.position.set(0, 4, -13.2);
-    chest.add(label);
+    bone(B.chest).add(label);
     trash.push(map, label.material);
-    // Le petit numéro de la poitrine (le footballeur seulement).
-    const canvas2 = document.createElement('canvas');
-    canvas2.width = canvas2.height = 64;
-    const g2 = canvas2.getContext('2d');
-    const map2 = new CanvasTexture(canvas2);
-    map2.colorSpace = SRGBColorSpace;
-    const small = new Mesh(chestGeo, new MeshStandardMaterial({ map: map2, transparent: true, roughness: 0.78, polygonOffset: true, polygonOffsetFactor: -2 }));
-    small.visible = false;
-    if (front) {
-      small.position.copy(chest.worldToLocal(front.clone()));
-      chest.add(small);
-    }
-    trash.push(map2, small.material);
     let shown = '';
 
     const mixer = new AnimationMixer(group);
@@ -430,15 +665,15 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
 
     return {
       group,
+      detail: (near) => {
+        if (low && high && body.geometry !== (near ? high : low)) body.geometry = near ? high : low;
+      },
       wear: (key, look) => {
         if (key === dressed) return;
         dressed = key;
         if (kind.dress === 'materials') {
-          const mats = kit(key, look);
-          meshes.forEach((m, i) => {
-            const own = mats.get(names[i]);
-            if (own) m.material = own;
-          });
+          const mat = kit(key, look);
+          for (const m of meshes) m.material = mat;
           return;
         }
         const geos = outfit(key, look);
@@ -448,11 +683,10 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
       },
       number: (n, ink, name = '') => {
         label.visible = n > 0;
-        small.visible = n > 0 && !!front;
         const key = `${n}${ink}${name}`;
         if (n <= 0 || key === shown || !g) return;
         shown = key;
-        g.clearRect(0, 0, 128, 128);
+        g.clearRect(0, 0, 256, 128);
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillStyle = ink;
@@ -463,16 +697,11 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
         }
         g.font = '800 84px "Barlow Condensed", system-ui, sans-serif';
         g.fillText(String(n), 64, name ? 82 : 68);
-        map.needsUpdate = true;
-        if (g2) {
-          g2.clearRect(0, 0, 64, 64);
-          g2.textAlign = 'center';
-          g2.textBaseline = 'middle';
-          g2.fillStyle = ink;
-          g2.font = '800 54px "Barlow Condensed", system-ui, sans-serif';
-          g2.fillText(String(n), 32, 36);
-          map2.needsUpdate = true;
+        if (front) {
+          g.font = '800 108px "Barlow Condensed", system-ui, sans-serif';
+          g.fillText(String(n), 192, 72);
         }
+        map.needsUpdate = true;
       },
       animate: (step, speed, pose) => {
         // À l'arrêt il respire, puis il marche, puis il court : les trois mouvements se fondent selon sa vitesse.
@@ -565,12 +794,12 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     forget: () => {
       for (const geos of outfits.values()) for (const geo of geos) geo.dispose();
       outfits = new Map();
-      for (const mats of kits.values()) for (const mat of mats.values()) mat.dispose();
+      for (const mat of kits.values()) mat.dispose();
       kits = new Map();
     },
     dispose: () => {
       for (const geos of outfits.values()) for (const geo of geos) geo.dispose();
-      for (const mats of kits.values()) for (const mat of mats.values()) mat.dispose();
+      for (const mat of kits.values()) mat.dispose();
       for (const x of trash) x.dispose();
     },
   };

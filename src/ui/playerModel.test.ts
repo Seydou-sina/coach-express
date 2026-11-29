@@ -1,0 +1,86 @@
+// Le footballeur dessiné d'un seul tenant : ses parties fondues en un seul corps, et sa version allégée.
+
+import { readFileSync } from 'node:fs';
+import { Bone, BufferAttribute, Group, MeshStandardMaterial, Skeleton, SkinnedMesh, SphereGeometry } from 'three';
+import { describe, expect, it } from 'vitest';
+import { fuse, lighten, PARTS } from './playerModel';
+
+/** Une partie de corps factice : une petite sphère liée au squelette, avec sa matière nommée. */
+function part(name: string, skeleton: Skeleton, opts: { uv?: boolean; packed?: boolean } = {}): SkinnedMesh {
+  const geo = new SphereGeometry(0.1, 8, 6);
+  const n = geo.getAttribute('position').count;
+  if (opts.uv === false) geo.deleteAttribute('uv');
+  geo.setAttribute('skinIndex', new BufferAttribute(new Uint8Array(n * 4).fill(0), 4));
+  // Des poids rangés comme le fait parfois un fichier : en entiers de 0 à 255, à relire entre 0 et 1.
+  const weights = opts.packed ? new BufferAttribute(new Uint8Array(n * 4).map((_, i) => (i % 4 === 0 ? 255 : 0)), 4, true) : new BufferAttribute(new Float32Array(n * 4).map((_, i) => (i % 4 === 0 ? 1 : 0)), 4);
+  geo.setAttribute('skinWeight', weights);
+  const mesh = new SkinnedMesh(geo, new MeshStandardMaterial({ name }));
+  mesh.bind(skeleton);
+  return mesh;
+}
+
+describe('le footballeur d\'un seul tenant', () => {
+  it('reconnaît chaque partie du modèle du jeu', () => {
+    const glb = readFileSync('public/models/footballer.glb');
+    const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()) as { materials: { name: string }[] };
+    for (const m of json.materials) expect(PARTS).toContain(m.name);
+  });
+
+  it('fond les parties en un seul corps, chaque point gardant le numéro de sa partie', () => {
+    const root = new Bone();
+    const skeleton = new Skeleton([root]);
+    const scene = new Group();
+    const holder = new Group();
+    scene.add(root, holder);
+    const skin = part('Skin_5', skeleton, { uv: false });
+    const shirt = part('Kit_Red', skeleton, { packed: true });
+    holder.add(skin, shirt);
+    const n = skin.geometry.getAttribute('position').count;
+    const body = fuse(scene, [skin, shirt]);
+
+    // Il ne reste qu'un corps, à la place des parties, sur le même squelette.
+    const left: SkinnedMesh[] = [];
+    scene.traverse((o) => {
+      if ((o as SkinnedMesh).isSkinnedMesh) left.push(o as SkinnedMesh);
+    });
+    expect(left).toEqual([body]);
+    expect(body.skeleton.bones).toEqual([root]);
+
+    const geo = body.geometry;
+    const parts = geo.getAttribute('part');
+    expect(parts.count).toBe(2 * n);
+    expect(parts.getX(0)).toBe(PARTS.indexOf('Skin_5'));
+    expect(parts.getX(n)).toBe(PARTS.indexOf('Kit_Red'));
+    // La peau n'avait pas de coordonnées de texture : elles valent zéro ; le relief reçoit une direction neutre.
+    expect(geo.getAttribute('uv').getX(0)).toBe(0);
+    expect(geo.getAttribute('tangent').getX(0)).toBe(1);
+    // Les poids rangés en entiers sont relus entre 0 et 1.
+    expect(geo.getAttribute('skinWeight').getX(n)).toBeCloseTo(1, 5);
+    // Les triangles de la seconde partie pointent vers ses propres points.
+    const index = geo.getIndex()!;
+    const half = skin.geometry.getIndex()!.count;
+    expect(index.count).toBe(2 * half);
+    for (let i = half; i < index.count; i++) expect(index.getX(i)).toBeGreaterThanOrEqual(n);
+  });
+
+  it('refuse une partie inconnue au lieu de mal peindre le joueur', () => {
+    const skeleton = new Skeleton([new Bone()]);
+    const scene = new Group();
+    const odd = part('Inconnue', skeleton);
+    scene.add(odd);
+    expect(() => fuse(scene, [odd])).toThrow();
+  });
+
+  it('allège le corps à 15 % de ses triangles, en partageant ses points', async () => {
+    const geo = new SphereGeometry(1, 64, 48);
+    const low = await lighten(geo);
+    expect(low).not.toBeNull();
+    const full = geo.getIndex()!.count / 3;
+    const kept = low!.getIndex()!.count / 3;
+    expect(kept).toBeLessThanOrEqual(full * 0.16);
+    expect(kept).toBeGreaterThan(full * 0.05);
+    // Les mêmes points : seuls les triangles changent.
+    expect(low!.getAttribute('position')).toBe(geo.getAttribute('position'));
+    expect(low!.getAttribute('normal')).toBe(geo.getAttribute('normal'));
+  });
+});

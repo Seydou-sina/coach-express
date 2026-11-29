@@ -17,7 +17,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { loadPlayerModel, type Body, type PlayerModel } from './playerModel';
+import { loadPlayerModel, SHADOW_LAYER, type Body, type PlayerModel } from './playerModel';
 import { createGoalNet, DEPTH as NET_DEPTH } from './goalNet';
 import { createLedBoards, type GoalShow } from './ledBoards';
 import { crowdExcite, GOAL_S, liveCrowd, stadiumPlan, tierLayout, type CrowdUniforms, type StandPlan } from './stands';
@@ -43,6 +43,10 @@ const SCALE_WIDE = 2;
 const SCALE_CLOSE = 1.15;
 /** En plein écran, la caméra est assez près pour montrer les joueurs presque à leur taille. */
 const SCALE_CINEMA = 1.2;
+/** Au-dessus de cette hauteur à l'écran (en pixels de l'image), un joueur est dessiné en entier ; en dessous, allégé. */
+const DETAIL_PX = 150;
+/** La finesse d'image la plus basse avant de couper les effets : 60 % de la définition de l'écran. */
+const RES_MIN = 0.6;
 /** Après un but, la caméra reste sur les filets ce temps-là (secondes), puis passe au plan serré sur le buteur. */
 const HUG_AFTER = 0.8;
 /** Le corner se filme du poteau de corner tant que le ballon n'en est pas parti de plus loin que cela (mètres). */
@@ -519,8 +523,22 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   /** Le flou d'arrière-plan est permis : il saute le premier si l'appareil peine pendant un plan serré. */
   let blurOk = true;
   let focusAt = 30;
+  /**
+   * La finesse de l'image (de RES_MIN à 1, part de la définition de l'écran) : elle baisse par petites marches quand les
+   * images tardent, et remonte doucement quand il y a de la marge. `pace` : la durée moyenne d'une image (secondes) ;
+   * `slow` et `fast` : depuis combien de temps elle est trop longue, ou assez courte ; `warm` : le temps écoulé depuis
+   * le dernier changement ; `since` : depuis la dernière baisse.
+   */
+  let res = 1;
+  let pace = 1 / 60;
   let slow = 0;
+  let fast = 0;
   let warm = 0;
+  let since = 0;
+  let drawnAt = 0;
+  /** La finesse la plus haute permise (elle descend si une remontée a échoué), et le temps depuis la dernière remontée. */
+  let cap = 1;
+  let raised = Infinity;
 
   // --- La lumière des projecteurs ---
   world.add(new HemisphereLight('#e6f0ff', '#1c3d29', 1.25));
@@ -542,6 +560,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   sun.shadow.camera.far = 190;
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.04;
+  // Les ombres des joueurs viennent de leur double allégé, que seule cette lumière voit.
+  sun.shadow.camera.layers.enable(SHADOW_LAYER);
   world.add(sun);
   trash.push(sun.shadow);
 
@@ -1335,15 +1355,23 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   let setSeen = false;
   let lastView = 0;
 
-  const fit = (): void => {
+  /** La définition de l'image : celle de l'écran (deux pixels par point au plus), réduite selon la finesse `res`. */
+  const sharpen = (): void => {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     if (!w || !h) return;
-    const ratio = quality === 0 ? 1 : Math.min(2, window.devicePixelRatio || 1);
+    const top = quality === 0 ? 1 : Math.min(2, window.devicePixelRatio || 1);
+    const ratio = Math.max(Math.min(top, 0.75), top * res);
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
     composer.setPixelRatio(ratio);
     composer.setSize(w, h);
+  };
+  const fit = (): void => {
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (!w || !h) return;
+    sharpen();
     cam.aspect = w / h;
     snap = true;
   };
@@ -1786,6 +1814,13 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     if (cutDip > 0) cutDip = Math.max(0, cutDip - dt / 0.4);
     renderer.toneMappingExposure = 1.05 * (1 - 0.6 * cutDip * cutDip);
 
+    // Le détail des joueurs : leur corps complet quand ils sont grands à l'écran, sa version allégée quand ils sont petits
+    // (le plan large, le plus courant). `tall` : la hauteur à l'écran (en pixels) d'un joueur placé à un mètre.
+    const tall = ((canvas.height / (2 * Math.tan((cam.fov * Math.PI) / 360))) * 1.8 * scale) / Math.max(0.01, cam.zoom);
+    for (const team of [...rigs, ghosts]) {
+      for (const rig of team) if (rig.model && rig.root.visible) rig.model.detail(tall / cam.position.distanceTo(rig.root.position) > DETAIL_PX);
+    }
+
     // L'écran est caché (tunnel, pause tactique) : le terrain continue de vivre, sans être dessiné.
     if (canvas.clientWidth > 0) {
       if (quality === 2) composer.render(dt);
@@ -1795,23 +1830,47 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         renderer.render(overlay, cam);
         renderer.autoClear = true;
       }
-      // Si l'appareil peine (moins de 30 images par seconde pendant deux secondes), on allège : d'abord le flou des
-      // plans serrés, puis le halo, puis les ombres et la définition.
+      // Si l'appareil peine (moins de 45 images par seconde pendant une seconde), on allège : d'abord la finesse de
+      // l'image, par petites marches, puis le flou des plans serrés, le halo, et enfin les ombres. Quand il y a de la
+      // marge (plus de 55 images par seconde pendant cinq secondes), la finesse remonte doucement, mais jamais tout de
+      // suite après une baisse : l'image ne fait pas le yoyo.
       warm += dt;
-      slow = warm > 4 && dt > 0.034 && document.visibilityState === 'visible' ? slow + dt : 0;
-      if (slow > 2 && focus.enabled) {
-        blurOk = false;
-        slow = 0;
-        warm = 0;
-      } else if (slow > 2 && quality > 0) {
-        quality--;
-        slow = 0;
-        warm = 0;
-        if (quality === 0) {
-          renderer.shadowMap.enabled = false;
-          sun.castShadow = false;
-          fit();
+      since += dt;
+      // Un écart de plus d'un dixième de seconde entre deux images n'est pas l'appareil qui peine : c'est l'affichage
+      // suspendu (onglet ou fenêtre en arrière-plan). On n'en tient pas compte.
+      const now = performance.now();
+      const gap = now - drawnAt;
+      drawnAt = now;
+      if (gap > 100) warm = 0;
+      const seen = warm > 1.5 && document.visibilityState === 'visible';
+      pace = seen ? lerp(pace, dt, 0.06) : 1 / 60;
+      slow = seen && pace > 1 / 45 ? slow + dt : 0;
+      fast = seen && pace < 1 / 55 ? fast + dt : 0;
+      raised += dt;
+      if (slow > 1) {
+        // Une baisse juste après une remontée : la finesse d'avant était trop haute, elle ne sera plus tentée.
+        if (raised < 10) cap = Math.max(RES_MIN, res - 0.05);
+        if (res > RES_MIN) {
+          res = Math.max(RES_MIN, res - 0.1);
+          sharpen();
+        } else if (focus.enabled) blurOk = false;
+        else if (quality > 0) {
+          quality--;
+          if (quality === 0) {
+            renderer.shadowMap.enabled = false;
+            sun.castShadow = false;
+            sharpen();
+          }
         }
+        slow = 0;
+        warm = 0;
+        since = 0;
+      } else if (fast > 5 && res < cap && since > 15) {
+        res = Math.min(cap, res + 0.05);
+        sharpen();
+        fast = 0;
+        warm = 0;
+        raised = 0;
       }
     }
     return sc && sc.caption && u < RESULT_AT ? sc.caption : '';
