@@ -344,12 +344,12 @@ describe('le centre', () => {
       for (const marked of [false, true]) {
         const w = blank(seed);
         give(w, 0, 7, W - 16, 6);
-        put(w, 0, 10, W - 11, MID);
+        put(w, 0, 10, W - 8, MID);
         put(w, 1, 0, W - 1, MID);
         // Un défenseur resté près de son poteau, loin du jeu : l'attaquant n'est pas hors jeu.
         put(w, 1, 9, W - 3, H - 4);
-        if (marked) put(w, 1, 2, W - 10.2, MID + 0.4);
-        crossBall(w, { s: 0, i: 7 }, { s: 0, i: 10 }, W - 11, MID);
+        if (marked) put(w, 1, 2, W - 7.2, MID + 0.4);
+        crossBall(w, { s: 0, i: 7 }, { s: 0, i: 10 }, W - 8, MID);
         for (let n = 0; n < 150 && w.kick?.cross; n++) stepSpatial(w);
         if (!marked && w.stats.headers[0] > 0) headers++;
         if (marked && w.kick && !w.kick.shot && w.kick.from.s === 1) cleared++;
@@ -358,6 +358,21 @@ describe('le centre', () => {
     // Seul, il reprend presque toujours de la tête ; marqué, le défenseur gagne une partie des duels.
     expect(headers).toBeGreaterThanOrEqual(8);
     expect(cleared).toBeGreaterThanOrEqual(2);
+  });
+
+  it("s'amortit plutôt que de tenter une tête sans danger, trop loin du but", () => {
+    let headers = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const w = blank(seed);
+      give(w, 0, 7, W - 22, 6);
+      put(w, 0, 10, W - 17, MID);
+      put(w, 1, 0, W - 1, MID);
+      put(w, 1, 9, W - 3, H - 4);
+      crossBall(w, { s: 0, i: 7 }, { s: 0, i: 10 }, W - 17, MID);
+      for (let n = 0; n < 150 && w.kick?.cross; n++) stepSpatial(w);
+      headers += w.stats.headers[0];
+    }
+    expect(headers).toBe(0);
   });
 
   it('sur un corner, l’équipe qui le tire monte dans la surface et l’autre défend en zone devant son but', () => {

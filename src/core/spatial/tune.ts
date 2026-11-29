@@ -13,10 +13,10 @@ export const TUNE = {
   /** L'imprécision de base d'un tir : plus elle est grande, moins de tirs sont cadrés. */
   shotSpread: 0.7,
   /** La chance de base qu'un gardien arrête un tir cadré à sa portée, et ce qu'y ajoutent ses arrêts (note de 0 à 1). */
-  saveBase: 0.77,
+  saveBase: 0.83,
   saveKeep: 0.5,
-  /** En dessous de cette chance de marquer, on ne tente pas sa chance (22 mètres environ, en face du but). */
-  shotMin: 0.064,
+  /** En dessous de cette chance de marquer, on ne tente pas sa chance (16 mètres environ en face du but ; un peu plus loin pour une équipe impatiente, ou face à un bloc regroupé). */
+  shotMin: 0.08,
   /** Ce que vaut la passe en profondeur aux yeux du passeur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
   through: 1,
   /** Ce que vaut le centre aux yeux du centreur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
@@ -44,7 +44,7 @@ export const TUNE = {
   /** Face à un bloc regroupé devant son but, on tente sa chance de plus loin : la part du seuil de tir qu'on abandonne alors. */
   longShot: 0.15,
   /** Le goût du risque d'une équipe de possession, par rapport à une équipe sans style (1) : au-dessous, elle craint davantage de perdre le ballon. */
-  possRisk: 1.15,
+  possRisk: 1.3,
   /** Le temps (secondes) qu'un joueur d'une équipe de possession que personne ne presse prend avant de rejouer. */
   possTempo: 0.7,
   /** De combien de mètres l'équipe impatiente monte en plus, au plus fort de son impatience. */
@@ -65,6 +65,8 @@ export const TUNE = {
   crossBlock: 0.65,
   /** L'imprécision de base d'une tête au but : une tête est moins précise qu'un tir du pied. */
   headSpread: 0.82,
+  /** La chance de marquer (selon la position) au-dessous de laquelle un attaquant qui gagne un centre en l'air l'amortit plutôt que de tenter sa tête. */
+  headMin: 0.16,
 };
 
 /**

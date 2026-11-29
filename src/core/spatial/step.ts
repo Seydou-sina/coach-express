@@ -403,7 +403,7 @@ function aerial(w: Spatial, first: Ref, from: 0 | 1): void {
   if (win.s === from) {
     w.stats.crossesOk[from]++;
     const sc = shotChance(q.x, q.y, from);
-    if (inAir && sc > 0.03) {
+    if (inAir && sc > TUNE.headMin) {
       headerShot(w, win);
       return;
     }
