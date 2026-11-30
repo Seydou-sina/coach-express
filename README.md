@@ -473,10 +473,21 @@ la même scène 40 fois d'affilée : la version d'avant coûtait 23 ms par image
   moins de 150 pixels à l'écran (le plan large). Son ombre, portée par un double invisible que seule la lumière des
   ombres voit, se contente d'une version plus légère encore (1 400 triangles).
 - **La finesse de l'image suit l'appareil** : elle baisse par marches de 10 % quand les images tardent (moins de 45 par
-  seconde pendant une seconde), jusqu'à 60 % de la définition de l'écran, avant de couper le flou, le halo puis les
-  ombres ; elle remonte de 5 % après cinq secondes de marge (plus de 55 images par seconde), jamais dans les quinze
+  seconde pendant une seconde), jusqu'à 60 % de la définition de l'écran, avant de couper le flou puis les ombres ;
+  elle remonte de 5 % après cinq secondes de marge (plus de 55 images par seconde), jamais dans les quinze
   secondes qui suivent une baisse, et jamais plus haut qu'une finesse qui a déjà échoué. Une pause de l'affichage
   (onglet en arrière-plan) ne compte pas.
+- **Le plan large se dessine directement.** Mesuré poste par poste en match (même Surface, image de 1008 × 653, en
+  ôtant chaque poste tour à tour) : sur une image de 28 ms, le halo des projecteurs en coûtait près de 6 (treize passes
+  de flou sur toute l'image), le lissage des contours sur l'image intermédiaire plus de 5, les ombres 4 ; les objets du
+  décor eux-mêmes, presque rien. Le halo est donc devenu un éclat peint autour de chaque projecteur (un cœur vif, puis
+  une lueur large), qui se mêle à l'image sans jamais dépasser le blanc : beaucoup sur le sombre, peu sur un ciel de
+  brouillard. Sans halo à calculer, le plan large n'a plus besoin de la chaîne de post-traitement : il se dessine
+  directement à l'écran, et cette chaîne ne sert plus qu'aux plans serrés, pour leur flou d'arrière-plan. L'image
+  complète passe d'environ 28,7 ms à 18,5 à 22,8 ms selon l'instant, soit un quart à un tiers de temps en moins, pour
+  une image très proche. Essayés et écartés, parce qu'ils ne gagnaient presque rien : un lissage à deux échantillons au
+  lieu de quatre (1 ms), un halo calculé sur une image deux fois plus petite (1 ms), des ombres plus simples ou moins
+  fines (1 ms), une image intermédiaire plus légère (aucun gain), et ôter le lissage de la toile elle-même (aucun gain).
 - **Le calcul du match entre deux images** : une minute du noyau se calcule par tranches de 5 ms (au lieu de 12), et
   l'écran du match (score, statistiques, fil) ne se met à jour qu'une fois la minute finie : entre deux tranches, seul
   le terrain se redessine.
@@ -572,7 +583,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
     l'image complète plusieurs dizaines de fois d'affilée et en alternant les deux versions) : les 22 joueurs et leurs
     ombres pèsent environ 3,5 ms sur une image de 26 à 28 ms, contre 3 ms pour l'ancien footballeur ; l'image complète
     coûte 1,5 à 4 ms de plus qu'avec lui, selon l'état de la machine, dont les temps varient du simple au double d'une
-    minute à l'autre. Le reste de l'image (le terrain, les tribunes, le halo) pèse six fois plus que les joueurs.
+    minute à l'autre. Le reste de l'image pesait alors six fois plus que les joueurs (voir « Le plan large se dessine
+    directement », plus haut, pour ce qui en a été repris).
   - **L'habillage** : l'image du modèle ne donne plus que le modelé (les plis du maillot, les traits du visage, les
     mèches) ; sa clarté, rapportée à la clarté moyenne de la partie, éclaircit ou assombrit la couleur voulue. La peau,
     les cheveux et les chaussures prennent ainsi la couleur de chaque joueur, le maillot et le short celles du club. Le
@@ -754,7 +766,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   pelouse, le halo des projecteurs, et une caméra de
   télévision qui suit le ballon et serre le plan sur les occasions. Si l'appareil peine (moins de 45 images par
   seconde), le rendu s'allège tout seul : d'abord la finesse de l'image, par petites marches (jusqu'à 60 % de la
-  définition de l'écran), puis le flou des plans serrés, le halo et enfin les ombres ; quand il y a de la marge, la
+  définition de l'écran), puis le flou des plans serrés et enfin les ombres ; quand il y a de la marge, la
   finesse remonte doucement (voir « Un rendu fluide » plus bas) ; « 3D large » montre tout le terrain du haut de la
   tribune (c'est aussi la vue utilisée si le système demande de réduire les animations). La 3D n'est téléchargée que si
   on la choisit ; si elle ne peut pas s'afficher (pas de carte graphique, ou hors connexion avant de l'avoir vue une

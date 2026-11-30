@@ -6,17 +6,16 @@
 
 import { useEffect, useRef } from 'react';
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, CircleGeometry, Color, CylinderGeometry, DirectionalLight,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, CircleGeometry, Color, CustomBlending, CylinderGeometry, DirectionalLight,
   DoubleSide, Fog, Group, HalfFloatType, HemisphereLight, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, NoColorSpace, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, PointsMaterial, RepeatWrapping,
-  RingGeometry, Scene as World, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TextureLoader, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, NoColorSpace, OneFactor, OneMinusSrcColorFactor, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, PointsMaterial, RepeatWrapping,
+  RingGeometry, Scene as World, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TextureLoader, Vector3, WebGLRenderer, WebGLRenderTarget,
   type Material, type Object3D, type Texture,
 } from 'three';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { loadPlayerModel, SHADOW_LAYER, type Body, type PlayerModel } from './playerModel';
 import { createGoalNet, DEPTH as NET_DEPTH } from './goalNet';
 import { createLedBoards, type GoalShow } from './ledBoards';
@@ -91,9 +90,13 @@ function patternOf(kit: [string, string]): number {
   for (const ch of kit[0] + kit[1]) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return [0, 0, 0, 1, 1, 2, 3, 4, 5, 6][h % 10];
 }
-/** Combien de fois plus lumineux que le blanc sont les projecteurs : seul ce qui dépasse le seuil du halo s'entoure de lumière. */
+/** Combien de fois plus lumineux que le blanc sont les projecteurs. */
 const LAMP_GLOW = 22;
-const BLOOM_FROM = 7;
+/**
+ * Le halo d'un projecteur, comme dans l'objectif d'une caméra : un grand éclat peint autour de lui (sa largeur en mètres,
+ * sa force). Il remplace un post-traitement de treize passes sur toute l'image, pour le même effet à l'œil.
+ */
+const HALO = { size: 96, strength: 0.9 };
 /** Le modèle de joueur animé, servi avec le jeu. */
 /** Le joueur (« Man Player » par RiverofCreative, CC BY 4.0), et le mannequin Xbot en secours s'il ne se charge pas. */
 const PLAYER_MODEL = `${import.meta.env.BASE_URL}models/athlete.glb`;
@@ -452,6 +455,35 @@ function paintGlow(): HTMLCanvasElement {
   return c;
 }
 
+/**
+ * Le halo d'un projecteur : un cœur vif, puis une lueur large qui s'éteint très lentement (la somme de plusieurs flous,
+ * du plus serré au plus étalé, comme le ferait l'objectif).
+ */
+function paintHalo(): HTMLCanvasElement {
+  const [c, g] = canvasOf(256, 256);
+  const data = g.createImageData(256, 256);
+  // Chaque flou : sa largeur (part du rayon de l'image) et son poids.
+  const blurs = [[0.05, 0.9], [0.13, 0.5], [0.3, 0.22], [0.55, 0.06]];
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 256; x++) {
+      const r = Math.hypot(x - 127.5, y - 127.5) / 127.5;
+      let v = 0;
+      for (const [w, k] of blurs) v += k * Math.exp(-(r * r) / (2 * w * w));
+      // Le bord de l'image s'éteint tout à fait : aucun carré ne se devine.
+      v *= Math.max(0, 1 - r * r * r);
+      const i = (y * 256 + x) * 4;
+      // La force de la lueur est dans sa couleur : elle se mêle à l'image sans jamais dépasser le blanc (voir `haloMat`).
+      const k = Math.min(1, v);
+      data.data[i] = Math.round(255 * k);
+      data.data[i + 1] = Math.round(243 * k);
+      data.data[i + 2] = Math.round(212 * k);
+      data.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(data, 0, 0);
+  return c;
+}
+
 /** Une maille du filet : quatre cordes fines, et un nœud plus épais à chaque coin. */
 function paintNet(): HTMLCanvasElement {
   const [c, g] = canvasOf(128, 128);
@@ -590,7 +622,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   world.fog = new Fog('#07120c', 150, 430);
   const cam = new PerspectiveCamera(30, 111 / 72, 1, 600);
 
-  // --- Le post-traitement : un halo autour des projecteurs, comme dans l'objectif d'une caméra ---
+  // --- Le post-traitement : il ne sert qu'aux plans serrés, pour leur flou d'arrière-plan. Le plan large se dessine
+  // directement : c'est un tiers du temps d'une image de gagné. ---
   const composer = new EffectComposer(renderer, keep(new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4 })));
   // Le flou d'arrière-plan ne sert que dans les plans serrés (ralenti, buteur, coup de pied arrêté).
   const focus = new FocusPass(world, cam, { focus: 30, aperture: 0.0003, maxblur: 0.012 });
@@ -599,10 +632,10 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   const overlay = new World();
   const above = new RenderPass(overlay, cam);
   above.clear = false;
-  const passes = [new RenderPass(world, cam), focus, above, new UnrealBloomPass(new Vector2(256, 256), 0.32, 0.75, BLOOM_FROM), new OutputPass()];
+  const passes = [new RenderPass(world, cam), focus, above, new OutputPass()];
   for (const p of passes) composer.addPass(p);
-  /** Qualité du rendu : 2 = tout, 1 = sans halo, 0 = sans halo, sans ombres et en définition simple. Elle baisse si l'appareil peine. */
-  let quality = 2;
+  /** Qualité du rendu : 1 = tout, 0 = sans ombres et en définition simple. Elle baisse si l'appareil peine. */
+  let quality = 1;
   /** Le flou d'arrière-plan est permis : il saute le premier si l'appareil peine pendant un plan serré. */
   let blurOk = true;
   let focusAt = 30;
@@ -844,13 +877,23 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   let ledGoal: GoalShow | null = null;
   const wallMat = lambert('#10231a');
   const roofMat = lambert('#222c28');
-  // Des sources bien plus lumineuses que le blanc : le halo du post-traitement ne s'allume que sur elles.
+  // Des sources bien plus lumineuses que le blanc.
   const lampMat = keep(new MeshBasicMaterial({ color: '#fff6d8', fog: false }));
   lampMat.color.multiplyScalar(LAMP_GLOW);
   const ledMat = keep(new MeshBasicMaterial({ color: '#ffffff' }));
   ledMat.color.multiplyScalar(2.2);
   const lampGeo = keep(new BoxGeometry(3.4, 1, 0.5));
   const glowMat = keep(new SpriteMaterial({ map: texture(paintGlow()), blending: AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0.55 }));
+  // Le halo de chaque projecteur : il déborde sur les tribunes et le toit, mais passe derrière ce qui est devant lui. Il
+  // éclaircit l'image comme une lumière qui s'y ajoute dans l'objectif : beaucoup sur le sombre, peu sur ce qui est
+  // déjà clair (un ciel de brouillard), jamais au-delà du blanc.
+  const haloMat = keep(new SpriteMaterial({ map: texture(paintHalo()), blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcColorFactor, transparent: true, depthWrite: false, fog: false }));
+  haloMat.color.setScalar(HALO.strength);
+  const haloOf = (size = HALO.size): Sprite => {
+    const halo = new Sprite(haloMat);
+    halo.scale.setScalar(size);
+    return halo;
+  };
   /**
    * Une tribune : ses étages de gradins (ils montent à 30° en s'éloignant du terrain), le muret et ses panneaux, le mur
    * du fond et, si elle en a un, le toit et ses projecteurs. `lower` : la foule de l'étage du bas.
@@ -900,7 +943,9 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         const glow = new Sprite(glowMat);
         glow.position.set(lx, roofY - 0.5, -5.2);
         glow.scale.setScalar(13);
-        g.add(lamp, glow);
+        const halo = haloOf();
+        halo.position.set(lx, roofY - 0.5, -5.1);
+        g.add(lamp, glow, halo);
       }
     }
     g.position.set(x, 0, z);
@@ -930,7 +975,9 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         const glow = new Sprite(glowMat);
         glow.position.set(0, 0, 1);
         glow.scale.setScalar(15);
-        head.add(glow);
+        const halo = haloOf(HALO.size * 1.15);
+        halo.position.set(0, 0, 1.1);
+        head.add(glow, halo);
         world.add(mast, head);
       }
     }
@@ -2014,7 +2061,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     cam.fov = fov;
     cam.updateProjectionMatrix();
     // La mise au point des plans serrés : sur le buteur qui fête son but, sinon sur le ballon.
-    focus.enabled = tight && blurOk && quality === 2;
+    focus.enabled = tight && blurOk && quality > 0;
     if (focus.enabled) {
       const far = cam.position.distanceTo(plan === 3 && star ? star.root.position : ball.position);
       focusAt = jumped ? far : lerp(focusAt, far, 1 - Math.exp(-dt * 6));
@@ -2040,7 +2087,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
 
     // L'écran est caché (tunnel, pause tactique) : le terrain continue de vivre, sans être dessiné.
     if (canvas.clientWidth > 0) {
-      if (quality === 2) composer.render(dt);
+      // Le post-traitement ne sert qu'au flou des plans serrés ; sinon l'image se dessine directement.
+      if (focus.enabled) composer.render(dt);
       else {
         renderer.render(world, cam);
         renderer.autoClear = false;
