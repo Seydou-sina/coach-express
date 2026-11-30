@@ -488,6 +488,14 @@ la même scène 40 fois d'affilée : la version d'avant coûtait 23 ms par image
   une image très proche. Essayés et écartés, parce qu'ils ne gagnaient presque rien : un lissage à deux échantillons au
   lieu de quatre (1 ms), un halo calculé sur une image deux fois plus petite (1 ms), des ombres plus simples ou moins
   fines (1 ms), une image intermédiaire plus légère (aucun gain), et ôter le lissage de la toile elle-même (aucun gain).
+- **Ce que valent ces temps.** Toutes les mesures ci-dessus attendent la carte graphique après chaque image (on lit un
+  point de l'image, ce qui la force à finir) : c'est juste pour comparer deux versions, mais cela ajoute environ 7 ms à
+  chaque image. Dessinées à la suite, en n'attendant la carte qu'à la fin, les images du plan large coûtent environ
+  11 ms chacune sur la même Surface (image de 1008 × 653, machine reposée), soit de quoi tenir 60 images par seconde. À
+  ce rythme, c'est la carte qui limite, pas le calcul : celui-ci prend 7 ms par image (presque tout dans le moteur de
+  dessin ; le match lui-même, 0,13 ms), et le réduire ne change rien. Essayé : donner aux 22 joueurs une seule matière
+  au lieu d'une chacun gagne 1,5 ms de calcul, et pas une fraction de milliseconde sur l'image. Le flou d'arrière-plan
+  des plans serrés, lui, coûte moins de 1 ms : un plan serré ne pèse pas plus qu'un plan large.
 - **Le calcul du match entre deux images** : une minute du noyau se calcule par tranches de 5 ms (au lieu de 12), et
   l'écran du match (score, statistiques, fil) ne se met à jour qu'une fois la minute finie : entre deux tranches, seul
   le terrain se redessine.
