@@ -11,6 +11,7 @@ import { completeCupRound, completeRound, createUserMatch, nextUserMatch, player
 import { simulate, stepMinute, substitute, swapBeforeKickoff, type MatchResult } from './match';
 import { DEFAULT_ORDERS } from './orders';
 import { BEATS } from './ratings';
+import { addMember } from './staff';
 import type { Game } from './types';
 import { createWorld } from './world';
 
@@ -107,7 +108,7 @@ describe("l'adjoint à qui l'on délègue", () => {
   const withAssistant = (): Game => {
     const g = createWorld(2024);
     startCareer(g, 33);
-    g.staff.adjoint = 1;
+    addMember(g, 'adjoint', 1);
     return g;
   };
   const opponent = (g: Game) => {

@@ -1,16 +1,17 @@
-// Marché › Scout : le scout, les pays qu'il connaît, la mission à lancer, et ses rapports.
+// Marché › Scout : la cellule de recrutement, les pays que connaît chaque scout, la mission à lancer, et les rapports.
 
 import { useState } from 'react';
 import { fmtMoney, SQUAD_MAX } from '../core/economy';
 import { squadOf } from '../core/game';
 import { POS_LABEL } from '../core/ratings';
 import {
-  BAND_LABEL, bestCountryFor, cleanCriteria, COUNTRIES, countryOf, expectedLevel, FIND_DAYS, knowledgeOf, knowledgeWord, maxMissions, missionCost,
-  missionRefusal, TARGETED_FEE,
+  BAND_LABEL, bestCountryFor, cleanCriteria, COUNTRIES, countryOf, expectedLevel, FIND_DAYS, knowledgeOf, knowledgeWord, missionCost,
+  missionRefusal, scoutFor, scoutReady, TARGETED_FEE, tripOf,
 } from '../core/scout';
+import { fullName, memberById, scoutsOf } from '../core/staff';
 import type { Game, Pos, ScoutBand, ScoutCriteria, StatKey } from '../core/types';
 import { useStore } from '../store';
-import { StaffCard } from './gestion';
+import { DeptCard } from './staff';
 import { isWindowOpen } from '../core/transfers';
 import { PlayerLine } from './manage';
 
@@ -44,7 +45,7 @@ const MAP = { w: 460, h: 262 };
  * La carte des voyages du scout : un point par pays (plus il est gros, mieux le scout le connaît), le trajet des missions
  * en cours depuis la France, et le pays choisi entouré. Un clic sur un point choisit le pays de la prochaine mission.
  */
-function ScoutMap({ game, country, onPick }: { game: Game; country: string; onPick: (id: string) => void }) {
+function ScoutMap({ game, country, scoutId, onPick }: { game: Game; country: string; scoutId?: number; onPick: (id: string) => void }) {
   const [hx, hy] = PLACES.fr;
   const away = new Set(game.scouting.missions.map((m) => m.country));
   return (
@@ -73,7 +74,7 @@ function ScoutMap({ game, country, onPick }: { game: Game; country: string; onPi
         </g>
         {COUNTRIES.map((c) => {
           const [x, y] = PLACES[c.id] ?? PLACES.fr;
-          const k = knowledgeOf(game, c.id);
+          const k = knowledgeOf(game, c.id, scoutId);
           const on = c.id === country;
           return (
             <g
@@ -101,7 +102,7 @@ function ScoutMap({ game, country, onPick }: { game: Game; country: string; onPi
           );
         })}
       </svg>
-      <p className="muted small">Plus le point est gros, mieux ton scout connaît le pays. Touche un pays pour le choisir.</p>
+      <p className="muted small">Plus le point est gros, mieux le scout choisi connaît le pays. Touche un pays pour le choisir.</p>
     </section>
   );
 }
@@ -112,8 +113,19 @@ export function ScoutPage({ game }: { game: Game }) {
   const openBuyHaggle = useStore((s) => s.openBuyHaggle);
   const drop = useStore((s) => s.dropFind);
   const sc = game.scouting;
-  // Par défaut, le pays que le scout connaît le mieux.
-  const [country, setCountry] = useState(() => [...COUNTRIES].sort((a, b) => knowledgeOf(game, b.id) - knowledgeOf(game, a.id))[0].id);
+  // Le scout qui partira : celui qu'on a choisi, sinon le premier prêt à partir.
+  const scouts = scoutsOf(game);
+  const [picked, setPicked] = useState<number | undefined>(undefined);
+  const scout = scouts.find((m) => m.id === picked) ?? scoutFor(game);
+  const sid = scout?.id;
+  // Par défaut, le pays que le scout connaît le mieux ; quand on change de scout, le sien.
+  const bestKnown = (id?: number): string => [...COUNTRIES].sort((a, b) => knowledgeOf(game, b.id, id) - knowledgeOf(game, a.id, id))[0].id;
+  const [country, setCountry] = useState(() => bestKnown(sid));
+  const [shownFor, setShownFor] = useState(sid);
+  if (shownFor !== sid) {
+    setShownFor(sid);
+    setCountry(bestKnown(sid));
+  }
   const [pos, setPos] = useState<Pos | null>(null);
   const [band, setBand] = useState<ScoutBand>('pepites');
   // Les critères de la recherche ciblée ; tous vides : une mission ordinaire.
@@ -123,7 +135,7 @@ export function ScoutPage({ game }: { game: Game }) {
   const [budget, setBudget] = useState('');
   const maxPrice = Number(budget.replace(',', '.'));
   // Les niveaux proposés entourent ce que le scout trouve d'habitude dans ce pays, à cet âge : un seuil qu'il peut atteindre.
-  const usual = expectedLevel(game, country, band);
+  const usual = expectedLevel(game, country, band, sid);
   const levels = [usual - 4, usual - 2, usual, usual + 2, usual + 4].filter((x) => x > 10);
   const level = levels.includes(minLevel) ? minLevel : 0;
   const criteria = cleanCriteria({
@@ -133,17 +145,17 @@ export function ScoutPage({ game }: { game: Game }) {
     minStars: band === 'confirmes' ? undefined : minStars || undefined,
     maxPrice: Number.isFinite(maxPrice) && maxPrice > 0 ? maxPrice : undefined,
   });
-  const advised = bestCountryFor(game, pos, band, criteria);
+  const advised = bestCountryFor(game, pos, band, criteria, sid);
   const c = countryOf(country);
-  const know = knowledgeOf(game, country);
+  const know = knowledgeOf(game, country, sid);
   const cost = missionCost(game, country, criteria);
-  const refusal = missionRefusal(game, country, criteria);
+  const refusal = missionRefusal(game, country, criteria, sid);
   const full = squadOf(game, game.userClubId).length >= SQUAD_MAX;
   const why =
     refusal === 'no-scout'
-      ? "Recrute d'abord un scout."
+      ? "Engage d'abord un chef scout parmi les candidats."
       : refusal === 'busy'
-        ? `Ton scout est déjà en mission${maxMissions(game) < 2 ? ' : au niveau 3, il peut en mener deux à la fois' : ''}.`
+        ? `${scout ? fullName(scout) : 'Ton scout'} est ${scout?.course ? 'en stage' : 'déjà en mission'}${scouts.some((m) => scoutReady(game, m)) ? ' : choisis un autre scout' : ''}.`
         : refusal === 'cash'
           ? `Il te manque ${fmtMoney(Math.round((cost - game.cash) * 10) / 10)}.`
           : null;
@@ -151,17 +163,20 @@ export function ScoutPage({ game }: { game: Game }) {
   return (
     <div className="screen screen-scout">
       <div className="col">
-        <StaffCard game={game} kind="scout" />
+        <DeptCard game={game} dept="recrutement" />
         <section className="card">
           <h2>Missions en cours</h2>
           {sc.missions.length === 0 ? (
-            <p className="muted">{game.staff.scout > 0 ? 'Ton scout est au club, prêt à partir.' : 'Pas encore de scout.'}</p>
+            <p className="muted">
+              {scouts.length === 0 ? 'Pas encore de scout.' : scouts.length === 1 ? 'Ton scout est au club, prêt à partir.' : 'Tes scouts sont au club, prêts à partir.'}
+            </p>
           ) : (
             <ul className="missions">
               {sc.missions.map((m) => (
                 <li key={m.id}>
                   <strong>{countryOf(m.country).name}</strong>
                   <span className="muted small">
+                    {m.scoutId !== undefined && memberById(game, m.scoutId) ? `${memberById(game, m.scoutId)!.last} · ` : ''}
                     {m.pos ? POS_LABEL[m.pos].toLowerCase() : 'tous postes'} · {BAND_LABEL[m.band].toLowerCase()}
                     {m.criteria ? ` · ${criteriaText(m.criteria)}` : ''}
                   </span>
@@ -176,11 +191,24 @@ export function ScoutPage({ game }: { game: Game }) {
       <div className="col">
         <section className="card">
           <h2>Nouvelle mission</h2>
+          {scouts.length > 1 && (
+            <fieldset className="seg">
+              <legend>Scout</legend>
+              <div className="seg-row">
+                {scouts.map((m) => (
+                  <button key={m.id} type="button" className={m.id === sid ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={m.id === sid} onClick={() => setPicked(m.id)}>
+                    {fullName(m)}
+                    <span className="muted small"> · {m.course ? 'en stage' : scoutReady(game, m) ? 'prêt' : 'en mission'}</span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <fieldset className="seg">
             <legend>Pays</legend>
             <div className="countries">
               {COUNTRIES.map((x) => {
-                const k = knowledgeOf(game, x.id);
+                const k = knowledgeOf(game, x.id, sid);
                 return (
                   <button
                     key={x.id}
@@ -195,7 +223,7 @@ export function ScoutPage({ game }: { game: Game }) {
                       <span style={{ width: `${k}%` }} />
                     </span>
                     <span className="muted small">
-                      connu à {k} % · {days(x.trip)}
+                      connu à {k} % · {days(tripOf(game, x.id, sid))}
                     </span>
                   </button>
                 );
@@ -203,7 +231,7 @@ export function ScoutPage({ game }: { game: Game }) {
             </div>
           </fieldset>
           <p className="country-line">
-            <strong>{c.name}</strong> : {c.profile.toLowerCase()}. Ton scout : {knowledgeWord(know)}.
+            <strong>{c.name}</strong> : {c.profile.toLowerCase()}. {scout ? scout.last : 'Ton scout'} : {knowledgeWord(know)}.
           </p>
           {advised.id !== country && (
             <p className="country-line">
@@ -280,19 +308,21 @@ export function ScoutPage({ game }: { game: Game }) {
             </label>
           </div>
           <div className="actions">
-            <button type="button" className="btn btn-primary" disabled={refusal !== null} onClick={() => send(country, pos, band, criteria)}>
+            <button type="button" className="btn btn-primary" disabled={refusal !== null} onClick={() => send(country, pos, band, criteria, sid)}>
               {criteria ? 'Lancer la recherche ciblée' : 'Envoyer le scout'} · {fmtMoney(cost)}
             </button>
-            <span className="muted small">{why ?? (criteria ? `${criteriaText(criteria)}. Retour dans ${days(c.trip)}.` : `Retour dans ${days(c.trip)}.`)}</span>
+            <span className="muted small">
+              {why ?? (criteria ? `${criteriaText(criteria)}. Retour dans ${days(tripOf(game, country, sid))}.` : `Retour dans ${days(tripOf(game, country, sid))}.`)}
+            </span>
           </div>
         </section>
       </div>
 
       <div className="col">
-        <ScoutMap game={game} country={country} onPick={setCountry} />
+        <ScoutMap game={game} country={country} scoutId={sid} onPick={setCountry} />
         <section className="card fill">
           <div className="card-head">
-            <h2>Rapports du scout</h2>
+            <h2>Rapports des scouts</h2>
             <p className="muted small">
               Effectif : {squadOf(game, game.userClubId).length}/{SQUAD_MAX}
             </p>
@@ -346,8 +376,9 @@ export function ScoutPage({ game }: { game: Game }) {
             <summary>Comment lire un rapport</summary>
             <p>
               Une pépite se signe contre une prime ; un joueur confirmé s'achète. Chaque joueur attend ta réponse {days(FIND_DAYS)}, puis signe
-              ailleurs. Quand ton scout connaît mal un pays, son avis sur le potentiel est flou, et il lui arrive de s'emballer pour une fausse
-              pépite : le vrai potentiel se révèle après quelques matchs. Chaque mission lui apprend à mieux connaître le pays.
+              ailleurs. Quand un scout connaît mal un pays, son avis sur le potentiel est flou, et il lui arrive de s'emballer pour une fausse
+              pépite : le vrai potentiel se révèle après quelques matchs. Un analyste rend les rapports plus fiables, un négociateur fait baisser
+              les prix. Chaque mission apprend au scout à mieux connaître le pays, et ce savoir part avec lui s'il quitte le club.
             </p>
           </details>
         </section>

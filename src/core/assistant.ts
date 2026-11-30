@@ -6,6 +6,7 @@ import { availableSquad, clubLevel, nextUserMatch, squadOf, validLineup } from '
 import { adviceAgainst, FAST_GAP, ordersOf, speedGap, styleOrders } from './orders';
 import { autoLineup, BEATS, slotsOf, STYLES } from './ratings';
 import type { Club, DelegateKey, Game, Instructions, Mentality, Tactic } from './types';
+import { holders } from './staff';
 
 export const DELEGATE_KEYS: DelegateKey[] = ['tactic', 'lineup', 'subs'];
 
@@ -24,7 +25,7 @@ export const DELEGATE_HELP: Record<DelegateKey, string> = {
 };
 
 /** Il faut un adjoint pour lui confier quoi que ce soit. */
-export const canDelegate = (g: Game): boolean => g.userClubId >= 0 && g.staff.adjoint > 0;
+export const canDelegate = (g: Game): boolean => g.userClubId >= 0 && holders(g, 'adjoint').length > 0;
 
 /** Cette tâche est-elle confiée à l'adjoint (et y a-t-il un adjoint pour la faire) ? */
 export const delegated = (g: Game, key: DelegateKey): boolean => canDelegate(g) && !!g.delegate?.[key];

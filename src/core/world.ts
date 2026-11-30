@@ -2,6 +2,7 @@
 
 import { CITIES, COLORS, FIRST_NAMES, LAST_NAMES, PREFIXES } from './data';
 import { emptyScouting } from './scout';
+import { emptyStaff } from './staff';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, shuffle, type Rng } from './rng';
 import { FORMATION_IDS, ovr, STYLES } from './ratings';
 import { roundRobin } from './schedule';
@@ -115,7 +116,7 @@ export function createWorld(seed: number): Game {
   }
 
   return {
-    version: 13,
+    version: 14,
     seed,
     season: 1,
     round: 0,
@@ -142,7 +143,7 @@ export function createWorld(seed: number): Game {
     badges: [],
     cup: { round: 6, rounds: [], byes: [], winner: null },
     cupWins: [],
-    staff: { adjoint: 0, recruteur: 0, kine: 0, scout: 0 },
+    staff: emptyStaff(),
     scouting: emptyScouting(),
     free: [],
     mercato: [],

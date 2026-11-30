@@ -155,7 +155,86 @@ export interface Records {
 
 export type StatKey = 'att' | 'def' | 'phy' | 'men';
 export type BuildingKey = 'stade' | 'entrainement' | 'formation' | 'medical';
-export type StaffKey = 'adjoint' | 'recruteur' | 'kine' | 'scout';
+/** Les quatre services du club. Les trois premiers dépendent d'un bâtiment, le recrutement de la division. */
+export type DeptKey = 'medical' | 'entrainement' | 'formation' | 'recrutement';
+/** Les métiers du staff. Le premier de chaque service en est le chef. */
+export type RoleKey =
+  | 'medecin' | 'kine' | 'osteo'
+  | 'adjoint' | 'offensif' | 'defensif' | 'physique' | 'mental'
+  | 'directeur' | 'educateur' | 'observateur'
+  | 'chefscout' | 'scout' | 'analyste' | 'negociateur';
+/** Le modèle (la qualification) d'un membre du staff : il fixe la fourchette de sa note, son prix et son salaire. */
+export type StaffModel = 'stagiaire' | 'diplome' | 'confirme' | 'expert';
+
+/**
+ * Le trait de caractère d'un membre du staff : ce qui distingue deux personnes de même note (voir staff.ts).
+ * « ancien » est réservé aux anciens joueurs du club devenus membres du staff.
+ */
+export type TraitKey = 'pedagogue' | 'ambitieux' | 'modeste' | 'gourmand' | 'meneur' | 'globetrotter' | 'lynx' | 'polyglotte' | 'ancien';
+
+/** Ce que le staff a apporté pendant une saison : le compte se remet à zéro à la saison suivante. */
+export interface StaffTally {
+  season: number;
+  /** Blessures évitées grâce au kiné. */
+  spared: number;
+  /** Absences raccourcies d'un match par le médecin chef. */
+  shortened: number;
+  /** Points de progression gagnés grâce aux préparateurs. */
+  coached: number;
+  /** Argent économisé à l'achat grâce au négociateur, en k€. */
+  saved: number;
+  /** Argent économisé sur les soins grâce au médecin chef, en k€. */
+  care: number;
+  /** Joueurs ramenés par les scouts, et joueurs signés parmi eux. */
+  found: number;
+  signed: number;
+}
+
+/** Un membre du staff : une personne, un métier, une spécialité notée de 1 à 5. */
+export interface StaffMember {
+  id: number;
+  role: RoleKey;
+  first: string;
+  last: string;
+  age: number;
+  model: StaffModel;
+  /** Sa spécialité, de 1 à 5. */
+  skill: number;
+  /** Chef de service : sa direction, de 1 à 5 (elle augmente l'effet de tout son service). */
+  lead?: number;
+  /** Salaire par journée, en k€. */
+  wage: number;
+  /** Stages de qualification déjà suivis. */
+  courses: number;
+  /** Stage en cours : la note travaillée, et les journées avant son retour. */
+  course?: { what: 'skill' | 'lead'; left: number };
+  /** Scout : sa connaissance de chaque pays, de 0 à 100. Elle part avec lui. */
+  knowledge?: Record<string, number>;
+  /** Son trait de caractère, s'il en a un. */
+  trait?: TraitKey;
+}
+
+/** Un candidat à un poste du staff, avec sa prime d'embauche. */
+export interface StaffCandidate {
+  member: StaffMember;
+  /** Prime d'embauche, en k€. */
+  fee: number;
+  /** Le candidat du modèle de base : il y en a toujours un par métier. */
+  base?: boolean;
+  /** Un ancien joueur du club qui vient de prendre sa retraite. */
+  legend?: boolean;
+}
+
+/** Le staff du club : les personnes en poste, et les candidats du mercato en cours. */
+export interface Staff {
+  members: StaffMember[];
+  candidates: StaffCandidate[];
+  /** Le mercato pour lequel les candidats ont été tirés (saison et période). */
+  window: string;
+  nextId: number;
+  /** Ce que le staff a apporté cette saison. */
+  tally?: StaffTally;
+}
 /** Les tâches que l'on peut confier à l'adjoint (voir assistant.ts). */
 export type DelegateKey = 'tactic' | 'lineup' | 'subs';
 /** Un match de Coupe des nations, vu de ta sélection (hg : tes buts). */
@@ -195,6 +274,8 @@ export interface ScoutMission {
   left: number;
   /** Recherche ciblée : les critères donnés au scout. */
   criteria?: ScoutCriteria;
+  /** Le scout parti en mission. */
+  scoutId?: number;
 }
 
 /** Un joueur du rapport du scout : une pépite à signer ou une recrue à acheter. */
@@ -264,8 +345,6 @@ export interface MercatoMove {
 }
 
 export interface Scouting {
-  /** Connaissance de chaque pays, de 0 à 100. */
-  knowledge: Record<string, number>;
   missions: ScoutMission[];
   finds: ScoutFind[];
   nextId: number;
@@ -338,7 +417,10 @@ export interface Report {
   loan?: number;
   /** Primes de contrat payées cette journée. */
   primes?: number;
-  gains: { playerId: number; stat: StatKey }[];
+  /** Les points gagnés ; `coach` : le point ne serait pas tombé sans le préparateur de cette note. */
+  gains: { playerId: number; stat: StatKey; coach?: boolean }[];
+  /** Ce que le staff a fait cette journée (blessure évitée, absence raccourcie, retour de stage…). */
+  staff?: string[];
   /** Joueurs dont le potentiel vient d'être révélé. */
   revealed: number[];
 }
@@ -386,6 +468,11 @@ export interface SeasonSummary {
   outcome: 'champion' | 'promu' | 'maintenu' | 'relegue';
   /** L'entraîneur a été licencié à la fin de cette saison. */
   fired?: boolean;
+  /** Le joueur de la saison du club. */
+  best?: string;
+  /** Les prix de la division gagnés par le club : un de ses joueurs élu joueur de la saison, et ses joueurs dans le onze type. */
+  divisionBest?: string;
+  inEleven?: number;
 }
 
 export type ObjectiveId = 'league' | 'cup' | 'euro' | 'youth' | 'rival' | 'fans' | 'cash';
@@ -401,7 +488,7 @@ export interface Objective {
 }
 
 export interface Game {
-  version: 13;
+  version: 14;
   seed: number;
   season: number;
   /** Prochaine journée à jouer (0 à 17). 18 = saison terminée. */
@@ -444,9 +531,9 @@ export interface Game {
   cup: Cup;
   /** Saisons où le joueur a remporté la Coupe. */
   cupWins: number[];
-  /** Niveau de chaque membre du staff, de 0 (poste vacant) à 3. */
-  staff: Record<StaffKey, number>;
-  /** Le scout : sa connaissance des pays, ses missions et ses rapports. */
+  /** Le staff : les personnes en poste dans chaque service, et les candidats du mercato. */
+  staff: Staff;
+  /** Les scouts : leurs missions et leurs rapports (la connaissance des pays appartient à chaque scout). */
   scouting: Scouting;
   /** Les joueurs sans club. */
   free: FreeAgent[];
@@ -512,4 +599,6 @@ export interface Game {
   objectives: Objective[];
   /** Dernières cartes et histoires tirées, pour éviter les répétitions. */
   recent?: string[];
+  /** Les étapes franchies au dernier match (`at` : le nombre de matchs joués à la tête du club à ce moment-là). */
+  feats?: { at: number; lines: string[] };
 }

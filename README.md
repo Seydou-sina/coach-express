@@ -596,7 +596,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/stats.ts` — buts attendus et statistiques des joueurs et de l'équipe.
 - `src/core/perks.ts` — les primes de contrat et les clauses libératoires.
 - `src/core/coach.ts` — la réputation de l'entraîneur et l'équipe nationale.
-- `src/core/scout.ts` — le scout : les 13 pays, les missions, les rapports.
+- `src/core/scout.ts` — les scouts : les 13 pays, les missions (une par scout), les rapports.
+- `src/core/milestones.ts` — les prochaines étapes du club et les étapes franchies.
+- `src/core/awards.ts` — les prix et les chiffres de la cérémonie de fin de saison.
+- `src/core/staff.ts` — le staff : services, métiers, modèles, candidats du mercato, embauche, départ, stages de qualification.
 - `src/core/jobs.ts` — les offres d'emploi de fin de saison et le changement de club.
 - `src/core/hooks.ts` — le rival, les supporters, les cartes de récompense, les petites histoires, les records et les trophées.
 - `src/ui/` — les écrans React. `tips.tsx` contient les conseils du guide des premiers pas, `sfx.ts` fabrique les sons,
@@ -839,7 +842,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   match en main, adversaire qui change de plan, dernier corner, penalty (choix du tireur), blessure, joueur sur les nerfs,
   expulsion adverse.
 - Cartons et blessures : environ 4 cartons et une blessure tous les deux matchs. 3 jaunes = 1 match de suspension,
-  rouge direct = 2. Les blessés et suspendus ne peuvent pas être alignés ; le kiné réduit blessures et absences.
+  rouge direct = 2. Les blessés et suspendus ne peuvent pas être alignés ; le kiné réduit les blessures, le médecin chef les absences.
 - Sons fabriqués par le navigateur (sifflet, frappe, foule), avec un bouton pour les couper.
 - 5 formations, 3 styles qui se battent comme pierre-feuille-ciseaux, 3 états d'esprit.
 - Consignes d'équipe (Équipe › Consignes, et pendant le match) : pressing, hauteur de la défense, largeur, jeu court ou
@@ -960,20 +963,80 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - Une Coupe à élimination directe entre les 40 clubs, intercalée entre les journées. En cas de nul en coupe (et en
   Coupe d'Europe) : 30 minutes de prolongation, avec un 6e changement et une décision (attaquer, tenir pour les tirs
   au but, ou remobiliser les jambes), puis les tirs au but. Environ la moitié des prolongations se décide avant.
-- 4 postes de staff à 3 niveaux : adjoint (contrôle du jeu), recruteur (potentiel exact, prix en baisse), kiné (fatigue,
-  blessures) et scout.
+- Un staff de personnes, en quatre services et 16 postes. Chaque personne a un nom, un modèle (stagiaire, diplômé,
+  confirmé, expert) et une seule spécialité notée de 1 à 5 : un poste vide ne donne rien. Le prix d'embauche et le salaire
+  montent avec la note.
+  - Équipe médicale (Gestion › Centre médical) : médecin chef (absences plus courtes, soins moins chers, un soin de plus
+    quand il est très bon), kiné (moins de blessures), ostéopathe (moins de fatigue en match).
+  - Staff d'entraînement (Gestion › Entraînement) : adjoint (contrôle du jeu, tâches déléguées, reconversions plus
+    courtes) et quatre préparateurs, un par note : attaque, défense, physique, mental. Chacun fait progresser sa note
+    plus vite (jusqu'à +20 % environ).
+  - Encadrement des jeunes (Gestion › Centre de formation) : directeur du centre (potentiel des jeunes), éducateur
+    (leur niveau à la sortie), observateur (potentiel exact des jeunes).
+  - Cellule de recrutement (Marché › Scout) : chef scout et deux scouts de terrain (une mission chacun), analyste
+    (potentiel exact du marché, rapports plus fiables), négociateur (prix du marché et des recrues en baisse).
+  - Le chef de service s'engage en premier. Sa note de direction ajoute 3 % par point à l'effet de tout son service.
+  - Postes ouverts : 1, 2 puis 3 aux niveaux 1, 3 et 5 du centre médical et du centre de formation ; un par niveau du
+    centre d'entraînement ; au recrutement 1 en Division 4, 2 en Division 3, 3 en Division 2, 5 en Division 1.
+  - Candidats : pour chaque métier un stagiaire toujours disponible, et trois autres candidats par service, renouvelés
+    au début de la saison et à la trêve (journée 9). Les meilleurs modèles se présentent dans les divisions du haut.
+  - Remplacer quelqu'un coûte, en plus de la prime du nouveau, quatre journées de salaire de l'ancien. Un chef ne part
+    pas tant qu'il a une équipe, un scout en mission non plus.
+  - Stage de qualification : un point de plus sur la spécialité (ou sur la direction, pour un chef) après 3 ou 4
+    journées, deux stages au plus par personne. Pendant le stage, la personne ne donne que la moitié de son effet, et un
+    scout ne part pas en mission.
+  - Chaque scout a ses pays : il arrive avec les siens, apprend à chaque mission, et repart avec ce qu'il sait.
+  - Une ancienne sauvegarde garde ses effets : chaque ancien niveau de staff devient les personnes équivalentes, et le
+    chef scout reprend la connaissance des pays du club.
+  - Traits de caractère : un candidat sur deux en a un (un stagiaire de base sur quatre), écrit sous son nom. Pédagogue
+    (stages −30 % et une journée de moins), ambitieux (trois stages au lieu de deux), modeste (un quart de salaire en
+    moins), gourmand (petite prime, mais +0,1 k€ de salaire à chaque saison), meneur (chef dont la direction compte une
+    fois et demie), et pour les scouts : globe-trotter (missions plus courtes d'une journée), œil de lynx (jamais de
+    fausse pépite), polyglotte (apprend les pays deux fois plus vite).
+  - Anciens du club : un joueur qui prend sa retraite après 30 matchs ou plus sous tes couleurs se présente comme
+    candidat à moitié prix, au métier de son poste (gardien : éducateur, défenseur : entraîneur défensif, milieu :
+    préparateur mental, attaquant : entraîneur offensif). Sa note va de 2 à 4 selon ses matchs au club (60, 120), et son
+    effet vaut 20 % de plus que sa note.
+  - Ce que le staff apporte se voit : dans le bilan de la journée (« ton kiné évite une blessure à… », « ton médecin
+    chef raccourcit d'un match l'absence de… », les points gagnés « grâce au préparateur »), sur la carte de chaque
+    service (« Cette saison : … ») et dans un message de bilan en fin de saison (blessures évitées, absences
+    raccourcies, points de progression, argent économisé à l'achat et sur les soins, joueurs ramenés et signés).
+  - L'équipe médicale agit dans les deux moteurs de match : dans le noyau spatial aussi, le centre médical et le kiné
+    réduisent le risque de blessure, et l'ostéopathe la fatigue.
+- Prochaines étapes (écran Club) : ce qui est à portée de main, quatre lignes au plus, les plus proches d'abord et pas
+  plus de deux du même genre. Un record à battre (série de victoires, invincibilité), un trophée tout proche, le
+  nombre rond d'un joueur (10e, 25e, 50e but… 50e, 100e match sous tes couleurs), le record de buts du club, un
+  potentiel qui va se révéler, ton 50e ou 100e match à la tête du club, l'écart avec la montée, le titre ou le
+  maintien, et ce qui arrive bientôt (retour d'un scout, d'un stagiaire, d'un blessé, fin de travaux, ouverture ou
+  dernière journée du mercato).
+- Étapes franchies : après le match, chaque étape franchie est fêtée en tête du panneau (« Franchi ! »), annoncée dans
+  la boîte de réception (« Étape franchie : … ») et fait plaisir aux supporters (+1 par étape, +2 au plus par match).
+- Cérémonie de fin de saison (écran de fin de saison) : joueur de la saison (meilleure note moyenne parmi ceux qui ont
+  assez joué), meilleur buteur, meilleur passeur, révélation (21 ans ou moins), homme des grands soirs, dernier
+  rempart, plus beau match de championnat, staff de la saison (le service qui a le plus apporté), le onze type et la
+  saison en chiffres. Le palmarès arrive aussi dans la boîte de réception, et le joueur de la saison reste dans
+  l'historique des saisons (Palmarès).
+- Prix de la division (écran de fin de saison) : tes joueurs concourent avec ceux des autres clubs de ta division
+  pour le joueur de la saison, le meilleur buteur, le meilleur jeune et le onze type (en 4-4-2). Un joueur du club élu
+  joueur de la saison gagne 15 de moral et les supporters 3 points ; chaque joueur du club dans le onze type gagne 8 de
+  moral, et les supporters 1 point (3 au plus). Deux trophées : « Élu par ses pairs » et « Trois dans le onze ». Le
+  palmarès arrive dans la boîte de réception et reste dans l'historique des saisons.
+- La cérémonie se joue une fois : les prix du club arrivent un par un, chacun avec sa clochette, le joueur de la saison
+  en dernier avec une fanfare et la foule. Un bouton « Tout afficher » la passe ; elle s'affiche d'un coup pour qui
+  préfère moins d'animations. Une étape franchie sonne aussi une fanfare, une seule fois, avec un reflet doré sur le
+  bandeau « Franchi ! ». Le réglage du son du jeu s'applique.
 - Déléguer à l'adjoint (Gestion › Entraînement, ou la case à cocher dans Équipe) : la tactique match après match (le style
   qui contre l'adversaire, l'état d'esprit selon le rapport de force, les consignes conseillées ; la formation reste la
   tienne), la composition (meilleur onze et meilleur banc disponibles) et les changements pendant le match (joueurs épuisés).
-  Il faut un adjoint ; chaque tâche se reprend en décochant.
+  Il faut un entraîneur adjoint ; chaque tâche se reprend en décochant.
 - Recherche ciblée du scout : en plus du pays, du poste et de l'âge, tu lui donnes tes critères (qualité recherchée,
   niveau minimum, potentiel minimum, budget maximum). Il observe plus de joueurs et ne propose que ceux qui les
   remplissent tous, les plus forts sur la qualité demandée d'abord (frais de mission +30 %) ; trop exigeant, il revient
   avec le seul profil le plus proche. Il conseille aussi le pays qui convient le mieux à la recherche.
 - Le scout (Marché › Scout) part en mission dans 13 pays : tu choisis le pays, le poste et l'âge (pépites, espoirs,
   confirmés). Il revient au bout de 2 à 4 journées avec 2 à 4 joueurs : des pépites à signer contre une prime, des
-  joueurs à acheter. Plus il connaît le pays, meilleurs et moins chers sont les joueurs, et plus son avis sur leur
-  potentiel est juste (sinon, gare aux fausses pépites). Chaque mission lui apprend le pays. Un joueur du rapport
+  joueurs à acheter. Plus il connaît le pays (et plus son flair est grand), meilleurs et moins chers sont les joueurs,
+  et plus son avis sur leur potentiel est juste (sinon, gare aux fausses pépites). Chaque mission lui apprend le pays. Un joueur du rapport
   signe ailleurs au bout de 3 journées.
 - Coupe d'Europe : les 2 premiers de Division 1 affrontent la saison suivante 15 grands clubs étrangers (4 tours, grosses primes).
 - Direction (Gestion › Direction) : sa confiance (0 à 100) bouge à chaque match et avec le bilan de fin de saison

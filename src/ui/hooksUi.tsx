@@ -479,6 +479,9 @@ export function TrophyScreen() {
                 <span>
                   Saison {h.season} · {DIV_NAMES[h.division]} · {ordinal(h.position)} <span className="muted">({h.points} pts)</span>
                   {manyClubs && h.club && <span className="muted"> · {h.club}</span>}
+                  {h.best && <span className="muted"> · joueur de la saison : {h.best}</span>}
+                  {h.divisionBest && <span className="money-good"> · {h.divisionBest} élu joueur de la saison de la division</span>}
+                  {h.inEleven ? <span className="muted"> · {h.inEleven} dans le onze type de la division</span> : null}
                 </span>
                 {h.outcome !== 'maintenu' && (
                   <span className={`tag ${h.outcome === 'relegue' ? 'tag-bad' : 'tag-good'}`}>{OUTCOME_TAG[h.outcome]}</span>

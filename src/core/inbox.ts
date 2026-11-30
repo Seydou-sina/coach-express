@@ -36,18 +36,20 @@ export const MESSAGE_RULES: MessageRule[] = [
   { test: /clause libératoire/, important: true, target: 'compo' },
   { test: /^Promesse non tenue/, important: true, target: 'compo' },
   { test: /^Contrats : /, important: true, target: 'contrats' },
-  { test: /^Ton scout rentre/, important: true, target: 'scout' },
+  { test: /^Ton scout .{0,40}rentre/, important: true, target: 'scout' },
   // Avec un bouton. (Une suspension n'est pas à traiter : la composition automatique écarte le joueur suspendu.)
   { test: / est suspendu/, target: 'compo' },
   { test: /^Fin de contrat : .*Marché › Libres/, target: 'libres' },
   { test: /^Fin de contrat : .*quitte(nt)? le club libre/, target: 'libres' },
   { test: /signe aussitôt à/, target: 'mercato' },
-  { test: /par ton scout/, target: 'scout' },
+  { test: /par (ton scout|tes scouts)/, target: 'scout' },
   { test: /pourcentage à la revente/, target: 'echanges' },
   { test: /^Échange conclu/, target: 'compo' },
   { test: /est prêté à|revient de son prêt|^Fin du prêt|^Option levée/, target: 'prets' },
   { test: /a fini sa reconversion/, target: 'progression' },
   { test: /^Pour garder .* prolongé/, target: 'contrats' },
+  { test: /^Staff : .*(kiné|médecin chef)/, target: 'medical' },
+  { test: /^Étape franchie|^Trophées de la saison|^Prix de la Division/, target: 'vitrine' },
   { test: /^Trophée débloqué/, target: 'trophees' },
   { test: /Coupe d'Europe/, target: 'europe' },
   { test: /^Coupe :|^Tu remportes la Coupe/, target: 'coupe' },
@@ -133,6 +135,8 @@ export type InboxKind = 'transferts' | 'equipe' | 'argent' | 'competitions';
 export function kindOf(m: InboxItem): InboxKind {
   const t = m.text;
   if (m.summary) return 'competitions';
+  // La vie du staff (stages, candidats) concerne l'équipe, même quand le message parle d'un scout ou de mercato.
+  if (/^Staff : /.test(t)) return 'equipe';
   if (/Coupe|champion|Trophée|trophée|qualifié|élimin|rival|objectif|Objectifs/i.test(t) && !/signe|rejoint|recrut/i.test(t)) return 'competitions';
   if (/signe|rejoint|vend|offre|transfert|recrut|souffle|scout|quitte le club|libre|prête|Mercato/i.test(t)) return 'transferts';
   if (/Actualité/i.test(t)) return 'competitions';

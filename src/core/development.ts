@@ -2,6 +2,7 @@
 // et la reconversion à un autre poste, qui prend quelques journées.
 
 import { round1 } from './economy';
+import { SOLID, staffLevel } from './staff';
 import { ovr, trueLevel } from './ratings';
 import { rnd, weighted, type Rng } from './rng';
 import type { Game, Player, Pos, StatKey } from './types';
@@ -37,7 +38,7 @@ export const canRetrain = (p: Player, to: Pos): boolean => p.pos !== 'G' && to !
 /** Durée de la reconversion, en journées : plus courte pour un jeune, avec un bon centre d'entraînement et un adjoint. */
 export function retrainRounds(g: Game, p: Player): number {
   const base = p.age <= 21 ? 4 : p.age <= 25 ? 6 : p.age <= 28 ? 8 : 10;
-  return Math.max(2, base - Math.floor((g.buildings.entrainement - 1) / 2) - (g.staff.adjoint >= 2 ? 1 : 0));
+  return Math.max(2, base - Math.floor((g.buildings.entrainement - 1) / 2) - (staffLevel(g, 'adjoint') >= SOLID ? 1 : 0));
 }
 
 export function startRetrain(g: Game, playerId: number, to: Pos): boolean {

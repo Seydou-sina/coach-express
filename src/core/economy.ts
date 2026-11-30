@@ -3,7 +3,8 @@
 
 import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from './rng';
 import { ovr } from './ratings';
-import type { BuildingKey, Difficulty, Fixture, Game, Player, Pos, StaffKey, StatKey } from './types';
+import type { BuildingKey, Difficulty, Fixture, Game, Player, Pos, StatKey } from './types';
+import { CARE_DISCOUNT, credit, doubt, ensureCandidates, EXTRA_CARE, initStaff, staffLevel, staffNewSeason, staffWages, trainingBonus } from './staff';
 import { DIV_BASE, makePlayer } from './world';
 import { initScouting } from './scout';
 import { initContracts, signOn } from './contracts';
@@ -46,15 +47,22 @@ const CARE_SLOTS = [0, 1, 1, 2, 3];
 const CARE_RISK = [1, 0.95, 0.9, 0.85, 0.8];
 const CARE_CUT = [0, 0, 1, 1, 1];
 
-export const careSlots = (g: Game, level = g.buildings.medical): number => CARE_SLOTS[level - 1] ?? 0;
+/** Soins possibles entre deux matchs : ceux du bâtiment, et un de plus avec un très bon médecin chef. */
+export const careSlots = (g: Game, level = g.buildings.medical): number =>
+  (CARE_SLOTS[level - 1] ?? 0) + (staffLevel(g, 'medecin') >= EXTRA_CARE ? 1 : 0);
 export const careLeft = (g: Game): number => Math.max(0, careSlots(g) - (g.careUsed ?? 0));
 /** Ce que le centre médical change en match pour l'équipe du joueur. */
 export const careInMatch = (g: Game): { risk: number; cut: number } => ({
   risk: CARE_RISK[g.buildings.medical - 1] ?? 1,
   cut: CARE_CUT[g.buildings.medical - 1] ?? 0,
 });
-/** Prix d'une séance de soins : un match d'absence en moins pour un blessé. */
-export const careCost = (g: Game): number => round1(2 * scale(g));
+/** Ce que l'équipe médicale change en match : risque de blessure (kiné), chance de raccourcir une absence d'un match (médecin chef). */
+export const medicalInMatch = (g: Game): { risk: number; shorter: number } => ({
+  risk: Math.max(0.4, 1 - 0.12 * staffLevel(g, 'kine')),
+  shorter: Math.min(1, staffLevel(g, 'medecin') / 2),
+});
+/** Prix d'une séance de soins : un match d'absence en moins pour un blessé. Le médecin chef le fait baisser. */
+export const careCost = (g: Game): number => round1(2 * scale(g) * (1 - CARE_DISCOUNT * staffLevel(g, 'medecin')));
 
 function medicalEffect(level: number): string {
   const parts: string[] = [];
@@ -71,6 +79,8 @@ export function treatPlayer(g: Game, playerId: number): boolean {
   const cost = careCost(g);
   if (!p || p.clubId !== g.userClubId || !(p.out ?? 0) || careLeft(g) <= 0 || g.cash < cost) return false;
   g.cash = round1(g.cash - cost);
+  // Ce que le médecin chef a fait économiser sur ce soin.
+  credit(g, 'care', round1(2 * scale(g)) - cost);
   g.careUsed = (g.careUsed ?? 0) + 1;
   p.out = p.out! > 1 ? p.out! - 1 : undefined;
   return true;
@@ -93,47 +103,21 @@ export function buildingEffect(g: Game, key: BuildingKey, level: number): string
   return `Jeunes de niveau ${youthLevel(g, level)} environ, potentiel ${level >= 4 ? 'très élevé' : level >= 2 ? 'élevé' : 'correct'}`;
 }
 
-export const upgradeCost = (level: number): number => (level >= MAX_LEVEL ? Infinity : UPGRADE_COST[level]);
+// ---------- Staff (les personnes, les candidats et les stages sont dans staff.ts) ----------
 
-// ---------- Staff ----------
-
-export const STAFF_KEYS: StaffKey[] = ['adjoint', 'recruteur', 'kine', 'scout'];
-export const STAFF_LABEL: Record<StaffKey, string> = { adjoint: 'Entraîneur adjoint', recruteur: 'Recruteur', kine: 'Kinésithérapeute', scout: 'Scout' };
-export const STAFF_MAX = 3;
-/** Prix pour recruter (niveau 1) puis promouvoir (niveaux 2 et 3). */
-const STAFF_COST = [20, 50, 110];
-/** Salaire par journée selon le niveau. */
-const STAFF_WAGE = [0, 0.5, 1, 1.8];
-
-export const staffCost = (level: number): number => (level >= STAFF_MAX ? Infinity : STAFF_COST[level]);
-export const staffWage = (level: number): number => STAFF_WAGE[level] ?? 0;
-export const staffWages = (g: Game): number => round1(STAFF_KEYS.reduce((s, k) => s + staffWage(g.staff[k]), 0));
 /** L'adjoint améliore le contrôle du jeu en match. */
-export const adjointBoost = (g: Game): number => 1 + 0.015 * g.staff.adjoint;
-/** Le kiné ralentit la fatigue en match. */
-export const kineDrain = (g: Game): number => 1 - 0.08 * g.staff.kine;
-/** Le recruteur fait baisser les prix du marché. */
-const marketDiscount = (g: Game): number => 1 - 0.05 * g.staff.recruteur;
+export const adjointBoost = (g: Game): number => 1 + 0.015 * staffLevel(g, 'adjoint');
+/** L'ostéopathe ralentit la fatigue en match. */
+export const kineDrain = (g: Game): number => 1 - 0.08 * staffLevel(g, 'osteo');
+/** Le négociateur fait baisser les prix du marché. */
+const marketDiscount = (g: Game): number => 1 - 0.05 * staffLevel(g, 'negociateur');
+/**
+ * L'erreur sur un potentiel, une fois passée entre les mains de celui qui juge : entière sans personne, réduite avec
+ * quelqu'un, et undefined (potentiel connu avec précision) quand il est assez bon.
+ */
+const estimate = (noise: number, level: number): number | undefined => (doubt(level) <= 0 ? undefined : Math.round(noise * doubt(level)) || 0);
 
-export function staffEffect(key: StaffKey, level: number): string {
-  if (level <= 0) return 'Poste vacant.';
-  if (key === 'adjoint') return `Contrôle du jeu +${(1.5 * level).toLocaleString('fr-FR')} % à chaque match.`;
-  if (key === 'kine') return `En match : fatigue −${8 * level} %, blessures −${12 * level} %${level >= 2 ? ", absences plus courtes d’un match" : ""}.`;
-  if (key === 'scout') {
-    return `Missions à l'étranger : ${level >= 3 ? 2 : 1} à la fois, ${level >= 2 ? 3 : 2} joueurs ou plus par rapport, avis ${['', 'correct', 'précis', 'très précis'][level]} sur le potentiel.`;
-  }
-  return `Potentiel exact des joueurs du marché et des jeunes. Prix du marché −${5 * level} %.`;
-}
-
-export function hireStaff(g: Game, key: StaffKey): boolean {
-  const cost = staffCost(g.staff[key]);
-  if (g.cash < cost) return false;
-  g.cash = round1(g.cash - cost);
-  g.staff[key]++;
-  // Un recruteur donne tout de suite le vrai potentiel des joueurs en vue.
-  if (key === 'recruteur') for (const p of [...g.market.map((l) => l.player), ...g.youth]) delete p.hidden;
-  return true;
-}
+export const upgradeCost = (level: number): number => (level >= MAX_LEVEL ? Infinity : UPGRADE_COST[level]);
 
 export const ticketIncome = (g: Game, level: number): number => Math.round(TICKETS[level - 1] * Math.pow(scale(g), 0.6));
 /** Le niveau de référence de l'effectif : la moyenne de ses 16 meilleurs joueurs. */
@@ -186,6 +170,7 @@ export const wageBill = (g: Game): number => round1(squad(g).reduce((s, p) => s 
 /** Ce que coûtent les bâtiments et le staff à chaque journée. */
 export const upkeep = (g: Game): number =>
   round1(UPKEEP_PER_LEVEL * BUILDING_KEYS.reduce((s, k) => s + g.buildings[k] - 1, 0) + staffWages(g) + seatUpkeep(g));
+export { staffWages };
 
 /** Prime de fin de saison selon la place au classement. */
 // ---------- Difficulté ----------
@@ -243,14 +228,24 @@ export const trainingBoost = (g: Game): number => TRAINING[g.buildings.entrainem
 
 function train(g: Game, played: Set<number>, rng: Rng): { playerId: number; stat: StatKey }[] {
   const mine = g.userClubId >= 0 ? TRAINING[g.buildings.entrainement - 1] : 1;
-  const gains: { playerId: number; stat: StatKey }[] = [];
+  // Les préparateurs : chacun fait progresser sa note plus vite chez tes joueurs.
+  const coach = g.userClubId >= 0 ? trainingBonus(g) : null;
+  const top = coach ? Math.max(coach.att, coach.def, coach.phy, coach.men) : 0;
+  const gains: { playerId: number; stat: StatKey; coach?: boolean }[] = [];
   for (const p of g.players) {
-    const chance = progressChance(p, played.has(p.id), p.clubId === g.userClubId ? mine : 1);
-    if (chance <= 0 || rnd(rng) >= chance) continue;
-    const stat = p.clubId === g.userClubId ? pickStat(p, rng, GROW[p.pos]) : STATS[weighted(rng, GROW[p.pos])];
+    const user = p.clubId === g.userClubId;
+    const chance = progressChance(p, played.has(p.id), user ? mine * (1 + top) : 1);
+    const roll = rnd(rng);
+    if (chance <= 0 || roll >= chance) continue;
+    // Sans préparateur, la chance était plus mince : au-delà, le point leur est dû.
+    const coached = user && top > 0 && roll >= chance / (1 + top);
+    const stat = user ? pickStat(p, rng, GROW[p.pos]) : STATS[weighted(rng, GROW[p.pos])];
+    // La chance a été tirée pour la note la mieux encadrée : les autres notes passent un peu moins souvent.
+    if (user && coach && top > 0 && rnd(rng) >= (1 + coach[stat]) / (1 + top)) continue;
     if (p[stat] >= 99) continue;
     p[stat]++;
-    if (p.clubId === g.userClubId) gains.push({ playerId: p.id, stat });
+    if (user) gains.push(coached ? { playerId: p.id, stat, coach: true } : { playerId: p.id, stat });
+    if (coached) credit(g, 'coached');
   }
   return gains;
 }
@@ -267,8 +262,9 @@ export function refreshMarket(g: Game, rng: Rng): void {
     const age = rint(rng, 17, 31);
     const pos = fixed[i] ?? pick(rng, MARKET_POS);
     const p = makePlayer(rng, g.nextPlayerId++, -1, pos, DIV_BASE[div] + 1 + gauss(rng) * 5, age);
-    const noise = rint(rng, -5, 5);
-    if (age <= 23 && g.staff.recruteur === 0) p.hidden = noise;
+    // Sans analyste, le potentiel des jeunes du marché n'est connu qu'à 5 points près.
+    const noise = estimate(rint(rng, -5, 5), staffLevel(g, 'analyste'));
+    if (age <= 23 && noise !== undefined) p.hidden = noise;
     const price = Math.max(1, Math.round(valueOf(p) * (0.9 + rnd(rng) * 0.4) * marketDiscount(g)));
     // Un joueur de plus de 20 ans sur trois peut aussi être prêté, avec une option d'achat.
     const loan = age >= 20 && rnd(rng) < 0.35 ? { fee: loanFee(p), option: optionPrice(p) } : undefined;
@@ -276,15 +272,19 @@ export function refreshMarket(g: Game, rng: Rng): void {
   });
 }
 
-/** Trois jeunes sortent du centre de formation. Leur potentiel n'est connu qu'à peu près. */
-/** Un jeune qui sort du centre de formation. Son potentiel n'est connu qu'à peu près, sauf avec un recruteur. */
+/**
+ * Un jeune qui sort du centre de formation. L'éducateur relève son niveau, le directeur du centre son potentiel ;
+ * ce potentiel n'est connu qu'à peu près, sauf avec un bon observateur.
+ */
 export function makeOneYouth(g: Game, rng: Rng): Player {
   const L = g.buildings.formation;
+  const taught = Math.round(staffLevel(g, 'educateur'));
+  const spotted = Math.round(staffLevel(g, 'directeur'));
   // makePlayer retire 6 points de niveau aux très jeunes joueurs : on vise donc 6 points plus haut.
-  const p = makePlayer(rng, g.nextPlayerId++, -1, pick(rng, MARKET_POS), youthLevel(g, L) + 6 + gauss(rng) * 3, rint(rng, 16, 18));
-  p.pot = Math.min(99, Math.max(ovr(p) + 2, Math.min(youthCap(g), ovr(p) + rint(rng, 3 + L, 8 + 3 * L))));
-  const noise = rint(rng, -5, 5);
-  if (g.staff.recruteur === 0) p.hidden = noise;
+  const p = makePlayer(rng, g.nextPlayerId++, -1, pick(rng, MARKET_POS), youthLevel(g, L) + taught + 6 + gauss(rng) * 3, rint(rng, 16, 18));
+  p.pot = Math.min(99, Math.max(ovr(p) + 2, Math.min(youthCap(g), ovr(p) + spotted + rint(rng, 3 + L, 8 + 3 * L))));
+  const noise = estimate(rint(rng, -5, 5), staffLevel(g, 'observateur'));
+  if (noise !== undefined) p.hidden = noise;
   return p;
 }
 
@@ -330,7 +330,7 @@ export function initCareer(g: Game, clubId: number): void {
   g.cash = DIFFICULTY[difficultyOf(g)].cash;
   g.buildings = { stade: 1, entrainement: 1, formation: 1, medical: 1 };
   g.careUsed = 0;
-  g.staff = { adjoint: 0, recruteur: 0, kine: 0, scout: 0 };
+  initStaff(g);
   initScouting(g);
   initContracts(g);
   initFreeAgents(g);
@@ -386,6 +386,8 @@ export function buyListing(g: Game, index: number, split = false): boolean {
     g.cash = round1(g.cash - plan.now);
     (g.debts ??= []).push({ label: `${l.player.first} ${l.player.last}`, due: round1(plan.total - plan.now), perRound: plan.perRound, left: SPLIT_ROUNDS });
   } else g.cash = round1(g.cash - l.price);
+  // Ce que le négociateur a fait gagner sur cet achat.
+  credit(g, 'saved', l.price * (1 / marketDiscount(g) - 1));
   g.players.push(signOn({ ...l.player, clubId: g.userClubId }));
   g.market.splice(index, 1);
   return true;
@@ -581,6 +583,9 @@ export function seasonMoney(g: Game, position: number): void {
 export function seasonIntake(g: Game): void {
   if (g.userClubId < 0) return;
   const rng = makeRng(hashSeed(g.seed, g.season, 909));
+  // Nouvelle saison, nouveau mercato : d'autres candidats se présentent pour le staff.
+  ensureCandidates(g);
+  tell(g, ...staffNewSeason(g));
   makeYouth(g, rng);
   refreshMarket(g, rng);
 }

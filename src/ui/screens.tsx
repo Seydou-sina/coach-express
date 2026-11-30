@@ -24,6 +24,8 @@ import { assistantBrief, DelegateToggle } from './assistant';
 import { expiring } from '../core/contracts';
 import { WINTER_ROUND } from '../core/hooks';
 import { OfferCard, Potential } from './manage';
+import { scoutsOf } from '../core/staff';
+import { AwardsCard, DivisionAwardsCard, StepsCard } from './milestones';
 
 // ---------- Classement ----------
 
@@ -265,7 +267,7 @@ function ClubPulse({ game }: { game: Game }) {
 
   ];
   const sc = game.scouting;
-  if (game.staff.scout > 0 || sc.finds.length > 0) {
+  if (scoutsOf(game).length > 0 || sc.finds.length > 0) {
     const back = sc.missions.length ? Math.min(...sc.missions.map((m) => m.left)) : 0;
     rows.push({
       label: 'Scout',
@@ -472,6 +474,7 @@ export function ClubScreen() {
       <div className="col">
         <OfferCard short />
         <ObjectivesCard trust />
+        <StepsCard game={game} />
         <ClubPulse game={game} />
       </div>
     </div>
@@ -861,6 +864,7 @@ export function SeasonEnd() {
       <LastCallCard game={game} />
       </div>
       <div className="col">
+      <AwardsCard game={game} />
       <section className="card">
         <h2>Classement final</h2>
         <Standings game={game} div={div} />
@@ -869,6 +873,7 @@ export function SeasonEnd() {
       <ObjectivesCard title="Bilan des objectifs" />
       </div>
       <div className="col">
+      <DivisionAwardsCard game={game} />
       <NationsCard game={game} />
       {offers.length > 0 && (
         <section className="card offers">

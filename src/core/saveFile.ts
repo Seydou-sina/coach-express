@@ -6,15 +6,16 @@ import { emptyEuro } from './euro';
 import { makeObjectives } from './objectives';
 import { initCareer } from './economy';
 import { initHooks } from './hooks';
-import type { Game } from './types';
-import { COUNTRIES, emptyScouting, initScouting } from './scout';
+import type { Game, Scouting, Staff } from './types';
+import { COUNTRIES, emptyScouting } from './scout';
+import { emptyStaff, staffFromLevels } from './staff';
 import { initContracts } from './contracts';
 import { initClubCash, initFreeAgents } from './mercato';
 import { initStatures } from './rivals';
 import { hashSeed, makeRng, rint } from './rng';
 
 /** Version actuelle de la sauvegarde. À augmenter, avec une étape dans migrate(), dès que Game change. */
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 export const SAVE_APP = 'coach-express';
 
 export interface SaveState {
@@ -31,6 +32,11 @@ export interface SaveFile {
 
 /** Un fichier qui n'est pas une sauvegarde lisible. Le message s'adresse au joueur. */
 export class SaveError extends Error {}
+
+/** Le staff d'avant la version 14 : un niveau de 0 (poste vacant) à 3 par poste. */
+type OldStaff = Partial<Record<'adjoint' | 'recruteur' | 'kine' | 'scout', number>>;
+/** Les scouts d'avant la version 14 : la connaissance des pays appartenait au club. */
+type OldScouting = Scouting & { knowledge?: Record<string, number> };
 
 /** Complète une sauvegarde faite avec une ancienne version du jeu. */
 export function migrate(state: unknown, version: number): unknown {
@@ -56,7 +62,7 @@ export function migrate(state: unknown, version: number): unknown {
     const g = s.game;
     g.cup = emptyCup();
     g.cupWins = [];
-    g.staff = { adjoint: 0, recruteur: 0, kine: 0, scout: 0 };
+    (g as unknown as { staff: OldStaff }).staff = { adjoint: 0, recruteur: 0, kine: 0, scout: 0 };
   }
   if (version < 5 && s?.game) {
     // Sauvegarde d'avant la Coupe d'Europe et les objectifs : la direction fixe tout de suite ceux de la saison en cours.
@@ -80,13 +86,10 @@ export function migrate(state: unknown, version: number): unknown {
     g.careUsed ??= 0;
   }
   if (version < 8 && s?.game) {
-    // Sauvegarde d'avant le scout : le poste est vacant, et le futur scout connaît déjà deux pays.
+    // Sauvegarde d'avant le scout : le poste est vacant, sans mission ni rapport.
     const g = s.game;
-    g.staff.scout ??= 0;
-    if (!g.scouting || Object.keys(g.scouting.knowledge ?? {}).length === 0) {
-      if (g.userClubId >= 0) initScouting(g);
-      else g.scouting = emptyScouting();
-    }
+    if (g.staff && !Array.isArray(g.staff.members)) (g.staff as unknown as OldStaff).scout ??= 0;
+    g.scouting ??= emptyScouting();
   }
   if (version < 9 && s?.game) {
     // Sauvegarde d'avant les contrats : chaque joueur du club reçoit un contrat de 1 à 4 saisons, à son salaire actuel.
@@ -115,10 +118,23 @@ export function migrate(state: unknown, version: number): unknown {
   if (version < 13 && s?.game) {
     // Sauvegarde d'avant le Mali (et tout pays ajouté au scout) : le scout le connaît à peine.
     const g = s.game;
-    g.version = 13;
-    if (g.scouting?.knowledge) {
+    const known = (g.scouting as OldScouting | undefined)?.knowledge;
+    if (known) {
       const rng = makeRng(hashSeed(g.seed, g.season, 6262));
-      for (const c of COUNTRIES) if (g.scouting.knowledge[c.id] === undefined) g.scouting.knowledge[c.id] = rint(rng, 5, 20);
+      for (const c of COUNTRIES) if (known[c.id] === undefined) known[c.id] = rint(rng, 5, 20);
+    }
+  }
+  if (version < 14 && s?.game) {
+    // Sauvegarde d'avant le staff en personnes : chaque ancien niveau (0 à 3) devient les personnes équivalentes, et la
+    // connaissance des pays, jusque-là celle du club, passe au chef scout.
+    const g = s.game;
+    g.version = 14;
+    const old = g.staff as unknown as OldStaff | Staff | undefined;
+    if (!old || !Array.isArray((old as Staff).members)) {
+      const scouting = (g.scouting ??= emptyScouting()) as OldScouting;
+      if (g.userClubId >= 0) staffFromLevels(g, (old ?? {}) as OldStaff, scouting.knowledge);
+      else g.staff = emptyStaff();
+      delete scouting.knowledge;
     }
   }
   return s;

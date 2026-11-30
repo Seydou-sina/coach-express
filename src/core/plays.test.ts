@@ -5,6 +5,7 @@ import { completeRound, createUserMatch, startCareer } from './game';
 import { createMatch, setPiece, simulate, type MatchEvent, type Play } from './match';
 import { ovr, stars } from './ratings';
 import { bestCountryFor, cleanCriteria, COUNTRIES, countryOf, meetsCriteria, missionCost, seenPotential, startMission, TARGETED_FEE } from './scout';
+import { addMember, scoutsOf } from './staff';
 import type { Game } from './types';
 import { createWorld } from './world';
 
@@ -71,7 +72,7 @@ describe('la recherche ciblée du scout', () => {
   const ready = (): Game => {
     const g = createWorld(4242);
     startCareer(g, 33);
-    g.staff.scout = 2;
+    addMember(g, 'chefscout', 3);
     g.cash = 500;
     return g;
   };
@@ -122,7 +123,7 @@ describe('la recherche ciblée du scout', () => {
     // Les plus forts sur la qualité recherchée passent en premier.
     const score = finds.map((f) => f.player.att * 2 + ovr(f.player));
     expect(score).toEqual([...score].sort((a, b) => b - a));
-    expect(g.inbox!.some((m) => /^Ton scout rentre de Brésil avec \d joueurs? qui correspond/.test(m.text))).toBe(true);
+    expect(g.inbox!.some((m) => /^Ton scout .+ rentre de Brésil avec \d joueurs? qui correspond/.test(m.text))).toBe(true);
   });
 
   it('exige un potentiel minimal, d’après l’estimation du scout', () => {
@@ -139,19 +140,20 @@ describe('la recherche ciblée du scout', () => {
     wait(g, 'br');
     expect(g.scouting.finds).toHaveLength(1);
     expect(g.scouting.finds[0].fit).toBe('close');
-    expect(g.inbox!.some((m) => /^Ton scout rentre de Brésil sans personne qui remplisse tous tes critères/.test(m.text))).toBe(true);
+    expect(g.inbox!.some((m) => /^Ton scout .+ rentre de Brésil sans personne qui remplisse tous tes critères/.test(m.text))).toBe(true);
   });
 
   it('conseille le pays qui convient à la recherche', () => {
     const g = ready();
-    for (const c of COUNTRIES) g.scouting.knowledge[c.id] = 30;
+    const scout = scoutsOf(g)[0];
+    for (const c of COUNTRIES) scout.knowledge![c.id] = 30;
     // À connaissance égale : le pays formateur pour des pépites, le pays bon marché quand le budget est serré.
     const youth = bestCountryFor(g, null, 'pepites');
     expect(youth.youth).toBe(Math.max(...COUNTRIES.map((c) => c.youth)));
     const cheap = bestCountryFor(g, 'M', 'confirmes', { maxPrice: 20 });
     expect(cheap.price).toBeLessThan(1);
     // Un pays connu par cœur l'emporte.
-    g.scouting.knowledge.it = 100;
+    scout.knowledge!.it = 100;
     expect(bestCountryFor(g, 'D', 'confirmes').id).toBe('it');
   });
 });

@@ -5,9 +5,12 @@
 
 import { canRenew, demandOf, expiring, maxYears, renew } from '../src/core/contracts';
 import {
-  answerOffer, buyListing, careCost, careLeft, hireStaff, MAX_LEVEL, quickSalePrice, sellNow, sellOnAmount, signYouth, staffCost,
-  STAFF_MAX, treatPlayer, upgradeBuilding, upgradeCost, valueOf, wageBill, upkeep,
+  answerOffer, buyListing, careCost, careLeft, MAX_LEVEL, quickSalePrice, sellNow, sellOnAmount, signYouth,
+  treatPlayer, upgradeBuilding, upgradeCost, valueOf, wageBill, upkeep,
 } from '../src/core/economy';
+import {
+  candidatesFor, courseCostOf, courseRefusal, DEPT_KEYS, hire, hireCost, hireRefusal, holders, membersOf, scoutsOf, startCourse, staffReview, staffWages,
+} from '../src/core/staff';
 import {
   clubLevel, completeCupRound, completeEuroRound, completeRound, createUserMatch, endSeason, playerMap, squadOf, standings, startCareer, validLineup,
 } from '../src/core/game';
@@ -17,7 +20,7 @@ import { simulate } from '../src/core/match';
 import { objectiveStatus } from '../src/core/objectives';
 import { levelAt, ovr, slotsOf } from '../src/core/ratings';
 import { COUNTRIES, knowledgeOf, missionCost, missionRefusal, signFind, startMission } from '../src/core/scout';
-import type { BuildingKey, Difficulty, Game, Player, Pos, StaffKey } from '../src/core/types';
+import type { BuildingKey, Difficulty, Game, Player, Pos } from '../src/core/types';
 import { createWorld, DIV_NAMES, DIVISIONS, ROUNDS } from '../src/core/world';
 import { SEAT_MAX, startWorks, worksCost } from '../src/core/stadium';
 import { aiWageBill } from '../src/core/rivals';
@@ -194,14 +197,33 @@ function manage(g: Game): void {
       if (!g.works && lvl < SEAT_MAX && g.cash >= worksCost(g, kind) * 4) startWorks(g, kind);
     }
   }
-  for (const s of ['adjoint', 'kine', 'scout', 'recruteur'] as StaffKey[]) {
-    if (g.staff[s] < STAFF_MAX && g.cash >= staffCost(g.staff[s]) * 4) hireStaff(g, s);
+  // Le staff, service par service : un poste libre se pourvoit avec le meilleur candidat que la caisse permet (prime ≤ un
+  // quart de la caisse) ; sinon un candidat nettement meilleur (2 points de plus) remplace la personne en poste.
+  for (const dept of DEPT_KEYS) {
+    const list = candidatesFor(g, dept).sort((a, b) => b.member.skill - a.member.skill);
+    const fresh = list.find((c) => !hireRefusal(g, c.member.id) && g.cash >= c.fee * 4);
+    if (fresh) {
+      hire(g, fresh.member.id);
+      continue;
+    }
+    for (const c of list) {
+      const old = holders(g, c.member.role).sort((a, b) => a.skill - b.skill)[0];
+      if (!old || c.member.skill < old.skill + 2 || hireRefusal(g, c.member.id, old.id) || g.cash < hireCost(g, c.member.id, old.id) * 5) continue;
+      hire(g, c.member.id, old.id);
+      break;
+    }
+  }
+  // Les stages de qualification, quand la caisse est confortable.
+  for (const m of g.staff.members) {
+    if (!courseRefusal(g, m.id) && g.cash >= courseCostOf(m, m.skill + 1) * 5) startCourse(g, m.id);
   }
 
-  // Le scout : une mission dans le pays qu'il connaît le mieux, pour des pépites.
-  if (g.staff.scout > 0) {
-    const best = [...COUNTRIES].sort((a, b) => knowledgeOf(g, b.id) - knowledgeOf(g, a.id))[0].id;
-    if (!missionRefusal(g, best) && g.cash > missionCost(g, best) * 4) startMission(g, best, null, 'pepites');
+  // Les scouts : chacun part dans le pays qu'il connaît le mieux, pour des pépites.
+  if (scoutsOf(g).length > 0) {
+    for (const scout of scoutsOf(g)) {
+      const best = [...COUNTRIES].sort((a, b) => knowledgeOf(g, b.id, scout.id) - knowledgeOf(g, a.id, scout.id))[0].id;
+      if (!missionRefusal(g, best, undefined, scout.id) && g.cash > missionCost(g, best) * 4) startMission(g, best, null, 'pepites', undefined, scout.id);
+    }
     for (let i = g.scouting.finds.length - 1; i >= 0; i--) {
       const f = g.scouting.finds[i];
       if (mine(g).length < 28 && f.kind === 'pepite' && f.price <= g.cash * 0.3) signFind(g, i);
@@ -322,6 +344,7 @@ for (const c of CAREERS) {
         moves.sellOnCash += Number(hit[1]);
       }
     }
+    if (DETAIL) console.log(`        ${staffReview(g) ?? 'Staff : rien à compter cette saison.'}`);
     const before = g.userClubId;
     endSeason(g);
     if (g.userClubId !== before) console.log(`   → licencié : nouveau club ${g.clubs[g.userClubId].name} (${DIV_NAMES[g.clubs[g.userClubId].division]})`);
@@ -329,7 +352,7 @@ for (const c of CAREERS) {
   }
   const b = g.buildings;
   console.log(
-    `  Fin : caisse ${Math.round(g.cash)} k€, bâtiments ${b.stade}/${b.entrainement}/${b.formation}/${b.medical}, staff ${g.staff.adjoint}/${g.staff.recruteur}/${g.staff.kine}/${g.staff.scout}, ` +
+    `  Fin : caisse ${Math.round(g.cash)} k€, bâtiments ${b.stade}/${b.entrainement}/${b.formation}/${b.medical}, staff ${DEPT_KEYS.map((d) => membersOf(g, d).map((m) => m.skill).join('') || '-').join('/')} (salaires ${staffWages(g)} k€/j), ` +
       `propositions ${moves.proposed} (${Math.round(moves.proposedCash)} k€), échanges ${moves.swaps} (${moves.swapCash >= 0 ? 'payé' : 'reçu'} ${Math.abs(Math.round(moves.swapCash))} k€), libres ${moves.free} (primes ${Math.round(moves.freeBonus)} k€), revente ${moves.sellOn} (touché ${Math.round(moves.sellOnCash)} k€), ` +
       `seats ${g.seats?.vip ?? 0}/${g.seats?.loges ?? 0}, trophées ${g.badges.length}, nations ${g.national?.wins.length ?? '-'}, coupes ${g.cupWins.length}, Europe ${g.euroWins.length}, valeur de l'effectif ${Math.round(mine(g).reduce((s, p) => s + valueOf(p), 0))} k€ (vente rapide ${Math.round(mine(g).reduce((s, p) => s + quickSalePrice(p), 0))})`,
   );

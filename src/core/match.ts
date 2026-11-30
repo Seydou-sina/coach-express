@@ -66,10 +66,10 @@ export interface TeamInit {
   tactic: Tactic;
   on: number[];
   bench: number[];
-  /** Vitesse de fatigue (1 = normale). Un kiné la fait baisser. */
+  /** Vitesse de fatigue (1 = normale). Un ostéopathe la fait baisser. */
   drain?: number;
-  /** Niveau du kiné (0 à 3) : moins de blessures, et moins longues. */
-  medical?: number;
+  /** Équipe médicale : risque de blessure (1 = normal, moins avec un kiné), chance de raccourcir une absence d'un match (médecin chef). */
+  medical?: { risk: number; shorter: number };
   /** Centre médical : risque de blessure (1 = normal) et matchs d'absence en moins. */
   care?: { risk: number; cut: number };
   /** Équipe du joueur : l'adjoint remplace lui-même les joueurs épuisés (tâche déléguée). */
@@ -182,7 +182,10 @@ export interface MatchState {
   /** Ce qui vient de se passer et appelle une décision. */
   flags: { injured?: number; hot?: number; oppRed?: boolean };
   reds: { playerId: number; straight: boolean }[];
-  injuries: { playerId: number; out: number }[];
+  /** Les blessés du match ; `cut` : le médecin chef a raccourci l'absence d'un match. */
+  injuries: { playerId: number; out: number; cut?: boolean }[];
+  /** Les joueurs à qui le kiné a évité une blessure. */
+  spared: number[];
 }
 
 export interface MatchResult {
@@ -208,7 +211,9 @@ export interface MatchResult {
   /** Joueurs avertis (sans compter ceux expulsés ensuite). */
   yellows?: number[];
   reds?: { playerId: number; straight: boolean }[];
-  injuries?: { playerId: number; out: number }[];
+  injuries?: { playerId: number; out: number; cut?: boolean }[];
+  /** Les joueurs à qui le kiné a évité une blessure. */
+  spared?: number[];
 }
 
 function toMatchTeam(t: TeamInit): MatchTeam {
@@ -268,6 +273,7 @@ export function createMatch(seed: number, home: TeamInit, away: TeamInit, opts: 
     flags: {},
     reds: [],
     injuries: [],
+    spared: [],
   };
 }
 
@@ -783,15 +789,23 @@ function incidents(m: MatchState, pm: PlayerMap): void {
       sendOff(m, side, live[weighted(m.rng2, w)].id, true, pm);
     }
 
-    // Blessures : plus probables pour un joueur fatigué, moins fréquentes et plus courtes avec un bon kiné.
-    if (rnd(m.rng2) < DISCIPLINE.injury * (1 - 0.12 * (t.medical ?? 0)) * (t.care?.risk ?? 1)) {
+    // Blessures : plus probables pour un joueur fatigué, moins fréquentes avec un bon kiné, plus courtes avec un bon médecin.
+    const injuryRoll = rnd(m.rng2);
+    const injuryBase = DISCIPLINE.injury * (t.care?.risk ?? 1);
+    if (injuryRoll >= injuryBase * (t.medical?.risk ?? 1)) {
+      // Sans le kiné, ce joueur se blessait : on retient son nom pour le bilan du staff.
+      if (injuryRoll < injuryBase) {
+        const cands = live.filter((x) => !t.hurt.includes(x.id));
+        if (cands.length > 0) m.spared.push(cands[weighted(m.rng2, cands.map((x) => (x.i === 0 ? 0.3 : 1.5 - (t.energy[x.id] ?? 100) / 100)))].id);
+      }
+    } else {
       const cands = live.filter((x) => !t.hurt.includes(x.id));
       if (cands.length === 0) continue;
       const w = cands.map((x) => (x.i === 0 ? 0.3 : 1.5 - (t.energy[x.id] ?? 100) / 100));
       const { id, i } = cands[weighted(m.rng2, w)];
-      const out = injuryOut(m, side);
+      const { out, cut } = injuryLength(m, side);
       t.hurt.push(id);
-      m.injuries.push({ playerId: id, out });
+      m.injuries.push(cut ? { playerId: id, out, cut } : { playerId: id, out });
       m.events.push({
         minute: m.minute, side, type: 'injury', weight: 1, playerId: id,
         text: `${name(pm, id)} se blesse : ${plural(out, 'match')} d'absence.`,
@@ -806,11 +820,21 @@ function incidents(m: MatchState, pm: PlayerMap): void {
   }
 }
 
-/** La durée d'absence d'un joueur blessé, en matchs : plus courte avec un bon kiné et des soins. */
-export function injuryOut(m: MatchState, side: 0 | 1): number {
+/**
+ * La durée d'absence d'un joueur blessé, en matchs : plus courte avec un bon médecin chef et un bon centre médical.
+ * `cut` dit si le médecin chef a vraiment fait gagner un match.
+ */
+export function injuryLength(m: MatchState, side: 0 | 1): { out: number; cut: boolean } {
   const t = m.teams[side];
-  return Math.max(1, INJURY_LENGTH[weighted(m.rng2, INJURY_ODDS)] - ((t.medical ?? 0) >= 2 ? 1 : 0) - (t.care?.cut ?? 0));
+  const length = INJURY_LENGTH[weighted(m.rng2, INJURY_ODDS)];
+  // Le médecin chef : une chance (une certitude, s'il est bon) de gagner un match sur la durée de l'absence.
+  const chance = t.medical?.shorter ?? 0;
+  const shorter = chance >= 1 || (chance > 0 && rnd(m.rng2) < chance) ? 1 : 0;
+  const without = Math.max(1, length - (t.care?.cut ?? 0));
+  const out = Math.max(1, length - shorter - (t.care?.cut ?? 0));
+  return { out, cut: out < without };
 }
+export const injuryOut = (m: MatchState, side: 0 | 1): number => injuryLength(m, side).out;
 
 /** Un joueur blessé reste sur le terrain malgré tout : son absence s'allonge. */
 export function playThroughInjury(m: MatchState, playerId: number): void {
@@ -964,6 +988,7 @@ export function resultOf(m: MatchState, pm?: PlayerMap): MatchResult {
       .map((e) => e.playerId!),
     reds: [...m.reds],
     injuries: [...m.injuries],
+    spared: [...m.spared],
   };
 }
 

@@ -138,7 +138,7 @@ export const TIPS: Tip[] = [
     id: 'scout',
     when: (c) => c.where === 'market' && c.sub === 'scout',
     title: 'Le scout',
-    text: "Recrute un scout, puis choisis un pays, un poste et un âge : il revient avec des pépites et des joueurs. Plus il connaît le pays, meilleurs sont ses rapports. Méfie-toi des fausses pépites !",
+    text: "Engage un chef scout parmi les candidats, puis choisis un pays, un poste et un âge : il revient avec des pépites et des joueurs. Chaque scout a ses pays : plus il connaît le pays, meilleurs sont ses rapports. Méfie-toi des fausses pépites !",
   },
   {
     id: 'free',

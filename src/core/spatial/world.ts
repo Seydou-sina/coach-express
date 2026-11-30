@@ -27,6 +27,11 @@ export interface SpatialTeam {
   bench?: number[];
   /** Le noyau fait lui-même les changements de cette équipe (joueurs à bout de forces, blessés). Vrai par défaut. */
   autoSubs?: boolean;
+  /** Risque de blessure (1 = normal) : avec toute l'équipe médicale, et sans le kiné (pour savoir ce qu'il a évité). */
+  injuryRisk?: number;
+  injuryBase?: number;
+  /** Vitesse de fatigue (1 = normale) : un ostéopathe la fait baisser. */
+  drain?: number;
 }
 
 export interface Body {
@@ -261,6 +266,11 @@ export interface Spatial {
   hot: number[];
   /** Un blessé attend la décision de l'entraîneur (le remplacer ou non) au lieu d'être remplacé aussitôt. */
   askInjury: [boolean, boolean];
+  /** Risque de blessure de chaque équipe (avec et sans son kiné), sa vitesse de fatigue, et les blessures que le kiné a évitées. */
+  injuryRisk: [number, number];
+  injuryBase: [number, number];
+  drain: [number, number];
+  spared: number[];
   /** La mi-temps est passée ; le match est terminé. */
   half: boolean;
   finished: boolean;
@@ -394,6 +404,10 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
     order: null,
     hot: [],
     askInjury: [false, false],
+    injuryRisk: [teams[0].injuryRisk ?? 1, teams[1].injuryRisk ?? 1],
+    injuryBase: [teams[0].injuryBase ?? 1, teams[1].injuryBase ?? 1],
+    drain: [teams[0].drain ?? 1, teams[1].drain ?? 1],
+    spared: [],
     half: false,
     finished: false,
   };

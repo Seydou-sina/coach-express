@@ -364,6 +364,74 @@ body:has(.stage-cinema) { overflow: hidden; }
 .pips { display: inline-flex; gap: 4px; }
 .pip { width: 16px; height: 8px; border-radius: 3px; background: #2a4136; }
 .pip.is-on { background: var(--accent); }
+/* Le staff d'un service : une ligne par personne (en poste ou candidate), avec ses notes et ses boutons. */
+.staff-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.staff-row { display: grid; gap: 4px; padding: 10px 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.staff-row.is-candidate { background: transparent; border-style: dashed; }
+.staff-row p { margin: 0; }
+.staff-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.staff-who .tag { margin-left: 0; }
+.tag-model { color: var(--muted); }
+.staff-notes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.staff-notes .tag { margin-left: 0; }
+.staff-note { display: inline-flex; align-items: center; gap: 6px; }
+.staff-note .pip { width: 12px; }
+.staff-effect { font-weight: 600; }
+.staff-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 4px; }
+.staff-swap { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.staff-posts { margin: 10px 0 0; }
+.tag-trait { color: var(--accent); }
+.staff-row.is-legend { border-style: solid; border-color: var(--good); }
+.staff-tally { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+/* Prochaines étapes : ce qui vient d'être franchi (en fête), puis ce qui est à portée de main. */
+.feats { display: grid; gap: 6px; margin: 0 0 10px; padding: 10px 12px; list-style: none; border-radius: 12px; border: 1px solid var(--good); background: linear-gradient(160deg, #17402b, var(--panel) 80%); animation: feat-in 500ms ease-out both; }
+.feats li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.feat-star { color: var(--warn); display: inline-block; animation: star-pop 900ms ease-out 200ms both; }
+/* Un reflet doré traverse le bandeau, une fois, quand l'étape vient d'être franchie. */
+.feats { position: relative; overflow: hidden; }
+.feats::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 221, 120, 0.28) 50%, transparent 65%); transform: translateX(-120%); animation: gold-sweep 1100ms ease-out 250ms 1 both; pointer-events: none; }
+@keyframes gold-sweep { to { transform: translateX(120%); } }
+@keyframes star-pop { 0% { transform: scale(0.2) rotate(-90deg); opacity: 0; } 60% { transform: scale(1.5) rotate(15deg); opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes feat-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+.steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.steps li { display: grid; grid-template-columns: 5.6rem minmax(0, 1fr); gap: 10px; align-items: start; }
+.step-tag { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding-top: 2px; }
+.step-record { color: var(--warn); }
+.step-joueur { color: var(--accent); }
+.step-classement { color: var(--good); }
+.step-text { display: grid; gap: 4px; min-width: 0; font-size: 0.93rem; }
+.step-link { text-align: left; font: inherit; }
+.step-bar { display: block; height: 4px; border-radius: 2px; background: #0b1712; overflow: hidden; }
+.step-bar > span { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+/* La cérémonie de fin de saison : chaque prix arrive l'un après l'autre. */
+.awards-card { border-color: var(--warn); }
+.awards { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.award { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); animation: award-in 450ms ease-out both; }
+.award-best { border-color: var(--warn); background: linear-gradient(160deg, #3d3413, var(--panel-2) 75%); }
+.award-cup { color: var(--warn); font-size: 1.3rem; }
+.award-body { display: grid; gap: 1px; min-width: 0; }
+.award-title { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.award-name { font-size: 1.05rem; }
+.award-best .award-name { font-size: 1.25rem; }
+/* Le dernier prix, le plus beau : il arrive plus lentement, avec un halo doré et son étoile qui tourne. */
+.award-best { animation: award-best-in 700ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both, gold-glow 1800ms ease-out 300ms 1 both; }
+.award-best .award-cup { display: inline-block; font-size: 1.7rem; animation: star-pop 1000ms ease-out 250ms both; }
+@keyframes award-best-in { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
+@keyframes gold-glow { 0% { box-shadow: 0 0 0 0 rgba(255, 205, 80, 0.7); } 100% { box-shadow: 0 0 0 22px rgba(255, 205, 80, 0); } }
+.awards-wait { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.award.is-mine, .eleven li.is-mine { border-color: var(--good); }
+.eleven li.is-mine { font-weight: 700; color: var(--good); }
+.award-club { font-size: 0.85rem; }
+@keyframes award-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.eleven { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 4px 10px; margin: 0; padding: 0; list-style: none; font-size: 0.92rem; }
+.figures { display: grid; gap: 4px; margin: 0; }
+.figures > div { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 4px; border-bottom: 1px solid #1f3029; }
+.figures > div:last-child { border-bottom: 0; }
+.figures dt { color: var(--muted); }
+.figures dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+/* Ce que le staff a fait aujourd'hui, dans le bilan de la journée. */
+.staff-day { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; color: var(--good); font-weight: 600; font-size: 0.92rem; }
+.btn-danger { color: var(--bad); border-color: var(--bad); }
 @media (min-width: 720px) { .span-2 { grid-column: 1 / -1; } }
 /* Sur petit écran, la caisse et le bouton passent sous le nom du club. */
 .top-text { flex: 1 1 200px; }

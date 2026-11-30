@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   answerOffer, buyListing, careCost, careLeft, careSlots, initCareer, treatPlayer, quickSalePrice, sellNow, signYouth, SQUAD_MAX, SQUAD_MIN, START_CASH,
-  hireStaff, makeYouth, progressChance, refreshMarket, staffCost, upgradeBuilding, upgradeCost, upkeep, valueOf, wageBill, wageOf,
+  adjointBoost, makeYouth, progressChance, refreshMarket, upgradeBuilding, upgradeCost, upkeep, valueOf, wageBill, wageOf,
 } from './economy';
 import { answerStory, applyReward, BADGES, hooksAfterRound, pickRival, refreshBadges } from './hooks';
 import { CUP_AT, CUP_PRIZE, CUP_ROUNDS, cupDue, cupStatus, tieWinner, userCupTie } from './cup';
@@ -14,7 +14,7 @@ import { jobOffers } from './jobs';
 import { applyChoice as answerMoment, MAX_MOMENTS, nextMoment as momentNow } from './moments';
 import { captainOf, penaltyTakers, takePenalty } from './match';
 import { DEFAULT_ORDERS, orderMods, ordersOf } from './orders';
-import type { Instructions, Player } from './types';
+import type { Game, Instructions, Player, RoleKey } from './types';
 import { available, BENCH_SIZE } from './ratings';
 import { WINTER_ROUND } from './hooks';
 import { clubLevel, completeEuroRound, targetBoost, topClubsRecruit } from './game';
@@ -31,6 +31,16 @@ import { checkPromises, moraleAfterMatch, moraleBonus, moraleOf, talkTo } from '
 import { firedOffer } from './jobs';
 import { borrow, capacityOf, crowdOf, matchStadium, earlyRepayment, gateFactor, LOAN_PLANS, loanMax, loanRemaining, repayLoan, startWorks, worksAfterRound, worksRefusal } from './stadium';
 import { homeGate } from './economy';
+import { careInMatch, kineDrain, medicalInMatch } from './economy';
+import { featsSince, latestFeats, nextSteps, snapshot } from './milestones';
+import { awardsNote, BEST_MORALE, divisionAwards, ELEVEN_MORALE, seasonAwards, settleDivisionAwards } from './awards';
+import { credit } from './staff';
+import { attachSpatial } from './spatialMatch';
+import { tripOf } from './scout';
+import {
+  courseCostOf, courseRoundsOf, fairWage, GOURMAND_RAISE, LEAD_BONUS, LEGEND_APPS, legendCandidate, levelOfPower, maxCourses, staffNewSeason,
+  staffReview, tallyOf, tallyParts, TRAIT_LABEL,
+} from './staff';
 import { finishingWord } from './stats';
 import { acceptNational, autoNationalSquad, nationalOffer, nationalOffers, nationalPool, nationalSquad, nationOf, picksRefusal, playNations, reputation, reputationWord, rivalNations, setNationalPicks } from './coach';
 import { note } from './inbox';
@@ -50,6 +60,11 @@ import { haggleTurn, MAX_TRIES } from './haggle';
 import { aiContractsSeasonEnd, aiSeasonFinances, aiWageBill, risingStars, statureOf } from './rivals';
 import { canRetrain, developmentAfterRound, levelIfRetrained, retrainRounds, setFocus, startRetrain, stopRetrain } from './development';
 import { COUNTRIES, countryOf, knowledgeOf, maxMissions, missionCost, scoutPlayer, signFind, startMission } from './scout';
+import {
+  addMember, candidatesFor, courseCost, courseRefusal, courseRounds, DEPT_KEYS, DEPT_ROLES, deptCapacity, dismiss, dismissRefusal, hire, hireCost,
+  hireRefusal, holders, makeMember, MAX_COURSES, memberLevel, membersOf, roleEffect, ROLE_KEYS, scoutsOf, severance, SOLID, staffAfterRound,
+  staffLevel, staffWages, staffWindow, startCourse, trainingBonus,
+} from './staff';
 
 describe('hasard', () => {
   it('donne la même suite pour la même graine', () => {
@@ -710,29 +725,162 @@ describe('staff', () => {
     return g;
   };
 
-  it('se recrute et se promeut jusqu’au niveau 3, contre de l’argent et un salaire', () => {
+  /** Le candidat de base (un stagiaire) d'un métier. */
+  const baseFor = (g: Game, role: RoleKey) => g.staff.candidates.find((c) => c.base && c.member.role === role)!;
+
+  it('propose à chaque mercato des candidats aux notes et aux prix variés, avec toujours un stagiaire par métier', () => {
     const g = fresh();
-    const before = upkeep(g);
-    expect(hireStaff(g, 'kine')).toBe(true);
-    expect(g.cash).toBe(1000 - staffCost(0));
-    expect(upkeep(g)).toBeGreaterThan(before);
-    expect(hireStaff(g, 'kine')).toBe(true);
-    expect(hireStaff(g, 'kine')).toBe(true);
-    expect(g.staff.kine).toBe(3);
-    expect(hireStaff(g, 'kine')).toBe(false);
-    g.cash = 0;
-    expect(hireStaff(g, 'adjoint')).toBe(false);
+    expect(g.staff.members).toEqual([]);
+    for (const role of ROLE_KEYS) expect(baseFor(g, role).member.model).toBe('stagiaire');
+    for (const dept of DEPT_KEYS) {
+      const list = candidatesFor(g, dept);
+      expect(list.length).toBe(DEPT_ROLES[dept].length + 3);
+      for (const c of list) {
+        expect(c.member.skill).toBeGreaterThanOrEqual(1);
+        expect(c.member.skill).toBeLessThanOrEqual(5);
+        expect(c.fee).toBeGreaterThan(0);
+        expect(c.member.wage).toBeGreaterThan(0);
+        // Seul le chef de service a une note de direction ; seuls les scouts connaissent des pays.
+        expect(c.member.lead !== undefined).toBe(c.member.role === DEPT_ROLES[dept][0]);
+        expect(c.member.knowledge !== undefined).toBe(c.member.role === 'chefscout' || c.member.role === 'scout');
+      }
+    }
+    // Le prix suit la qualité : une note de 5 coûte bien plus cher, à l'embauche comme en salaire, qu'une note de 1.
+    const rng = makeRng(1);
+    const weak = makeMember(g, rng, 'kine', 1);
+    const strong = makeMember(g, rng, 'kine', 5);
+    expect(strong.wage).toBeGreaterThan(weak.wage * 3);
+    expect(roleEffect('kine', memberLevel(g, strong))).not.toBe(roleEffect('kine', memberLevel(g, weak)));
+    // Les candidats changent à la trêve, puis à la saison suivante.
+    const before = g.staff.candidates.map((c) => c.member.id);
+    while (g.round < 8) completeRound(g);
+    expect(g.staff.window).toBe(staffWindow(g));
+    expect(g.staff.candidates.map((c) => c.member.id)).not.toEqual(before);
+    expect(g.inbox!.some((m) => /^Staff : de nouveaux candidats/.test(m.text))).toBe(true);
   });
 
-  it('le kiné garde les joueurs plus frais, l’adjoint améliore le contrôle du jeu', () => {
+  it('engage le chef d’abord, dans la limite des postes ouverts, contre une prime et un salaire', () => {
+    const g = fresh();
+    const before = upkeep(g);
+    // Sans médecin chef, pas de kiné.
+    expect(hireRefusal(g, baseFor(g, 'kine').member.id)).toBe('chief');
+    const boss = baseFor(g, 'medecin');
+    expect(hire(g, boss.member.id)).toBe(true);
+    expect(g.cash).toBe(1000 - boss.fee);
+    expect(holders(g, 'medecin')).toHaveLength(1);
+    expect(upkeep(g)).toBeCloseTo(before + boss.member.wage, 5);
+    expect(staffWages(g)).toBe(boss.member.wage);
+    // Un autre stagiaire se présente aussitôt pour le métier.
+    expect(baseFor(g, 'medecin').member.id).not.toBe(boss.member.id);
+    // Centre médical de niveau 1 : un seul poste ouvert. Au niveau 3, un deuxième ; au niveau 5, le troisième.
+    expect(deptCapacity(g, 'medical')).toBe(1);
+    expect(hireRefusal(g, baseFor(g, 'kine').member.id)).toBe('full');
+    g.buildings.medical = 3;
+    expect(deptCapacity(g, 'medical')).toBe(2);
+    expect(hire(g, baseFor(g, 'kine').member.id)).toBe(true);
+    expect(hireRefusal(g, baseFor(g, 'osteo').member.id)).toBe('full');
+    g.buildings.medical = 5;
+    expect(hire(g, baseFor(g, 'osteo').member.id)).toBe(true);
+    expect(membersOf(g, 'medical').map((m) => m.role)).toEqual(['medecin', 'kine', 'osteo']);
+    // Le métier est tenu : il faut dire qui l'on remplace.
+    expect(hireRefusal(g, baseFor(g, 'kine').member.id)).toBe('taken');
+    // Un poste par niveau à l'entraînement ; au recrutement, les postes s'ouvrent avec la division.
+    expect(deptCapacity(g, 'entrainement')).toBe(g.buildings.entrainement);
+    expect(deptCapacity(g, 'recrutement')).toBe(1);
+    g.cash = 0;
+    expect(hireRefusal(g, baseFor(g, 'adjoint').member.id)).toBe('cash');
+    expect(hire(g, baseFor(g, 'adjoint').member.id)).toBe(false);
+  });
+
+  it('remplace quelqu’un contre son indemnité de départ, et ne laisse pas partir un chef qui a une équipe', () => {
+    const g = fresh();
+    g.buildings.medical = 3;
+    const boss = addMember(g, 'medecin', 2, 2);
+    const kine = addMember(g, 'kine', 2);
+    const better = baseFor(g, 'kine');
+    const cash = g.cash;
+    expect(hireCost(g, better.member.id, kine.id)).toBeCloseTo(better.fee + severance(kine), 5);
+    expect(hire(g, better.member.id, kine.id)).toBe(true);
+    expect(g.cash).toBeCloseTo(cash - better.fee - severance(kine), 5);
+    expect(holders(g, 'kine').map((m) => m.id)).toEqual([better.member.id]);
+    // Le chef ne part pas tant qu'il a une équipe ; le kiné, si.
+    expect(dismissRefusal(g, boss.id)).toBe('team');
+    expect(dismiss(g, boss.id)).toBe(false);
+    expect(dismiss(g, better.member.id)).toBe(true);
+    expect(dismiss(g, boss.id)).toBe(true);
+    expect(membersOf(g, 'medical')).toEqual([]);
+  });
+
+  it('le chef tire son service vers le haut : sa direction augmente l’effet de chacun', () => {
+    const g = fresh();
+    const kine = addMember(g, 'kine', 3);
+    const alone = memberLevel(g, kine);
+    addMember(g, 'medecin', 3, 5);
+    expect(memberLevel(g, kine)).toBeGreaterThan(alone);
+    // Une note de 3 sous un chef donne les effets « à seuil » ; un poste vide ne donne rien.
+    expect(staffLevel(g, 'kine')).toBeGreaterThanOrEqual(SOLID);
+    expect(staffLevel(g, 'osteo')).toBe(0);
+  });
+
+  it('un stage de qualification ajoute un point, deux fois au plus, et la personne travaille à mi-temps entre-temps', () => {
+    const g = fresh();
+    const m = addMember(g, 'kine', 2);
+    const wage = m.wage;
+    const full = staffLevel(g, 'kine');
+    expect(startCourse(g, m.id)).toBe(true);
+    expect(g.cash).toBe(1000 - courseCost(3));
+    expect(courseRefusal(g, m.id)).toBe('busy');
+    expect(staffLevel(g, 'kine')).toBeLessThan(full);
+    let notes: string[] = [];
+    for (let i = 0; i < courseRounds(3); i++) notes = staffAfterRound(g);
+    expect(m.course).toBeUndefined();
+    expect(m.skill).toBe(3);
+    expect(m.model).toBe('diplome');
+    expect(m.wage).toBeGreaterThan(wage);
+    expect(notes.some((n) => /^Staff : .* revient de stage, prévention 2 → 3/.test(n))).toBe(true);
+    expect(staffLevel(g, 'kine')).toBeGreaterThan(full);
+    expect(startCourse(g, m.id)).toBe(true);
+    for (let i = 0; i < courseRounds(4); i++) staffAfterRound(g);
+    expect(m.skill).toBe(4);
+    expect(m.courses).toBe(MAX_COURSES);
+    expect(courseRefusal(g, m.id)).toBe('max');
+    // Un chef peut aussi travailler sa direction ; une note de 5 ne monte plus.
+    const boss = addMember(g, 'medecin', 5, 2);
+    expect(courseRefusal(g, boss.id, 'skill')).toBe('top');
+    expect(startCourse(g, boss.id, 'lead')).toBe(true);
+    for (let i = 0; i < courseRounds(3); i++) staffAfterRound(g);
+    expect(boss.lead).toBe(3);
+  });
+
+  it('chaque préparateur fait progresser sa note plus vite', () => {
+    const g = fresh();
+    expect(trainingBonus(g)).toEqual({ att: 0, def: 0, phy: 0, men: 0 });
+    addMember(g, 'physique', 5);
+    const bonus = trainingBonus(g);
+    expect(bonus.phy).toBeGreaterThan(0.15);
+    expect(bonus.att).toBe(0);
+    // Sur une saison, les joueurs du club (qui travaillent tous le physique) gagnent plus de points de physique qu'avec
+    // le même club sans préparateur.
+    const gains = (x: Game) => {
+      const before = squadOf(x, 36).reduce((s, p) => s + p.phy, 0);
+      for (let i = 0; i < 17; i++) completeRound(x);
+      return squadOf(x, 36).reduce((s, p) => s + p.phy, 0) - before;
+    };
+    const plain = fresh();
+    for (const x of [g, plain]) for (const p of squadOf(x, 36)) Object.assign(p, { age: 19, pot: 90, focus: 'phy' });
+    expect(gains(g)).toBeGreaterThan(gains(plain) + 3);
+  });
+
+  it('l’ostéopathe garde les joueurs plus frais, l’adjoint améliore le contrôle du jeu', () => {
     const plain = fresh();
     const a = createUserMatch(plain)!;
     simulate(a.match, a.pm);
     const g = fresh();
-    hireStaff(g, 'kine');
-    hireStaff(g, 'adjoint');
+    addMember(g, 'osteo', 3);
+    addMember(g, 'adjoint', 1, 1);
     const b = createUserMatch(g)!;
-    expect(b.match.teams[b.uf.side].boosts).toEqual([{ att: 1, def: 1, ctl: 1.015, until: 90 }]);
+    expect(adjointBoost(g)).toBeGreaterThan(1.01);
+    expect(b.match.teams[b.uf.side].boosts).toEqual([{ att: 1, def: 1, ctl: adjointBoost(g), until: 90 }]);
     expect(b.match.teams[b.uf.side === 0 ? 1 : 0].boosts).toEqual([]);
     simulate(b.match, b.pm);
     const energy = (m: typeof a.match, side: 0 | 1) => {
@@ -743,17 +891,448 @@ describe('staff', () => {
     expect(energy(b.match, b.uf.side)).toBeGreaterThan(energy(a.match, a.uf.side) + 2);
   });
 
-  it('le recruteur donne le vrai potentiel et fait baisser les prix', () => {
+  it('l’observateur et l’analyste donnent le vrai potentiel, le négociateur fait baisser les prix', () => {
     const g = fresh();
     expect(g.youth.some((p) => p.hidden !== undefined)).toBe(true);
-    hireStaff(g, 'recruteur');
+    // Engager un bon observateur précise tout de suite le potentiel des jeunes déjà en vue ; l'analyste, celui du marché.
+    g.buildings.formation = 3;
+    addMember(g, 'directeur', 2, 2);
+    addMember(g, 'chefscout', 2, 2);
+    g.clubs[36].division = 2;
+    for (const role of ['observateur', 'analyste'] as const) {
+      const expert = { member: makeMember(g, makeRng(3), role, 5), fee: 10 };
+      g.staff.candidates.push(expert);
+      expect(hire(g, expert.member.id)).toBe(true);
+    }
     expect([...g.youth, ...g.market.map((l) => l.player)].every((p) => p.hidden === undefined)).toBe(true);
+    g.clubs[36].division = 3;
+    addMember(g, 'negociateur', 4);
     const without = fresh();
     completeRound(g);
     completeRound(without);
     expect(g.market.every((l) => l.player.hidden === undefined)).toBe(true);
     const sum = (x: typeof g) => x.market.reduce((s, l) => s + l.price, 0);
     expect(sum(g)).toBeLessThan(sum(without));
+  });
+
+  it('le directeur du centre relève le potentiel des jeunes, l’éducateur leur niveau', () => {
+    const youth = (prepare: (g: Game) => void) => {
+      const g = fresh();
+      prepare(g);
+      const rng = makeRng(11);
+      const kids = Array.from({ length: 60 }, () => {
+        makeYouth(g, rng);
+        return g.youth;
+      }).flat();
+      const mean = (f: (p: Player) => number) => kids.reduce((s, p) => s + f(p), 0) / kids.length;
+      return { level: mean(ovr), room: mean((p) => p.pot - ovr(p)) };
+    };
+    const plain = youth(() => {});
+    const taught = youth((g) => void addMember(g, 'educateur', 5));
+    const spotted = youth((g) => void addMember(g, 'directeur', 5, 5));
+    expect(taught.level).toBeGreaterThan(plain.level + 1.5);
+    expect(spotted.room).toBeGreaterThan(plain.room + 1.5);
+  });
+});
+
+describe('ce que le staff apporte, ses traits de caractère et les anciens du club', () => {
+  const fresh = () => {
+    const g = createWorld(4242);
+    startCareer(g, 36);
+    g.cash = 1000;
+    return g;
+  };
+
+  it('le kiné évite des blessures et le médecin chef raccourcit des absences, dans le moteur par temps forts', () => {
+    const g = fresh();
+    addMember(g, 'medecin', 5, 5);
+    addMember(g, 'kine', 5);
+    const squad = new Set(squadOf(g, 36).map((p) => p.id));
+    let spared = 0;
+    let cut = 0;
+    let hurt = 0;
+    for (let i = 0; i < 120; i++) {
+      const um = createUserMatch(g)!;
+      // Le même match, avec d'autres cartons et d'autres blessures à chaque fois.
+      um.match.rng2 = makeRng(1000 + i);
+      um.match.teams[um.uf.side].ai = true;
+      const r = simulate(um.match, um.pm);
+      for (const id of r.spared ?? []) expect(squad.has(id)).toBe(true);
+      spared += (r.spared ?? []).length;
+      const mine = (r.injuries ?? []).filter((x) => squad.has(x.playerId));
+      hurt += mine.length;
+      cut += mine.filter((x) => x.cut).length;
+      // L'adversaire n'a pas de médecin : aucune de ses absences n'est raccourcie.
+      expect((r.injuries ?? []).filter((x) => !squad.has(x.playerId) && x.cut)).toEqual([]);
+    }
+    expect(hurt).toBeGreaterThan(5);
+    expect(spared).toBeGreaterThan(2);
+    expect(cut).toBeGreaterThan(2);
+  });
+
+  it('l’équipe médicale compte aussi dans le moteur spatial : moins de blessures, moins de fatigue', () => {
+    const g = fresh();
+    addMember(g, 'kine', 5);
+    addMember(g, 'osteo', 5);
+    g.buildings.medical = 4;
+    const um = createUserMatch(g)!;
+    const live = attachSpatial(um.match, um.pm);
+    const side = um.uf.side;
+    const other = side === 0 ? 1 : 0;
+    expect(live.w.injuryBase[side]).toBeCloseTo(careInMatch(g).risk, 5);
+    expect(live.w.injuryRisk[side]).toBeCloseTo(careInMatch(g).risk * medicalInMatch(g).risk, 5);
+    expect(live.w.injuryRisk[side]).toBeLessThan(live.w.injuryBase[side]);
+    expect(live.w.drain[side]).toBeCloseTo(kineDrain(g), 5);
+    expect(live.w.drain[side]).toBeLessThan(0.8);
+    expect([live.w.injuryRisk[other], live.w.injuryBase[other], live.w.drain[other]]).toEqual([1, 1, 1]);
+  });
+
+  it('tient le compte de la saison et le dit dans le bilan de la journée et dans la boîte de réception', () => {
+    const g = fresh();
+    addMember(g, 'medecin', 5, 5);
+    addMember(g, 'kine', 5);
+    expect(tallyParts(g, 'medical')).toEqual([]);
+    expect(staffReview(g)).toBeNull();
+    const um = createUserMatch(g)!;
+    um.match.teams[um.uf.side].ai = true;
+    const result = simulate(um.match, um.pm);
+    const [a, b] = squadOf(g, 36);
+    result.spared = [a.id];
+    result.injuries = [{ playerId: b.id, out: 2, cut: true }];
+    if (um.uf.kind !== 'league') throw new Error('la saison commence par un match de championnat');
+    completeRound(g, { div: um.uf.div, idx: um.uf.idx, result });
+    expect(tallyOf(g)).toMatchObject({ season: 1, spared: 1, shortened: 1 });
+    expect(tallyParts(g, 'medical')).toEqual(['1 blessure évitée', '1 absence raccourcie']);
+    expect(g.report!.staff).toEqual([
+      `ton médecin chef raccourcit d'un match l'absence de ${b.first} ${b.last}.`,
+      `ton kiné évite une blessure à ${a.first} ${a.last}.`,
+    ]);
+    expect(g.inbox!.some((m) => m.text === `Staff : ton kiné évite une blessure à ${a.first} ${a.last}.`)).toBe(true);
+    expect(staffReview(g)).toBe('Staff : bilan de la saison. 1 blessure évitée, 1 absence raccourcie.');
+    // Le compte repart de zéro à la saison suivante.
+    g.season++;
+    expect(tallyParts(g, 'medical')).toEqual([]);
+    expect(tallyOf(g)).toMatchObject({ season: 2, spared: 0 });
+  });
+
+  it('attribue aux préparateurs les points qui ne seraient pas tombés sans eux, et au négociateur ce qu’il fait économiser', () => {
+    const g = fresh();
+    addMember(g, 'physique', 5);
+    for (const p of squadOf(g, 36)) Object.assign(p, { age: 19, pot: 90, focus: 'phy' });
+    let coached = 0;
+    for (let i = 0; i < 12; i++) {
+      completeRound(g);
+      coached += g.report!.gains.filter((x) => x.coach).length;
+      // Seule la note du préparateur lui est créditée.
+      expect(g.report!.gains.filter((x) => x.coach).every((x) => x.stat === 'phy')).toBe(true);
+    }
+    expect(coached).toBeGreaterThan(0);
+    expect(tallyOf(g).coached).toBe(coached);
+    expect(tallyParts(g, 'entrainement')[0]).toMatch(/points? de progression gagnés? grâce aux préparateurs/);
+    // Un achat sur le marché : le négociateur a fait baisser le prix, et le jeu le compte.
+    addMember(g, 'negociateur', 5);
+    g.round = 0;
+    refreshMarket(g, makeRng(5));
+    g.cash = 5000;
+    expect(buyListing(g, 0)).toBe(true);
+    expect(tallyOf(g).saved).toBeGreaterThan(0);
+    expect(tallyParts(g, 'recrutement').join(' ')).toMatch(/économisés à l'achat/);
+  });
+
+  it('les traits de caractère changent vraiment quelque chose', () => {
+    const g = fresh();
+    const m = addMember(g, 'kine', 2);
+    m.trait = 'pedagogue';
+    expect(courseCostOf(m, 3)).toBeLessThan(courseCost(3));
+    expect(courseRoundsOf(m, 3)).toBe(courseRounds(3) - 1);
+    const cash = g.cash;
+    expect(startCourse(g, m.id)).toBe(true);
+    expect(g.cash).toBe(cash - courseCostOf(m, 3));
+    expect(m.course!.left).toBe(courseRounds(3) - 1);
+    delete m.course;
+    m.trait = 'ambitieux';
+    expect(maxCourses(m)).toBe(MAX_COURSES + 1);
+    // Un meneur porte plus haut tout son service.
+    const boss = addMember(g, 'medecin', 3, 4);
+    const before = memberLevel(g, m);
+    boss.trait = 'meneur';
+    expect(memberLevel(g, m)).toBeGreaterThan(before);
+    // Un modeste demande moins ; un gourmand obtient son augmentation à chaque saison.
+    const rng = makeRng(2);
+    const plain = makeMember(g, rng, 'osteo', 4);
+    expect(fairWage({ ...plain, trait: 'modeste' })).toBeLessThan(fairWage(plain));
+    boss.trait = 'gourmand';
+    const wage = boss.wage;
+    const notes = staffNewSeason(g);
+    expect(boss.wage).toBeCloseTo(wage + GOURMAND_RAISE, 5);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatch(/^Staff : .* obtient son augmentation/);
+    // Les scouts : le globe-trotter rentre plus tôt, le polyglotte apprend plus vite, l'œil de lynx ne se trompe pas de pépite.
+    const scout = addMember(g, 'chefscout', 3);
+    expect(tripOf(g, 'br')).toBe(countryOf('br').trip);
+    scout.trait = 'globetrotter';
+    expect(tripOf(g, 'br')).toBe(countryOf('br').trip - 1);
+    expect(startMission(g, 'br', null, 'pepites')).toBe(true);
+    expect(g.scouting.missions[0].left).toBe(countryOf('br').trip - 1);
+    const learnt = (trait: 'polyglotte' | undefined) => {
+      const h = fresh();
+      const s = addMember(h, 'chefscout', 3);
+      s.trait = trait;
+      s.knowledge!.it = 10;
+      startMission(h, 'it', null, 'pepites');
+      for (let i = 0; i < countryOf('it').trip; i++) completeRound(h);
+      return s.knowledge!.it - 10;
+    };
+    // Le double, à l'arrondi près.
+    expect(Math.abs(learnt('polyglotte') - 2 * learnt(undefined))).toBeLessThanOrEqual(1);
+    const fooled = (trait: 'lynx' | undefined) => {
+      const h = fresh();
+      const s = addMember(h, 'chefscout', 3);
+      s.trait = trait;
+      s.knowledge!.es = 5;
+      const r = makeRng(99);
+      // Une fausse pépite : un potentiel surestimé de 8 points ou plus (une erreur ordinaire ne dépasse pas 7).
+      return Array.from({ length: 200 }, () => scoutPlayer(h, r, 'es', null, 'espoirs')).filter((f) => (f.player.hidden ?? 0) >= 8).length;
+    };
+    expect(fooled(undefined)).toBeGreaterThan(10);
+    expect(fooled('lynx')).toBe(0);
+  });
+
+  it('donne un trait à une partie des candidats, toujours un trait de leur métier', () => {
+    const g = fresh();
+    const seen = new Set<string>();
+    for (let season = 1; season <= 6; season++) {
+      g.season = season;
+      g.staff.window = '';
+      completeRound(g);
+      for (const c of g.staff.candidates) {
+        const t = c.member.trait;
+        if (!t) continue;
+        seen.add(t);
+        expect(TRAIT_LABEL[t]).toBeTruthy();
+        expect(t).not.toBe('ancien');
+        if (t === 'meneur') expect(c.member.lead).toBeDefined();
+        if (t === 'globetrotter' || t === 'lynx' || t === 'polyglotte') expect(c.member.knowledge).toBeDefined();
+      }
+      const withTrait = g.staff.candidates.filter((c) => c.member.trait).length;
+      expect(withTrait).toBeGreaterThan(2);
+      expect(withTrait).toBeLessThan(g.staff.candidates.length - 2);
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(6);
+  });
+
+  it('un ancien du club qui prend sa retraite se propose pour le staff, et vaut plus que sa note', () => {
+    const g = fresh();
+    const striker = squadOf(g, 36).find((p) => p.pos === 'A')!;
+    expect(legendCandidate(g, striker, LEGEND_APPS - 1)).toBeNull();
+    expect(legendCandidate(g, striker, 70)).toMatch(/^Staff : .*, 70 matchs sous tes couleurs, raccroche les crampons et se propose comme entraîneur offensif/);
+    const c = g.staff.candidates.find((x) => x.legend)!;
+    expect(c.member).toMatchObject({ role: 'offensif', first: striker.first, last: striker.last, trait: 'ancien', skill: 3 });
+    addMember(g, 'adjoint', 2, 2);
+    g.buildings.entrainement = 2;
+    expect(hire(g, c.member.id)).toBe(true);
+    expect(staffLevel(g, 'offensif')).toBeGreaterThan(levelOfPower(3 * (1 + LEAD_BONUS * 2)));
+
+    // En fin de saison : le défenseur de 34 ans, 64 matchs au club, raccroche et frappe à la porte.
+    const h = fresh();
+    h.board = { trust: 90 };
+    const old = squadOf(h, 36).find((p) => p.pos === 'D')!;
+    Object.assign(old, { age: 34, contract: 3 });
+    h.legends.push({ id: old.id, name: `${old.first} ${old.last}`, goals: 2, apps: 64 });
+    endSeason(h);
+    expect(h.userClubId).toBe(36);
+    expect(h.players.some((p) => p.id === old.id)).toBe(false);
+    const back = h.staff.candidates.find((x) => x.legend)!;
+    expect(back.member).toMatchObject({ role: 'defensif', first: old.first, last: old.last, age: 35, skill: 3, trait: 'ancien' });
+    expect(h.inbox!.some((m) => /raccroche les crampons et se propose comme entraîneur défensif/.test(m.text))).toBe(true);
+  });
+});
+
+describe('les prochaines étapes et la cérémonie de fin de saison', () => {
+  const fresh = () => {
+    const g = createWorld(4242);
+    startCareer(g, 36);
+    g.cash = 1000;
+    return g;
+  };
+
+  it('reconnaît les étapes franchies pendant un match', () => {
+    const g = fresh();
+    const p = squadOf(g, 36)[10];
+    g.records = { bigWin: null, streak: 2, bestStreak: 2, unbeaten: 4, bestUnbeaten: 4, wins: 9, played: 24 };
+    g.legends = [
+      { id: p.id, name: 'Hugo Pradel', goals: 8, apps: 49 },
+      { id: 999999, name: 'Vieux Buteur', goals: 9, apps: 80 },
+    ];
+    const before = snapshot(g);
+    expect(featsSince(g, before)).toEqual([]);
+    Object.assign(g.records, { streak: 3, bestStreak: 3, unbeaten: 5, bestUnbeaten: 5, wins: 10, played: 25 });
+    Object.assign(g.legends[0], { goals: 10, apps: 50 });
+    expect(featsSince(g, before)).toEqual([
+      "3 victoires de suite : c'est ta meilleure série à la tête du club.",
+      "5 matchs sans défaite : c'est ton record d'invincibilité.",
+      '25e match à la tête du club (10 victoires).',
+      '10e victoire avec le club.',
+      '10e but de Hugo Pradel sous tes couleurs.',
+      '50e match de Hugo Pradel sous tes couleurs.',
+      "Hugo Pradel devient le meilleur buteur de l'histoire du club (10 buts).",
+    ]);
+  });
+
+  it('fête une étape franchie après le match, jusqu’au match suivant', () => {
+    const g = fresh();
+    g.records.played = 9;
+    expect(latestFeats(g)).toEqual([]);
+    completeRound(g);
+    expect(g.records.played).toBe(10);
+    expect(latestFeats(g)).toContain(`10e match à la tête du club (${g.records.wins} victoire${g.records.wins > 1 ? 's' : ''}).`);
+    expect(g.inbox!.some((m) => /^Étape franchie : 10e match à la tête du club/.test(m.text))).toBe(true);
+    // Au match suivant, la fête est passée (sauf nouvelle étape).
+    g.records.streak = 0;
+    g.records.bestStreak = 9;
+    g.records.bestUnbeaten = 99;
+    g.legends = [];
+    completeRound(g);
+    expect(latestFeats(g)).toEqual([]);
+  });
+
+  it('propose les étapes les plus proches, quatre au plus et variées', () => {
+    const g = fresh();
+    expect(nextSteps(g)).toEqual([]);
+    const [a] = squadOf(g, 36);
+    g.records = { bigWin: null, streak: 2, bestStreak: 2, unbeaten: 2, bestUnbeaten: 2, wins: 5, played: 48 };
+    g.legends = [{ id: a.id, name: `${a.first} ${a.last}`, goals: 23, apps: 20 }];
+    addMember(g, 'chefscout', 3);
+    startMission(g, 'br', null, 'pepites');
+    g.scouting.missions[0].left = 2;
+    expect(nextSteps(g)).toHaveLength(4);
+    const steps = nextSteps(g, 20);
+    const ids = steps.map((s) => s.id);
+    expect(ids).toEqual(expect.arrayContaining(['streak', `goals-${a.id}`, 'played', 'mission-1']));
+    // Le record et le trophée « Sur la lancée » tomberaient au même match : une seule ligne.
+    expect(ids).not.toContain('streak3');
+    expect(steps.map((s) => s.near)).toEqual([...steps.map((s) => s.near)].sort((x, y) => x - y));
+    for (const group of new Set(steps.map((s) => s.group))) expect(steps.filter((s) => s.group === group).length).toBeLessThanOrEqual(2);
+    expect(steps.find((s) => s.id === 'streak')!.text).toBe('Une victoire de plus et tu bats ton record : 2 victoires de suite.');
+    expect(steps.find((s) => s.id === `goals-${a.id}`)).toMatchObject({ playerId: a.id, text: `${a.first[0]}. ${a.last} à 2 buts de son 25e sous tes couleurs.` });
+    expect(steps.find((s) => s.id === 'played')!.text).toBe('Ton 50e match à la tête du club dans 2 matchs.');
+    // Le classement et le mercato entrent en jeu à partir de la 4e journée.
+    g.round = 3;
+    const later = nextSteps(g, 20).map((s) => s.id);
+    expect(later).toContain('window-end');
+    expect(later.some((id) => id === 'promo' || id === 'promo-lead')).toBe(true);
+  });
+
+  it('remet les prix de la saison : joueur, buteur, onze type, plus beau match, staff, chiffres', () => {
+    const g = fresh();
+    g.board = { trust: 90 };
+    addMember(g, 'kine', 4);
+    while (g.round < ROUNDS) completeRound(g);
+    credit(g, 'spared', 2);
+    const { awards, eleven, figures } = seasonAwards(g);
+    const squad = squadOf(g, 36);
+    const best = awards.find((a) => a.id === 'best')!;
+    const bestPlayer = squad.find((p) => p.id === best.playerId)!;
+    // Le joueur de la saison a la meilleure note moyenne parmi ceux qui ont assez joué.
+    for (const p of squad) if ((p.rn ?? 0) >= (bestPlayer.rn ?? 0)) expect(seasonRating(p)!).toBeLessThanOrEqual(seasonRating(bestPlayer)!);
+    const scorer = awards.find((a) => a.id === 'scorer')!;
+    expect(squad.find((p) => p.id === scorer.playerId)!.goals).toBe(Math.max(...squad.map((p) => p.goals)));
+    // (Deux blessures évitées comptées ici, plus celles que le kiné a vraiment évitées pendant la saison.)
+    expect(awards.find((a) => a.id === 'staff')!.detail).toMatch(/^équipe médicale : \d+ blessures évitées$/);
+    expect(awards.find((a) => a.id === 'staff')!.name).toMatch(/, kinésithérapeute$/);
+    // Le onze type : onze joueurs différents, le gardien d'abord.
+    expect(eleven).toHaveLength(11);
+    expect(new Set(eleven.map((p) => p.playerId)).size).toBe(11);
+    expect(eleven[0].pos).toBe('G');
+    expect(squad.find((p) => p.id === eleven[0].playerId)!.pos).toBe('G');
+    // Les chiffres recoupent le classement.
+    const row = standings(g, 3).find((r) => r.clubId === 36)!;
+    const plural = (n: number, one: string) => `${n} ${one}${n > 1 ? 's' : ''}`;
+    expect(figures.find((f) => f.label === 'Championnat')!.value).toBe(`${plural(row.w, 'victoire')}, ${plural(row.d, 'nul')}, ${plural(row.l, 'défaite')}`);
+    expect(figures.find((f) => f.label === 'Buts')!.value).toBe(`${row.gf} marqués, ${row.ga} encaissés`);
+    const win = awards.find((a) => a.id === 'match');
+    if (row.w > 0) expect(win!.name).toMatch(/^\d+-\d+ (contre|chez) /);
+    // Le palmarès entre dans la boîte de réception et dans l'histoire du club.
+    expect(awardsNote(g)).toMatch(/^Trophées de la saison 1 : joueur de la saison /);
+    endSeason(g);
+    expect(g.history.at(-1)!.best).toBe(best.name);
+    expect(g.inbox!.some((m) => m.text.startsWith(`Trophées de la saison 1 : joueur de la saison ${best.name}`))).toBe(true);
+  });
+});
+
+describe('les prix de la division', () => {
+  const season = () => {
+    const g = createWorld(4242);
+    startCareer(g, 36);
+    g.board = { trust: 90 };
+    while (g.round < ROUNDS) completeRound(g);
+    return g;
+  };
+
+  it('met en concurrence tous les clubs de la division, et compose un onze type en 4-4-2', () => {
+    const g = season();
+    const { division, awards, eleven } = divisionAwards(g);
+    expect(division).toBe(3);
+    const inDiv = g.players.filter((p) => g.clubs[p.clubId].division === 3);
+    const best = awards.find((a) => a.id === 'best')!;
+    const bestPlayer = inDiv.find((p) => p.id === best.playerId)!;
+    // Personne, dans toute la division, n'a une meilleure note en ayant autant joué.
+    for (const p of inDiv) if ((p.rn ?? 0) >= (bestPlayer.rn ?? 0)) expect(seasonRating(p)!).toBeLessThanOrEqual(seasonRating(bestPlayer)!);
+    const scorer = awards.find((a) => a.id === 'scorer')!;
+    expect(inDiv.find((p) => p.id === scorer.playerId)!.goals).toBe(Math.max(...inDiv.map((p) => p.goals)));
+    for (const a of awards) expect(a.mine).toBe(a.clubId === 36);
+    expect(eleven.map((p) => p.pos)).toEqual(['G', 'D', 'D', 'D', 'D', 'M', 'M', 'M', 'M', 'A', 'A']);
+    expect(new Set(eleven.map((p) => p.playerId)).size).toBe(11);
+    // Plusieurs clubs sont représentés : ce n'est pas le onze d'un seul.
+    expect(new Set(eleven.map((p) => p.clubId)).size).toBeGreaterThan(2);
+  });
+
+  it('récompense les joueurs du club qui sont élus : moral, supporters, trophées, histoire du club', () => {
+    const g = season();
+    // On fait de deux joueurs du club, un attaquant et un gardien, les meilleurs de la division, et de loin.
+    const squad = squadOf(g, 36);
+    const star = squad.find((p) => p.pos === 'A')!;
+    const keeper = squad.find((p) => p.pos === 'G')!;
+    const back = squad.find((p) => p.pos === 'D')!;
+    Object.assign(star, { rn: 18, rsum: 18 * 9.5, goals: 40, morale: 50 });
+    Object.assign(keeper, { rn: 18, rsum: 18 * 9, morale: 50 });
+    Object.assign(back, { rn: 18, rsum: 18 * 9, morale: 95 });
+    g.fans = 50;
+    const { awards, eleven } = divisionAwards(g);
+    expect(awards.find((a) => a.id === 'best')).toMatchObject({ playerId: star.id, mine: true });
+    expect(awards.find((a) => a.id === 'scorer')).toMatchObject({ playerId: star.id, mine: true });
+    expect(eleven.filter((p) => p.mine).map((p) => p.playerId).sort()).toEqual([star.id, keeper.id, back.id].sort());
+    const res = settleDivisionAwards(g);
+    expect(res).toMatchObject({ divisionBest: `${star.first} ${star.last}`, inEleven: 3 });
+    expect(res.note).toMatch(/^Prix de la Division 4 : joueur de la saison .* \(ton club\) ; .* ; 3 de tes joueurs dans le onze type \(/);
+    // Élu et dans le onze : les deux coups de moral s'ajoutent ; le moral ne dépasse jamais 100.
+    expect(star.morale).toBe(50 + BEST_MORALE + ELEVEN_MORALE);
+    expect(keeper.morale).toBe(50 + ELEVEN_MORALE);
+    expect(back.morale).toBe(100);
+    expect(g.fans).toBe(50 + 3 + 3);
+    expect(g.badges).toEqual(expect.arrayContaining(['mvp', 'eleven3']));
+    // En fin de saison, tout cela entre dans la boîte de réception et dans l'histoire du club.
+    const h = season();
+    const hero = squadOf(h, 36).find((p) => p.pos === 'M')!;
+    Object.assign(hero, { rn: 18, rsum: 18 * 9.5 });
+    endSeason(h);
+    expect(h.history.at(-1)).toMatchObject({ divisionBest: `${hero.first} ${hero.last}` });
+    expect(h.history.at(-1)!.inEleven).toBeGreaterThanOrEqual(1);
+    expect(h.inbox!.some((m) => m.text.startsWith('Prix de la Division 4 : joueur de la saison '))).toBe(true);
+    expect(h.badges).toContain('mvp');
+  });
+
+  it('ne donne rien à un club dont aucun joueur n’est retenu', () => {
+    const g = season();
+    for (const p of squadOf(g, 36)) Object.assign(p, { rn: 18, rsum: 18 * 3, goals: 0 });
+    g.fans = 50;
+    const badges = [...g.badges];
+    const res = settleDivisionAwards(g);
+    expect(res.inEleven).toBe(0);
+    expect(res.divisionBest).toBeUndefined();
+    expect(res.note).toMatch(/aucun de tes joueurs dans le onze type\.$/);
+    expect(g.fans).toBe(50);
+    expect(g.badges).toEqual(badges);
   });
 });
 
@@ -787,7 +1366,8 @@ describe('fichier de sauvegarde', () => {
     for (const k of later) delete g[k];
     const back = readSaveFile(JSON.stringify({ state: { game: g }, version: 1 }));
     expect(back.game.cash).toBe(START_CASH);
-    expect(back.game.staff).toEqual({ adjoint: 0, recruteur: 0, kine: 0, scout: 0 });
+    expect(back.game.staff.members).toEqual([]);
+    expect(back.game.staff.candidates.length).toBeGreaterThan(0);
     expect(back.game.cup.rounds).toEqual([]);
     expect(back.game.clubs[back.game.rivalId].division).toBe(back.game.clubs[34].division);
     // La partie reprise se joue normalement.
@@ -808,27 +1388,66 @@ describe('fichier de sauvegarde', () => {
   it("ajoute le scout à une sauvegarde d'avant", () => {
     const g = played() as unknown as Record<string, unknown>;
     delete g.scouting;
-    delete (g.staff as Record<string, number>).scout;
+    g.staff = { adjoint: 1, recruteur: 0, kine: 2 };
     const back = readSaveFile(JSON.stringify({ state: { game: g }, version: 7 }));
-    expect(back.game.staff.scout).toBe(0);
-    expect(Object.keys(back.game.scouting.knowledge)).toHaveLength(COUNTRIES.length);
+    // Pas de scout ; l'adjoint reste adjoint, le kiné de niveau 2 devient une équipe médicale complète.
+    expect(scoutsOf(back.game)).toEqual([]);
+    expect(back.game.scouting).toEqual({ missions: [], finds: [], nextId: 1 });
+    expect(back.game.staff.members.map((m) => m.role)).toEqual(['adjoint', 'medecin', 'kine', 'osteo']);
     completeRound(back.game);
   });
 
+  /** Une partie telle qu'on la sauvegardait avant le staff en personnes : un niveau par poste, les pays connus du club. */
+  const oldSave = (levels: Record<string, number>) => {
+    const g = played() as unknown as Record<string, unknown> & { scouting: Record<string, unknown> };
+    const rng = makeRng(8);
+    const knowledge: Record<string, number> = {};
+    for (const c of COUNTRIES) knowledge[c.id] = 10 + Math.floor(rnd(rng) * 60);
+    g.staff = levels;
+    g.scouting.knowledge = knowledge;
+    return { g, knowledge };
+  };
+
   it("fait découvrir le Mali au scout d'une sauvegarde d'avant", () => {
-    const g = played();
-    const before = { ...g.scouting.knowledge };
-    delete g.scouting.knowledge.ml;
+    const { g, knowledge: before } = oldSave({ adjoint: 0, recruteur: 0, kine: 0, scout: 2 });
+    delete (g.scouting.knowledge as Record<string, number>).ml;
     const back = readSaveFile(JSON.stringify({ state: { game: g }, version: 12 }));
-    const k = back.game.scouting.knowledge;
+    // La connaissance des pays, jusque-là celle du club, appartient maintenant au chef scout.
+    const k = scoutsOf(back.game)[0].knowledge!;
     expect(k.ml).toBeGreaterThanOrEqual(5);
     expect(k.ml).toBeLessThanOrEqual(20);
     for (const c of COUNTRIES) if (c.id !== 'ml') expect(k[c.id]).toBe(before[c.id]);
+    expect((back.game.scouting as unknown as Record<string, unknown>).knowledge).toBeUndefined();
     expect(back.game.version).toBe(SAVE_VERSION);
     // Une mission au Mali rapporte des joueurs maliens.
     const rng = makeRng(42);
     const find = scoutPlayer(back.game, rng, 'ml', null, 'pepites');
     expect(countryOf('ml').last).toContain(find.player.last);
+  });
+
+  it("transforme les anciens niveaux du staff en personnes, sans perdre d'effet", () => {
+    const { g, knowledge } = oldSave({ adjoint: 2, recruteur: 1, kine: 3, scout: 3 });
+    g.scouting.missions = [
+      { id: 1, country: 'br', pos: null, band: 'pepites', left: 2 },
+      { id: 2, country: 'it', pos: 'D', band: 'confirmes', left: 1 },
+    ];
+    const back = readSaveFile(JSON.stringify({ state: { game: g }, version: 13 })).game;
+    expect(back.staff.members.map((m) => m.role).sort()).toEqual(
+      ['adjoint', 'medecin', 'kine', 'osteo', 'observateur', 'analyste', 'negociateur', 'chefscout', 'scout'].sort(),
+    );
+    // Chaque ancien niveau se retrouve : le niveau 2 donne les effets « à seuil », le niveau 3 le haut de l'échelle.
+    expect(staffLevel(back, 'adjoint')).toBeGreaterThanOrEqual(SOLID);
+    expect(staffLevel(back, 'kine')).toBeGreaterThanOrEqual(3);
+    expect(staffLevel(back, 'negociateur')).toBeGreaterThanOrEqual(1);
+    // Le chef scout garde ce que le club savait des pays, et les deux missions en cours sont les siennes.
+    const boss = holders(back, 'chefscout')[0];
+    expect(boss.knowledge).toEqual(knowledge);
+    expect(back.scouting.missions.map((m) => m.scoutId)).toEqual([boss.id, boss.id]);
+    // L'ancien niveau 3 menait deux missions à la fois : un second scout le permet toujours.
+    expect(maxMissions(back)).toBe(2);
+    for (let i = 0; i < 3; i++) completeRound(back);
+    expect(back.scouting.missions).toEqual([]);
+    expect(back.scouting.finds.length).toBeGreaterThan(0);
   });
 
   it("refuse proprement ce qui n'est pas une sauvegarde", () => {
@@ -895,8 +1514,8 @@ describe('équilibre de la progression et de l’argent', () => {
     signYouth(g, 0);
     refreshBadges(g);
     expect(g.badges).not.toContain('gem');
-    hireStaff(g, 'recruteur');
-    // Le recruteur révèle le potentiel des jeunes à venir ; celui d'un jeune déjà signé se révèle en jouant, ou par une carte.
+    addMember(g, 'observateur', 4);
+    // L'observateur révèle le potentiel des jeunes à venir ; celui d'un jeune déjà signé se révèle en jouant, ou par une carte.
     g.players.find((p) => p.id === gem.id)!.hidden = undefined;
     refreshBadges(g);
     expect(g.badges).toContain('gem');
@@ -1265,28 +1884,35 @@ describe('le scout', () => {
   const ready = (level = 1) => {
     const g = createWorld(4321);
     startCareer(g, 35);
-    g.staff.scout = level;
+    // Les anciens niveaux 1, 2 et 3 du scout : un chef scout de note 1, 3 ou 5.
+    if (level > 0) addMember(g, 'chefscout', [0, 1, 3, 5][level]);
     g.cash = 500;
     return g;
   };
   const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
   it('connaît bien deux pays au départ, à peine les autres', () => {
-    const g = ready();
+    const g = ready(2);
     const k = COUNTRIES.map((c) => knowledgeOf(g, c.id)).sort((a, b) => b - a);
     expect(k[1]).toBeGreaterThanOrEqual(50);
     expect(k[2]).toBeLessThanOrEqual(20);
   });
 
-  it('part en mission contre des frais, une seule à la fois au niveau 1', () => {
+  it('part en mission contre des frais, une seule à la fois par scout', () => {
     const g = ready();
     const cost = missionCost(g, 'br');
     expect(startMission(g, 'br', 'A', 'pepites')).toBe(true);
     expect(g.cash).toBeCloseTo(500 - cost, 5);
     expect(startMission(g, 'it', null, 'confirmes')).toBe(false);
-    g.staff.scout = 3;
+    // Un second scout : une seconde mission, avec ses propres pays.
+    const second = addMember(g, 'scout', 2);
     expect(maxMissions(g)).toBe(2);
     expect(startMission(g, 'it', null, 'confirmes')).toBe(true);
+    expect(g.scouting.missions.map((m) => m.scoutId)).toEqual([scoutsOf(g)[0].id, second.id]);
+    expect(second.knowledge).not.toEqual(scoutsOf(g)[0].knowledge);
+    // Un scout en mission ne se remplace pas et ne part pas en stage.
+    expect(dismissRefusal(g, second.id)).toBe('mission');
+    expect(courseRefusal(g, second.id)).toBe('mission');
     // Sans scout, pas de mission.
     const h = ready(0);
     expect(startMission(h, 'br', null, 'pepites')).toBe(false);
@@ -1312,7 +1938,7 @@ describe('le scout', () => {
   it('trouve de meilleurs joueurs, moins chers et mieux jugés, dans un pays bien connu', () => {
     const g = ready(2);
     const sample = (k: number) => {
-      g.scouting.knowledge.es = k;
+      scoutsOf(g)[0].knowledge!.es = k;
       const rng = makeRng(99);
       return Array.from({ length: 200 }, () => scoutPlayer(g, rng, 'es', null, 'espoirs'));
     };
@@ -1512,7 +2138,7 @@ describe('le marché vivant', () => {
 
   it('peut souffler à ton scout un joueur de son rapport', () => {
     const g = career();
-    g.staff.scout = 1;
+    addMember(g, 'chefscout', 1);
     const rng = makeRng(5);
     g.scouting.finds = Array.from({ length: 30 }, () => scoutPlayer(g, rng, 'br', null, 'confirmes'));
     const notes = mercatoAfterRound(g);
@@ -2558,6 +3184,8 @@ describe('les règles des messages', () => {
     'Erwan Renard est prêté à Racing Grisemont (Division 2) jusqu’à la fin de la saison.',
     "Jules Barbier a fini sa reconversion : défenseur hier, milieu aujourd'hui (niveau 74).",
     "Pour garder 16 joueurs, la direction a prolongé d'un an Bamba, Renard.",
+    'Staff : ton kiné évite une blessure à Hugo Pradel.',
+    'Prix de la Division 4 : joueur de la saison Hugo Pradel (ton club) ; 2 de tes joueurs dans le onze type (H. Pradel, A. Bamba).',
     'Trophée débloqué : Pépite !',
     "Coupe d'Europe : tu élimines Real Brumal et te qualifies pour les quarts de finale. Prime : 200 k€.",
     'Coupe : tu es éliminé en huitièmes de finale par Racing Lussange.',

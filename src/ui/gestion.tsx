@@ -1,15 +1,16 @@
 // L'écran Gestion, découpé en sous-onglets : un sujet par page.
-// Finances (l'argent), Stade (recettes et supporters), Entraînement (progrès, adjoint),
-// Centre médical (blessés, soins, kiné), Centre de formation (jeunes, recruteur) et Sauvegarde.
+// Finances (l'argent), Stade (recettes et supporters), Entraînement (progrès, staff d'entraînement),
+// Centre médical (blessés, soins, équipe médicale), Centre de formation (jeunes, encadrement) et Sauvegarde.
 
 import {
   DIFFICULTY, DIFFICULTY_LABEL, difficultyOf,
   BUILDING_LABEL, buildingEffect, careCost, careLeft, careSlots, fmtMoney, homeGate, MAX_LEVEL, resultBonus, REVEAL_APPS, seasonPrize, sponsorIncome, SQUAD_MAX,
-  STAFF_LABEL, STAFF_MAX, staffCost, staffEffect, staffWage, staffWages, upgradeCost, upkeep, wageBill, wageOf,
+  staffWages, upgradeCost, upkeep, wageBill, wageOf,
 } from '../core/economy';
+import { DeptCard } from './staff';
 import { squadOf, standings } from '../core/game';
 import { ovr, POS_LABEL } from '../core/ratings';
-import type { BuildingKey, Game, StaffKey } from '../core/types';
+import type { BuildingKey, Game } from '../core/types';
 import { DelegateCard } from './assistant';
 import { useStore } from '../store';
 import { ordinal, SubTabs } from './bits';
@@ -77,7 +78,7 @@ export function ManageScreen() {
   );
 }
 
-// ---------- Blocs communs : un bâtiment, un membre du staff ----------
+// ---------- Bloc commun : un bâtiment (le staff de chaque service est dans staff.tsx) ----------
 
 function Pips({ level, max }: { level: number; max: number }) {
   return (
@@ -113,36 +114,6 @@ function BuildingCard({ game, kind, title }: { game: Game; kind: BuildingKey; ti
               Améliorer · {fmtMoney(cost)}
             </button>
             {game.cash < cost && <span className="muted small">Il te manque {fmtMoney(Math.round((cost - game.cash) * 10) / 10)}.</span>}
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
-
-export function StaffCard({ game, kind }: { game: Game; kind: StaffKey }) {
-  const hire = useStore((s) => s.hire);
-  const level = game.staff[kind];
-  const cost = staffCost(level);
-  const maxed = level >= STAFF_MAX;
-  return (
-    <section className="card">
-      <div className="card-head">
-        <h2>{STAFF_LABEL[kind]}</h2>
-        <Pips level={level} max={STAFF_MAX} />
-      </div>
-      <p className="big-line">{staffEffect(kind, level)}</p>
-      {maxed ? (
-        <p className="muted small">Niveau maximum atteint.</p>
-      ) : (
-        <>
-          <p className="muted small">
-            Au niveau {level + 1} : {staffEffect(kind, level + 1)} Salaire : {fmtMoney(staffWage(level + 1))} par journée.
-          </p>
-          <div className="actions">
-            <button type="button" className="btn" disabled={game.cash < cost} onClick={() => hire(kind)}>
-              {level === 0 ? 'Recruter' : 'Promouvoir'} · {fmtMoney(cost)}
-            </button>
           </div>
         </>
       )}
@@ -439,7 +410,7 @@ function Training({ game }: { game: Game }) {
     <div className="screen screen-two">
       <div className="col">
         <BuildingCard game={game} kind="entrainement" />
-        <StaffCard game={game} kind="adjoint" />
+        <DeptCard game={game} dept="entrainement" />
         <DelegateCard game={game} />
         <section className="card">
           <h2>Derniers progrès</h2>
@@ -454,6 +425,7 @@ function Training({ game }: { game: Game }) {
                     {name(x.playerId)}
                   </button>{' '}
                   <strong>+1</strong>
+                  {x.coach && <span className="tag tag-good">grâce au préparateur</span>}
                 </li>
               ))}
             </ul>
@@ -463,7 +435,7 @@ function Training({ game }: { game: Game }) {
             <p>
               Après chaque match, un joueur de 28 ans ou moins encore sous son potentiel peut gagner un point. Jusqu'à 23 ans, il progresse trois
               fois plus souvent ; jouer le match double ses chances ; plus il est fort, plus chaque point est dur. Le centre d'entraînement accélère
-              le tout.
+              le tout, et chaque préparateur fait progresser sa note plus vite : l'attaque, la défense, le physique ou le mental.
             </p>
           </details>
         </section>
@@ -539,7 +511,7 @@ function Medical({ game }: { game: Game }) {
     <div className="screen screen-med">
       <div className="col">
         <BuildingCard game={game} kind="medical" />
-        <StaffCard game={game} kind="kine" />
+        <DeptCard game={game} dept="medical" />
       </div>
       <div className="col">
         <section className="card fill">
@@ -547,7 +519,7 @@ function Medical({ game }: { game: Game }) {
             <h2>Infirmerie</h2>
             <p className="muted small">
               {slots === 0
-                ? 'Pas de soins au niveau 1'
+                ? 'Pas de soins au niveau 1 du bâtiment'
                 : `Soins disponibles : ${left} sur ${slots} · ${fmtMoney(cost)} le soin`}
             </p>
           </div>
@@ -593,8 +565,9 @@ function Medical({ game }: { game: Game }) {
           <details className="more">
             <summary>Comment marchent les soins</summary>
             <p>
-              Un soin retire un match d'absence à un blessé. Le nombre de soins entre deux matchs dépend du niveau du centre médical. Le kiné, lui,
-              réduit la fatigue en match et le risque de blessure.
+              Un soin retire un match d'absence à un blessé. Le nombre de soins entre deux matchs dépend du niveau du centre médical. Le médecin
+              chef raccourcit les absences et fait baisser le prix des soins, le kiné réduit le risque de blessure, et l'ostéopathe la fatigue en
+              match.
             </p>
           </details>
         </section>
@@ -646,7 +619,7 @@ function Academy({ game }: { game: Game }) {
     <div className="screen screen-form">
       <div className="col">
         <BuildingCard game={game} kind="formation" />
-        <StaffCard game={game} kind="recruteur" />
+        <DeptCard game={game} dept="formation" />
       </div>
       <div className="col">
         <section className="card">
@@ -675,7 +648,8 @@ function Academy({ game }: { game: Game }) {
             <summary>Comment marche le centre</summary>
             <p>
               Trois jeunes sortent du centre à chaque saison. Les signer ne coûte que leur salaire. Leur potentiel n'est connu qu'à peu près : il se
-              précise après {REVEAL_APPS} matchs joués, ou tout de suite avec un recruteur.
+              précise après {REVEAL_APPS} matchs joués, ou tout de suite avec un bon observateur. Le directeur du centre relève leur potentiel,
+              l'éducateur leur niveau à la sortie.
             </p>
           </details>
         </section>

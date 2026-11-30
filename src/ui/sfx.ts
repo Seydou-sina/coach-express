@@ -117,7 +117,60 @@ function bed(name: 'crowd' | 'rain', level: number): void {
   b.gain.gain.setTargetAtTime(Math.max(0.0001, level), c.currentTime, 0.5);
 }
 
+/** Une note de cuivre : deux ondes un peu désaccordées, une attaque franche, une tenue courte. */
+function brass(freq: number, start: number, duration: number, level: number): void {
+  const c = audio();
+  if (!c) return;
+  const t = c.currentTime + start;
+  const gain = c.createGain();
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.linearRampToValueAtTime(level, t + 0.025);
+  gain.gain.setValueAtTime(level * 0.8, t + duration * 0.6);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+  const filter = c.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 2400;
+  for (const detune of [-6, 6]) {
+    const osc = c.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = freq;
+    osc.detune.value = detune;
+    osc.connect(filter);
+    osc.start(t);
+    osc.stop(t + duration + 0.02);
+  }
+  filter.connect(gain).connect(c.destination);
+}
+
 export const sfx = {
+  /** Une petite fanfare : trois notes qui montent et un accord tenu. Pour une étape franchie, un prix remis. */
+  fanfare(): void {
+    brass(392, 0, 0.16, 0.07);
+    brass(523.25, 0.15, 0.16, 0.07);
+    brass(659.25, 0.3, 0.16, 0.07);
+    for (const f of [523.25, 659.25, 783.99]) brass(f, 0.46, 0.7, 0.05);
+  },
+  /** Une clochette : un prix de la cérémonie qui arrive. */
+  chime(step = 0): void {
+    const c = audio();
+    if (!c) return;
+    const t = c.currentTime;
+    // Chaque prix sonne un peu plus haut que le précédent (une gamme pentatonique).
+    const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5];
+    const f = scale[Math.min(step, scale.length - 1)];
+    for (const [k, level] of [[1, 0.11], [2, 0.035]] as const) {
+      const osc = c.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = f * k;
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(level, t + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+      osc.connect(gain).connect(c.destination);
+      osc.start(t);
+      osc.stop(t + 0.6);
+    }
+  },
   setEnabled(on: boolean): void {
     enabled = on;
     if (!on) {

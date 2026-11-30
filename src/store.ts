@@ -1,12 +1,13 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { answerOffer, buyListing, fmtMoney, hireStaff, sellNow, signYouth, treatPlayer, upgradeBuilding } from './core/economy';
+import { answerOffer, buyListing, fmtMoney, sellNow, signYouth, treatPlayer, upgradeBuilding } from './core/economy';
+import { dismiss, hire, startCourse } from './core/staff';
 import { completeCupRound, completeEuroRound, completeRound, endSeason, squadOf, startCareer, validLineup, type UserFixture , playerMap } from './core/game';
 import { answerStory, applyReward, refreshBadges } from './core/hooks';
 import type { MatchResult } from './core/match';
 import { autoLineup } from './core/ratings';
 import { migrate, readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './core/saveFile';
-import type { BuildingKey, DelegateKey, Difficulty, Game, Pos, ScoutBand, ScoutCriteria, StaffKey, StatKey, Tactic } from './core/types';
+import type { BuildingKey, DelegateKey, Difficulty, Game, Pos, ScoutBand, ScoutCriteria, StatKey, Tactic } from './core/types';
 import { setFocus, startRetrain, stopRetrain } from './core/development';
 import { dropFind, signFind, startMission } from './core/scout';
 import { contractEnd, renew, type RenewOptions } from './core/contracts';
@@ -98,7 +99,12 @@ interface Store {
   openSwap: (playerId: number) => void;
   closeSwap: () => void;
   upgrade: (key: BuildingKey) => void;
-  hire: (key: StaffKey) => void;
+  /** Engage un candidat du staff ; avec `replaceId`, il prend la place de cette personne. */
+  hireStaff: (candidateId: number, replaceId?: number) => void;
+  /** Se sépare d'un membre du staff (il touche son indemnité de départ). */
+  dismissStaff: (memberId: number) => void;
+  /** Envoie un membre du staff en stage de qualification : sa spécialité, ou sa direction pour un chef. */
+  trainStaff: (memberId: number, what: 'skill' | 'lead') => void;
   /** Soigne un blessé au centre médical : un match d'absence en moins. */
   treat: (playerId: number) => void;
   /** Prolonge un joueur : au salaire demandé, ou en proposant 15 % de moins. */
@@ -129,8 +135,8 @@ interface Store {
   retrain: (playerId: number, to: Pos | null) => void;
   /** Signe un joueur libre. */
   signFree: (index: number) => void;
-  /** Envoie le scout en mission à l'étranger ; avec des critères, il ne ramène que les joueurs qui y répondent. */
-  sendScout: (country: string, pos: Pos | null, band: ScoutBand, criteria?: ScoutCriteria) => void;
+  /** Envoie un scout en mission à l'étranger ; avec des critères, il ne ramène que les joueurs qui y répondent. */
+  sendScout: (country: string, pos: Pos | null, band: ScoutBand, criteria?: ScoutCriteria, scoutId?: number) => void;
   /** Signe une pépite ou achète une recrue du rapport du scout. */
   signFind: (index: number) => void;
   /** Laisse filer un joueur du rapport du scout. */
@@ -350,18 +356,20 @@ export const useStore = create<Store>()(
             signFree(g, index);
             refreshBadges(g);
           }),
-        sendScout: (country, pos, band, criteria) => update((g) => void startMission(g, country, pos, band, criteria)),
+        sendScout: (country, pos, band, criteria, scoutId) => update((g) => void startMission(g, country, pos, band, criteria, scoutId)),
         signFind: (index) =>
           update((g) => {
             signFind(g, index);
             refreshBadges(g);
           }),
         dropFind: (index) => update((g) => void dropFind(g, index)),
-        hire: (key) =>
+        hireStaff: (candidateId, replaceId) =>
           update((g) => {
-            hireStaff(g, key);
+            hire(g, candidateId, replaceId);
             refreshBadges(g);
           }),
+        dismissStaff: (memberId) => update((g) => void dismiss(g, memberId)),
+        trainStaff: (memberId, what) => update((g) => void startCourse(g, memberId, what)),
         inboxOpen: false,
         openInbox: () => set({ inboxOpen: true }),
         closeInbox: () => {

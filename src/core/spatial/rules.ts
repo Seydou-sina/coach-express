@@ -97,7 +97,10 @@ export function foul(w: Spatial, fouler: Ref, victim: Ref): void {
   // Un joueur sur les nerfs proteste et récidive : l'arbitre l'avertit bien plus volontiers.
   else if (rnd(w.rng) < clamp(0.12 + (toGoal < 30 ? 0.1 : 0) + (1 - q.calm) * 0.1, 0.05, 0.4) * (q.yellow ? 0.5 : 1) * (w.hot.includes(q.id) ? 3 : 1)) caution(w, fouler);
 
-  if (rnd(w.rng) < 0.02) injure(w, victim);
+  // Une faute sur cinquante blesse sa victime ; moins souvent avec un centre médical et un kiné.
+  const hurt = rnd(w.rng);
+  if (hurt < 0.02 * w.injuryRisk[a]) injure(w, victim);
+  else if (hurt < 0.02 * w.injuryBase[a]) w.spared.push(v.id);
   if (box) {
     w.stats.penalties[a]++;
     setRestart(w, 'penalty', a, goalX(a) - dirOf(a) * 11, MID);
@@ -283,7 +286,7 @@ function tire(w: Spatial): void {
     for (const p of w.teams[s]) {
       if (p.off) continue;
       const v2 = (p.vx * p.vx + p.vy * p.vy) / (p.topBase * p.topBase);
-      p.energy = Math.max(0, p.energy - DT * (2.5e-5 + 1.7e-4 * v2) * press);
+      p.energy = Math.max(0, p.energy - DT * (2.5e-5 + 1.7e-4 * v2) * press * w.drain[s]);
       if (refresh) {
         p.top = p.topBase * (0.82 + 0.18 * p.energy);
         p.acc = p.accBase * (0.8 + 0.2 * p.energy);

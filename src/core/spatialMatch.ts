@@ -10,7 +10,7 @@
 // Les autres matchs de la journée restent sur le moteur par temps forts : le noyau est des centaines de fois plus lent.
 
 import {
-  aiThink, autoSub, EXTRA_END, FULL_TIME, info, injuryOut, maxSubs, name, replacementFor, shootout, substitute,
+  aiThink, autoSub, EXTRA_END, FULL_TIME, info, injuryLength, maxSubs, name, replacementFor, shootout, substitute,
   type MatchEvent, type MatchState, type Play, type PlayerMap,
 } from './match';
 import { applyChoice, freeKick, type MomentId } from './moments';
@@ -115,7 +115,12 @@ export function attachSpatial(m: MatchState, pm: PlayerMap): SpatialLive {
   const team = (s: 0 | 1) => {
     const t = m.teams[s];
     // Les changements sont décidés hors du noyau (l'entraîneur, l'ordinateur, ou l'adjoint) : il ne les fait pas lui-même.
-    return { on: [...t.on], formation: t.tactic.formation, tactic: t.tactic, bench: [...t.bench], autoSubs: false };
+    // L'équipe médicale compte ici aussi : moins de blessures (centre médical, kiné), moins de fatigue (ostéopathe).
+    const care = t.care?.risk ?? 1;
+    return {
+      on: [...t.on], formation: t.tactic.formation, tactic: t.tactic, bench: [...t.bench], autoSubs: false,
+      injuryRisk: care * (t.medical?.risk ?? 1), injuryBase: care, drain: t.drain ?? 1,
+    };
   };
   const w = createSpatial(m.seed, [team(0), team(1)], pm);
   // C'est ce pont qui siffle la fin, prolongation comprise.
@@ -478,9 +483,9 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
       });
       return;
     case 'injury': {
-      const out = injuryOut(m, s);
+      const { out, cut } = injuryLength(m, s);
       mt.hurt.push(e.id);
-      m.injuries.push({ playerId: e.id, out });
+      m.injuries.push(cut ? { playerId: e.id, out, cut } : { playerId: e.id, out });
       push({ side: s, type: 'injury', weight: 1, playerId: e.id, t, text: `${name(pm, e.id)} se blesse : ${out} match${out > 1 ? 's' : ''} d'absence.` });
       // Resté sur le terrain (le noyau attend la décision) : l'ordinateur le remplace, l'entraîneur choisira.
       if (w.teams[s].some((p) => p.id === e.id)) {
@@ -587,6 +592,8 @@ export function stepMinuteSpatial(m: MatchState, pm: PlayerMap, live: SpatialLiv
   m.poss += h + a > 0 ? h / (h + a) : 0.5;
   // L'énergie de chacun, de 0 à 100 comme dans le moteur par temps forts.
   for (const s of [0, 1] as const) for (const p of w.teams[s]) m.teams[s].energy[p.id] = Math.round(p.energy * 100);
+  // Les blessures que le kiné a évitées, pour le bilan du staff.
+  m.spared = [...w.spared];
 
   if (min === 45) m.events.push({ minute: 45, side: -1, type: 'half', weight: 1, text: 'Mi-temps.', t: timeOf(w) });
   if (min === 105 && m.aet) m.events.push({ minute: 105, side: -1, type: 'info', weight: 1, text: 'Mi-temps de la prolongation.' });

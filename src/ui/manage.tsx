@@ -185,6 +185,15 @@ export function ReportCard() {
         dans la caisse
         {r.gains.length > 0 && <span className="muted"> · {r.gains.length} joueur{r.gains.length > 1 ? 's ont' : ' a'} progressé</span>}
       </p>
+      {r.staff && r.staff.length > 0 && (
+        <ul className="staff-day">
+          {r.staff.map((line, i) => (
+            <li key={i}>
+              <span aria-hidden="true">✚</span> {line[0].toUpperCase() + line.slice(1)}
+            </li>
+          ))}
+        </ul>
+      )}
       <details className="more">
         <summary>Détail des recettes et des progrès</summary>
         <p>
@@ -202,6 +211,7 @@ export function ReportCard() {
             {r.gains.map((x) => (
               <li key={x.playerId}>
                 <span aria-hidden="true" className="gain-star">★</span> {name(x.playerId)} <span className="muted">· {STAT_LABEL[x.stat]}</span> <strong>+1</strong>
+                {x.coach && <span className="tag tag-good">grâce au préparateur</span>}
               </li>
             ))}
           </ul>

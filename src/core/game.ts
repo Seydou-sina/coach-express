@@ -1,7 +1,9 @@
 // La saison : préparer les équipes, jouer une journée, tenir le classement, passer à la saison suivante.
 
 import { advanceCup, CUP_ROUND_NAMES, cupDue, drawCup, tieWinner, userCupTie } from './cup';
-import { adjointBoost, afterRound, careInMatch, DIFFICULTY, difficultyOf, fmtMoney, valueOf, initCareer, kineDrain, seasonIntake, seasonMoney } from './economy';
+import { adjointBoost, afterRound, careInMatch, DIFFICULTY, difficultyOf, fmtMoney, valueOf, initCareer, kineDrain, medicalInMatch, seasonIntake, seasonMoney } from './economy';
+import { credit, holders, legendCandidate, staffAfterRound, staffReview } from './staff';
+import { awardsNote, playerOfSeason, settleDivisionAwards } from './awards';
 import { advanceEuro, drawEuro, emptyEuro, EURO_BASE, EURO_ROUND_NAMES, EURO_SPOTS, euroDue, euroTieWinner, foreignize, FOREIGN, userEuroTie } from './euro';
 import { hooksAfterRound, hooksSeasonEnd, initHooks, WINTER_ROUND } from './hooks';
 import { firedOffer, jobOffers, switchClub } from './jobs';
@@ -147,10 +149,11 @@ function userMods(g: Game, m: MatchState, f: { home: number; away: number }, lea
     const { att, def, ctl } = g.nextBoost;
     t.boosts.push({ att, def, ctl, until: 90 });
   }
-  if (g.staff.adjoint > 0) t.boosts.push({ att: 1, def: 1, ctl: adjointBoost(g), until: 90 });
-  if (g.staff.adjoint > 0 && g.delegate?.subs) t.autoSubs = true;
-  if (g.staff.kine > 0) t.drain = kineDrain(g);
-  t.medical = g.staff.kine;
+  const adjoint = holders(g, 'adjoint').length > 0;
+  if (adjoint) t.boosts.push({ att: 1, def: 1, ctl: adjointBoost(g), until: 90 });
+  if (adjoint && g.delegate?.subs) t.autoSubs = true;
+  if (holders(g, 'osteo').length > 0) t.drain = kineDrain(g);
+  t.medical = medicalInMatch(g);
   t.care = careInMatch(g);
 }
 
@@ -199,6 +202,17 @@ function applyIncidents(g: Game, r: MatchResult, pm: PlayerMap): string[] {
     if (!p) continue;
     p.out = Math.max(p.out ?? 0, inj.out);
     if (mine(p)) notes.push(`${full(p)} est blessé : ${plural(inj.out, 'match')} d'absence.`);
+    if (mine(p) && inj.cut) {
+      credit(g, 'shortened');
+      notes.push(`Staff : ton médecin chef raccourcit d'un match l'absence de ${full(p)}.`);
+    }
+  }
+  // Ce que le kiné a évité : sans lui, ces joueurs se blessaient.
+  for (const id of r.spared ?? []) {
+    const p = pm.get(id);
+    if (!p || !mine(p)) continue;
+    credit(g, 'spared');
+    notes.push(`Staff : ton kiné évite une blessure à ${full(p)}.`);
   }
   return notes;
 }
@@ -448,8 +462,12 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   const notes = results.flatMap((r) => applyIncidents(g, r, pm));
   afterRound(g, played, mine);
   notes.push(...scoutAfterRound(g));
+  notes.push(...staffAfterRound(g));
   notes.push(...mercatoAfterRound(g));
   notes.push(...developmentAfterRound(g));
+  // Ce que le staff a fait aujourd'hui figure aussi dans le bilan de la journée.
+  const staffNotes = notes.filter((n) => n.startsWith('Staff : ')).map((n) => n.slice('Staff : '.length));
+  if (g.report && staffNotes.length > 0) g.report.staff = staffNotes;
   // mineResult est rempli dans la boucle : TypeScript ne le voit pas.
   const mr = mineResult as MatchResult | null;
   if (mine && mr) {
@@ -561,7 +579,9 @@ const clampStat = (x: number): number => Math.max(5, Math.min(99, Math.round(x))
  * Un an de plus : les anciens déclinent puis prennent leur retraite.
  * Les jeunes, eux, progressent journée après journée (voir economy.ts).
  */
-function agePlayers(g: Game, rng: Rng): void {
+function agePlayers(g: Game, rng: Rng): Player[] {
+  /** Les joueurs du club du joueur qui prennent leur retraite. */
+  const retired: Player[] = [];
   const clubLevel = new Map<number, number>();
   for (const c of g.clubs) {
     const squad = squadOf(g, c.id);
@@ -572,6 +592,7 @@ function agePlayers(g: Game, rng: Rng): void {
     const age = p.age + 1;
     if (age >= 35 || (age >= 33 && rnd(rng) < 0.35)) {
       // Départ à la retraite : un jeune du centre de formation prend sa place.
+      if (p.clubId === g.userClubId) retired.push({ ...p, age });
       const club = g.clubs[p.clubId];
       const base = club.division === FOREIGN ? EURO_BASE : DIV_BASE[club.division];
       const level = 0.5 * base + 0.5 * (clubLevel.get(club.id) ?? base);
@@ -600,6 +621,7 @@ function agePlayers(g: Game, rng: Rng): void {
       banned: undefined,
     };
   });
+  return retired;
 }
 
 /** Clôt la saison : montées, descentes, vieillissement des joueurs, nouveau calendrier. */
@@ -664,6 +686,16 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   let objectives = { met: 0, total: 0, text: '' };
   if (outcome) {
     if (verdict?.fired) outcome.fired = true;
+    // La cérémonie de fin de saison : le joueur de la saison entre dans l'histoire du club.
+    const best = playerOfSeason(g);
+    if (best) outcome.best = best;
+    const prizes = awardsNote(g);
+    if (prizes) tell(g, prizes);
+    // Les prix de la division : tes joueurs face à ceux des autres clubs.
+    const honours = settleDivisionAwards(g);
+    if (honours.note) tell(g, honours.note);
+    if (honours.divisionBest) outcome.divisionBest = honours.divisionBest;
+    if (honours.inEleven > 0) outcome.inEleven = honours.inEleven;
     g.history.push(outcome);
     // Les actualités : les champions des autres divisions et le vainqueur de la coupe.
     tables.forEach((table, d) => {
@@ -683,7 +715,7 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
     if (d < DIVISIONS - 1) table.slice(-MOVES).forEach((r) => (g.clubs[r.clubId].division = d + 1));
   });
 
-  agePlayers(g, makeRng(hashSeed(g.seed, g.season, 991)));
+  const retired = agePlayers(g, makeRng(hashSeed(g.seed, g.season, 991)));
   if (accepted) {
     tell(g, switchClub(g, accepted.clubId));
     qualified = euroClubs.has(g.userClubId);
@@ -698,6 +730,9 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
     hooksSeasonEnd(g, outcome, { qualified, objectivesMet: objectives.met, objectivesTotal: objectives.total, switched: !!accepted });
   }
 
+  // Le bilan du staff de la saison qui se termine.
+  const review = staffReview(g);
+  if (review) tell(g, review);
   g.season++;
   g.round = 0;
   g.fixtures = makeFixtures(g.clubs, g.seed, g.season);
@@ -713,5 +748,10 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
     }
   }
   seasonIntake(g);
+  // Un ancien du club qui raccroche se propose pour le staff (les légendes ne suivent pas l'entraîneur qui change de club).
+  for (const p of retired) {
+    const note = legendCandidate(g, p, g.legends.find((l) => l.id === p.id)?.apps ?? 0);
+    if (note) tell(g, note);
+  }
   if (g.userClubId >= 0) g.objectives = makeObjectives(g);
 }

@@ -13,6 +13,7 @@ import { signOn } from './contracts';
 import { ABROAD, buyerNear, logMove, sellToAi } from './mercato';
 import { tell } from './inbox';
 import { gateFactor } from './stadium';
+import { featsSince, snapshot } from './milestones';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const MAIN_STAT: Record<Pos, StatKey> = { G: 'def', D: 'def', M: 'att', A: 'att' };
@@ -51,6 +52,8 @@ export const BADGES: Badge[] = [
   { id: 'dynasty', title: 'Dynastie', text: 'Être champion de Division 1 trois saisons de suite.' },
   { id: 'board', title: 'Élève modèle', text: 'Atteindre tous les objectifs de la direction en une saison.' },
   { id: 'move', title: 'Nouveau départ', text: "Prendre les rênes d'un autre club." },
+  { id: 'mvp', title: 'Élu par ses pairs', text: 'Avoir le joueur de la saison de ta division.' },
+  { id: 'eleven3', title: 'Trois dans le onze', text: 'Placer 3 joueurs dans le onze type de ta division.' },
 ];
 
 function unlock(g: Game, id: string, fresh: string[]): void {
@@ -63,6 +66,13 @@ function unlock(g: Game, id: string, fresh: string[]): void {
 function announce(g: Game, fresh: string[]): void {
   if (fresh.length === 0) return;
   tell(g, `Trophée débloqué : ${fresh.join(', ')} !`);
+}
+
+/** Débloque des trophées gagnés ailleurs que dans un match (les prix de la division, en fin de saison). */
+export function grantBadges(g: Game, ids: string[]): void {
+  const fresh: string[] = [];
+  for (const id of ids) unlock(g, id, fresh);
+  announce(g, fresh);
 }
 
 // ---------- Rival ----------
@@ -575,6 +585,7 @@ export function hooksAfterRound(
   g.fans = clampFans(g.fans + mood * (derby ? 2 : 1));
 
   // Records
+  const before = snapshot(g);
   const rec = g.records;
   rec.played++;
   if (mine > theirs) {
@@ -608,6 +619,14 @@ export function hooksAfterRound(
   for (const s of result.scorers) {
     const p = byId.get(s.playerId);
     if (p && s.side === side && p.clubId === g.userClubId) legend(p).goals++;
+  }
+
+  // Les étapes franchies ce soir (un record battu, le 50e but d'un joueur…) : on les fête, et les supporters aussi.
+  const feats = featsSince(g, before);
+  if (feats.length > 0) {
+    g.feats = { at: rec.played, lines: feats };
+    g.fans = clampFans(g.fans + Math.min(2, feats.length));
+    tell(g, ...feats.map((x) => `Étape franchie : ${x}`));
   }
 
   // Joueurs en feu : un match de moins.
