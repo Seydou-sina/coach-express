@@ -622,7 +622,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   par-dessus la foulée et prennent le pas sur les gestes faits à la main : la passe, le tir et la tête sont calés sur
   l'instant où le joueur touche le ballon, le penalty sur sa course d'élan ; le gardien plonge (en miroir quand il part à
   gauche) ou capte le ballon ; un blessé se tord au sol ; après un but, l'équipe qui marque fête et l'autre accuse le
-  coup ; un joueur arrêté attend, fléchi, prêt à jouer, et le gardien sur ses appuis. Dans un match joué par le noyau,
+  coup ; un joueur arrêté attend, debout, la tête haute, prêt à jouer, et le gardien sur ses appuis (l'enregistrement
+  d'attente dure dix secondes et le joueur y regarde souvent ses pieds : l'outil n'en garde que le passage où il a la
+  tête haute, rapproche ses bras du corps de dix degrés, et fait glisser les dernières images de chaque attente vers la
+  première, pour que la boucle recommence sans à-coup). Dans un match joué par le noyau,
   le fautif tacle en glissant et le joueur fauché tombe puis se relève (le noyau note la victime de chaque faute), et un
   tacle réussi sur trois se fait en glissant ; la glissade est calée sur le moment où le bassin est le plus bas, la chute
   sur celui où il descend le plus vite. Lancé au-delà de 5,6 m/s, un joueur passe au sprint, qui se mêle à la course sur

@@ -6,7 +6,7 @@
 // La partie elle-même est enregistrée dans le navigateur (localStorage) : elle ne passe jamais par ici.
 
 // Changer ce nom renouvelle tout le cache : à faire quand un fichier au nom fixe change (modèle, mouvements, textures).
-const CACHE = 'coach-express-v8';
+const CACHE = 'coach-express-v9';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 /**

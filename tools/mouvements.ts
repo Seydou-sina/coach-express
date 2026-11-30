@@ -21,9 +21,12 @@ const FPS = 24;
 
 /**
  * Les mouvements : le fichier brut, et ce que le jeu en fait. `at` : l'instant du contact, fixé à l'œil quand le
- * mouvement ne le dit pas de lui-même (le ballon reçu sur la poitrine, le tour d'une feinte).
+ * mouvement ne le dit pas de lui-même (le ballon reçu sur la poitrine, le tour d'une feinte). `from` : la seconde où
+ * commence le passage gardé (le début, si rien n'est dit) ; `loop` : le mouvement se joue en boucle, et ses dernières
+ * images (cette durée, en secondes) glissent vers la première pour qu'il recommence sans à-coup ; `arms` : les bras
+ * sont rapprochés du corps de cet angle (degrés), sans jamais le toucher.
  */
-const MOVES: Record<string, { file: string; what: string; max?: number; fps?: number; at?: number; before?: number; gait?: string }> = {
+const MOVES: Record<string, { file: string; what: string; max?: number; fps?: number; at?: number; before?: number; gait?: string; from?: number; loop?: number; arms?: number }> = {
   // Le repos, la marche et la course : ceux de l'ancien footballeur, transposés comme les autres.
   repos: { file: GAIT, gait: 'Idle', what: 'la respiration d’un joueur à l’arrêt' },
   marche: { file: GAIT, gait: 'Walk', what: 'la marche' },
@@ -37,8 +40,10 @@ const MOVES: Record<string, { file: string; what: string; max?: number; fps?: nu
   blesse: { file: 'blesse.fbx', what: 'un joueur blessé, au sol' },
   plongeon: { file: 'plongeon.fbx', what: 'le plongeon du gardien, vers sa droite' },
   prise: { file: 'prise.fbx', what: 'le gardien qui capte le ballon' },
-  gardien: { file: 'gardien-attente.fbx', what: 'le gardien en attente', max: 4, fps: 12 },
-  attente: { file: 'attente.fbx', what: 'un joueur arrêté, prêt à jouer', max: 4, fps: 12 },
+  gardien: { file: 'gardien-attente.fbx', what: 'le gardien en attente', max: 4, fps: 12, loop: 0.5 },
+  // L'enregistrement dure dix secondes, et le joueur y regarde souvent ses pieds : on en garde le passage où il a la tête
+  // haute (de 7,9 s à 10,5 s). Ses bras, tenus loin du corps, sont un peu rapprochés.
+  attente: { file: 'attente.fbx', what: 'un joueur arrêté, prêt à jouer', from: 7.9, max: 2.6, fps: 12, loop: 0.5, arms: 10 },
   sprint: { file: 'sprint.fbx', what: 'une course rapide' },
   joie: { file: 'joie.fbx', what: 'la joie d’un but', max: 4.5, fps: 15 },
   deception: { file: 'deception.fbx', what: 'la déception d’un but encaissé', max: 4, fps: 15 },
@@ -115,6 +120,64 @@ function clipsOf(file: string): AnimationClip[] {
 }
 
 const round = (v: number, d: number): number => Math.round(v * 10 ** d) / 10 ** d;
+
+/**
+ * Rapproche les bras du corps de `degrees` au plus, image par image : le bras (de l'épaule au coude) tourne vers la
+ * verticale, sans s'en approcher à moins de six degrés ; l'avant-bras et la main suivent. `q` : les rotations de chaque
+ * os (dans l'ordre de `bones`) pour chaque image ; le squelette `target` sert à poser l'image, puis retrouve son repos.
+ */
+function tuck(target: Object3D, bones: string[], q: Float64Array, degrees: number): void {
+  const nodes = bones.map((n) => target.getObjectByName(n)!);
+  const rest = nodes.map((b) => b.quaternion.clone());
+  const frames = q.length / (bones.length * 4);
+  const down = new Vector3(0, -1, 0);
+  const a = new Vector3();
+  const e = new Vector3();
+  const axis = new Vector3();
+  const turn = new Quaternion();
+  const parent = new Quaternion();
+  const world = new Quaternion();
+  for (let f = 0; f < frames; f++) {
+    nodes.forEach((b, i) => b.quaternion.fromArray(q, (f * bones.length + i) * 4));
+    target.updateMatrixWorld(true);
+    for (const side of ['L', 'R']) {
+      const i = bones.indexOf(`UpperArm_${side}`);
+      const j = bones.indexOf(`LowerArm_${side}`);
+      if (i < 0 || j < 0) continue;
+      const arm = nodes[i];
+      const dir = nodes[j].getWorldPosition(e).sub(arm.getWorldPosition(a)).normalize();
+      const angle = Math.min((degrees * Math.PI) / 180, dir.angleTo(down) - (6 * Math.PI) / 180);
+      if (angle <= 0 || axis.crossVectors(dir, down).lengthSq() < 1e-8) continue;
+      turn.setFromAxisAngle(axis.normalize(), angle);
+      arm.parent!.getWorldQuaternion(parent);
+      arm.getWorldQuaternion(world);
+      parent.invert().multiply(turn).multiply(world).normalize().toArray(q, (f * bones.length + i) * 4);
+    }
+  }
+  nodes.forEach((b, i) => b.quaternion.copy(rest[i]));
+  target.updateMatrixWorld(true);
+}
+
+/**
+ * Referme une boucle : les `last` dernières images glissent vers la première (la toute dernière lui est égale), les
+ * rotations comme la place du bassin. Le mouvement recommence alors sans à-coup.
+ */
+function close(q: Float64Array, hips: Float64Array, nb: number, last: number): void {
+  const frames = hips.length / 3;
+  const k = Math.min(last, frames - 1);
+  const from = new Quaternion();
+  const to = new Quaternion();
+  for (let i = 0; i < k; i++) {
+    const f = frames - k + i;
+    const w = (i + 1) / k;
+    for (let b = 0; b < nb; b++) {
+      from.fromArray(q, (f * nb + b) * 4);
+      to.fromArray(q, b * 4);
+      from.slerp(to, w).toArray(q, (f * nb + b) * 4);
+    }
+    for (let c = 0; c < 3; c++) hips[f * 3 + c] += (hips[c] - hips[f * 3 + c]) * w;
+  }
+}
 
 /**
  * L'instant du contact avec le ballon dans un geste : pour une frappe, celui où un pied va le plus vite ; pour une tête,
@@ -214,16 +277,17 @@ for (const [key, move] of Object.entries(MOVES)) {
     const fbx = new FBXLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
     clip = retargetClip(target, fbx, fbx.animations[0], fps, true);
   }
-  const keep = move.max ? Math.min(clip.duration, move.max) : clip.duration;
+  const start = Math.round((move.from ?? 0) * fps);
+  const keep = move.max ? Math.min(clip.duration - start / fps, move.max) : clip.duration - start / fps;
   // Les pistes de rotation, toujours dans le même ordre d'os ; puis la place du bassin.
   const rot = clip.tracks.filter((t) => t.name.endsWith('.quaternion')) as QuaternionKeyframeTrack[];
   const bones = rot.map((t) => t.name.slice(0, -'.quaternion'.length));
   if (out.bones.length === 0) out.bones = bones;
   if (bones.join() !== out.bones.join()) throw new Error(`Os différents pour ${key}`);
-  let frames = Math.min(rot[0].times.length, Math.floor(keep * fps + 1e-6) + 1);
+  let frames = Math.min(rot[0].times.length, start + Math.floor(keep * fps + 1e-6) + 1);
   // Un geste calé sur le contact ne se voit qu'autour de lui : on garde une seconde avant (deux pour une chute ou un
   // tacle, qui commencent plus tôt) et une après, le reste ne servirait jamais.
-  let first = 0;
+  let first = start;
   let hit = move.at ?? (HIT[key] ? hitOf(target, clip, HIT[key], fps) : undefined);
   if (hit !== undefined) {
     first = Math.max(0, Math.floor((hit - (move.before ?? 1)) * fps));
@@ -231,11 +295,15 @@ for (const [key, move] of Object.entries(MOVES)) {
     frames = Math.min(frames, Math.ceil((hit + after) * fps) + 1);
     hit -= first / fps;
   }
-  const q: number[] = [];
-  for (let f = first; f < frames; f++) for (const t of rot) for (let k = 0; k < 4; k++) q.push(round(t.values[f * 4 + k], 3));
-  const hipsTrack = clip.tracks.find((t) => t.name.endsWith('.position'))!;
-  const hips = Array.from(hipsTrack.values.slice(first * 3, frames * 3), (v) => round(v, 3));
   const count = frames - first;
+  const exact = new Float64Array(count * rot.length * 4);
+  for (let f = first; f < frames; f++) rot.forEach((t, b) => exact.set(t.values.subarray(f * 4, f * 4 + 4), ((f - first) * rot.length + b) * 4));
+  const hipsTrack = clip.tracks.find((t) => t.name.endsWith('.position'))!;
+  const place = Float64Array.from(hipsTrack.values.slice(first * 3, frames * 3));
+  if (move.arms) tuck(target, bones, exact, move.arms);
+  if (move.loop) close(exact, place, rot.length, Math.round(move.loop * fps));
+  const q = Array.from(exact, (v) => round(v, 3));
+  const hips = Array.from(place, (v) => round(v, 3));
   const duration = (count - 1) / fps;
   if (hit !== undefined) hit = round(hit, 3);
   out.moves[key] = { what: move.what, duration: round(duration, 3), fps, ...(hit !== undefined && { hit }), q, hips };
