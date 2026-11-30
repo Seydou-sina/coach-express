@@ -244,6 +244,12 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   position: absolute; top: 8px; left: 50%; transform: translateX(-50%); margin: 0; padding: 3px 14px; border-radius: 4px; pointer-events: none;
   background: rgba(6, 20, 13, 0.82); color: var(--warn); font-family: var(--display); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
 }
+/* Le compteur d'images (adresse terminée par « ?ips ») : discret, en bas à gauche du terrain. */
+.pitch-meter {
+  position: absolute; left: 8px; bottom: 8px; margin: 0; padding: 2px 8px; border-radius: 4px; pointer-events: none;
+  background: rgba(6, 20, 13, 0.72); color: #dff5e6; font-size: 0.75rem; line-height: 1.5; font-variant-numeric: tabular-nums;
+}
+.pitch-meter:empty { display: none; }
 /* Relecture d'un match : barre de lecture, temps forts cliquables */
 .replay-bar { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; margin-top: 12px; }
 .replay-bar input[type='range'] { width: 100%; min-width: 0; accent-color: var(--club, var(--accent)); }

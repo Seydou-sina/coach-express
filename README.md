@@ -499,6 +499,10 @@ la même scène 40 fois d'affilée : la version d'avant coûtait 23 ms par image
   Compté à l'écran, enfin (plan large, image de 1008 × 653 à pleine finesse, fenêtre au premier plan) : 60 images par
   seconde tenues, une image sur cent seulement dépassant 20 ms (12 sur 1 102, puis 8 sur 588), et la finesse n'a jamais
   eu à baisser. Les plans serrés et le plein jeu n'ont pas pu être comptés ainsi : l'aperçu repassait au ralenti.
+- **Un compteur d'images dans le jeu.** En ajoutant « ?ips » à la fin de l'adresse du jeu, la vue 3D affiche en bas à
+  gauche du terrain, deux fois par seconde : les images par seconde, la part d'images lentes (plus de 20 ms), la finesse
+  tenue et la définition de l'image, et ce que le jeu a coupé pour tenir le rythme (« sans flou », « sans ombres ») ; il
+  signale aussi les plans serrés. De quoi juger la fluidité en plein jeu, sur n'importe quel appareil, sans outil.
 - **Le calcul du match entre deux images** : une minute du noyau se calcule par tranches de 5 ms (au lieu de 12), et
   l'écran du match (score, statistiques, fil) ne se met à jour qu'une fois la minute finie : entre deux tranches, seul
   le terrain se redessine.

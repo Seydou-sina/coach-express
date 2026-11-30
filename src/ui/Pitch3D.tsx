@@ -194,8 +194,16 @@ interface Pose {
   act?: { name: MoveName; t?: number; w?: number; loop?: boolean };
 }
 
+/**
+ * Le compteur d'images s'affiche si l'adresse de la page le demande (« ?ips » à la fin) : de quoi juger la fluidité sur
+ * n'importe quel appareil, sans outil.
+ */
+const METER = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('ips');
+
 interface Stage {
   fit: () => void;
+  /** Ce que dit le compteur d'images : le rythme de la dernière demi-seconde, la part d'images lentes, la finesse tenue. */
+  stats: () => string;
   draw: (sim: Sim, L: PitchProps, u: number, time: number, dt: number, step: number, wide: boolean, calm: boolean) => string;
   dispose: () => void;
 }
@@ -652,6 +660,11 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   let warm = 0;
   let since = 0;
   let drawnAt = 0;
+  /**
+   * Le compteur d'images : depuis son dernier relevé, le nombre d'images, leur durée totale (ms), celles qui ont tardé
+   * (plus de 20 ms, soit moins de 50 par seconde), et ce qu'il affiche.
+   */
+  const meter = { frames: 0, time: 0, slow: 0, text: '' };
   /** La finesse la plus haute permise (elle descend si une remontée a échoué), et le temps depuis la dernière remontée. */
   let cap = 1;
   let raised = Infinity;
@@ -2106,6 +2119,20 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       const now = performance.now();
       const gap = now - drawnAt;
       drawnAt = now;
+      // Le compteur d'images : relevé deux fois par seconde. Un écart de plus de deux secondes et demie est une pause
+      // de l'affichage, pas une image.
+      if (gap <= 2500) {
+        meter.frames++;
+        meter.time += gap;
+        if (gap > 20) meter.slow++;
+        if (meter.time >= 500) {
+          const size = `${Math.round(res * 100)} % (${canvas.width} × ${canvas.height})`;
+          const notes = `${tight ? ' · plan serré' : ''}${blurOk ? '' : ' · sans flou'}${quality === 0 ? ' · sans ombres' : ''}`;
+          const rate = Math.round((meter.frames * 1000) / meter.time);
+          meter.text = `${rate} image${rate > 1 ? 's' : ''}/s · ${Math.round((100 * meter.slow) / meter.frames)} % lentes · finesse ${size}${notes}`;
+          meter.frames = meter.time = meter.slow = 0;
+        }
+      }
       if (gap > 100) warm = 0;
       const seen = warm > 1.5 && document.visibilityState === 'visible';
       pace = seen ? lerp(pace, dt, 0.06) : 1 / 60;
@@ -2143,6 +2170,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
 
   return {
     fit,
+    stats: () => meter.text,
     draw,
     dispose: () => {
       gone = true;
@@ -2158,6 +2186,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
 export default function Pitch3D({ simRef, wide, onFail, ...props }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const captionRef = useRef<HTMLParagraphElement>(null);
+  const meterRef = useRef<HTMLParagraphElement>(null);
   // Les valeurs lues par la boucle d'animation, toujours à jour sans relancer la boucle.
   const live = useRef<PitchProps>(props);
   live.current = props;
@@ -2181,6 +2210,7 @@ export default function Pitch3D({ simRef, wide, onFail, ...props }: Props) {
     ro.observe(canvas);
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let shown = '';
+    let counted = '';
     const stop = runPitch(simRef, live, (sim, L, u, time, dt, step) => {
       // Si le système demande de réduire les animations, la caméra ne bouge pas : vue large.
       const caption = stage.draw(sim, L, u, time, dt, step, view.current.wide || calm, calm);
@@ -2189,6 +2219,14 @@ export default function Pitch3D({ simRef, wide, onFail, ...props }: Props) {
         shown = caption;
         el.textContent = caption;
         el.hidden = !caption;
+      }
+      const meter = meterRef.current;
+      if (meter) {
+        const stats = stage.stats();
+        if (stats !== counted) {
+          counted = stats;
+          meter.textContent = stats;
+        }
       }
     });
     return () => {
@@ -2204,6 +2242,8 @@ export default function Pitch3D({ simRef, wide, onFail, ...props }: Props) {
       <canvas ref={canvasRef} role="img" aria-label="Terrain en 3D : animation du match. Les actions sont décrites dans le fil du match." />
       {/* Le nom du coup de pied arrêté, en haut du terrain. */}
       <p ref={captionRef} className="pitch-caption" aria-hidden="true" hidden />
+      {/* Le compteur d'images, si l'adresse le demande (« ?ips »). */}
+      {METER && <p ref={meterRef} className="pitch-meter" aria-hidden="true" />}
     </div>
   );
 }
