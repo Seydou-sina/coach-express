@@ -564,7 +564,15 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
     (doigts, visage, orteils, os de torsion) ne bougent jamais par rapport à l'os principal qui les porte : leurs points
     lui sont rattachés, et l'image reste la même à un millimètre près. C'est ce qui garde le jeu fluide : 22 joueurs et
     leurs ombres, dessinés seuls 40 fois d'affilée sur la même Surface, coûtaient 10 ms par image avec l'ancien
-    footballeur, 16 ms avec les 102 os, et 12 ms avec dix-sept.
+    footballeur, 16 ms avec les 102 os, et 12 ms avec dix-sept. Le modèle brut laissait aussi dans chaque joueur une
+    cinquantaine de nœuds vides (des nœuds de compensation entre les os, sept nœuds empilés au-dessus du bassin), que le
+    jeu replaçait à chaque image pour rien : la scène d'un match comptait 2 372 objets, contre 1 184 avec l'ancien
+    footballeur. L'outil les retire et range le bassin et les maillages sous une racine unique : 1 162 objets.
+  - **Ce que coûte le joueur en match** (mesuré sur la même Surface, même scène, image de 1242 × 805, en dessinant
+    l'image complète plusieurs dizaines de fois d'affilée et en alternant les deux versions) : les 22 joueurs et leurs
+    ombres pèsent environ 3,5 ms sur une image de 26 à 28 ms, contre 3 ms pour l'ancien footballeur ; l'image complète
+    coûte 1,5 à 4 ms de plus qu'avec lui, selon l'état de la machine, dont les temps varient du simple au double d'une
+    minute à l'autre. Le reste de l'image (le terrain, les tribunes, le halo) pèse six fois plus que les joueurs.
   - **L'habillage** : l'image du modèle ne donne plus que le modelé (les plis du maillot, les traits du visage, les
     mèches) ; sa clarté, rapportée à la clarté moyenne de la partie, éclaircit ou assombrit la couleur voulue. La peau,
     les cheveux et les chaussures prennent ainsi la couleur de chaque joueur, le maillot et le short celles du club. Le

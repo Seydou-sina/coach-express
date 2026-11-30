@@ -11,6 +11,8 @@
 //   s'en sert pour reteinter la peau, les cheveux et la tenue ;
 // - il réduit le squelette aux dix-sept os que le jeu anime (les points des autres os, figés, sont rattachés à l'os
 //   principal qui les porte) : une centaine d'os de moins à placer par joueur, pour la même image ;
+// - il retire les nœuds vides du modèle brut et range le bassin et les maillages sous une racine unique : une trentaine
+//   d'objets par joueur dans la scène, au lieu de quatre-vingts ;
 // - il renomme ces dix-sept os comme ceux de l'ancien footballeur (Hips, Spine, Chest, UpperArm_L…) : les
 //   mouvements captés se transposent dessus sans rien changer d'autre (voir src/ui/retarget.ts).
 // Le modèle brut n'est pas dans le dépôt : seul le résultat l'est.
@@ -288,12 +290,32 @@ for (const j of keptJoints) {
   c.addChild(j);
   j.setMatrix(local.toArray() as unknown as Parameters<GNode['setMatrix']>[0]);
 }
-const above = new Set<GNode>();
-for (let n = keptJoints.find((j) => j.getName() === 'Hips')!.getParentNode(); n; n = n.getParentNode()) above.add(n);
 for (const j of joints) skin.removeJoint(j);
 for (const j of keptJoints) skin.addJoint(j);
 skin.setInverseBindMatrices(doc.createAccessor().setType('MAT4').setArray(new Float32Array(keptJoints.flatMap((j) => worldOf.get(j)!.clone().invert().multiply(rest!).elements))));
-for (const j of joints) if (!main.has(j.getName()) && !above.has(j)) j.dispose();
+// Tout le reste s'en va aussi : les nœuds vides du modèle brut (une cinquantaine de nœuds de compensation entre les os,
+// sept nœuds empilés au-dessus du bassin), que le jeu replacerait à chaque image pour rien. Le bassin et les maillages
+// se rangent directement sous une racine unique, à la même place dans le monde.
+const hips = keptJoints.find((j) => j.getName() === 'Hips')!;
+const holders = root.listNodes().filter((n) => n.getMesh());
+const place = new Map<GNode, Matrix4>([[hips, worldOf.get(hips)!]]);
+for (const n of holders) place.set(n, new Matrix4().fromArray(n.getWorldMatrix()));
+const base = doc.createNode('Joueur');
+const scene = root.listScenes()[0];
+for (const child of scene.listChildren()) scene.removeChild(child);
+scene.addChild(base);
+for (const [node, m] of place) {
+  base.addChild(node);
+  node.setMatrix(m.toArray() as unknown as Parameters<GNode['setMatrix']>[0]);
+}
+const stay = new Set<GNode>([base, ...keptJoints, ...holders]);
+let gone = 0;
+for (const n of root.listNodes()) {
+  if (stay.has(n)) continue;
+  n.dispose();
+  gone++;
+}
+console.log(`Nœuds : ${stay.size} gardés (une racine, ${keptJoints.length} os, ${holders.length} maillages), ${gone} retirés`);
 
 root.getAsset().copyright = CREDIT;
 root.setExtras({ title: 'Man Player', author: 'RiverofCreative', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/', source: 'https://sketchfab.com/3d-models/man-player-4c7133dbb06e4136891d59231372d818', credit: CREDIT });
