@@ -496,6 +496,9 @@ la même scène 40 fois d'affilée : la version d'avant coûtait 23 ms par image
   dessin ; le match lui-même, 0,13 ms), et le réduire ne change rien. Essayé : donner aux 22 joueurs une seule matière
   au lieu d'une chacun gagne 1,5 ms de calcul, et pas une fraction de milliseconde sur l'image. Le flou d'arrière-plan
   des plans serrés, lui, coûte moins de 1 ms : un plan serré ne pèse pas plus qu'un plan large.
+  Compté à l'écran, enfin (plan large, image de 1008 × 653 à pleine finesse, fenêtre au premier plan) : 60 images par
+  seconde tenues, une image sur cent seulement dépassant 20 ms (12 sur 1 102, puis 8 sur 588), et la finesse n'a jamais
+  eu à baisser. Les plans serrés et le plein jeu n'ont pas pu être comptés ainsi : l'aperçu repassait au ralenti.
 - **Le calcul du match entre deux images** : une minute du noyau se calcule par tranches de 5 ms (au lieu de 12), et
   l'écran du match (score, statistiques, fil) ne se met à jour qu'une fois la minute finie : entre deux tranches, seul
   le terrain se redessine.
