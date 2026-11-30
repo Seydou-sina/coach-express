@@ -1143,17 +1143,27 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     const boot = Math.abs(id * 13 + 5) % BOOTS.length;
     // Le motif du maillot est celui du club : il se déduit de ses deux couleurs.
     const pattern = patternOf(kitHex[s]);
-    // Un joueur sur six a le crâne rasé.
-    const cut = Math.abs(id * 7 + 3) % (HAIR.length + 1);
+    // La couleur des cheveux ; leur coupe : pleine pour un joueur sur deux, courte pour un sur trois, le crâne rasé pour
+    // un sur six ; la barbe : deux barbus sur cinq, un en barbe de trois jours, deux rasés de près.
+    const shade = Math.abs(id * 7 + 3) % HAIR.length;
+    const style = [0, 0, 0, 1, 1, 2][Math.abs(id * 11 + 1) % 6];
+    const beard = [0, 0, 1, 2, 2][Math.abs(id * 17 + 2) % 5];
+    const cut = style === 2 ? HAIR.length : shade;
+    // Sa stature : de 1,71 m à 1,91 m (un gardien, au moins 1,84 m), plus ou moins large d'épaules.
+    const tall = keeper ? 1.02 + (Math.abs(id * 5 + 1) % 5) * 0.01 : 0.95 + (Math.abs(id * 29 + 4) % 12) * 0.01;
+    const wide = 0.95 + (Math.abs(id * 23 + 9) % 7) * 0.02;
     const color = keeper ? keeperInk[s] : ink[s];
     if (rig.model) {
-      rig.model.wear(`${s}${keeper ? 'g' : 'j'}${tone}${cut}b${boot}p${pattern}`, () => ({
+      rig.model.build(tall, wide);
+      rig.model.wear(`${s}${keeper ? 'g' : 'j'}${tone}${shade}c${style}r${beard}b${boot}p${pattern}`, () => ({
         shirt: keeper ? keeperHex[s] : kitHex[s][0],
         trim: keeper ? '#1f2937' : kitHex[s][1],
         shorts: keeper ? '#1f2937' : kitHex[s][1],
         socks: keeper ? keeperHex[s] : kitHex[s][0],
         skin: SKIN[tone],
-        hair: cut < HAIR.length ? HAIR[cut] : SKIN[tone],
+        hair: HAIR[shade],
+        cut: style,
+        beard,
         gloves: keeper ? '#f4f6f5' : null,
         pattern,
         boots: BOOTS[boot],

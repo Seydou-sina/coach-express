@@ -574,8 +574,14 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
     short et sous les manches prend la couleur du tissu : elle ne le perce jamais, même dans un geste ample.
   - **Les cheveux** sont des mèches découpées dans leur image ; de loin, où l'image se brouille, on les découpe de moins
     en moins, pour qu'ils deviennent une chevelure pleine au lieu de se clairsemer.
-  - Le modèle est ramené à 1,80 m à sa lecture. Tous les joueurs ont le même visage (barbu) : seules la peau et la
-    chevelure changent de couleur.
+  - **Chacun son allure** : le modèle n'a qu'un visage, mais chaque joueur en tire le sien, toujours le même d'un match
+    à l'autre (tout se déduit de son numéro d'identité). Sa coupe : pleine pour un sur deux, courte pour un sur trois (les
+    mèches se resserrent vers le crâne), le crâne rasé pour un sur six (les mèches y rentrent, et le cuir chevelu tire
+    vers la couleur des cheveux). Sa barbe : celle de l'image, une barbe de trois jours, ou rasé de près (la barbe n'est
+    que le sombre de l'image sous le nez : on y relève la clarté). Sa stature : de 1,71 m à 1,91 m (un gardien, au moins
+    1,84 m), plus ou moins large d'épaules ; ses pas s'allongent avec sa taille. Le blanc des yeux est éclairci : sans la
+    cornée du modèle d'origine, leur image était sombre.
+  - Le modèle est ramené à 1,80 m à sa lecture, avant la stature de chacun.
 - Les mouvements captés (Mixamo, Adobe) : vingt-trois gestes enregistrés sur de vrais acteurs, transposés sur le squelette
   du joueur (17 os, contre 65 pour Mixamo) : chaque membre pointe dans la même direction que dans le mouvement capté,
   le reste suit sa rotation depuis le repos, et chaque main suit le pli du poignet par rapport à l'avant-bras
