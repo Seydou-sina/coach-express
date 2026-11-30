@@ -16,6 +16,7 @@
     "mouvements": "tsx tools/mouvements.ts",
     "joueur": "tsx tools/joueur.ts",
     "affiches": "tsx tools/affiches.ts",
+    "possession": "tsx tools/possession.ts",
     "save": "tsx tools/save-report.ts",
     "icons": "tsx tools/icons.ts",
     "career": "tsx tools/career.ts"

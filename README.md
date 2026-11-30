@@ -17,6 +17,7 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run calibrate` | Rejoue avec le noyau spatial le championnat type et l'effet du niveau de la référence, sur 4 processus, et compare chaque mesure à `tools/reference.json` (6 minutes environ ; `-- --set skill=3,home=0.03` pour essayer d'autres réglages ; `-- --league 0 --levels 0,5,10,20 --level 400` pour l'effet du niveau seul, sur plusieurs écarts, comme la référence) |
 | `npm run tactics` | Vérifie que chaque consigne tactique déplace sa mesure dans le noyau spatial (quelques minutes ; `-- --only pressing` pour une seule consigne, `-- --matches 24` pour plus de matchs) |
 | `npm run affiches` | Joue chaque rencontre de deux styles dans le noyau spatial et dit d'où viennent les buts et les tirs (quelques minutes ; `-- --only contre/possession` pour une seule affiche, `-- --matches 16` pour plus de matchs) |
+| `npm run possession` | Joue le match de deux équipes jumelles dans le noyau spatial et dit où va le ballon, ce que choisit le porteur selon sa place, ce que valent ses estimations et comment finissent les possessions (5 secondes par match ; `-- --matches 12`, `-- --style pressing`, `-- --orders passing=mixte`, `-- --set possRisk=1.1`) |
 | `npm run spatial` | Banc d'essai du noyau spatial : joue 5 matchs de 90 minutes sans écran, compte ce qui s'y passe, mesure le temps par match, vérifie qu'aucun ne se bloque et qu'une graine redonne le même match, et écrit un extrait à revoir dans `sauvegardes/noyau-spatial.json` (une vingtaine de secondes ; `-- --matches 250` pour une épreuve d'endurance) |
 | `npm run mouvements` | Convertit les mouvements Mixamo bruts du dossier `mouvements-mixamo/` (FBX sans personnage, 30 images par seconde ; hors du dépôt) en mouvements du joueur, et y ajoute le repos, la marche et la course de l'ancien footballeur (`tools/assets/footballer.glb`), dans `public/models/mouvements.json` (quelques secondes) |
 | `npm run joueur` | Prépare le joueur de la vue 3D à partir du modèle brut du dossier `modeles-bruts/man-player/` (hors du dépôt) : une seule image pour toutes ses parties, dix-sept os, dans `public/models/athlete.glb` (quelques secondes ; relancer ensuite `npm run mouvements`) |
@@ -350,6 +351,32 @@ référence. Ce qui reste :
   les intervalles (le défenseur suit), un marquage relâché loin du but et une prime au terrain gagné (jusqu'à 1,9 but
   par match sur 60 matchs, mais rien sur 200 : 0,71 à 0,76 but par équipe, et le championnat passait à 26 tirs). Le vrai
   remède demande sans doute de revoir l'organisation d'une équipe en possession face à un bloc qui attend.
+  **Le second diagnostic** (`npm run possession`, qui suit chaque décision du porteur) a précisé le mal, sans le guérir :
+  - *Ce n'est pas la possession.* Deux équipes jumelles en 4-4-2 se neutralisent quel que soit le style : 12 tirs par
+    match en possession, 19 en pressing, 4 en contre-attaque (un but tous les douze matchs). Changer une consigne de la
+    possession (jeu mixte, largeur normale, pressing haut) ne change rien : toujours 13 tirs. Chaque attaquant a son
+    marqueur attitré, de même niveau ; en championnat, les formations et les niveaux diffèrent, et il y a toujours un
+    joueur libre.
+  - *Le porteur n'ose pas.* Il garde le ballon sans rien faire dans 41 à 52 % de ses décisions, et une passe vers
+    l'avant ne figure parmi ses cinq meilleures options que 9 % du temps dans le camp adverse, 5 % dans le dernier
+    tiers. Le ballon passe 74 % du temps de possession dans son propre camp, et 3 % des possessions finissent par un tir.
+  - *Il se trompe sur ses passes.* Pour estimer si une passe sera coupée, le noyau compte le marqueur placé derrière
+    le receveur comme s'il interceptait le ballon à ses pieds (3 % de chances de passer), alors que le receveur fait
+    écran. Mesuré : quand le passeur croit à 53 % de réussite, 59 % des passes arrivent ; à 75 %, 91 %. Toute passe vers
+    un joueur marqué est écartée d'office, et c'est ce qui rendait sans effet les essais d'avant (un marquage relâché ne
+    sert à rien si le marqueur, même à trois mètres, est encore compté comme intercepteur).
+  - *Corriger cette estimation ouvre tout, sauf ce qu'on visait.* Le ballon passe alors 47 % du temps dans le camp
+    adverse et les tirs doublent (26 par match entre jumelles). Sur 200 matchs par écart, le test du niveau donne 1,04
+    but à forces égales (0,8 avant, 1,23 dans la référence) et 2,57 pour l'équipe plus forte (1,9 avant, 2,40), mais le
+    niveau pèse trop (2,72 points contre 2,44). Et le championnat, sur 300 matchs, s'emballe : 3,86 buts et 52 tirs par
+    match (2,37 et 23,6 dans la référence), 4,9 buts entre contre-attaque et possession, mais 2,3 seulement entre deux
+    équipes de possession. Réservée au style possession : 3,09 buts et 38 tirs, 3,6 entre contre-attaque et possession,
+    2,3 entre deux équipes de possession. Accordée seulement aux possessions qui durent sans rien donner : 2,95 buts
+    et 33 tirs, et 2,0 entre deux équipes de possession. Les trois versions sont écartées.
+  - *Ce qu'il en reste.* L'estimation corrigée est plus juste que l'actuelle (elle reste même un peu prudente : 55 %
+    crus pour 59 % de passes reçues, 71 % pour 80 %), mais tout le calibrage a été fait autour de l'ancienne : l'adopter
+    demande de recaler le noyau entier (deux fois trop de tirs), et ne relève pas les matchs entre équipes semblables
+    par rapport aux autres. Leur vrai verrou est le marquage individuel à niveau égal.
 - **Deux équipes de contre-attaque** restent le match le plus fermé (0,7 à 1,1 but par match sur 16 matchs) : entre
   deux blocs bas, le porteur n'approche presque jamais à moins de 30 m du but. Cette affiche n'est pas dans le
   championnat type.
