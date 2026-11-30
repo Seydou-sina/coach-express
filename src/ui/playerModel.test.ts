@@ -1,9 +1,9 @@
-// Le footballeur dessiné d'un seul tenant : ses parties fondues en un seul corps, et sa version allégée.
+// Le joueur dessiné d'un seul tenant : ses parties fondues en un seul corps, et sa version allégée.
 
 import { readFileSync } from 'node:fs';
 import { Bone, BufferAttribute, Group, MeshStandardMaterial, Skeleton, SkinnedMesh, SphereGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
-import { fuse, lighten, PARTS } from './playerModel';
+import { fuse, lighten, PARTS, type PartRange } from './playerModel';
 
 /** Une partie de corps factice : une petite sphère liée au squelette, avec sa matière nommée. */
 function part(name: string, skeleton: Skeleton, opts: { uv?: boolean; packed?: boolean } = {}): SkinnedMesh {
@@ -19,11 +19,15 @@ function part(name: string, skeleton: Skeleton, opts: { uv?: boolean; packed?: b
   return mesh;
 }
 
-describe('le footballeur d\'un seul tenant', () => {
-  it('reconnaît chaque partie du modèle du jeu', () => {
-    const glb = readFileSync('public/models/footballer.glb');
-    const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()) as { materials: { name: string }[] };
-    for (const m of json.materials) expect(PARTS).toContain(m.name);
+describe('le joueur d\'un seul tenant', () => {
+  it('reconnaît chaque partie du modèle du jeu, qui dit sa couleur moyenne', () => {
+    const glb = readFileSync('public/models/athlete.glb');
+    const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()) as { materials: { name: string; extras?: { mean?: number[] } }[]; skins: { joints: number[] }[] };
+    expect(json.materials.map((m) => m.name).sort()).toEqual([...PARTS].sort());
+    for (const m of json.materials) expect(m.extras?.mean).toHaveLength(3);
+    // Le squelette est réduit aux os que le jeu anime.
+    expect(json.skins).toHaveLength(1);
+    expect(json.skins[0].joints).toHaveLength(17);
   });
 
   it('fond les parties en un seul corps, chaque point gardant le numéro de sa partie', () => {
@@ -32,8 +36,8 @@ describe('le footballeur d\'un seul tenant', () => {
     const scene = new Group();
     const holder = new Group();
     scene.add(root, holder);
-    const skin = part('Skin_5', skeleton, { uv: false });
-    const shirt = part('Kit_Red', skeleton, { packed: true });
+    const skin = part('Arm', skeleton, { uv: false });
+    const shirt = part('Shirt', skeleton, { packed: true });
     holder.add(skin, shirt);
     const n = skin.geometry.getAttribute('position').count;
     const body = fuse(scene, [skin, shirt]);
@@ -49,11 +53,10 @@ describe('le footballeur d\'un seul tenant', () => {
     const geo = body.geometry;
     const parts = geo.getAttribute('part');
     expect(parts.count).toBe(2 * n);
-    expect(parts.getX(0)).toBe(PARTS.indexOf('Skin_5'));
-    expect(parts.getX(n)).toBe(PARTS.indexOf('Kit_Red'));
-    // La peau n'avait pas de coordonnées de texture : elles valent zéro ; le relief reçoit une direction neutre.
+    expect(parts.getX(0)).toBe(PARTS.indexOf('Arm'));
+    expect(parts.getX(n)).toBe(PARTS.indexOf('Shirt'));
+    // La peau n'avait pas de coordonnées de texture : elles valent zéro.
     expect(geo.getAttribute('uv').getX(0)).toBe(0);
-    expect(geo.getAttribute('tangent').getX(0)).toBe(1);
     // Les poids rangés en entiers sont relus entre 0 et 1.
     expect(geo.getAttribute('skinWeight').getX(n)).toBeCloseTo(1, 5);
     // Les triangles de la seconde partie pointent vers ses propres points.
@@ -61,6 +64,11 @@ describe('le footballeur d\'un seul tenant', () => {
     const half = skin.geometry.getIndex()!.count;
     expect(index.count).toBe(2 * half);
     for (let i = half; i < index.count; i++) expect(index.getX(i)).toBeGreaterThanOrEqual(n);
+    // Le corps sait où sont les triangles de chaque partie.
+    expect(geo.userData.ranges as PartRange[]).toEqual([
+      { part: PARTS.indexOf('Arm'), start: 0, count: half },
+      { part: PARTS.indexOf('Shirt'), start: half, count: half },
+    ]);
   });
 
   it('refuse une partie inconnue au lieu de mal peindre le joueur', () => {
@@ -82,5 +90,17 @@ describe('le footballeur d\'un seul tenant', () => {
     // Les mêmes points : seuls les triangles changent.
     expect(low!.getAttribute('position')).toBe(geo.getAttribute('position'));
     expect(low!.getAttribute('normal')).toBe(geo.getAttribute('normal'));
+  });
+
+  it('allège à part les triangles « souples » (les cheveux), à leur propre mesure', async () => {
+    const geo = new SphereGeometry(1, 64, 48);
+    const all = geo.getIndex()!.count;
+    const half = Math.floor(all / 6) * 3;
+    const low = await lighten(geo, 0.5, { start: half, count: all - half, ratio: 0.1 });
+    expect(low).not.toBeNull();
+    const kept = low!.getIndex()!.count;
+    // La première moitié garde à peu près la moitié de ses triangles, la seconde un dixième.
+    expect(kept).toBeLessThan(all * 0.36);
+    expect(kept).toBeGreaterThan(all * 0.2);
   });
 });

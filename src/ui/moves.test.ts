@@ -1,4 +1,4 @@
-// Les gestes captés du footballeur : le fichier converti se relit en mouvements jouables, sur les os du modèle.
+// Les mouvements du joueur : le fichier converti se relit en mouvements jouables, sur les os du modèle.
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -7,13 +7,13 @@ import { clipsOf, type MoveName, type MovesFile } from './moves';
 const file = JSON.parse(readFileSync('public/models/mouvements.json', 'utf8')) as MovesFile;
 
 describe('les gestes captés', () => {
-  it('se relisent tous, sur des os qui existent dans le modèle du footballeur', () => {
+  it('se relisent tous, sur des os qui existent dans le modèle du joueur', () => {
     const moves = clipsOf(file);
     expect(moves.size).toBe(Object.keys(file.moves).length);
-    const glb = readFileSync('public/models/footballer.glb');
+    const glb = readFileSync('public/models/athlete.glb');
     const nodes = (JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()) as { nodes: { name?: string }[] }).nodes.map((n) => n.name);
     for (const bone of file.bones) expect(nodes).toContain(bone);
-    for (const name of ['passe', 'frappe', 'tete', 'plongeon', 'joie', 'poings', 'poing', 'deception', 'blesse', 'attente', 'gardien', 'touche', 'relance', 'degagement', 'controle', 'amorti', 'feinte', 'corner'] as MoveName[]) {
+    for (const name of ['passe', 'frappe', 'tete', 'plongeon', 'joie', 'poings', 'poing', 'deception', 'blesse', 'attente', 'gardien', 'touche', 'relance', 'degagement', 'controle', 'amorti', 'feinte', 'corner', 'repos', 'marche', 'course'] as MoveName[]) {
       expect(moves.has(name)).toBe(true);
     }
   });

@@ -4,3 +4,6 @@ sauvegardes/*.json
 
 # Les mouvements Mixamo bruts (FBX) : seul leur résultat converti est servi par le jeu.
 mouvements-mixamo/
+
+# Modèles 3D bruts à l'essai (hors du dépôt)
+modeles-bruts/

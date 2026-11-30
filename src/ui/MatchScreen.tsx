@@ -900,15 +900,19 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
             )}
             {pitchView !== '2d' && (
               <p className="muted small">
-                Joueurs 3D : « Footballer » par{' '}
-                <a href="https://vinish.dev/free-3d-models/" target="_blank" rel="noopener noreferrer">
-                  vinish.dev
+                Joueurs 3D : « Man Player » par{' '}
+                <a href="https://sketchfab.com/3d-models/man-player-4c7133dbb06e4136891d59231372d818" target="_blank" rel="noopener noreferrer">
+                  RiverofCreative
                 </a>
-                , CC BY 4.0, recolorisé ; mouvements{' '}
+                , CC BY 4.0, allégé et recolorisé ; mouvements{' '}
                 <a href="https://www.mixamo.com" target="_blank" rel="noopener noreferrer">
                   Mixamo
-                </a>
-                .
+                </a>{' '}
+                et{' '}
+                <a href="https://vinish.dev/free-3d-models/" target="_blank" rel="noopener noreferrer">
+                  vinish.dev
+                </a>{' '}
+                (CC BY 4.0).
               </p>
             )}
             {m.minute === 0 && (

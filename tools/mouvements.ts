@@ -7,12 +7,14 @@
 // Les fichiers bruts ne sont pas dans le dépôt (voir .gitignore) : seul le résultat converti l'est.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { AnimationMixer, Bone, Group, Object3D, Quaternion, Vector3, type AnimationClip, type QuaternionKeyframeTrack } from 'three';
+import { AnimationClip, AnimationMixer, Bone, Group, Object3D, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
-import { retargetClip } from '../src/ui/retarget';
+import { MIXAMO_NAMES, retargetClip } from '../src/ui/retarget';
 
 const SOURCE = 'mouvements-mixamo';
-const TARGET = 'public/models/footballer.glb';
+const TARGET = 'public/models/athlete.glb';
+/** L'ancien footballeur (« Footballer » par vinish.dev, CC BY 4.0) : on lui reprend son repos, sa marche et sa course. */
+const GAIT = 'tools/assets/footballer.glb';
 const OUT = 'public/models/mouvements.json';
 /** Images par seconde gardées : assez pour un geste vif, sans alourdir le fichier. */
 const FPS = 24;
@@ -21,7 +23,11 @@ const FPS = 24;
  * Les mouvements : le fichier brut, et ce que le jeu en fait. `at` : l'instant du contact, fixé à l'œil quand le
  * mouvement ne le dit pas de lui-même (le ballon reçu sur la poitrine, le tour d'une feinte).
  */
-const MOVES: Record<string, { file: string; what: string; max?: number; fps?: number; at?: number; before?: number }> = {
+const MOVES: Record<string, { file: string; what: string; max?: number; fps?: number; at?: number; before?: number; gait?: string }> = {
+  // Le repos, la marche et la course : ceux de l'ancien footballeur, transposés comme les autres.
+  repos: { file: GAIT, gait: 'Idle', what: 'la respiration d’un joueur à l’arrêt' },
+  marche: { file: GAIT, gait: 'Walk', what: 'la marche' },
+  course: { file: GAIT, gait: 'Run', what: 'la course' },
   passe: { file: 'passe.fbx', what: 'une passe, du plat du pied' },
   frappe: { file: 'frappe.fbx', what: 'un tir en pleine course' },
   penalty: { file: 'penalty.fbx', what: 'un penalty, après la course d’élan' },
@@ -49,9 +55,9 @@ const MOVES: Record<string, { file: string; what: string; max?: number; fps?: nu
   corner: { file: 'corner.fbx', what: 'un corner : le ballon posé, le recul, l’élan, puis un long ballon', before: 4.9 },
 };
 
-/** Le squelette du footballeur, tiré du fichier du modèle : les nœuds, leur place, sans les maillages ni les textures. */
-function footballer(): Object3D {
-  const b = readFileSync(TARGET);
+/** Le squelette d'un modèle, tiré de son fichier : les nœuds, leur place, sans les maillages ni les textures. */
+function footballer(file = TARGET): Object3D {
+  const b = readFileSync(file);
   const json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()) as {
     nodes: { name?: string; children?: number[]; translation?: number[]; rotation?: number[]; scale?: number[]; matrix?: number[] }[];
     skins: { joints: number[] }[];
@@ -73,6 +79,39 @@ function footballer(): Object3D {
   for (const i of json.scenes[json.scene ?? 0].nodes) root.add(made[i]);
   root.updateMatrixWorld(true);
   return root;
+}
+
+/** Les mouvements rangés dans un fichier de modèle (ceux de l'ancien footballeur), relus à la main : une piste par os animé. */
+function clipsOf(file: string): AnimationClip[] {
+  const b = readFileSync(file);
+  const len = b.readUInt32LE(12);
+  const json = JSON.parse(b.subarray(20, 20 + len).toString()) as {
+    nodes: { name?: string }[];
+    accessors: { bufferView: number; byteOffset?: number; count: number; type: string }[];
+    bufferViews: { byteOffset?: number; byteStride?: number }[];
+    animations?: { name: string; channels: { sampler: number; target: { node: number; path: string } }[]; samplers: { input: number; output: number }[] }[];
+  };
+  const bin = b.subarray(20 + len + 8);
+  const read = (i: number): number[] => {
+    const a = json.accessors[i];
+    const view = json.bufferViews[a.bufferView];
+    const n = { SCALAR: 1, VEC3: 3, VEC4: 4 }[a.type as 'SCALAR' | 'VEC3' | 'VEC4'];
+    const stride = view.byteStride ?? n * 4;
+    const from = (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    const out: number[] = [];
+    for (let k = 0; k < a.count; k++) for (let c = 0; c < n; c++) out.push(bin.readFloatLE(from + k * stride + c * 4));
+    return out;
+  };
+  return (json.animations ?? []).map((anim) => {
+    const tracks = anim.channels.flatMap((ch) => {
+      const s = anim.samplers[ch.sampler];
+      const name = json.nodes[ch.target.node].name ?? '';
+      if (ch.target.path === 'rotation') return [new QuaternionKeyframeTrack(`${name}.quaternion`, read(s.input), read(s.output))];
+      if (ch.target.path === 'translation') return [new VectorKeyframeTrack(`${name}.position`, read(s.input), read(s.output))];
+      return [];
+    });
+    return new AnimationClip(anim.name, -1, tracks);
+  });
 }
 
 const round = (v: number, d: number): number => Math.round(v * 10 ** d) / 10 ** d;
@@ -147,24 +186,34 @@ const HIT: Record<string, 'pied' | 'tete' | 'chute' | 'glisse' | 'mains'> = {
 
 const target = footballer();
 const out: { source: string; fps: number; bones: string[]; moves: Record<string, { what: string; duration: number; fps: number; hit?: number; q: number[]; hips: number[] }> } = {
-  source: 'Mouvements Mixamo (Adobe), transposés sur le footballeur de vinish.dev',
+  source: 'Mouvements Mixamo (Adobe), et repos, marche et course du « Footballer » de vinish.dev (CC BY 4.0), transposés sur le joueur',
   fps: FPS,
   bones: [],
   moves: {},
 };
 let missing = 0;
 for (const [key, move] of Object.entries(MOVES)) {
-  const path = `${SOURCE}/${move.file}`;
+  const path = move.gait ? move.file : `${SOURCE}/${move.file}`;
   if (!existsSync(path)) {
     console.log(`  absent : ${path}`);
     missing++;
     continue;
   }
-  const buf = readFileSync(path);
-  const fbx = new FBXLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
   // Une attente ou une fête se joue en boucle : quelques secondes suffisent, à une cadence plus lente.
   const fps = move.fps ?? FPS;
-  const clip: AnimationClip = retargetClip(target, fbx, fbx.animations[0], fps, true);
+  let clip: AnimationClip;
+  if (move.gait) {
+    // Un mouvement de l'ancien footballeur : mêmes noms d'os de part et d'autre.
+    const old = footballer(move.file);
+    const source = clipsOf(move.file).find((c) => c.name === move.gait);
+    if (!source) throw new Error(`Mouvement « ${move.gait} » absent de ${move.file}`);
+    const same = Object.fromEntries(Object.keys(MIXAMO_NAMES).map((n) => [n, n]));
+    clip = retargetClip(target, old, source, fps, true, same);
+  } else {
+    const buf = readFileSync(path);
+    const fbx = new FBXLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
+    clip = retargetClip(target, fbx, fbx.animations[0], fps, true);
+  }
   const keep = move.max ? Math.min(clip.duration, move.max) : clip.duration;
   // Les pistes de rotation, toujours dans le même ordre d'os ; puis la place du bassin.
   const rot = clip.tracks.filter((t) => t.name.endsWith('.quaternion')) as QuaternionKeyframeTrack[];

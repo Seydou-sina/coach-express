@@ -1,19 +1,22 @@
-// Le modèle de joueur animé de la vue 3D : un corps aux proportions humaines, avec un squelette et trois mouvements
-// (immobile, marche, course). Deux modèles sont reconnus :
-// - le footballeur (`public/models/footballer.glb`) : « Footballer » par vinish.dev
-//   (https://vinish.dev/free-3d-models/), licence CC BY 4.0, recolorisé aux couleurs des équipes. Ses neuf parties
-//   (peau, visage, cheveux, maillot, short, chaussettes, chaussures…) sont fondues en un seul corps, peint par une seule
-//   matière par tenue (voir `fuse`) ; une version allégée (voir `lighten`) sert à son ombre et quand il est petit à l'écran.
+// Le modèle de joueur animé de la vue 3D : un corps aux proportions humaines, avec un squelette et ses mouvements.
+// Deux modèles sont reconnus :
+// - le joueur (`public/models/athlete.glb`) : « Man Player » par RiverofCreative
+//   (https://sketchfab.com/3d-models/man-player-4c7133dbb06e4136891d59231372d818), licence CC BY 4.0, préparé par
+//   « npm run joueur » (voir `tools/joueur.ts`) et recolorisé aux couleurs des équipes. Ses dix parties (tête, cou, bras,
+//   jambes, ongles, yeux, maillot, short, chaussures, cheveux) partagent une seule image et sont fondues en un seul
+//   corps, peint par une seule matière par tenue (voir `fuse`) ; une version allégée (voir `lighten`) sert à son ombre et
+//   quand il est petit à l'écran. Il n'a pas de mouvement à lui : tous viennent du fichier des mouvements.
 // - le mannequin de secours (`public/models/joueur.glb`) : Xbot.glb, dépôt three.js (examples/models/gltf), personnage
 //   et mouvements Mixamo (Adobe). Il n'a pas de texture : chaque sommet est peint selon l'endroit du corps où il se
 //   trouve, aux couleurs de l'équipe.
-// - les gestes captés du footballeur (`public/models/mouvements.json`) : mouvements Mixamo (Adobe) transposés sur son
-//   squelette par « npm run mouvements » (voir `retarget.ts`) : frappe, tête, plongeon, prise, attente, joie, déception,
-//   blessé. Ils se jouent par-dessus la foulée, au moment voulu ; sans eux, ces gestes restent faits à la main.
+// - les mouvements du joueur (`public/models/mouvements.json`) : mouvements Mixamo (Adobe), et le repos, la marche et la
+//   course du « Footballer » de vinish.dev (CC BY 4.0), transposés sur son squelette par « npm run mouvements » (voir
+//   `retarget.ts`) : frappe, tête, plongeon, prise, attente, joie, déception, blessé… Les gestes se jouent par-dessus la
+//   foulée, au moment voulu.
 // La frappe, les bras écartés (fête d'un but, plongeon du gardien) s'ajoutent par-dessus le mouvement capté.
 
 import {
-  AnimationClip, AnimationMixer, BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, Float32BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  AnimationClip, AnimationMixer, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PlaneGeometry, Quaternion, SkinnedMesh, SRGBColorSpace, Vector3, type AnimationAction, type Material, type Object3D,
   type Texture,
 } from 'three';
@@ -135,12 +138,19 @@ function paint(pos: BufferAttribute, look: Look): Float32BufferAttribute {
   return new Float32BufferAttribute(out, 3);
 }
 
-let loading: Promise<GLTF> | null = null;
-/** Le fichier n'est téléchargé et lu qu'une fois, puis sert à tous les matchs. */
-const fetchModel = (url: string): Promise<GLTF> => (loading ??= new GLTFLoader().loadAsync(url).catch((err: unknown) => {
-  loading = null;
-  throw err;
-}));
+const loading = new Map<string, Promise<GLTF>>();
+/** Chaque fichier n'est téléchargé et lu qu'une fois, puis sert à tous les matchs. */
+function fetchModel(url: string): Promise<GLTF> {
+  let known = loading.get(url);
+  if (!known) {
+    known = new GLTFLoader().loadAsync(url).catch((err: unknown) => {
+      loading.delete(url);
+      throw err;
+    });
+    loading.set(url, known);
+  }
+  return known;
+}
 
 const AXIS_X = new Vector3(1, 0, 0);
 const AXIS_Y = new Vector3(0, 1, 0);
@@ -149,14 +159,13 @@ const AXIS_Z = new Vector3(0, 0, 1);
 const ARM_UP = [new Quaternion().setFromAxisAngle(AXIS_Z, 1.38), new Quaternion(), new Quaternion().setFromAxisAngle(AXIS_Z, -1.38), new Quaternion()];
 
 /**
- * Ce qui distingue les deux modèles : le nom de leurs os et de leurs mouvements, l'unité de leurs os, et la façon de les
- * habiller (peindre les sommets, ou teinter les matières de la tenue).
+ * Ce qui distingue les deux modèles : le nom de leurs os et de leurs mouvements, et la façon de les habiller (peindre les
+ * sommets, ou teinter les parties de la tenue).
  */
 interface Kind {
+  /** Le repos, la marche et la course : leur nom dans le fichier du modèle (mannequin) ou dans celui des mouvements (joueur). */
   clips: { idle: string; walk: string; run: string };
   bones: { armL: string; foreL: string; armR: string; foreR: string; leg: string; knee: string; chest: string; neck: string; head: string };
-  /** Mètres par unité des os (le mannequin compte en centimètres). */
-  unit: number;
   dress: 'paint' | 'materials';
   /**
    * La vitesse naturelle de la marche et de la course du modèle (m/s) : la distance d'un cycle est cette vitesse
@@ -168,58 +177,75 @@ interface Kind {
 const XBOT: Kind = {
   clips: { idle: 'idle', walk: 'walk', run: 'run' },
   bones: { armL: 'mixamorigLeftArm', foreL: 'mixamorigLeftForeArm', armR: 'mixamorigRightArm', foreR: 'mixamorigRightForeArm', leg: 'mixamorigRightUpLeg', knee: 'mixamorigRightLeg', chest: 'mixamorigSpine2', neck: 'mixamorigNeck', head: 'mixamorigHead' },
-  unit: 0.01,
   dress: 'paint',
   pace: { walk: 1.5, run: 4.4, runShift: 0 },
 };
-const FOOTBALLER: Kind = {
-  clips: { idle: 'Idle', walk: 'Walk', run: 'Run' },
+const ATHLETE: Kind = {
+  clips: { idle: 'repos', walk: 'marche', run: 'course' },
   bones: { armL: 'UpperArm_L', foreL: 'LowerArm_L', armR: 'UpperArm_R', foreR: 'LowerArm_R', leg: 'UpperLeg_R', knee: 'LowerLeg_R', chest: 'Chest', neck: 'Neck', head: 'Head' },
-  unit: 1,
   dress: 'materials',
-  // Mesuré sur le fichier : la marche couvre 1,52 m par cycle de 1,1 s, la course a le pied au sol à 4,8 m/s ; le pied
-  // gauche est en avant au quart du cycle de marche, un peu plus tard dans celui de course.
+  // Mesuré sur les mouvements d'origine : la marche couvre 1,52 m par cycle de 1,1 s, la course a le pied au sol à
+  // 4,8 m/s ; le pied gauche est en avant au quart du cycle de marche, un peu plus tard dans celui de course.
   pace: { walk: 1.39, run: 4.8, runShift: 0.03 },
 };
 
+/** La taille du joueur, du sol au sommet du crâne (mètres) : le modèle y est ramené à sa lecture. */
+const HEIGHT = 1.8;
+
 /**
- * Le découpage d'une matière en zones de couleur, selon la place de chaque point sur le corps au repos (debout, bras
- * écartés vers le bas) : c'est ainsi qu'un maillot d'une seule matière porte des rayures, des cerceaux ou une écharpe,
- * que les chaussettes ont un revers, et que la peau des bras d'un gardien devient manches longues et gants.
+ * Le découpage d'une partie en zones de couleur, selon la place de chaque point sur le corps au repos (debout, les bras
+ * en croix, en mètres) : c'est ainsi qu'un maillot porte des rayures, des cerceaux ou une écharpe, que les jambes
+ * reçoivent des chaussettes et leur revers, et que les bras d'un gardien deviennent manches longues et gants.
  * `zoneKind` : 0 uni ; 1 rayures ; 2 cerceaux ; 3 mi-parti ; 4 écharpe ; 5 manches ; 6 fines rayures ; 10 gardien
- * (zoneC : les manches, zoneB : les gants) ; 11 revers au-dessus de la hauteur `zoneY`.
+ * (zoneC : les manches, zoneB : les gants au-delà de la distance `zoneY`) ; 11 jambes : chaussettes sous la hauteur
+ * `zoneY` (zoneB), avec leur revers (zoneC), et la cuisse cachée par le short peinte à sa couleur (au-dessus de
+ * `kitHem`) ; 12 bras nus : le haut du bras caché par la manche peint à sa couleur (zoneC, en deçà de la distance
+ * `zoneY`). Ainsi la peau ne perce jamais le tissu, même quand un geste l'y pousse. Les rayures s'arrêtent aux manches,
+ * qui restent unies.
  */
 const ZONES = [
   'float zx = vRest.x;',
   'float zy = vRest.y;',
   'float zf = 0.0;',
   'vec3 zcol = zoneA;',
-  'if ( zoneKind > 0.5 && zoneKind < 1.5 ) zf = step( 0.5, fract( zx / 0.17 + 0.25 ) );',
+  'if ( zoneKind > 0.5 && zoneKind < 1.5 ) zf = step( 0.5, fract( zx / 0.17 + 0.25 ) ) * step( abs( zx ), 0.205 );',
   'else if ( zoneKind > 1.5 && zoneKind < 2.5 ) zf = step( 0.5, fract( zy / 0.2 ) );',
   'else if ( zoneKind > 2.5 && zoneKind < 3.5 ) zf = step( 0.0, zx );',
   'else if ( zoneKind > 3.5 && zoneKind < 4.5 ) zf = 1.0 - step( 0.075, abs( zx * 0.85 + ( zy - 1.27 ) ) );',
   'else if ( zoneKind > 4.5 && zoneKind < 5.5 ) zf = step( 0.215, abs( zx ) );',
-  'else if ( zoneKind > 5.5 && zoneKind < 6.5 ) zf = step( 0.82, fract( zx / 0.07 ) );',
-  'else if ( zoneKind > 9.5 && zoneKind < 10.5 ) { zcol = mix( zoneA, zoneC, step( 0.25, abs( zx ) ) ); zf = step( 0.52, abs( zx ) ); }',
-  'else if ( zoneKind > 10.5 ) zf = step( zoneY, zy );',
-  'diffuseColor.rgb *= mix( zcol, zoneB, zf );',
+  'else if ( zoneKind > 5.5 && zoneKind < 6.5 ) zf = step( 0.82, fract( zx / 0.07 ) ) * step( abs( zx ), 0.205 );',
+  'else if ( zoneKind > 9.5 && zoneKind < 10.5 ) { zcol = zoneC; zf = step( zoneY, abs( zx ) ); kitCloth = 1.0; }',
+  'else if ( zoneKind > 10.5 && zoneKind < 11.5 ) {',
+  '  if ( zy < zoneY ) { zcol = zy > zoneY - 0.045 ? zoneC : zoneB; kitCloth = 1.0; }',
+  '  else if ( zy > kitHem ) { zcol = kitShorts; kitCloth = 1.0; }',
+  '}',
+  'else if ( zoneKind > 11.5 && abs( zx ) < zoneY ) { zcol = zoneC; kitCloth = 1.0; }',
+  'vec3 zone = mix( zcol, zoneB, zf );',
 ].join('\n');
 
 /**
- * Les parties du footballeur (le nom de leur matière d'origine), dans l'ordre de leur numéro : peau, cheveux, semelles,
- * visage, maillot, short, chaussettes, chaussures, crampons.
+ * Les parties du joueur (le nom de leur matière dans le fichier), dans l'ordre de leur numéro : tête, cou, bras et mains,
+ * jambes, ongles, yeux, maillot, short, chaussures, cheveux.
  */
-export const PARTS = ['Skin_5', 'Hair_Black', 'Sole_White', 'Face_A', 'Kit_Red', 'Kit_White', 'Sock_Red', 'Cleat_Black', 'Stud_Grey'];
-const PART = { skin: 0, hair: 1, face: 3, shirt: 4, shorts: 5, socks: 6, cleat: 7 } as const;
+export const PARTS = ['Head', 'Body', 'Arm', 'Leg', 'Nails', 'Eye', 'Shirt', 'Shorts', 'Boots', 'Hair'];
+const PART = { head: 0, body: 1, arm: 2, leg: 3, nails: 4, eye: 5, shirt: 6, shorts: 7, boots: 8, hair: 9 } as const;
+
+/** Les triangles d'une partie dans le corps fondu : le rang du premier indice, et leur nombre d'indices. */
+export interface PartRange {
+  part: number;
+  start: number;
+  count: number;
+}
 
 /**
- * Fond les parties du footballeur en un seul corps : un seul dessin (et une seule ombre) par joueur au lieu de neuf, et un
+ * Fond les parties du joueur en un seul corps : un seul dessin (et une seule ombre) par joueur au lieu de onze, et un
  * seul squelette à envoyer à la carte graphique. Chaque point garde le numéro de sa partie (`part`) : la matière unique
- * s'en sert pour le peindre. Les parties sans texture ou sans relief reçoivent des valeurs neutres.
+ * s'en sert pour le peindre. Une partie sans coordonnées de texture reçoit des valeurs neutres. Le corps garde aussi la
+ * place de chaque partie dans la liste des triangles (`userData.ranges`).
  */
 export function fuse(scene: Object3D, meshes: SkinnedMesh[]): SkinnedMesh {
   const parts = meshes.map((m) => PARTS.indexOf((m.material as Material).name));
-  if (meshes.length === 0 || parts.some((p) => p < 0)) throw new Error('Parties du footballeur inattendues');
+  if (meshes.length === 0 || parts.some((p) => p < 0)) throw new Error('Parties du joueur inattendues');
   let verts = 0;
   let count = 0;
   for (const m of meshes) {
@@ -231,12 +257,12 @@ export function fuse(scene: Object3D, meshes: SkinnedMesh[]): SkinnedMesh {
     position: { array: new Float32Array(verts * 3), size: 3, fill: [0, 0, 0] },
     normal: { array: new Float32Array(verts * 3), size: 3, fill: [0, 1, 0] },
     uv: { array: new Float32Array(verts * 2), size: 2, fill: [0, 0] },
-    tangent: { array: new Float32Array(verts * 4), size: 4, fill: [1, 0, 0, 1] },
     skinIndex: { array: new Uint16Array(verts * 4), size: 4, fill: [0, 0, 0, 0] },
     skinWeight: { array: new Float32Array(verts * 4), size: 4, fill: [1, 0, 0, 0] },
   };
   const part = new Float32Array(verts);
   const index = verts < 65536 ? new Uint16Array(count) : new Uint32Array(count);
+  const ranges: PartRange[] = [];
   let v0 = 0;
   let i0 = 0;
   meshes.forEach((m, k) => {
@@ -249,18 +275,21 @@ export function fuse(scene: Object3D, meshes: SkinnedMesh[]): SkinnedMesh {
     part.fill(parts[k], v0, v0 + n);
     if (g.index) for (let i = 0; i < g.index.count; i++) index[i0 + i] = g.index.getX(i) + v0;
     else for (let i = 0; i < n; i++) index[i0 + i] = v0 + i;
+    const size = g.index ? g.index.count : n;
+    ranges.push({ part: parts[k], start: i0, count: size });
     v0 += n;
-    i0 += g.index ? g.index.count : n;
+    i0 += size;
   });
   const geo = new BufferGeometry();
   for (const [name, o] of Object.entries(out)) geo.setAttribute(name, new BufferAttribute(o.array, o.size));
   geo.setAttribute('part', new BufferAttribute(part, 1));
   geo.setIndex(new BufferAttribute(index, 1));
+  geo.userData.ranges = ranges;
   geo.computeBoundingSphere();
   // Le corps fondu prend la place de la première partie, avec son squelette (toutes les parties ont les mêmes os).
   const first = meshes[0];
   const body = new SkinnedMesh(geo, first.material);
-  body.name = 'Footballeur';
+  body.name = 'Joueur';
   body.position.copy(first.position);
   body.quaternion.copy(first.quaternion);
   body.scale.copy(first.scale);
@@ -274,25 +303,41 @@ export function fuse(scene: Object3D, meshes: SkinnedMesh[]): SkinnedMesh {
   return body;
 }
 
+/** La part des triangles gardée dans le corps allégé. */
+const LIGHT = 0.15;
+
 /**
- * La version allégée du corps fondu : 15 % de ses triangles (environ 2 000 au lieu de 14 000), pour moins d'un
- * centimètre d'écart avec la forme complète. Elle partage tous ses points avec elle (seuls les triangles changent) et sert
- * pour l'ombre du joueur, et pour son image quand il est petit à l'écran. Les bords de chaque partie restent en place :
- * aucun jour ne s'ouvre entre le maillot et les bras.
+ * La version allégée du corps fondu : une petite part de ses triangles (`ratio`), pour moins d'un centimètre d'écart avec
+ * la forme complète. Elle partage tous ses points avec elle (seuls les triangles changent) et sert pour l'ombre du joueur,
+ * et pour son image quand il est petit à l'écran. Les bords de chaque partie restent en place : aucun jour ne s'ouvre
+ * entre le maillot et les bras. `loose` : des triangles allégés à part, à leur propre mesure et sans tenir leurs bords
+ * (les cheveux, faits de mèches qui ne sont que des bords). `error` : l'écart toléré avec la forme complète (part de sa
+ * taille).
  */
-export async function lighten(geo: BufferGeometry): Promise<BufferGeometry | null> {
+export async function lighten(geo: BufferGeometry, ratio = LIGHT, loose?: { start: number; count: number; ratio: number }, error = 0.02): Promise<BufferGeometry | null> {
   const index = geo.getIndex();
   if (!index) return null;
   try {
     const { MeshoptSimplifier } = await import('meshoptimizer/simplifier');
     await MeshoptSimplifier.ready;
     const positions = new Float32Array((geo.getAttribute('position') as BufferAttribute).array);
-    const indices = new Uint32Array(index.array);
-    const target = Math.floor((indices.length * 0.15) / 3) * 3;
-    const [kept] = MeshoptSimplifier.simplify(indices, positions, 3, target, 0.02, ['LockBorder']);
+    const all = new Uint32Array(index.array);
+    let firm = all;
+    let soft = new Uint32Array(0);
+    if (loose) {
+      soft = all.slice(loose.start, loose.start + loose.count);
+      firm = new Uint32Array(all.length - soft.length);
+      firm.set(all.subarray(0, loose.start));
+      firm.set(all.subarray(loose.start + loose.count), loose.start);
+    }
+    const [kept] = MeshoptSimplifier.simplify(firm, positions, 3, Math.floor((firm.length * ratio) / 3) * 3, error, ['LockBorder']);
+    const [thin] = loose && soft.length > 0 ? MeshoptSimplifier.simplify(soft, positions, 3, Math.floor((soft.length * loose.ratio) / 3) * 3, Math.max(0.05, error)) : [soft];
+    const merged = new Uint32Array(kept.length + thin.length);
+    merged.set(kept);
+    merged.set(thin, kept.length);
     const low = new BufferGeometry();
     for (const name of Object.keys(geo.attributes)) low.setAttribute(name, geo.getAttribute(name));
-    low.setIndex(new BufferAttribute(positions.length / 3 < 65536 ? new Uint16Array(kept) : kept, 1));
+    low.setIndex(new BufferAttribute(positions.length / 3 < 65536 ? new Uint16Array(merged) : merged, 1));
     low.boundingSphere = geo.boundingSphere;
     return low;
   } catch {
@@ -336,126 +381,177 @@ function flocking(pieces: { size: number; at: Vector3; behind: boolean; u0: numb
 }
 
 /**
- * Le dessin d'une partie, selon son numéro : sa texture (le grain du tissu, le visage, les cheveux, la chaussure), son
- * relief, sa couleur (découpée en zones, voir `ZONES`) et sa rugosité. Toutes les tenues partagent ce programme ; seules
- * leurs couleurs changent.
+ * Le dessin d'une partie, selon son numéro. L'image du modèle ne donne que le modelé (les plis du tissu, les traits du
+ * visage, les mèches) : sa clarté, rapportée à la clarté moyenne de la partie, éclaircit ou assombrit la couleur voulue
+ * (découpée en zones, voir `ZONES`). `partKeep` : la part de l'image d'origine qu'on garde telle quelle, reteintée (un
+ * peu pour la peau, tout pour les yeux). Toutes les tenues partagent ce programme ; seules leurs couleurs changent.
  */
-const FUSED_HEAD = [
+const KIT_HEAD = [
   'varying float vPart;',
   'varying vec3 vRest;',
-  'uniform vec3 partA[9];',
-  'uniform vec3 partB[9];',
-  'uniform vec3 partC[9];',
-  'uniform float partKind[9];',
-  'uniform float partY[9];',
-  'uniform float partRough[9];',
-  'uniform sampler2D mapHair;',
-  'uniform sampler2D mapFace;',
-  'uniform sampler2D mapCleat;',
-  'uniform sampler2D normalHair;',
-  'uniform sampler2D normalCleat;',
+  `uniform vec3 partA[${PARTS.length}];`,
+  `uniform vec3 partB[${PARTS.length}];`,
+  `uniform vec3 partC[${PARTS.length}];`,
+  `uniform vec3 partMean[${PARTS.length}];`,
+  `uniform float partKind[${PARTS.length}];`,
+  `uniform float partY[${PARTS.length}];`,
+  `uniform float partRough[${PARTS.length}];`,
+  `uniform float partLum[${PARTS.length}];`,
+  `uniform float partKeep[${PARTS.length}];`,
+  'uniform vec3 kitShorts;',
+  'uniform float kitHem;',
+  // Un tissu peint sur la peau (chaussettes, manches et gants du gardien) : ni grain de peau, ni relief.
+  'float kitCloth = 0.0;',
 ].join('\n');
-const FUSED_MAP = [
+const KIT_MAP = [
   'int fp = int( vPart + 0.5 );',
-  // Les dérivées se prennent avant de choisir la texture : elles restent justes d'une partie à l'autre.
-  'vec2 fdx = dFdx( vMapUv );',
-  'vec2 fdy = dFdy( vMapUv );',
-  'vec4 ftex = vec4( 1.0 );',
-  'if ( fp == 1 ) ftex = textureGrad( mapHair, vMapUv, fdx, fdy );',
-  'else if ( fp == 3 ) ftex = textureGrad( mapFace, vMapUv, fdx, fdy );',
-  'else if ( fp >= 4 && fp <= 6 ) ftex = textureGrad( map, vMapUv, fdx, fdy );',
-  'else if ( fp == 7 ) ftex = textureGrad( mapCleat, vMapUv, fdx, fdy );',
-  'diffuseColor *= ftex;',
+  'vec4 texel = texture2D( map, vMapUv );',
+  // Les cheveux sont des mèches découpées dans leur image ; de loin, où l'image se brouille, on les découpe de moins en
+  // moins : ils ne se clairsèment pas, ils deviennent une chevelure pleine.
+  'float kitFar = max( fwidth( vMapUv.x ), fwidth( vMapUv.y ) );',
+  `if ( fp == ${PART.hair} && texel.a < mix( 0.4, 0.06, smoothstep( 0.004, 0.02, kitFar ) ) ) discard;`,
   'vec3 zoneA = partA[ fp ];',
   'vec3 zoneB = partB[ fp ];',
   'vec3 zoneC = partC[ fp ];',
   'float zoneKind = partKind[ fp ];',
   'float zoneY = partY[ fp ];',
   ZONES,
+  'float kitShade = partLum[ fp ] > 0.0 ? clamp( dot( texel.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / partLum[ fp ], 0.35, 1.5 ) : 1.0;',
+  'if ( kitCloth > 0.5 ) kitShade = clamp( 0.5 + 0.5 * kitShade, 0.6, 1.15 );',
+  'diffuseColor.rgb = mix( zone * kitShade, texel.rgb * zone / partMean[ fp ], partKeep[ fp ] * ( 1.0 - kitCloth ) );',
 ].join('\n');
-const FUSED_NORMAL = [
-  'int np = int( vPart + 0.5 );',
-  'vec2 ndx = dFdx( vNormalMapUv );',
-  'vec2 ndy = dFdy( vNormalMapUv );',
-  // Le relief : les cheveux, le tissu de la tenue et les chaussures en ont un ; la peau et le visage, non.
-  'if ( np == 1 || ( np >= 4 && np <= 7 ) ) {',
-  '  vec3 mapN = np == 1 ? textureGrad( normalHair, vNormalMapUv, ndx, ndy ).xyz : np == 7 ? textureGrad( normalCleat, vNormalMapUv, ndx, ndy ).xyz : textureGrad( normalMap, vNormalMapUv, ndx, ndy ).xyz;',
-  '  mapN = mapN * 2.0 - 1.0;',
-  '  mapN.xy *= normalScale;',
-  '  normal = normalize( tbn * mapN );',
-  '}',
+const KIT_VERTEX = [
+  '#include <begin_vertex>',
+  'vPart = part;',
+  'vRest = rest;',
+  // Les chaussettes ont une épaisseur : la jambe s'y élargit un peu.
+  `if ( part > ${PART.leg - 0.5} && part < ${PART.leg + 0.5} && rest.y < sockTop ) transformed += normalize( normal ) * sockPuff;`,
 ].join('\n');
+
+/** La part de l'image de la peau gardée sous la couleur de peau du joueur (les sourcils, la barbe, les lèvres). */
+const SKIN_KEEP = 0.2;
+/** Les cheveux sont peints plus clairs que leur couleur : leur image est sombre entre les mèches. */
+const HAIR_GAIN = 1.6;
+/** Les chaussures, si rien n'est dit. */
+const BOOTS = '#14181c';
+/**
+ * Le corps allégé du joueur petit à l'écran, puis celui de son ombre, plus léger encore : la part des triangles gardée
+ * (le corps, puis les cheveux), et pour l'ombre l'écart toléré avec la forme complète.
+ */
+const SMALL = { body: 0.1, hair: 0.06 };
+const SHADOW = { body: 0.04, hair: 0.03, error: 0.06 };
 
 /** Ce qu'on tire du modèle à sa première lecture, avant d'en fondre les parties. */
 interface Prepared {
-  /** Les matières d'origine du footballeur, par nom (leurs couleurs, textures, reliefs et rugosités). */
+  /** Les matières d'origine du joueur, par nom (leur image, leur relief, leur rugosité, leur couleur moyenne). */
   originals: Map<string, MeshStandardMaterial>;
-  /** Le haut du dos et la poitrine (où coudre le flocage), et le haut des chaussettes (leur revers). */
+  /** Le haut du dos et la poitrine (où coudre le flocage), en mètres, le joueur debout au repos. */
   back: Vector3 | null;
   front: Vector3 | null;
+  /** La hauteur du haut des chaussettes, et la distance au milieu du corps où commencent les gants (bras en croix). */
   sockTop: number;
-  /** Le corps fondu, en entier et allégé (voir `lighten`). */
+  wrist: number;
+  /** Le bas du short (sa hauteur) et le bout des manches (leur distance au milieu du corps). */
+  hem: number;
+  sleeve: number;
+  /** Mètres par unité du corps (ses points sont en centimètres). */
+  unit: number;
+  /** Le corps fondu, en entier, allégé, et celui de l'ombre (voir `lighten`). */
   high: BufferGeometry | null;
   low: BufferGeometry | null;
+  shadow: BufferGeometry | null;
 }
 const prepared = new WeakMap<GLTF, Promise<Prepared>>();
 
 /**
- * Lit le footballeur une seule fois par fichier chargé (le fichier sert ensuite à tous les matchs) : ses matières
- * d'origine, les mesures de son maillot au repos (les points le plus en arrière et le plus en avant, à hauteur de
- * poitrine, et le haut de ses chaussettes), puis la fusion de ses parties en un seul corps, et sa version allégée.
+ * Lit le joueur une seule fois par fichier chargé (le fichier sert ensuite à tous les matchs) : ses matières d'origine,
+ * la fusion de ses parties en un seul corps, sa mise à la taille, les mesures de son corps au repos (le dos et la poitrine
+ * du maillot, le genou, le poignet), et sa version allégée.
  */
-function prepare(gltf: GLTF, footballer: boolean, skinned: (root: Object3D) => SkinnedMesh[]): Promise<Prepared> {
+function prepare(gltf: GLTF, athlete: boolean, skinned: (root: Object3D) => SkinnedMesh[]): Promise<Prepared> {
   const known = prepared.get(gltf);
   if (known) return known;
-  const done = read(gltf, footballer, skinned);
+  const done = read(gltf, athlete, skinned);
   prepared.set(gltf, done);
   return done;
 }
 
-async function read(gltf: GLTF, footballer: boolean, skinned: (root: Object3D) => SkinnedMesh[]): Promise<Prepared> {
-  const out: Prepared = { originals: new Map(), back: null, front: null, sockTop: 0, high: null, low: null };
+async function read(gltf: GLTF, athlete: boolean, skinned: (root: Object3D) => SkinnedMesh[]): Promise<Prepared> {
+  const out: Prepared = { originals: new Map(), back: null, front: null, sockTop: 0, wrist: 0, hem: 0, sleeve: 0, unit: 1, high: null, low: null, shadow: null };
   for (const m of skinned(gltf.scene)) {
     const mat = m.material as MeshStandardMaterial;
     if (!Array.isArray(m.material) && mat.name) out.originals.set(mat.name, mat);
   }
-  if (footballer) {
-    gltf.scene.updateMatrixWorld(true);
-    let minZ = 0;
-    let maxZ = 0;
-    let sockTop = 0;
-    for (const m of skinned(gltf.scene)) {
-      const name = (m.material as Material).name;
-      const pos = m.geometry.getAttribute('position') as BufferAttribute;
-      for (let i = 0; i < pos.count; i++) {
-        const y = pos.getY(i);
-        if (name === 'Sock_Red') sockTop = Math.max(sockTop, y);
-        if (name !== 'Kit_Red') continue;
-        if (Math.abs(pos.getX(i)) < 0.08 && y > 1.25 && y < 1.45) minZ = Math.min(minZ, pos.getZ(i));
-        if (Math.abs(pos.getX(i)) < 0.06 && y > 1.28 && y < 1.4) maxZ = Math.max(maxZ, pos.getZ(i));
-      }
-    }
-    out.back = new Vector3(0, 1.34, minZ - 0.012);
-    out.front = new Vector3(0, 1.33, maxZ + 0.012);
-    // Le revers des chaussettes : leurs cinq centimètres du haut.
-    out.sockTop = sockTop - 0.05;
-    out.high = fuse(gltf.scene, skinned(gltf.scene)).geometry;
-    out.low = await lighten(out.high);
+  if (!athlete) return out;
+  gltf.scene.updateMatrixWorld(true);
+  const body = fuse(gltf.scene, skinned(gltf.scene));
+  const geo = body.geometry;
+  const part = geo.getAttribute('part');
+  // La place de chaque point au repos, dans le monde : d'abord telle que dans le fichier, puis à la taille voulue, les
+  // semelles au sol.
+  const rest = new Float32Array(part.count * 3);
+  const v = new Vector3();
+  let floor = Infinity;
+  let top = -Infinity;
+  for (let i = 0; i < part.count; i++) {
+    body.getVertexPosition(i, v).applyMatrix4(body.matrixWorld);
+    rest[i * 3] = v.x;
+    rest[i * 3 + 1] = v.y;
+    rest[i * 3 + 2] = v.z;
+    floor = Math.min(floor, v.y);
+    if (part.getX(i) === PART.head) top = Math.max(top, v.y);
   }
+  const scale = HEIGHT / (top - floor);
+  let minZ = 0;
+  let maxZ = 0;
+  let hem = Infinity;
+  let sleeve = 0;
+  for (let i = 0; i < part.count; i++) {
+    const x = (rest[i * 3] *= scale);
+    const y = (rest[i * 3 + 1] = (rest[i * 3 + 1] - floor) * scale);
+    const z = (rest[i * 3 + 2] *= scale);
+    if (part.getX(i) === PART.shorts) hem = Math.min(hem, y);
+    if (part.getX(i) !== PART.shirt) continue;
+    sleeve = Math.max(sleeve, Math.abs(x));
+    if (Math.abs(x) < 0.08 && y > 1.2 && y < 1.45) minZ = Math.min(minZ, z);
+    if (Math.abs(x) < 0.06 && y > 1.28 && y < 1.4) maxZ = Math.max(maxZ, z);
+  }
+  geo.setAttribute('rest', new BufferAttribute(rest, 3));
+  for (const child of gltf.scene.children) {
+    child.position.multiplyScalar(scale);
+    child.position.y -= floor * scale;
+    child.scale.multiplyScalar(scale);
+  }
+  gltf.scene.updateMatrixWorld(true);
+  out.back = new Vector3(0, 1.33, minZ - 0.012);
+  out.front = new Vector3(0, 1.33, maxZ + 0.012);
+  // Les chaussettes montent jusque sous le genou ; les gants commencent un peu avant le poignet.
+  const at = (name: string): Vector3 => gltf.scene.getObjectByName(name)?.getWorldPosition(new Vector3()) ?? new Vector3();
+  out.sockTop = at(ATHLETE.bones.knee).y - 0.06;
+  out.wrist = Math.abs(at('Hand_L').x) - 0.03;
+  // Le tissu cache la peau à deux centimètres de son bord.
+  out.hem = hem + 0.02;
+  out.sleeve = sleeve - 0.02;
+  out.unit = gltf.scene.getObjectByName(ATHLETE.bones.chest)?.getWorldScale(new Vector3()).x ?? 1;
+  out.high = geo;
+  const hair = (geo.userData.ranges as PartRange[]).find((r) => r.part === PART.hair);
+  const loose = (ratio: number) => (hair ? { start: hair.start, count: hair.count, ratio } : undefined);
+  out.low = await lighten(geo, SMALL.body, loose(SMALL.hair));
+  out.shadow = await lighten(geo, SHADOW.body, loose(SHADOW.hair), SHADOW.error);
   return out;
 }
 
 export async function loadPlayerModel(url: string): Promise<PlayerModel> {
   const gltf = await fetchModel(url);
-  const kind = gltf.scene.getObjectByName('mixamorigHips') ? XBOT : FOOTBALLER;
+  const kind = gltf.scene.getObjectByName('mixamorigHips') ? XBOT : ATHLETE;
+  // Les mouvements captés, transposés sur le joueur : il n'en a pas d'autres (son repos, sa marche et sa course en sont).
+  const moves = kind === ATHLETE ? await loadMoves() : new Map<MoveName, Move>();
   const clipOf = (name: string): AnimationClip => {
-    const clip = gltf.animations.find((a) => a.name === name);
+    const clip = kind === ATHLETE ? moves.get(name as MoveName)?.clip : gltf.animations.find((a) => a.name === name);
     if (!clip) throw new Error(`Mouvement « ${name} » absent du modèle`);
     return clip;
   };
   const clips = { idle: clipOf(kind.clips.idle), walk: clipOf(kind.clips.walk), run: clipOf(kind.clips.run) };
-  // Les gestes captés (Mixamo), transposés sur le footballeur : sans eux, les gestes restent faits à la main.
-  const moves = kind === FOOTBALLER ? await loadMoves() : new Map<MoveName, Move>();
   // Le double de chaque mouvement capté, partagé par tous les joueurs : les mêmes pistes, sous un autre nom (voir `actionOf`).
   const twins = new Map<MoveName, AnimationClip>();
   const twinOf = (name: MoveName, clip: AnimationClip): AnimationClip => {
@@ -473,26 +569,32 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     });
     return out;
   };
+  const { originals, back, front, sockTop, wrist, hem, sleeve, unit, high, low, shadow: dark } = await prepare(gltf, kind.dress === 'materials', skinned);
   const bases = skinned(gltf.scene).map((m) => m.geometry);
   if (bases.length === 0) throw new Error('Modèle sans corps');
 
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
   const trash: { dispose: () => void }[] = [material];
-  const { originals, back, front, sockTop, high, low } = await prepare(gltf, kind.dress === 'materials', skinned);
   // L'ombre des joueurs se dessine avec leur corps allégé : une ombre n'a pas besoin du détail des doigts ou du visage.
   const shade = new MeshBasicMaterial();
   trash.push(shade);
-  const baseSkin = originals.get('Skin_5')?.color.clone() ?? new Color(1, 1, 1);
-  // Les textures et le relief des parties : ceux du modèle, ou une valeur neutre s'il n'en a pas.
-  const white = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-  const flat = new DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
-  white.needsUpdate = flat.needsUpdate = true;
-  trash.push(white, flat);
-  const mapOf = (name: string): Texture => originals.get(name)?.map ?? white;
-  const normalOf = (name: string): Texture => originals.get(name)?.normalMap ?? flat;
+  // L'image du joueur (toutes ses parties y sont rangées), son relief, et ce qu'on sait de chaque partie : sa couleur
+  // moyenne dans l'image (notée dans le fichier), la clarté de cette moyenne, sa rugosité.
+  const sheet = originals.get(PARTS[PART.shirt]);
+  const means = PARTS.map((n) => {
+    const m = originals.get(n)?.userData.mean as number[] | undefined;
+    return m ? new Color(Math.max(0.02, m[0]), Math.max(0.02, m[1]), Math.max(0.02, m[2])) : new Color(1, 1, 1);
+  });
+  const lums = PARTS.map((n) => {
+    const m = originals.get(n)?.userData.mean as number[] | undefined;
+    const lum = m ? 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2] : 0;
+    // Une image presque noire (le short, les chaussures) ne dit rien du modelé : la couleur reste unie.
+    return lum < 0.02 ? 0 : lum;
+  });
+  const rough = PARTS.map((n) => originals.get(n)?.roughness ?? 0.8);
   /**
-   * Une tenue du footballeur : une seule matière pour tout le corps, partagée par tous les joueurs qui la portent. Chaque
-   * partie y a sa couleur (découpée en zones), sa texture, son relief et sa rugosité.
+   * Une tenue du joueur : une seule matière pour tout le corps, partagée par tous les joueurs qui la portent. Chaque
+   * partie y a sa couleur (découpée en zones) et sa rugosité.
    */
   let kits = new Map<string, MeshStandardMaterial>();
   let gloss: { env: Texture; intensity: number } | null = null;
@@ -503,49 +605,63 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
       const skin = new Color(colors.skin);
       const shirt = new Color(colors.shirt);
       const trim = new Color(colors.trim);
-      // Sans consigne, une partie garde la couleur du modèle (les semelles, les crampons, les chaussures noires).
-      const A = PARTS.map((n) => originals.get(n)?.color.clone() ?? new Color(1, 1, 1));
+      // Sans consigne, une partie garde les couleurs de son image (les yeux).
+      const A = means.map((c) => c.clone());
       const B = PARTS.map(() => trim);
       const C = PARTS.map(() => trim);
       const kinds = PARTS.map(() => 0);
       const levels = PARTS.map(() => 0);
-      // La peau ; pour un gardien, ses bras deviennent des manches longues et ses mains des gants.
-      A[PART.skin] = skin;
-      if (colors.gloves) {
-        B[PART.skin] = new Color(colors.gloves);
-        C[PART.skin] = shirt;
-        kinds[PART.skin] = 10;
+      const keep = PARTS.map(() => 0);
+      keep[PART.eye] = 1;
+      // La peau, à la couleur du joueur.
+      for (const p of [PART.head, PART.body, PART.arm, PART.leg, PART.nails]) {
+        A[p] = skin;
+        keep[p] = SKIN_KEEP;
       }
-      // Le visage est dessiné sur une peau foncée : on le teinte dans la même proportion que le reste de la peau.
-      A[PART.face] = new Color(skin.r / Math.max(0.01, baseSkin.r), skin.g / Math.max(0.01, baseSkin.g), skin.b / Math.max(0.01, baseSkin.b));
-      A[PART.hair] = new Color(colors.hair);
-      // Le maillot et son motif ; le short, uni ; les chaussettes et leur revers.
+      // Pour un gardien, les bras deviennent des manches longues, et les mains des gants.
+      const pattern = colors.gloves ? 0 : (colors.pattern ?? 0) % PATTERNS;
+      // Le haut des bras, sous les manches, prend leur couleur.
+      C[PART.arm] = pattern === 5 ? trim : shirt;
+      kinds[PART.arm] = 12;
+      levels[PART.arm] = sleeve;
+      if (colors.gloves) {
+        const gloves = new Color(colors.gloves);
+        B[PART.arm] = gloves;
+        C[PART.arm] = shirt;
+        kinds[PART.arm] = 10;
+        levels[PART.arm] = wrist;
+        A[PART.nails] = gloves;
+        keep[PART.nails] = 0;
+      }
+      A[PART.hair] = new Color(colors.hair).multiplyScalar(HAIR_GAIN);
+      // Le maillot et son motif ; le short, uni ; les chaussettes et leur revers, peints sur les jambes.
       A[PART.shirt] = shirt;
-      kinds[PART.shirt] = colors.gloves ? 0 : (colors.pattern ?? 0) % PATTERNS;
-      A[PART.shorts] = new Color(colors.shorts);
-      A[PART.socks] = new Color(colors.socks);
-      kinds[PART.socks] = 11;
-      levels[PART.socks] = sockTop;
-      if (colors.boots) A[PART.cleat] = new Color(colors.boots);
-      const rough = PARTS.map((n) => originals.get(n)?.roughness ?? 0.8);
-      const made = new MeshStandardMaterial({ map: mapOf('Kit_Red'), normalMap: normalOf('Kit_Red'), roughness: 1, metalness: 0 });
-      made.normalScale.copy(originals.get('Kit_Red')?.normalScale ?? made.normalScale);
+      kinds[PART.shirt] = pattern;
+      const shorts = new Color(colors.shorts);
+      A[PART.shorts] = shorts;
+      B[PART.leg] = new Color(colors.socks);
+      kinds[PART.leg] = 11;
+      levels[PART.leg] = sockTop;
+      A[PART.boots] = new Color(colors.boots ?? BOOTS);
+      keep[PART.boots] = 0.1;
+      const made = new MeshStandardMaterial({ map: sheet?.map ?? null, normalMap: sheet?.normalMap ?? null, roughness: 1, metalness: 0, side: DoubleSide });
+      if (sheet) made.normalScale.copy(sheet.normalScale);
       made.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, {
-          partA: { value: A }, partB: { value: B }, partC: { value: C }, partKind: { value: kinds }, partY: { value: levels }, partRough: { value: rough },
-          mapHair: { value: mapOf('Hair_Black') }, mapFace: { value: mapOf('Face_A') }, mapCleat: { value: mapOf('Cleat_Black') },
-          normalHair: { value: normalOf('Hair_Black') }, normalCleat: { value: normalOf('Cleat_Black') },
+          partA: { value: A }, partB: { value: B }, partC: { value: C }, partMean: { value: means }, partKind: { value: kinds }, partY: { value: levels },
+          partRough: { value: rough }, partLum: { value: lums }, partKeep: { value: keep },
+          sockTop: { value: sockTop }, sockPuff: { value: 0.004 / unit }, kitShorts: { value: shorts }, kitHem: { value: hem },
         });
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nattribute float part;\nvarying float vPart;\nvarying vec3 vRest;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = part;\nvRest = position;');
+          .replace('#include <common>', '#include <common>\nattribute float part;\nattribute vec3 rest;\nvarying float vPart;\nvarying vec3 vRest;\nuniform float sockTop;\nuniform float sockPuff;')
+          .replace('#include <begin_vertex>', KIT_VERTEX);
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', `#include <common>\n${FUSED_HEAD}`)
-          .replace('#include <map_fragment>', FUSED_MAP)
+          .replace('#include <common>', `#include <common>\n${KIT_HEAD}`)
+          .replace('#include <map_fragment>', KIT_MAP)
           .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = partRough[ int( vPart + 0.5 ) ];')
-          .replace('#include <normal_fragment_maps>', FUSED_NORMAL);
+          .replace('#include <normal_fragment_maps>', 'if ( kitCloth < 0.5 ) {\n#include <normal_fragment_maps>\n}');
       };
-      made.customProgramCacheKey = () => 'footballeur-d-un-seul-tenant';
+      made.customProgramCacheKey = () => 'joueur-d-un-seul-tenant';
       if (gloss) {
         made.envMap = gloss.env;
         made.envMapIntensity = gloss.intensity;
@@ -575,19 +691,22 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     return geos;
   };
   // Le flocage, cousu sur la poitrine du squelette (il suit la colonne), en un seul dessin : le dos (le nom, puis le
-  // numéro, 30 cm) et la poitrine (le numéro, 11 cm, le footballeur seulement). Sa texture a deux moitiés : le dos à
-  // gauche, la poitrine à droite. Dans l'unité des os (le mannequin compte en centimètres).
+  // numéro, 30 cm) et la poitrine (le numéro, 11 cm, le joueur seulement). Sa texture a deux moitiés : le dos à gauche, la
+  // poitrine à droite. Pour le joueur, il est dessiné debout dans le monde, puis ramené dans le repère de l'os ; pour
+  // le mannequin, directement dans l'unité de ses os (des centimètres).
   const chestBone = gltf.scene.getObjectByName(kind.bones.chest);
   if (!chestBone) throw new Error(`Os « ${kind.bones.chest} » absent du modèle`);
   gltf.scene.updateMatrixWorld(true);
-  const flockGeo = flocking([
-    { size: 0.3 / kind.unit, at: back ? chestBone.worldToLocal(back.clone()) : new Vector3(0, 4, -13.2), behind: true, u0: 0 },
-    ...(front ? [{ size: 0.11 / kind.unit, at: chestBone.worldToLocal(front.clone()), behind: false, u0: 0.5 }] : []),
-  ]);
+  let flockGeo: BufferGeometry;
+  if (back) {
+    flockGeo = flocking([{ size: 0.3, at: back, behind: true, u0: 0 }, ...(front ? [{ size: 0.11, at: front, behind: false, u0: 0.5 }] : [])]);
+    flockGeo.applyMatrix4(chestBone.matrixWorld.clone().invert());
+  } else flockGeo = flocking([{ size: 30, at: new Vector3(0, 4, -13.2), behind: true, u0: 0 }]);
   trash.push(flockGeo);
 
   const create = (): Body => {
     const group = cloneSkinned(gltf.scene);
+    group.updateMatrixWorld(true);
     const meshes = skinned(group);
     for (const m of meshes) {
       if (kind.dress === 'paint') m.material = material;
@@ -598,8 +717,8 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     // L'ombre, portée par un double allégé du corps, sur le même squelette : la caméra ne le voit pas (il n'est que sur
     // le calque des ombres, `SHADOW_LAYER`).
     const body = meshes[0];
-    if (low && high && body.geometry === high) {
-      const shadow = new SkinnedMesh(low, shade);
+    if (dark && high && body.geometry === high) {
+      const shadow = new SkinnedMesh(dark, shade);
       shadow.position.copy(body.position);
       shadow.quaternion.copy(body.quaternion);
       shadow.scale.copy(body.scale);
@@ -618,16 +737,18 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     const B = kind.bones;
     const arms = [B.armL, B.foreL, B.armR, B.foreR].map(bone);
     const rest = arms.map((b) => b.quaternion.clone());
-    // Les poses des bras : écartés à l'horizontale (fête, plongeon) ou levés (gardien). Le mannequin est au repos les bras
-    // déjà à l'horizontale ; le footballeur les a le long du corps : on calcule la rotation qui les relève, l'avant-bras
-    // restant dans le prolongement.
+    // Les poses des bras : écartés à l'horizontale (fête, plongeon) ou levés (gardien). Pour le joueur, on part du bras
+    // au repos vu du monde (sa direction, de l'épaule au coude) et on calcule la rotation qui le tourne vers la direction
+    // voulue, l'avant-bras restant dans le prolongement ; ses os n'ont pas leurs axes alignés sur ceux du monde.
+    const worldQ = (o: Object3D): Quaternion => o.getWorldQuaternion(new Quaternion());
     const aim = (i: number, to: Vector3): Quaternion => {
       if (kind.dress === 'paint') return to.y > 0.5 ? ARM_UP[i] : rest[i];
       if (i % 2 === 1) return rest[i];
-      const child = arms[i + 1].position.clone().normalize();
-      const now = child.applyQuaternion(rest[i]);
+      const now = arms[i + 1].getWorldPosition(new Vector3()).sub(arms[i].getWorldPosition(new Vector3())).normalize();
       const side = Math.sign(now.x) || 1;
-      return new Quaternion().setFromUnitVectors(now, new Vector3(to.x * side, to.y, to.z).normalize()).multiply(rest[i]);
+      const turn = new Quaternion().setFromUnitVectors(now, new Vector3(to.x * side, to.y, to.z).normalize());
+      const parent = arms[i].parent ? worldQ(arms[i].parent).invert() : new Quaternion();
+      return parent.multiply(turn).multiply(worldQ(arms[i]));
     };
     const spreadPose = arms.map((_, i) => aim(i, new Vector3(1, 0, 0)));
     const reachPose = arms.map((_, i) => aim(i, new Vector3(0.25, 1, 0)));
@@ -635,6 +756,14 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     const knee = bone(B.knee);
     const neck = bone(B.neck);
     const head = bone(B.head);
+    // Les axes autour desquels tournent les gestes faits à la main (la jambe qui frappe, la tête qui se tourne) : ceux du
+    // monde, le joueur debout au repos, vus de chaque os ; le mannequin a ses os alignés sur eux.
+    const axis = (b: Object3D, a: Vector3): Vector3 => (kind.dress === 'paint' ? a : a.clone().applyQuaternion(worldQ(b).invert()).normalize());
+    const legX = axis(leg, AXIS_X);
+    const kneeX = axis(knee, AXIS_X);
+    const neckY = axis(neck, AXIS_Y);
+    const headY = axis(head, AXIS_Y);
+    const straight = kind.dress === 'paint' ? new Quaternion() : knee.quaternion.clone();
 
     // Le flocage : sa texture, le dos à gauche, la poitrine à droite.
     const canvas = document.createElement('canvas');
@@ -823,18 +952,18 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
         if (pose.reach * left > 0.01) arms.forEach((b, i) => b.quaternion.slerp(reachPose[i], pose.reach * left));
         if (kick > 0.01) {
           // La jambe fouette vers l'avant, tendue.
-          leg.quaternion.multiply(q.setFromAxisAngle(AXIS_X, -1.25 * kick));
-          knee.quaternion.slerp(q.identity(), kick * 0.8);
+          leg.quaternion.multiply(q.setFromAxisAngle(legX, -1.25 * kick));
+          knee.quaternion.slerp(straight, kick * 0.8);
         } else if (kick < -0.01) {
           // L'armé : la cuisse part en arrière, le genou plié.
-          leg.quaternion.multiply(q.setFromAxisAngle(AXIS_X, 0.75 * swing));
-          knee.quaternion.multiply(q.setFromAxisAngle(AXIS_X, 1.2 * swing));
+          leg.quaternion.multiply(q.setFromAxisAngle(legX, 0.75 * swing));
+          knee.quaternion.multiply(q.setFromAxisAngle(kneeX, 1.2 * swing));
         }
         // La tête suit le ballon, le cou l'accompagne.
         const look = Math.max(-1.1, Math.min(1.1, pose.look ?? 0));
         if (Math.abs(look) > 0.02) {
-          neck.quaternion.multiply(q.setFromAxisAngle(AXIS_Y, look * 0.35));
-          head.quaternion.multiply(q.setFromAxisAngle(AXIS_Y, look * 0.45));
+          neck.quaternion.multiply(q.setFromAxisAngle(neckY, look * 0.35));
+          head.quaternion.multiply(q.setFromAxisAngle(headY, look * 0.45));
         }
         extras.forEach((b, i) => written[i].copy(b.quaternion));
       },

@@ -1,12 +1,13 @@
-// Les mouvements captés du footballeur (public/models/mouvements.json, fabriqué par « npm run mouvements » à partir de
-// mouvements Mixamo) : ce module les relit et en refait des mouvements que three.js sait jouer sur le modèle.
+// Les mouvements du joueur (public/models/mouvements.json, fabriqué par « npm run mouvements » à partir de mouvements
+// Mixamo, et du repos, de la marche et de la course de l'ancien footballeur) : ce module les relit et en refait des
+// mouvements que three.js sait jouer sur le modèle.
 
 import { AnimationClip, QuaternionKeyframeTrack, VectorKeyframeTrack } from 'three';
 
-/** Les mouvements : passe, frappe, penalty, tête, tacle, chute, blessé, plongeon, prise, attente, sprint, joie, déception… */
+/** Les mouvements : passe, frappe, penalty, tête, tacle, chute, blessé, plongeon, prise, attente, sprint, joie, déception… et le repos, la marche et la course. */
 export type MoveName =
   | 'passe' | 'frappe' | 'penalty' | 'tete' | 'tacle' | 'chute' | 'blesse' | 'plongeon' | 'prise' | 'gardien' | 'attente' | 'sprint'
-  | 'joie' | 'poings' | 'poing' | 'deception' | 'touche' | 'relance' | 'degagement' | 'controle' | 'amorti' | 'feinte' | 'corner';
+  | 'joie' | 'poings' | 'poing' | 'deception' | 'touche' | 'relance' | 'degagement' | 'controle' | 'amorti' | 'feinte' | 'corner' | 'repos' | 'marche' | 'course';
 
 export interface MovesFile {
   source: string;

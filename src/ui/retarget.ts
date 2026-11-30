@@ -6,6 +6,8 @@
 //   mains, les pieds) ;
 // - un membre (bras, avant-bras, cuisse, jambe, colonne, cou) est en plus redressé pour pointer exactement dans la même
 //   direction que dans le mouvement capté : c'est ce qui rattrape l'écart entre les poses de repos.
+// - une main suit le poignet tel qu'il plie dans le mouvement capté, par rapport à l'avant-bras : sa rotation depuis le
+//   repos ne vaudrait rien quand les bras ne sont pas au repos dans la même pose (le long du corps, ou en croix).
 // Le bassin garde sa hauteur, mise à l'échelle de la taille du footballeur. Rien ici ne dessine : on peut le lancer
 // hors de l'écran.
 
@@ -47,6 +49,9 @@ const LIMBS: Record<string, string> = {
   LowerLeg_R: 'Foot_R',
 };
 
+/** Une main et l'avant-bras qui la porte : c'est le pli du poignet qu'on fait suivre. */
+const WRISTS: Record<string, string> = { Hand_L: 'LowerArm_L', Hand_R: 'LowerArm_R' };
+
 const bonesOf = (root: Object3D): Map<string, Bone> => {
   const out = new Map<string, Bone>();
   root.traverse((o) => {
@@ -61,10 +66,12 @@ const worldPos = (o: Object3D, out: Vector3): Vector3 => o.getWorldPosition(out)
 /**
  * Transpose le mouvement \`clip\`, joué sur le squelette \`source\` (dans sa pose de repos au moment de l'appel), sur le
  * squelette \`target\` (dans sa pose de repos lui aussi). \`fps\` : images par seconde du mouvement obtenu. \`inPlace\` :
- * le bassin ne se déplace pas à l'horizontale (une course sur place, que le jeu fait avancer lui-même).
+ * le bassin ne se déplace pas à l'horizontale (une course sur place, que le jeu fait avancer lui-même). `map` : pour
+ * chaque os de la cible, le nom de l'os correspondant dans la source (ceux de Mixamo si rien n'est dit).
  * Les deux objets sont remis dans leur pose de repos à la fin.
  */
-export function retargetClip(target: Object3D, source: Object3D, clip: AnimationClip, fps = 30, inPlace = true): AnimationClip {
+export function retargetClip(target: Object3D, source: Object3D, clip: AnimationClip, fps = 30, inPlace = true, map: Record<string, string> = MIXAMO_NAMES): AnimationClip {
+  const MIXAMO_NAMES = map;
   const tb = bonesOf(target);
   const sb = bonesOf(source);
   const names = Object.keys(MIXAMO_NAMES).filter((n) => tb.has(n) && sb.has(MIXAMO_NAMES[n]));
@@ -87,6 +94,14 @@ export function retargetClip(target: Object3D, source: Object3D, clip: Animation
     if (!tb.has(a) || !tb.has(b)) continue;
     tRestDir.set(a, worldPos(tb.get(b)!, new Vector3()).sub(worldPos(tb.get(a)!, new Vector3())).normalize());
   }
+  // Les poignets : ce qui tourne l'avant-bras au repos de la source vers celui de la cible (rien, si les deux squelettes
+  // sont au repos dans la même pose).
+  const wristTurn = new Map<string, Quaternion>();
+  for (const [hand, fore] of Object.entries(WRISTS)) {
+    if (!names.includes(hand) || !names.includes(fore) || !tRestDir.has(fore)) continue;
+    const from = worldPos(sb.get(MIXAMO_NAMES[hand])!, new Vector3()).sub(worldPos(sb.get(MIXAMO_NAMES[fore])!, new Vector3())).normalize();
+    wristTurn.set(hand, new Quaternion().setFromUnitVectors(from, tRestDir.get(fore)!));
+  }
   // La hauteur du bassin au repos, de part et d'autre : le mouvement du bassin est mis à l'échelle du footballeur.
   const hipsT = tb.get('Hips')!;
   const hipsS = sb.get(MIXAMO_NAMES.Hips)!;
@@ -108,6 +123,8 @@ export function retargetClip(target: Object3D, source: Object3D, clip: Animation
   const want = new Quaternion();
   const parentQ = new Quaternion();
   const swing = new Quaternion();
+  const bend = new Quaternion();
+  const fore = new Quaternion();
   const dir = new Vector3();
   const cur = new Vector3();
   const a = new Vector3();
@@ -134,6 +151,16 @@ export function retargetClip(target: Object3D, source: Object3D, clip: Animation
         dir.copy(tRestDir.get(n)!).applyQuaternion(delta);
         swing.setFromUnitVectors(dir, a);
         want.premultiply(swing);
+      }
+      // Une main : le pli du poignet capté (la main par rapport à l'avant-bras, depuis le repos), tourné dans la pose de
+      // repos de la cible, puis posé sur son avant-bras tel qu'il vient d'être placé.
+      const turn = wristTurn.get(n);
+      if (turn) {
+        const arm = WRISTS[n];
+        worldQuat(sb.get(MIXAMO_NAMES[arm])!, fore).invert();
+        bend.copy(sRest.get(arm)!).multiply(fore).multiply(worldQuat(s, delta)).multiply(sRest.get(n)!.clone().invert());
+        bend.premultiply(turn).multiply(turn.clone().invert());
+        worldQuat(tb.get(arm)!, want).multiply(tRest.get(arm)!.clone().invert()).multiply(bend).multiply(tRest.get(n)!);
       }
       // En local, par rapport au parent tel qu'il vient d'être posé.
       bone.parent!.updateMatrixWorld(true);

@@ -18,7 +18,8 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run tactics` | Vérifie que chaque consigne tactique déplace sa mesure dans le noyau spatial (quelques minutes ; `-- --only pressing` pour une seule consigne, `-- --matches 24` pour plus de matchs) |
 | `npm run affiches` | Joue chaque rencontre de deux styles dans le noyau spatial et dit d'où viennent les buts et les tirs (quelques minutes ; `-- --only contre/possession` pour une seule affiche, `-- --matches 16` pour plus de matchs) |
 | `npm run spatial` | Banc d'essai du noyau spatial : joue 5 matchs de 90 minutes sans écran, compte ce qui s'y passe, mesure le temps par match, vérifie qu'aucun ne se bloque et qu'une graine redonne le même match, et écrit un extrait à revoir dans `sauvegardes/noyau-spatial.json` (une vingtaine de secondes ; `-- --matches 250` pour une épreuve d'endurance) |
-| `npm run mouvements` | Convertit les mouvements Mixamo bruts du dossier `mouvements-mixamo/` (FBX sans personnage, 30 images par seconde ; hors du dépôt) en gestes du footballeur, dans `public/models/mouvements.json` (quelques secondes) |
+| `npm run mouvements` | Convertit les mouvements Mixamo bruts du dossier `mouvements-mixamo/` (FBX sans personnage, 30 images par seconde ; hors du dépôt) en mouvements du joueur, et y ajoute le repos, la marche et la course de l'ancien footballeur (`tools/assets/footballer.glb`), dans `public/models/mouvements.json` (quelques secondes) |
+| `npm run joueur` | Prépare le joueur de la vue 3D à partir du modèle brut du dossier `modeles-bruts/man-player/` (hors du dépôt) : une seule image pour toutes ses parties, dix-sept os, dans `public/models/athlete.glb` (quelques secondes ; relancer ensuite `npm run mouvements`) |
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
 | `npm run preview` | Sert la version construite (dans `dist/`) sur http://localhost:4173, avec l'installation et le hors-connexion |
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
@@ -461,15 +462,16 @@ cache dans `public/sw.js` le fait renouveler.
 la même scène 40 fois d'affilée : la version d'avant coûtait 23 ms par image pour la scène et 34 ms avec le halo
 (29 images par seconde au mieux), avec 477 dessins et 617 000 triangles par image ; la version actuelle, 6,5 ms et
 15,5 ms (plus de 60 images par seconde), avec 143 dessins et 100 000 triangles. Quatre changements :
-- **Un joueur d'un seul tenant** (`src/ui/playerModel.ts`) : les neuf parties du footballeur (peau, visage, cheveux,
-  maillot, short, chaussettes, chaussures, semelles, crampons) sont fondues en un seul corps à la lecture du modèle, et
-  une seule matière les peint toutes, en reconnaissant la partie de chaque point (sa couleur découpée en zones, sa
-  texture, son relief, sa rugosité). Un joueur coûte un dessin au lieu de neuf, et un seul squelette à envoyer à la
-  carte graphique au lieu de neuf. Son flocage (le dos et la poitrine) ne fait plus qu'un dessin lui aussi.
+- **Un joueur d'un seul tenant** (`src/ui/playerModel.ts`) : les parties du joueur (alors les neuf du footballeur ;
+  aujourd'hui dix : tête, cou, bras, jambes, ongles, yeux, maillot, short, chaussures, cheveux) sont fondues en un seul
+  corps à la lecture du modèle, et une seule matière les peint toutes, en reconnaissant la partie de chaque point (sa
+  couleur découpée en zones, sa rugosité). Un joueur coûte un dessin au lieu d'un par partie, et un seul squelette à
+  envoyer à la carte graphique. Son flocage (le dos et la poitrine) ne fait plus qu'un dessin lui aussi.
 - **Un joueur allégé quand il est petit à l'écran** : à la lecture du modèle, la bibliothèque meshoptimizer (licence
-  MIT) en tire une version à 15 % des triangles (2 000 au lieu de 14 000, pour moins d'un centimètre d'écart), qui
-  partage ses points avec le corps complet. Elle sert dès qu'un joueur mesure moins de 150 pixels à l'écran (le plan
-  large), et toujours pour son ombre, portée par un double invisible que seule la lumière des ombres voit.
+  MIT) en tire une version allégée (alors 2 000 triangles au lieu de 14 000 ; aujourd'hui 3 500 au lieu de 37 000,
+  pour moins d'un centimètre d'écart), qui partage ses points avec le corps complet. Elle sert dès qu'un joueur mesure
+  moins de 150 pixels à l'écran (le plan large). Son ombre, portée par un double invisible que seule la lumière des
+  ombres voit, se contente d'une version plus légère encore (1 400 triangles).
 - **La finesse de l'image suit l'appareil** : elle baisse par marches de 10 % quand les images tardent (moins de 45 par
   seconde pendant une seconde), jusqu'à 60 % de la définition de l'écran, avant de couper le flou, le halo puis les
   ombres ; elle remonte de 5 % après cinq secondes de marge (plus de 55 images par seconde), jamais dans les quinze
@@ -550,17 +552,36 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   dessiner ; `Pitch2D.tsx` le dessine vu du dessus, `Pitch3D.tsx` le filme en 3D (three.js) ; `Pitch.tsx` choisit la vue.
   Les deux vues partagent le même terrain : on change de vue en plein match sans que le jeu reparte de zéro.
   `replay.ts` rejoue ce terrain hors de l'écran pour fabriquer le fichier de match rejouable (voir plus bas).
-- Les joueurs de la vue 3D : `src/ui/playerModel.ts` charge le footballeur `public/models/footballer.glb` (722 Ko,
-  13 880 triangles, 17 os, mouvements immobile, marche et course), teint chaque partie de sa tenue aux couleurs des
-  équipes (maillot, short, chaussettes ; peau, visage et cheveux propres à chaque joueur) et y ajoute la frappe et les
-  bras écartés ou levés. Ce modèle est « Footballer » par vinish.dev (https://vinish.dev/free-3d-models/), sous licence
-  CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) : utilisation commerciale permise, à condition de citer
-  l'auteur ; il est ici recolorisé. Le crédit figure sur l'écran d'accueil et dans le fichier lui-même. Un gardien n'a
-  pas de gants avec ce modèle : seul son maillot change.
+- Les joueurs de la vue 3D : `src/ui/playerModel.ts` charge le joueur `public/models/athlete.glb` (3 Mo,
+  37 082 triangles, 17 os, sans mouvement à lui : tous viennent du fichier des mouvements) et le peint aux couleurs
+  des équipes. Ce modèle est « Man Player » par RiverofCreative
+  (https://sketchfab.com/3d-models/man-player-4c7133dbb06e4136891d59231372d818), sous licence CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/) : utilisation commerciale permise, à condition de citer l'auteur ; il
+  est ici allégé et recolorisé. Le crédit figure sur l'écran d'accueil, sous le terrain et dans le fichier lui-même.
+  - **La préparation** (`npm run joueur`, `tools/joueur.ts`) : le modèle brut (11,6 Mo, 102 os) perd ce qu'on ne voit
+    jamais (dents, langue, cornée, cils) ; les textures de ses dix parties sont regroupées en deux images de
+    2048 × 1024 (les couleurs, le relief) ; son squelette est réduit aux dix-sept os que le jeu anime. Les autres
+    (doigts, visage, orteils, os de torsion) ne bougent jamais par rapport à l'os principal qui les porte : leurs points
+    lui sont rattachés, et l'image reste la même à un millimètre près. C'est ce qui garde le jeu fluide : 22 joueurs et
+    leurs ombres, dessinés seuls 40 fois d'affilée sur la même Surface, coûtaient 10 ms par image avec l'ancien
+    footballeur, 16 ms avec les 102 os, et 12 ms avec dix-sept.
+  - **L'habillage** : l'image du modèle ne donne plus que le modelé (les plis du maillot, les traits du visage, les
+    mèches) ; sa clarté, rapportée à la clarté moyenne de la partie, éclaircit ou assombrit la couleur voulue. La peau,
+    les cheveux et les chaussures prennent ainsi la couleur de chaque joueur, le maillot et le short celles du club. Le
+    maillot porte ses motifs (rayures, cerceaux, mi-parti, écharpe, manches) selon la place de chaque point sur le
+    corps au repos ; les chaussettes et leur revers sont peints sur les jambes, du haut de la chaussure jusque sous le
+    genou ; un gardien a des manches longues et des gants, peints sur ses bras et ses mains. La peau cachée sous le
+    short et sous les manches prend la couleur du tissu : elle ne le perce jamais, même dans un geste ample.
+  - **Les cheveux** sont des mèches découpées dans leur image ; de loin, où l'image se brouille, on les découpe de moins
+    en moins, pour qu'ils deviennent une chevelure pleine au lieu de se clairsemer.
+  - Le modèle est ramené à 1,80 m à sa lecture. Tous les joueurs ont le même visage (barbu) : seules la peau et la
+    chevelure changent de couleur.
 - Les mouvements captés (Mixamo, Adobe) : vingt-trois gestes enregistrés sur de vrais acteurs, transposés sur le squelette
-  du footballeur (17 os, contre 65 pour Mixamo, et des bras écartés au repos) : chaque membre pointe dans la même
-  direction que dans le mouvement capté, le reste suit sa rotation depuis le repos (`ui/retarget.ts`). `npm run
-  mouvements` les convertit une fois pour toutes en un fichier de 462 Ko, qui mesure aussi l'instant du contact avec le
+  du joueur (17 os, contre 65 pour Mixamo) : chaque membre pointe dans la même direction que dans le mouvement capté,
+  le reste suit sa rotation depuis le repos, et chaque main suit le pli du poignet par rapport à l'avant-bras
+  (`ui/retarget.ts`). Le repos, la marche et la course sont ceux de l'ancien footballeur (« Footballer » par vinish.dev,
+  https://vinish.dev/free-3d-models/, CC BY 4.0, gardé dans `tools/assets/`), transposés de la même façon. `npm run
+  mouvements` convertit le tout une fois pour toutes en un fichier de 512 Ko, qui mesure aussi l'instant du contact avec le
   ballon dans chaque frappe (le pied le plus rapide), dans la tête (la tête au plus haut) et dans un lancer (la main la
   plus rapide), ou le prend tel qu'il a été fixé à l'œil (`at` : le ballon sur la poitrine, le tour d'une feinte), et
   ne garde qu'une seconde avant et après ce contact. En match, ils se jouent

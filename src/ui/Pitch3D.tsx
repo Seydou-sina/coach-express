@@ -95,8 +95,8 @@ function patternOf(kit: [string, string]): number {
 const LAMP_GLOW = 22;
 const BLOOM_FROM = 7;
 /** Le modèle de joueur animé, servi avec le jeu. */
-/** Le footballeur (vinish.dev, CC BY 4.0), et le mannequin Xbot en secours s'il ne se charge pas. */
-const PLAYER_MODEL = `${import.meta.env.BASE_URL}models/footballer.glb`;
+/** Le joueur (« Man Player » par RiverofCreative, CC BY 4.0), et le mannequin Xbot en secours s'il ne se charge pas. */
+const PLAYER_MODEL = `${import.meta.env.BASE_URL}models/athlete.glb`;
 const FALLBACK_MODEL = `${import.meta.env.BASE_URL}models/joueur.glb`;
 /** La puissance de la rampe de projecteurs principale, par temps clair. */
 const SUN = 2.1;
