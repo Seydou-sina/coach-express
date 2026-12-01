@@ -19,14 +19,14 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run affiches` | Joue chaque rencontre de deux styles dans le noyau spatial et dit d'où viennent les buts et les tirs (quelques minutes ; `-- --only contre/possession` pour une seule affiche, `-- --matches 16` pour plus de matchs) |
 | `npm run possession` | Joue le match de deux équipes jumelles dans le noyau spatial et dit où va le ballon, ce que choisit le porteur selon sa place, ce que valent ses estimations et comment finissent les possessions (5 secondes par match ; `-- --matches 12`, `-- --style pressing`, `-- --orders passing=mixte`, `-- --set possRisk=1.1`) |
 | `npm run spatial` | Banc d'essai du noyau spatial : joue 5 matchs de 90 minutes sans écran, compte ce qui s'y passe, mesure le temps par match, vérifie qu'aucun ne se bloque et qu'une graine redonne le même match, et écrit un extrait à revoir dans `sauvegardes/noyau-spatial.json` (une vingtaine de secondes ; `-- --matches 250` pour une épreuve d'endurance) |
-| `npm run mouvements` | Convertit les mouvements Mixamo bruts du dossier `mouvements-mixamo/` (FBX sans personnage, 30 images par seconde ; hors du dépôt) en mouvements du joueur, et y ajoute le repos, la marche et la course de l'ancien footballeur (`tools/assets/footballer.glb`), dans `public/models/mouvements.json` (quelques secondes) |
+| `npm run mouvements` | Convertit les mouvements Mixamo bruts du dossier `mouvements-mixamo/` (FBX sans personnage, 30 images par seconde ; hors du dépôt) en mouvements du joueur, y ajoute le repos, la marche et la course de l'ancien footballeur (`tools/assets/footballer.glb`), nettoie les allures (le pied d'appui ne glisse plus), en tire le trot et calcule les pas de côté et le recul, dans `public/models/mouvements.json` (quelques secondes ; il affiche la vitesse, le cycle et le glissement de chaque allure) |
 | `npm run joueur` | Prépare le joueur de la vue 3D à partir du modèle brut du dossier `modeles-bruts/man-player/` (hors du dépôt) : une seule image pour toutes ses parties, dix-sept os, dans `public/models/athlete.glb` (quelques secondes ; relancer ensuite `npm run mouvements`) |
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
 | `npm run preview` | Sert la version construite (dans `dist/`) sur http://localhost:4173, avec l'installation et le hors-connexion |
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
 | `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
-| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (43 scènes, taille téléphone et ordinateur) et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans) |
+| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (43 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
 
 ## Captures des écrans
 
@@ -37,6 +37,8 @@ et dit lesquels ont changé depuis la dernière référence, et où. À lancer a
   palmarès, match, fiche d'un joueur, messages, négociations), chacun à partir d'une des quatre parties de départ
   (petit club de Division 4 à mi-saison, club de Division 1 au staff complet, fin de saison, début de la saison 2),
   toujours les mêmes : même graine, mêmes journées jouées. Ajouter un écran au jeu, c'est ajouter sa scène ici.
+  S'y ajoutent neuf planches du banc d'essai des mouvements (groupe « Mouvement », à la taille ordinateur seulement,
+  la page entière) : voir « Le mouvement des joueurs en 3D ».
 - **Le mode capture** (`src/captureMode.ts`, `src/capture.ts`) : l'adresse `?capture=<scène>` affiche une scène
   (`?capture=` en donne la liste). Dans ce mode, le jeu ne lit ni n'écrit la vraie sauvegarde, n'installe pas le service
   hors connexion, coupe toutes ses animations, arrête l'horloge du terrain 2D et cache ce qui dépend du moment ou de la
@@ -47,15 +49,17 @@ et dit lesquels ont changé depuis la dernière référence, et où. À lancer a
   bibliothèque de plus) et le pilote par son protocole de mise au point. Deux tailles par défaut : téléphone
   (390 × 844, la page entière) et ordinateur (1366 × 768, ce que montre l'écran) ; `--tailles=tablette` en ajoute une.
 - **La comparaison** (`tools/pixels.ts`) : point par point, avec une tolérance pour le grain de l'anticrénelage. Deux
-  passes de suite sans rien changer donnent 86 images identiques sur 86 (une poignée de points à peine changés, au bord
+  passes de suite sans rien changer donnent 95 images identiques sur 95 (une poignée de points à peine changés, au bord
   d'un portrait dessiné en 3D, est tenue pour du bruit de dessin). Une scène changée a son image des écarts (les
   points changés en rose) ; une scène sans référence la reçoit d'office.
 - **Le résultat**, dans `captures/` (hors du dépôt, refait à la demande) : `planche-telephone.png` et
   `planche-ordinateur.png` (tous les écrans sur une image), `index.html` (la page qui montre tout, les écrans changés
   en tête, avec la référence, l'image du jour et les écarts côte à côte), et les images elles-mêmes (`actuel/`,
   `reference/`, `ecarts/`). L'outil se termine en erreur si un écran a changé ou n'a pas pu s'afficher.
-- Ce que les captures ne couvrent pas : la vue 3D du match (son image dépend de la carte graphique et du moment), et ce
-  que donne un vrai téléphone (les captures viennent d'un navigateur d'ordinateur réglé à la taille d'un téléphone).
+- Ce que les captures ne couvrent pas : la vue 3D d'un match entier (son image dépend de la carte graphique et du
+  moment ; les planches de mouvements en montrent les joueurs, dans des situations fixes), et ce que donne un vrai
+  téléphone (les captures viennent d'un navigateur d'ordinateur réglé à la taille d'un téléphone). Les planches passent
+  après les écrans du jeu : dessinées en même temps qu'eux, elles en retardaient un (la fin de match).
 
 Dès sa première passe, l'outil a montré deux défauts de la fiche d'un joueur sur téléphone, corrigés depuis : une ligne
 trop longue (« récupère moins vite à 29 ans ») poussait tout le contenu hors de la fenêtre, et une fiche plus haute que
@@ -641,6 +645,9 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/character.ts` — le caractère des joueurs : les traits, leurs effets, la patience en tribune.
 - `src/core/finances.ts` — droits télé, maillots des vedettes, budget de salaires de la direction.
 - `src/core/looks.ts` — l'apparence de chaque joueur (teint, cheveux, barbe, visage, taille, carrure), tirée de son identifiant.
+- `src/ui/gait.ts`, `src/ui/locomotion.ts`, `src/ui/dribble.ts`, `src/ui/rig.ts` — le mouvement des joueurs en 3D : le choix de l'allure, l'orientation du corps et ses appuis, la conduite de balle, et le joueur du terrain (avec le geste du gardien face à un tir et le duel à l'épaule).
+- `src/ui/moveBench.ts`, `src/ui/paths.ts` — le banc d'essai des mouvements (les planches du mode capture) et ses trajets.
+- `tools/allures.ts`, `tools/squelette.ts` — le nettoyage et le calcul des allures, sur le squelette du joueur hors du navigateur.
 - `src/ui/portraits.ts`, `src/ui/portraitStudio.ts`, `src/ui/Portrait.tsx`, `src/ui/kit.ts` — les portraits (leur file d'attente et leur garde dans le navigateur), le studio 3D qui les dessine (chargé à part), leur composant, et les tenues (motif, gardien, brassard).
 - `src/core/sponsors.ts` — les contrats de sponsoring : emplacements, offres, primes, négociation.
 - `src/core/owner.ts` — le propriétaire du club, les offres de rachat et la valeur du club.
@@ -699,21 +706,21 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   le reste suit sa rotation depuis le repos, et chaque main suit le pli du poignet par rapport à l'avant-bras
   (`ui/retarget.ts`). Le repos, la marche et la course sont ceux de l'ancien footballeur (« Footballer » par vinish.dev,
   https://vinish.dev/free-3d-models/, CC BY 4.0, gardé dans `tools/assets/`), transposés de la même façon. `npm run
-  mouvements` convertit le tout une fois pour toutes en un fichier de 512 Ko, qui mesure aussi l'instant du contact avec le
+  mouvements` convertit le tout une fois pour toutes en un fichier de 602 Ko, qui mesure aussi l'instant du contact avec le
   ballon dans chaque frappe (le pied le plus rapide), dans la tête (la tête au plus haut) et dans un lancer (la main la
   plus rapide), ou le prend tel qu'il a été fixé à l'œil (`at` : le ballon sur la poitrine, le tour d'une feinte), et
   ne garde qu'une seconde avant et après ce contact. En match, ils se jouent
   par-dessus la foulée et prennent le pas sur les gestes faits à la main : la passe, le tir et la tête sont calés sur
-  l'instant où le joueur touche le ballon, le penalty sur sa course d'élan ; le gardien plonge (en miroir quand il part à
-  gauche) ou capte le ballon ; un blessé se tord au sol ; après un but, l'équipe qui marque fête et l'autre accuse le
+  l'instant où le joueur touche le ballon, le penalty sur sa course d'élan ; le gardien plonge ou capte le ballon (voir plus bas ce qu'il fait désormais face à
+  un tir) ; un blessé se tord au sol ; après un but, l'équipe qui marque fête et l'autre accuse le
   coup ; un joueur arrêté attend, debout, la tête haute, prêt à jouer, et le gardien sur ses appuis (l'enregistrement
   d'attente dure dix secondes et le joueur y regarde souvent ses pieds : l'outil n'en garde que le passage où il a la
   tête haute, rapproche ses bras du corps de dix degrés, et fait glisser les dernières images de chaque attente vers la
   première, pour que la boucle recommence sans à-coup). Dans un match joué par le noyau,
   le fautif tacle en glissant et le joueur fauché tombe puis se relève (le noyau note la victime de chaque faute), et un
   tacle réussi sur trois se fait en glissant ; la glissade est calée sur le moment où le bassin est le plus bas, la chute
-  sur celui où il descend le plus vite. Lancé au-delà de 5,6 m/s, un joueur passe au sprint, qui se mêle à la course sur
-  la même foulée (le pied gauche est devant au même moment dans les deux). Une touche se joue à deux mains, au-dessus
+  sur celui où il descend le plus vite. Lancé au-delà de 4,9 m/s, un joueur passe peu à peu au sprint, qui se mêle à la
+  course sur la même foulée (voir « Le mouvement des joueurs en 3D »). Une touche se joue à deux mains, au-dessus
   de la tête ; un corner, un coup franc, un six mètres ou un penalty avec la course d'élan du penalty ; le gardien
   relance à la main dans sa surface, ou dégage au pied quand il frappe loin (le noyau signale désormais chaque
   dégagement, et le pont reconnaît la première frappe d'une remise en jeu). Ces gestes commencent 0,8 s avant le
@@ -733,6 +740,76 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   corner est frappé, quelques secondes plus tard.
   Sans le fichier (ou avec le mannequin de secours), les gestes restent faits à la main. Le crédit est sur l'écran
   d'accueil et sous le terrain.
+- Le mouvement des joueurs en 3D : ce qui fait qu'un joueur a l'air de courir sur la pelouse, et non de glisser dessus.
+  Aucun mouvement capté nouveau : tout vient des vingt-trois d'origine, nettoyés, et de mouvements calculés.
+  - **Les appuis ne patinent plus** (`tools/allures.ts`, `tools/squelette.ts`) : `npm run mouvements` nettoie chaque
+    allure. Tant qu'un pied porte le joueur, le point de sa semelle qui touche l'herbe (le talon quand la pointe est
+    levée, l'avant-pied ensuite) y reste fixe : vu du corps, il recule à vitesse constante, celle du joueur. Les
+    jambes sont reposées par le calcul (cuisse et tibia pliés pour mettre la cheville où il faut) ; l'appui est
+    recentré sous le bassin, qui descend d'un rien quand la jambe est trop courte ; le pied en l'air ne rase plus
+    l'herbe. Avant : le sprint capté couvrait 2,8 m par cycle et le jeu le faisait avancer de 4,3 m (le pied d'appui
+    glissait de plusieurs dizaines de centimètres à chaque foulée), et le pied d'appui de la marche reculait de 0,9 à
+    2,3 m/s au lieu d'une vitesse fixe. Après : moins d'un centimètre et demi de dérive sur tout un appui, pour les dix
+    allures (c'est un test : `tools/allures.test.ts`).
+  - **Quatre allures vers l'avant**, chacune avec sa vitesse naturelle et la distance de son cycle, rangées dans le
+    fichier des mouvements : la marche (1,45 m/s, 1,57 m), le trot (3 m/s, 2,16 m : tiré de la course, la foulée
+    raccourcie, le pied moins haut, le buste droit, les bras abaissés à la taille), la course (4,9 m/s, 3,27 m) et le
+    sprint (7,4 m/s, 3,70 m : sa foulée allongée de ce que la jambe permet). Le choix (`src/ui/gait.ts`) : on marche
+    jusqu'à 1,9 m/s, on trotte à partir de 2,5 (avant, de 1,9 à 3,6 m/s, un joueur faisait une marche étirée mêlée de
+    course) ; entre deux allures voisines, les deux se mêlent, et la distance du cycle est toujours celle du mélange :
+    c'est ce qui empêche le pied de patiner à toute vitesse. Les allures sont calées les unes sur les autres par le
+    moment où le pied gauche passe sous la hanche (le sprint était décalé d'un dixième de cycle sur la course).
+  - **Un joueur dessiné plus grand que nature** (une fois et demie en vue télé) garde la cadence d'un vrai joueur et
+    fait des pas plus petits pour sa taille. Avant, ses jambes tournaient au ralenti, et l'allure était choisie sur sa
+    vitesse divisée par sa taille : un sprint à 8 m/s se voyait comme une course à 5,3.
+  - **Face au jeu** (`src/ui/locomotion.ts`) : à moins de 3,1 m/s et à moins de trente mètres du ballon (toujours,
+    pour le gardien), un joueur ne se tourne plus vers sa course pour faire trois mètres. Selon l'angle entre sa course
+    et le ballon, il avance (moins de 50°), fait des pas chassés (de 50° à 130°) ou recule (au-delà), le corps tourné
+    vers le jeu, sans hésiter à la limite entre deux secteurs. Les pas chassés et le recul n'existaient dans aucun
+    mouvement capté : l'outil les calcule à partir de la pose d'attente (les pieds se déplacent l'un après l'autre, les
+    jambes suivent, le joueur penché sur ses appuis), et de celle du gardien pour ses déplacements sur sa ligne
+    (`pas-g`, `pas-d`, `recul`, `garde-g`, `garde-d`, `garde-recul`). Au-delà, ou loin du jeu, il se tourne et court.
+    Le porteur du ballon court où il l'emmène.
+  - **Les demi-tours et les appuis** : le corps devance sa course (il se tourne vers là où sa vitesse sera dans deux
+    dixièmes de seconde) et pivote comme un ressort amorti, jamais à plus de 8,5 radians par seconde. Dans un
+    demi-tour en pleine course, il freine penché en arrière, ne pivote qu'une fois presque arrêté (en un quart de seconde à une seconde), puis
+    repart penché en avant ; avant, il se retournait d'un coup. Il penche selon ce que font ses jambes : en avant
+    quand il accélère, en arrière quand il freine, vers l'intérieur de ses virages (avant : selon sa seule vitesse).
+    Après une coupe de la réalisation, chacun regarde déjà le ballon au lieu de pivoter vers lui.
+  - **La conduite de balle** (`src/ui/dribble.ts`) : le match tient le ballon collé à 70 cm devant son porteur ; à
+    l'écran, le porteur le pousse du pied qui avance et le retouche plus loin. En marchant : une touche à chaque pas,
+    un pied après l'autre ; au trot et en course : une touche par foulée, de son bon pied (un joueur sur cinq est
+    gaucher, d'après son numéro), le ballon à moins d'un mètre ; au-delà de 5,8 m/s : une foulée sur deux, le ballon
+    poussé à plus de deux mètres. Le ballon roule du côté du pied qui le pousse. Les vues savent quand tombe la
+    prochaine frappe : le ballon revient dans les pieds à temps pour chaque passe et chaque tir, et retrouve sa vraie
+    place dès qu'il change de pieds. Rien ne change dans le match : ce n'est que l'endroit où l'on dessine le ballon.
+  - **Le gardien** : le match note désormais ce qu'il fait face à chaque tir (il capte, il détourne, ou il plonge
+    sans l'atteindre), et où le ballon lui arrive (de côté, en hauteur). La vue en tire son geste (`src/ui/rig.ts`) :
+    il plonge du côté où passe le ballon (le plongeon de l'autre côté est fabriqué par l'outil en retournant le geste
+    capté : plus de corps vu dans un miroir, le numéro reste à l'endroit), au moment où le ballon arrive (le geste est
+    calé sur l'instant où il est à l'horizontale), à la bonne hauteur (au ras du sol, à mi-hauteur, vers la lucarne),
+    et fait le pas de côté qu'il faut pour que ses mains aillent au ballon ; battu, il arrive trop court. Un ballon
+    sur lui se prend debout, en sautant s'il est haut, penché s'il est bas. Il ne plonge plus pour un tir qui passe à
+    plus de 4,5 m de lui (avant, il plongeait à chaque occasion, du côté où il marchait). Et le ballon qu'il tient
+    dans sa surface est dans ses mains, de sa prise jusqu'à sa relance, au lieu d'être posé devant ses pieds.
+  - **Les duels** : deux tacles sur trois se font debout, le pied en opposition (le geste de la passe, sans son
+    ampleur) ; dans un duel de la tête, celui qui le perd saute lui aussi ; et deux adversaires qui courent côte à
+    côte près du ballon s'appuient l'un sur l'autre, épaule contre épaule.
+  - **Le banc d'essai** (`src/ui/moveBench.ts`) : neuf planches où un joueur est photographié à intervalles
+    réguliers pendant qu'il marche, court, tourne, conduit le ballon, plonge ou lutte (`?capture=mouvement.allures`,
+    `.appuis`, `.virages`, `.placements`, `.balle`, `.duels`, `.gestes`, `.gardien`, `.arrets`). Les joueurs y sont
+    animés par le même code que ceux du match, nourris comme eux de dix positions par seconde reliées par une courbe.
+    `npm run captures -- --seulement=mouvement` les refait et dit ce qui a changé.
+  - **Les mouvements captés qui manquent** : le trot, le recul et les pas chassés sont calculés, donc plus sages que
+    ceux d'un acteur. Si l'un de ces fichiers est déposé dans `mouvements-mixamo/` (un cycle qui boucle, sans
+    personnage, 30 images par seconde), `npm run mouvements` le prend à la place du mouvement calculé, le nettoie
+    comme les autres et mesure sa vitesse : `trot.fbx`, `recul.fbx`, `pas-gauche.fbx` (retourné pour la droite),
+    `gardien-pas-gauche.fbx`, `gardien-recul.fbx`. L'essai a été fait avec un fichier de test, pas avec ces
+    mouvements-là.
+  - Ce que cela ne fait pas : il n'y a pas de geste propre au freinage ni au demi-tour (le corps penche et pivote,
+    les jambes restent celles de la course) ; le tacle debout emprunte le geste de la passe ; le gardien qui se penche
+    sur un ballon bas se penche d'un bloc ; le duel à l'épaule est un appui, pas une bousculade. Le tout a été jugé
+    sur des planches d'images fixes et sur un match regardé image par image, pas sur une vidéo ni sur un téléphone.
 - Le plein écran du match (bouton « Plein écran », en vue 3D) : le terrain couvre toute la fenêtre (et tout l'écran quand
   le navigateur le permet), filmé par une caméra de télévision basse et proche qui accompagne le ballon et serre le plan
   sur les occasions ; les joueurs y sont presque à leur taille réelle (×1,2 au lieu de ×1,5). Par-dessus, un bandeau de

@@ -104,10 +104,17 @@ export interface Scene {
   base: BaseName | null;
   state: (g: Game) => SceneState;
   act?: (t: SceneTools) => Promise<void>;
-  /** « ecran » : photographier ce que montre l'écran (une fenêtre ouverte par-dessus), et non toute la page. */
-  view?: 'ecran';
+  /**
+   * « ecran » : photographier ce que montre l'écran (une fenêtre ouverte par-dessus), et non toute la page ;
+   * « page » : toute la page, quelle que soit la taille de l'écran (une planche plus haute que lui).
+   */
+  view?: 'ecran' | 'page';
   /** À la place de l'écran du jeu : la planche des portraits de ces clubs (le contrôle de la variété des visages). */
   wall?: (g: Game) => number[];
+  /** À la place de l'écran du jeu : une planche du banc d'essai des mouvements (voir ui/moveBench.ts). */
+  sheet?: string;
+  /** La seule taille d'écran où la scène se photographie (une planche se regarde en grand). */
+  only?: 'telephone' | 'tablette' | 'ordinateur';
 }
 
 const best = (g: Game): number => [...squadOf(g, g.userClubId)].sort((a, b) => ovr(b) - ovr(a) || a.id - b.id)[0].id;
@@ -121,6 +128,11 @@ const on = (group: string, id: string, title: string, base: BaseName, screen: Sc
 });
 
 const MATCH: SceneState = { screen: 'match', pitchView: '2d', engine: 'classic' };
+
+/** Une planche du banc d'essai des mouvements : le joueur en 3D, photographié à intervalles réguliers. */
+const sheet = (id: string, title: string): Scene => ({
+  id: `mouvement.${id}`, group: 'Mouvement', title, base: null, state: () => ({}), sheet: id, view: 'page', only: 'ordinateur',
+});
 
 export const SCENES: Scene[] = [
   { id: 'accueil', group: 'Accueil', title: 'Accueil, sans partie en cours', base: null, state: () => ({}) },
@@ -209,6 +221,16 @@ export const SCENES: Scene[] = [
       await t.see('Voir le résumé');
     },
   },
+
+  sheet('allures', 'Mouvement : les allures, de la marche au sprint'),
+  sheet('appuis', 'Mouvement : pas chassés et recul, face au jeu'),
+  sheet('balle', 'Mouvement : la conduite de balle'),
+  sheet('duels', 'Mouvement : les duels'),
+  sheet('virages', 'Mouvement : les changements de direction'),
+  sheet('placements', 'Mouvement : les déplacements face au jeu'),
+  sheet('gestes', 'Mouvement : les gestes captés du joueur de champ'),
+  sheet('gardien', 'Mouvement : les gestes captés du gardien'),
+  sheet('arrets', 'Mouvement : le gardien face à un tir'),
 ];
 
 export const sceneById = (id: string): Scene | undefined => SCENES.find((s) => s.id === id);

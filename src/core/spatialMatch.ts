@@ -47,9 +47,25 @@ interface PendingShot {
 
 /**
  * Les gestes sans frappe : le tacle glissé et la chute du joueur fauché, le contrôle du pied d'un joueur presque arrêté,
- * l'amorti de la poitrine, et la feinte du porteur qui dribble son défenseur.
+ * l'amorti de la poitrine, et la feinte du porteur qui dribble son défenseur. Les duels debout : le tacle sans se
+ * jeter (« contre ») et le saut de celui qui perd un duel de la tête (« saut »). Et le gardien face à un tir : il capte
+ * le ballon (« prise »), le détourne (« parade »), ou plonge sans l'atteindre (« battu »).
  */
-export type GestureName = 'tacle' | 'chute' | 'controle' | 'amorti' | 'feinte';
+export type GestureName = 'tacle' | 'chute' | 'controle' | 'amorti' | 'feinte' | 'contre' | 'saut' | 'prise' | 'parade' | 'battu';
+
+/** Un geste : son instant, le camp et le joueur ; pour le gardien, où passe le ballon par rapport à lui (mètres : x et y sur le terrain, z la hauteur). */
+export interface GestureMark {
+  t: number;
+  s: 0 | 1;
+  id: number;
+  name: GestureName;
+  x?: number;
+  y?: number;
+  z?: number;
+}
+
+/** Un tir qui passe à moins de cette distance du gardien le fait plonger, même s'il ne l'atteint pas (mètres). */
+const DIVE_WITHIN = 4.5;
 
 /** Le geste propre à une frappe : la touche, un coup de pied arrêté (avec la course d'élan), la relance ou le dégagement du gardien. */
 export type KickMove = 'touche' | 'penalty' | 'relance' | 'degagement' | 'corner';
@@ -73,9 +89,9 @@ export interface SpatialLive {
   taking: { s: 0 | 1; id: number; kind: string; settled?: number } | null;
   /**
    * Les gestes de duel, dans l'ordre du temps : le tacle glissé (un tacle sur trois, et chaque faute) et la chute du
-   * joueur fauché. La vue 3D en tire le geste capté de chacun.
+   * joueur fauché, les duels debout, les arrêts et les plongeons du gardien. La vue 3D en tire le geste de chacun.
    */
-  gestures: { t: number; s: 0 | 1; id: number; name: GestureName }[];
+  gestures: GestureMark[];
   /** Les événements du noyau déjà traduits. */
   seen: number;
   tactic: [string, string];
@@ -256,6 +272,43 @@ function record(live: SpatialLive): void {
 }
 
 const round3 = (v: number): number => Math.round(v * 1000) / 1000;
+const round2 = (v: number): number => Math.round(v * 100) / 100;
+
+/** Range un geste à sa place dans le temps (il peut dater d'un peu avant le dernier noté). */
+function noteGesture(live: SpatialLive, g: GestureMark): void {
+  let i = live.gestures.length;
+  while (i > 0 && live.gestures[i - 1].t > g.t) i--;
+  live.gestures.splice(i, 0, g);
+}
+
+/**
+ * Le gardien battu : le tir n'a pas été arrêté. S'il est passé assez près de lui, il a plongé : on note où et quand le
+ * ballon est passé au plus près, pour que la vue le fasse plonger de ce côté, à cette hauteur. Rien si le gardien a
+ * déjà un geste pour ce tir (un arrêt, une parade).
+ */
+function noteBeaten(live: SpatialLive, shooter: 0 | 1, from: number, until: number): void {
+  const w = live.w;
+  const s: 0 | 1 = shooter === 0 ? 1 : 0;
+  const keeper = w.teams[s][0];
+  if (!keeper || keeper.off) return;
+  if (live.gestures.some((g) => g.s === s && g.id === keeper.id && g.t >= from - 0.01 && (g.name === 'prise' || g.name === 'parade' || g.name === 'battu'))) return;
+  let best = -1;
+  let near = DIVE_WITHIN;
+  const last = Math.min(live.ballCount - 1, Math.round(until / DT));
+  for (let k = Math.max(0, Math.round(from / DT)); k <= last; k++) {
+    if (live.balls[k * BALL_STRIDE + 2] > 3) continue;
+    const d = Math.hypot(live.balls[k * BALL_STRIDE] - keeper.x, live.balls[k * BALL_STRIDE + 1] - keeper.y);
+    if (d < near) {
+      near = d;
+      best = k;
+    }
+  }
+  if (best < 0) return;
+  noteGesture(live, {
+    t: best * DT, s, id: keeper.id, name: 'battu',
+    x: round2(live.balls[best * BALL_STRIDE] - keeper.x), y: round2(live.balls[best * BALL_STRIDE + 1] - keeper.y), z: round2(live.balls[best * BALL_STRIDE + 2]),
+  });
+}
 
 /** Le fil du match, selon l'occasion. {p} tireur, {k} gardien adverse, {a} passeur. */
 function shotText(type: 'goal' | 'save' | 'miss' | 'post' | 'block', play: Play, p: string, k: string, a?: string): string {
@@ -303,6 +356,8 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
     const a = sh.assistId !== undefined ? name(pm, sh.assistId) : undefined;
     team.shots++;
     if (type === 'goal' || type === 'save') team.onTarget++;
+    // Un tir que le gardien n'a pas arrêté : s'il est passé près de lui, il a plongé pour rien.
+    if (type === 'goal' || type === 'miss' || type === 'post') noteBeaten(live, sh.s, sh.t, t);
     const big = sh.play === 'penalty' || sh.xg >= 0.2;
     const weight = type === 'goal' ? 2 : big ? 2 : sh.xg >= 0.05 || type === 'post' ? 1 : 0;
     push({
@@ -380,8 +435,8 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
     }
     case 'interception':
     case 'tackle':
-      // Un tacle sur trois se fait en glissant.
-      if (e.type === 'tackle' && e.tick % 3 === 0) live.gestures.push({ t, s, id: e.id, name: 'tacle' });
+      // Un tacle sur trois se fait en glissant ; les autres debout, le pied en opposition.
+      if (e.type === 'tackle') live.gestures.push({ t, s, id: e.id, name: e.tick % 3 === 0 ? 'tacle' : 'contre' });
       // Le ballon change de camp : la passe en cours ne compte plus pour une passe décisive.
       live.lastPass[other] = null;
       if (live.shot && live.shot.s === other) resolve('miss');
@@ -395,6 +450,15 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
       return;
     case 'shot':
     case 'header': {
+      // Un duel de la tête : l'adversaire au contact a sauté lui aussi (le noyau vient de le figer une demi-seconde).
+      if (e.type === 'header') {
+        let rival: { id: number; d: number } | null = null;
+        for (const q of w.teams[other].slice(1)) {
+          const d = Math.hypot(q.x - e.x, q.y - e.y);
+          if (!q.off && q.lock > 0.4 && q.lock <= 0.5 && d < 2.4 && (!rival || d < rival.d)) rival = { id: q.id, d };
+        }
+        if (rival) live.gestures.push({ t, s: other, id: rival.id, name: 'saut' });
+      }
       // Une tête de défenseur n'est pas un tir : c'est un dégagement.
       if (e.type === 'header' && !(w.kick?.header && w.kick.from.s === s)) {
         if (live.shot && live.shot.s === other) resolve('miss');
@@ -438,10 +502,14 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
       if (live.shot) resolve('miss');
       return;
     case 'save':
-    case 'parry':
-      // Le gardien (camp s) arrête le tir de l'autre camp.
+    case 'parry': {
+      // Le gardien (camp s) arrête le tir de l'autre camp : il le capte, ou le détourne. Où le ballon lui arrive, par
+      // rapport à lui : la vue en tire le côté et la hauteur de son geste.
+      const p = w.teams[s].find((q) => q.id === e.id);
+      if (p) live.gestures.push({ t, s, id: e.id, name: e.type === 'save' ? 'prise' : 'parade', x: round2(e.x - p.x), y: round2(e.y - p.y), z: round2(highBall(live, e.tick)) });
       if (live.shot && live.shot.s === other) resolve('save');
       return;
+    }
     case 'block':
       if (live.shot && live.shot.s === other) resolve('block');
       return;

@@ -22,6 +22,7 @@ import {
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { gaitMix, newMix, strideStep, type GaitClip, type GaitSet } from './gait';
 import { loadMoves, type Move, type MoveName } from './moves';
 
 /** Les couleurs d'un joueur. `gloves` : la couleur des gants, pour un gardien (manches longues). */
@@ -86,7 +87,11 @@ export interface Body {
    * l'horizontale (0 à 1). `reach` : les bras se tendent au-dessus de la tête (0 à 1). `look` : la tête se tourne
    * (radians, positif vers la gauche du joueur).
    */
-  animate: (step: number, speed: number, pose: { kick: number; spread: number; reach: number; back?: boolean; look?: number; act?: Act; keeper?: boolean; plain?: boolean }) => void;
+  animate: (step: number, speed: number, pose: { kick: number; spread: number; reach: number; dir?: number; size?: number; look?: number; act?: Act; keeper?: boolean; plain?: boolean }) => void;
+  /** Où en est le cycle de ses jambes, de 0 à 1 : le pied gauche passe sous la hanche à 0,5 (voir gait.ts). */
+  stride: () => number;
+  /** Où sont ses mains, à cet instant, sur le terrain : le point entre les deux (le ballon qu'il tient y est dessiné). */
+  hands: (out: Vector3) => Vector3;
   /**
    * Ramène tous ses mouvements à leur première image : la pose est alors toujours la même (pour un portrait). Avec
    * `plain` dans `animate`, il se tient droit, les bras le long du corps, au lieu d'être sur ses appuis.
@@ -118,19 +123,21 @@ export interface PlayerModel {
 }
 
 /**
- * Le sprint capté : un cycle de jambes couvre 4,3 m (deux grandes foulées en une demi-seconde, à 8,6 m/s) ; il se mêle
- * à la course de 5,6 à 7,4 m/s. Ses pieds sont en phase avec ceux de la course : on passe de l'une à l'autre sans saut.
+ * La distance d'un cycle de sprint quand le fichier des mouvements ne la dit pas (un ancien fichier) : 4,3 m. Le
+ * fichier d'aujourd'hui donne pour chaque allure la distance mesurée de son cycle (voir tools/allures.ts).
  */
 const SPRINT_STRIDE = 4.3;
 /** Le temps (secondes de jeu) qu'un geste capté met à s'effacer quand un autre le remplace. */
 const FADE = 0.2;
-const SPRINT_FROM = 5.6;
-const SPRINT_FULL = 7.4;
 
-const smooth = (a: number, b: number, x: number): number => {
-  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
+type LegPart = 'walk' | 'trot' | 'run' | 'sprint' | 'back' | 'left' | 'right';
+type LegKey = LegPart | 'keeperBack' | 'keeperLeft' | 'keeperRight';
+/** Les allures d'un corps : la part du mélange que chacune joue ; celles du gardien remplacent, pour lui, celles du joueur de champ (« twin »). */
+const LEG_PARTS: { key: LegKey; part: LegPart; keeper?: boolean; twin?: LegKey }[] = [
+  { key: 'walk', part: 'walk' }, { key: 'trot', part: 'trot' }, { key: 'run', part: 'run' }, { key: 'sprint', part: 'sprint' },
+  { key: 'back', part: 'back', twin: 'keeperBack' }, { key: 'left', part: 'left', twin: 'keeperLeft' }, { key: 'right', part: 'right', twin: 'keeperRight' },
+  { key: 'keeperBack', part: 'back', keeper: true }, { key: 'keeperLeft', part: 'left', keeper: true }, { key: 'keeperRight', part: 'right', keeper: true },
+];
 
 /**
  * Peint chaque sommet selon sa place sur le corps au repos : debout, bras tendus à l'horizontale, les pieds à y = 0 et le
@@ -178,6 +185,7 @@ function fetchModel(url: string): Promise<GLTF> {
   return known;
 }
 
+const handTmp = new Vector3();
 const AXIS_X = new Vector3(1, 0, 0);
 const AXIS_Y = new Vector3(0, 1, 0);
 const AXIS_Z = new Vector3(0, 0, 1);
@@ -191,7 +199,7 @@ const ARM_UP = [new Quaternion().setFromAxisAngle(AXIS_Z, 1.38), new Quaternion(
 interface Kind {
   /** Le repos, la marche et la course : leur nom dans le fichier du modèle (mannequin) ou dans celui des mouvements (joueur). */
   clips: { idle: string; walk: string; run: string };
-  bones: { armL: string; foreL: string; armR: string; foreR: string; leg: string; knee: string; chest: string; neck: string; head: string };
+  bones: { armL: string; foreL: string; armR: string; foreR: string; handL: string; handR: string; leg: string; knee: string; chest: string; neck: string; head: string };
   dress: 'paint' | 'materials';
   /**
    * La vitesse naturelle de la marche et de la course du modèle (m/s) : la distance d'un cycle est cette vitesse
@@ -202,13 +210,13 @@ interface Kind {
 }
 const XBOT: Kind = {
   clips: { idle: 'idle', walk: 'walk', run: 'run' },
-  bones: { armL: 'mixamorigLeftArm', foreL: 'mixamorigLeftForeArm', armR: 'mixamorigRightArm', foreR: 'mixamorigRightForeArm', leg: 'mixamorigRightUpLeg', knee: 'mixamorigRightLeg', chest: 'mixamorigSpine2', neck: 'mixamorigNeck', head: 'mixamorigHead' },
+  bones: { armL: 'mixamorigLeftArm', foreL: 'mixamorigLeftForeArm', armR: 'mixamorigRightArm', foreR: 'mixamorigRightForeArm', handL: 'mixamorigLeftHand', handR: 'mixamorigRightHand', leg: 'mixamorigRightUpLeg', knee: 'mixamorigRightLeg', chest: 'mixamorigSpine2', neck: 'mixamorigNeck', head: 'mixamorigHead' },
   dress: 'paint',
   pace: { walk: 1.5, run: 4.4, runShift: 0 },
 };
 const ATHLETE: Kind = {
   clips: { idle: 'repos', walk: 'marche', run: 'course' },
-  bones: { armL: 'UpperArm_L', foreL: 'LowerArm_L', armR: 'UpperArm_R', foreR: 'LowerArm_R', leg: 'UpperLeg_R', knee: 'LowerLeg_R', chest: 'Chest', neck: 'Neck', head: 'Head' },
+  bones: { armL: 'UpperArm_L', foreL: 'LowerArm_L', armR: 'UpperArm_R', foreR: 'LowerArm_R', handL: 'Hand_L', handR: 'Hand_R', leg: 'UpperLeg_R', knee: 'LowerLeg_R', chest: 'Chest', neck: 'Neck', head: 'Head' },
   dress: 'materials',
   // Mesuré sur les mouvements d'origine : la marche couvre 1,52 m par cycle de 1,1 s, la course a le pied au sol à
   // 4,8 m/s ; le pied gauche est en avant au quart du cycle de marche, un peu plus tard dans celui de course.
@@ -672,6 +680,33 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     return clip;
   };
   const clips = { idle: clipOf(kind.clips.idle), walk: clipOf(kind.clips.walk), run: clipOf(kind.clips.run) };
+  /** Une allure prête à jouer : son mouvement, la distance et la durée de son cycle, le moment où le pied gauche passe sous la hanche. */
+  interface Leg extends GaitClip {
+    clip: AnimationClip;
+    mid: number;
+  }
+  const legOf = (name: MoveName, stride?: number): Leg | undefined => {
+    const m = moves.get(name);
+    const d = m?.stride ?? stride;
+    return m && d ? { clip: m.clip, stride: d, duration: m.clip.duration, mid: m.mid ?? 0.5 } : undefined;
+  };
+  // La marche et la course : celles du fichier des mouvements, avec leurs mesures ; sinon celles du modèle (le mannequin
+  // de secours), à sa vitesse naturelle.
+  const gaits = {
+    walk: legOf('marche') ?? { clip: clips.walk, stride: kind.pace.walk * clips.walk.duration, duration: clips.walk.duration, mid: 0.5 },
+    run: legOf('course') ?? { clip: clips.run, stride: kind.pace.run * clips.run.duration, duration: clips.run.duration, mid: 0.5 + kind.pace.runShift },
+    trot: legOf('trot'),
+    sprint: legOf('sprint', SPRINT_STRIDE),
+    back: legOf('recul'),
+    left: legOf('pas-g'),
+    right: legOf('pas-d'),
+    // Le gardien a ses propres petits pas, les bras prêts.
+    keeperBack: legOf('garde-recul'),
+    keeperLeft: legOf('garde-g'),
+    keeperRight: legOf('garde-d'),
+  };
+  const fieldSet: GaitSet = { walk: gaits.walk, run: gaits.run, trot: gaits.trot, sprint: gaits.sprint, back: gaits.back, left: gaits.left, right: gaits.right };
+  const keeperSet: GaitSet = { ...fieldSet, back: gaits.keeperBack ?? gaits.back, left: gaits.keeperLeft ?? gaits.left, right: gaits.keeperRight ?? gaits.right };
   // Le double de chaque mouvement capté, partagé par tous les joueurs : les mêmes pistes, sous un autre nom (voir `actionOf`).
   const twins = new Map<MoveName, AnimationClip>();
   const twinOf = (name: MoveName, clip: AnimationClip): AnimationClip => {
@@ -942,22 +977,22 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     // La foulée : où en est le cycle des jambes (de 0 à 1), commun à la marche et à la course. Il avance avec la distance
     // parcourue, et non avec le temps : un joueur qui ralentit raccourcit ses pas au lieu de patiner.
     let stride = Math.random();
-    const strideWalk = kind.pace.walk * clips.walk.duration;
-    const strideRun = kind.pace.run * clips.run.duration;
+    const mix = newMix();
     // Les os qu'on bouge par-dessus le mouvement : leur pose propre (celle du mouvement), et celle qu'on y a écrite.
     const extras = [...arms, leg, knee, neck, head];
     const clean = extras.map((b) => b.quaternion.clone());
     const written = extras.map((b) => b.quaternion.clone());
     const idle = play(clips.idle);
-    const walk = play(clips.walk);
-    const run = play(clips.run);
+    // Les allures : chacune avec son mouvement, calé sur le cycle commun.
+    const legs = LEG_PARTS.flatMap((part) => {
+      const leg = gaits[part.key];
+      return leg ? [{ ...part, leg, action: play(leg.clip) }] : [];
+    });
     // L'attente captée : prêt à jouer pour un joueur de champ, sur ses appuis pour le gardien.
     const ready = moves.get('attente');
     const guard = moves.get('gardien');
     const restField = ready ? play(ready.clip) : null;
     const restKeeper = guard ? play(guard.clip) : null;
-    const dash = moves.get('sprint');
-    const sprint = dash ? play(dash.clip) : null;
     // Le geste en cours, et les gestes déjà préparés.
     const acts = new Map<MoveName, [AnimationAction, AnimationAction]>();
     /** Le geste en cours (son nom, son exemplaire, où il en est, son poids), et celui qui s'efface. */
@@ -1027,14 +1062,22 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
       },
       freeze: () => {
         stride = 0;
-        for (const a of [idle, walk, run, restField, restKeeper, sprint]) if (a) a.time = 0;
+        for (const a of [idle, restField, restKeeper, ...legs.map((l) => l.action)]) if (a) a.time = 0;
+      },
+      stride: () => stride,
+      hands: (out) => {
+        // Les deux mains, là où le mouvement vient de les mettre : on recalcule leur place sans attendre le dessin.
+        const l = group.getObjectByName(B.handL);
+        const r = group.getObjectByName(B.handR);
+        if (!l || !r) return group.getWorldPosition(out);
+        group.updateWorldMatrix(true, true);
+        return l.getWorldPosition(out).add(r.getWorldPosition(handTmp)).multiplyScalar(0.5);
       },
       animate: (step, speed, pose) => {
-        // À l'arrêt il respire, puis il marche, puis il court : les trois mouvements se fondent selon sa vitesse.
-        const still = 1 - smooth(0.15, 0.9, speed);
-        // On ne court pas à reculons : en reculant, on trottine à petits pas.
-        const fast = pose.back ? 0 : smooth(1.9, 3.6, speed);
-        const stroll = Math.max(0, 1 - still - fast);
+        // À l'arrêt il respire, puis il marche, trotte, court, sprinte ; face au jeu, il recule ou fait des pas de
+        // côté : les mouvements se fondent selon sa vitesse et la direction où il va (voir gait.ts).
+        gaitMix(speed, pose.dir ?? 0, pose.keeper ? keeperSet : fieldSet, mix, pose.size ?? 1);
+        const still = mix.still;
         // Un geste capté prend la place de la foulée, selon son poids. Quand un autre geste le remplace (ou que le même
         // recommence), il ne s'arrête pas net : il s'efface en FADE secondes, d'où il en était, pendant que le suivant monte.
         const act = pose.act && moves.has(pose.act.name) ? pose.act : undefined;
@@ -1081,11 +1124,16 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
           restField.time = (restField.time + step) % restField.getClip().duration;
           restKeeper.time = (restKeeper.time + step) % restKeeper.getClip().duration;
         } else idle.setEffectiveWeight(still * left);
-        // À pleine vitesse, la course devient sprint.
-        const sp = sprint && !pose.back ? smooth(SPRINT_FROM, SPRINT_FULL, speed) : 0;
-        run.setEffectiveWeight(fast * (1 - sp) * left);
-        sprint?.setEffectiveWeight(fast * sp * left);
-        walk.setEffectiveWeight(stroll * left);
+        // Le cycle des jambes avance de la distance parcourue : un joueur qui ralentit raccourcit ses pas au lieu de
+        // patiner. Chaque allure y est calée sur le même repère : le pied gauche sous la hanche à la moitié du cycle.
+        stride = (((stride + strideStep(mix, step * speed, tall)) % 1) + 1) % 1;
+        for (const l of legs) {
+          // Le gardien a ses propres petits pas ; un joueur de champ ne les fait jamais.
+          const mine = l.keeper ? !!pose.keeper : !(pose.keeper && l.twin && gaits[l.twin]);
+          const w = mine ? mix[l.part] : 0;
+          l.action.setEffectiveWeight(w * left);
+          l.action.time = ((((stride + l.leg.mid - 0.5) % 1) + 1) % 1) * l.leg.duration;
+        }
         if (act && current) {
           const a = current.action;
           const d = a.getClip().duration;
@@ -1095,13 +1143,6 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
           current.t = act.t;
           current.w = aw;
         }
-        // La longueur d'un cycle de jambes à cette allure : celle de la marche et de la course, mêlées comme les mouvements
-        // (à petite vitesse, le repos qui s'y mêle raccourcit le pas). Le cycle avance de la distance parcourue.
-        const cycle = Math.max(0.5, stroll * strideWalk + fast * ((1 - sp) * strideRun + sp * SPRINT_STRIDE)) * tall;
-        stride = (((stride + ((pose.back ? -1 : 1) * step * speed) / cycle) % 1) + 1) % 1;
-        walk.time = stride * clips.walk.duration;
-        run.time = ((stride + kind.pace.runShift) % 1) * clips.run.duration;
-        if (sprint) sprint.time = stride * sprint.getClip().duration;
         idle.time = (idle.time + step) % clips.idle.duration;
         mixer.update(0);
         // Les gestes ajoutés par-dessus le mouvement partent toujours de la pose du mouvement : un os que le mouvement

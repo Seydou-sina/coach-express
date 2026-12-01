@@ -185,11 +185,13 @@ async function shoot(browser: Browser, base: string, scene: Scene, size: Size): 
       await sleep(100);
     }
     // Une fenêtre ouverte par-dessus l'écran (fiche, messages, négociation) se regarde telle qu'à l'écran.
-    const whole = size.full && scene.view !== 'ecran';
+    // Une planche (vue « page ») se photographie en entier, à toutes les tailles.
+    const whole = scene.view === 'page' || (size.full && scene.view !== 'ecran');
     let clip: { x: number; y: number; width: number; height: number; scale: number } | undefined;
     if (whole) {
-      const m = await page<{ cssContentSize: { height: number } }>('Page.getLayoutMetrics');
-      clip = { x: 0, y: 0, width: size.width, height: Math.max(size.height, Math.ceil(m.cssContentSize.height)), scale: 1 };
+      const m = await page<{ cssContentSize: { width: number; height: number } }>('Page.getLayoutMetrics');
+      const width = scene.view === 'page' ? Math.max(size.width, Math.ceil(m.cssContentSize.width)) : size.width;
+      clip = { x: 0, y: 0, width, height: Math.max(size.height, Math.ceil(m.cssContentSize.height)), scale: 1 };
     }
     const shot = await page<{ data: string }>('Page.captureScreenshot', { format: 'png', captureBeyondViewport: whole, ...(clip ? { clip } : {}) });
     return Buffer.from(shot.data, 'base64');
@@ -355,13 +357,14 @@ async function main(): Promise<void> {
   const browser = await Browser.launch();
   const results: Result[] = [];
   try {
-    const jobs = SIZE_NAMES.flatMap((size) => scenes.map((scene) => ({ scene, size })));
-    console.log(`${plural(jobs.length, 'image')} à prendre (${plural(scenes.length, 'scène')} × ${plural(SIZE_NAMES.length, 'taille')})…`);
+    // Une scène qui ne se regarde qu'à une taille (une planche de mouvements) n'est prise qu'à celle-là.
+    const jobs = SIZE_NAMES.flatMap((size) => scenes.filter((scene) => !scene.only || scene.only === size).map((scene) => ({ scene, size })));
+    console.log(`${plural(jobs.length, 'image')} à prendre (${plural(scenes.length, 'scène')}, ${plural(SIZE_NAMES.length, 'taille')})…`);
     let done = 0;
     // Quatre écrans à la fois : au-delà, la machine peine et les images n'arrivent pas plus vite.
-    const worker = async (): Promise<void> => {
+    const worker = async (list: typeof jobs): Promise<void> => {
       for (;;) {
-        const job = jobs.shift();
+        const job = list.shift();
         if (!job) return;
         const path = file('actuel', job.size, job.scene.id);
         mkdirSync(dirname(path), { recursive: true });
@@ -376,7 +379,12 @@ async function main(): Promise<void> {
         if (done % 10 === 0) console.log(`  ${done} prises…`);
       }
     };
-    await Promise.all(Array.from({ length: 4 }, worker));
+    // Les planches de mouvements dessinent des dizaines d'images en 3D : elles passent après les écrans du jeu, deux à
+    // la fois, pour ne pas les déranger (un écran pris pendant qu'une planche se dessine peut arriver en retard).
+    const sheets = jobs.filter((j) => j.scene.sheet);
+    const screens = jobs.filter((j) => !j.scene.sheet);
+    await Promise.all(Array.from({ length: 4 }, () => worker(screens)));
+    await Promise.all(Array.from({ length: 2 }, () => worker(sheets)));
   } finally {
     await browser.close();
     await new Promise<void>((r) => server.httpServer.close(() => r()));

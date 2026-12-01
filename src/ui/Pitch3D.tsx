@@ -16,14 +16,16 @@ import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { loadPlayerModel, SHADOW_LAYER, type Body, type PlayerModel } from './playerModel';
+import { loadPlayerModel, SHADOW_LAYER, type PlayerModel } from './playerModel';
 import { createGoalNet, DEPTH as NET_DEPTH } from './goalNet';
 import { createLedBoards, type GoalShow } from './ledBoards';
 import { crowdExcite, GOAL_S, liveCrowd, stadiumPlan, tierLayout, type CrowdUniforms, type StandPlan } from './stands';
 import { clamp, GESTURE_WINDOW, H, hexToRgb, isHeader, keeperKits, KICK_AFTER, KICK_BEFORE, kits, lerp, MID, MOVE_AFTER, MOVE_BEFORE, patternOf, RESULT_AT, runPitch, shotLift, SHOT_AT, W, type PitchProps, type Script, type Sim, type Weather } from './pitchSim';
 import type { MoveName } from './moves';
 import { appearanceOf, BEARDS, HAIR_STYLES, SKIN_TONES as SKIN, type Looked } from '../core/looks';
+import { carrierOf, newDribble, stepDribble } from './dribble';
 import { armbandOf } from './kit';
+import { freshRig, placeRig, rubOf, type Limbs, type Pose, type Rig } from './rig';
 
 interface Props extends PitchProps {
   /** Le terrain partagé avec la vue 2D : on change de vue sans que le jeu reparte de zéro. */
@@ -78,6 +80,11 @@ class FocusPass extends BokehPass {
   }
 }
 const BALL_R = 0.25;
+/** Un gardien est dans sa surface (16,50 m de sa ligne, 20,15 m de part et d'autre de l'axe) : il y joue le ballon à la main. */
+const inOwnBox = (side: 0 | 1, p: { x: number; y: number } | undefined): boolean =>
+  !!p && (side === 0 ? p.x < 16.5 : p.x > W - 16.5) && Math.abs(p.y - H / 2) < 20.15;
+/** Un joueur sur cinq est gaucher : c'est de ce pied-là qu'il conduit son ballon. Tiré de son numéro : le même à tous ses matchs. */
+const leftFooted = (id: number): boolean => (id * 7 + 3) % 5 === 0;
 /** Un joueur dont on ne sait rien (un match revu sans ses joueurs) : une apparence tirée de son seul numéro. */
 const anyone = (id: number): Looked => ({ id, pos: 'M', age: 25, phy: 60 });
 /** Combien de fois plus lumineux que le blanc sont les projecteurs. */
@@ -94,59 +101,6 @@ const FALLBACK_MODEL = `${import.meta.env.BASE_URL}models/joueur.glb`;
 /** La puissance de la rampe de projecteurs principale, par temps clair. */
 const SUN = 2.1;
 
-/** Le corps de secours d'un joueur, dessiné par le code : des volumes arrondis articulés. */
-interface Limbs {
-  /** Les articulations, gauche puis droite : hanches et genoux, épaules et coudes. */
-  hips: [Group, Group];
-  knees: [Group, Group];
-  shoulders: [Group, Group];
-  elbows: [Group, Group];
-  shirt: Mesh[];
-  shorts: Mesh;
-  socks: Mesh[];
-  skin: Mesh[];
-  /** Les avant-bras : nus, ou gantés pour le gardien. */
-  hands: Mesh[];
-  hair: Mesh;
-  /** Le numéro dans le dos, et de quoi le réécrire. */
-  back: Mesh;
-  numberG: CanvasRenderingContext2D;
-  numberMap: CanvasTexture;
-  numberKey: string;
-}
-
-interface Rig {
-  root: Group;
-  body: Group;
-  /** Le corps du joueur : le modèle animé s'il a pu être chargé, sinon le corps de secours. */
-  model: Body | null;
-  limbs: Limbs | null;
-  /** Sa position à l'image d'avant, pour connaître sa vitesse. */
-  px: number;
-  pz: number;
-  fresh: boolean;
-  v: number;
-  face: number;
-  phase: number;
-  run: number;
-  lie: number;
-  dive: number;
-  diveSign: number;
-  /** Les bras écartés : l'équipe fête son but. */
-  open: number;
-  /** Il recule face au jeu (0 à 1) ; son corps penché vers l'avant et dans le virage ; sa tête tournée vers le ballon. */
-  back: number;
-  lean: number;
-  bank: number;
-  look: number;
-  /** Le geste capté en cours (vide : aucun), où il en est (secondes), son poids, s'il boucle, s'il est joué en miroir. */
-  actName: string;
-  actT: number;
-  actW: number;
-  actLoop: boolean;
-  actMirror: boolean;
-}
-
 /** Les célébrations d'un but. */
 const CHEERS: MoveName[] = ['joie', 'poings', 'poing'];
 
@@ -161,27 +115,6 @@ function kickCurve(p: number): number {
   if (p <= 0 || p >= 1) return 0;
   if (p < 0.3) return -Math.sin((Math.PI * p) / 0.3) * 0.85;
   return Math.sin((Math.PI * (p - 0.3)) / 0.7) ** 0.8;
-}
-
-interface Pose {
-  scale: number;
-  /** À terre (blessé). */
-  down?: boolean;
-  /** Le gardien plonge. */
-  diving?: boolean;
-  /** Les bras en l'air : l'équipe fête son but. */
-  party?: boolean;
-  /** Hauteur du saut. */
-  jump?: number;
-  /** La frappe : de 0 (rien) à 1 (la jambe droite fouette le ballon). */
-  kick?: number;
-  /** C'est le gardien : il attend sur ses appuis. */
-  keeper?: boolean;
-  /**
-   * Un geste capté à jouer : son nom ; l'instant voulu `t` (secondes depuis son début) et son poids `w` quand il est calé
-   * sur le contact avec le ballon, sinon il avance avec le temps du match depuis qu'il a commencé ; `loop` : il boucle.
-   */
-  act?: { name: MoveName; t?: number; w?: number; loop?: boolean };
 }
 
 /**
@@ -1166,8 +1099,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     if (model) body.add(model.group);
     const rig: Rig = {
       root, body, model, limbs: model ? null : makeLimbs(body),
-      px: 0, pz: 0, fresh: true, v: 0, face: 0, phase: Math.random() * 6, run: 0, lie: 0, dive: 0, diveSign: 1, open: 0,
-      back: 0, lean: 0, bank: 0, look: 0, actName: '', actT: 0, actW: 0, actLoop: false, actMirror: false,
+      ...freshRig(),
     };
     root.visible = false;
     world.add(root);
@@ -1237,132 +1169,9 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     }
   };
 
-  /**
-   * Pose un joueur à sa place et l'anime : il se tourne vers sa course (ou vers le ballon), court, frappe, plonge.
-   * `dt` est le temps du match écoulé depuis l'image d'avant : nul à l'arrêt sur image, réduit au ralenti.
-   */
-  const place = (rig: Rig, x: number, z: number, dt: number, time: number, ball: Vector3, pose: Pose): void => {
-    const k = (rate: number): number => 1 - Math.exp(-dt * rate);
-    let vx = 0;
-    let vz = 0;
-    if (dt > 0) {
-      if (!rig.fresh) {
-        vx = (x - rig.px) / dt;
-        vz = (z - rig.pz) / dt;
-      }
-      // La vitesse est lissée sur un dixième de seconde : la foulée ne tressaute pas d'une image à l'autre.
-      const now = Math.min(9, Math.hypot(vx, vz));
-      rig.v = rig.fresh ? 0 : lerp(rig.v, now, k(14));
-    }
-    rig.fresh = false;
-    rig.px = x;
-    rig.pz = z;
-    const v = rig.v;
-    const toBall = Math.atan2(ball.x - x, ball.z - z);
-    const heading = Math.atan2(vx, vz);
-    // Un joueur qui s'éloigne du ballon à petite allure recule sans le quitter des yeux, comme un défenseur qui se replace ;
-    // au-delà, il se retourne et court.
-    const away = Math.cos(heading - toBall) < -0.35;
-    const back = v > 0.5 && v < 3.4 * pose.scale && away && !pose.down && !pose.diving;
-    rig.back = lerp(rig.back, back ? 1 : 0, k(6));
-    const want = v > 0.7 ? (rig.back > 0.5 ? heading + Math.PI : heading) : toBall;
-    let turn = want - rig.face;
-    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-    const turned = !pose.down && !pose.diving && dt > 0 ? turn * k(v > 0.7 ? 10 : 4) : 0;
-    rig.face += turned;
-    // Il se penche vers l'avant en accélérant, et à l'intérieur de ses virages.
-    const lean = clamp(v / (7 * pose.scale), 0, 1) * 0.13 * (rig.back > 0.5 ? -0.4 : 1);
-    rig.lean = lerp(rig.lean, lean, k(5));
-    rig.bank = lerp(rig.bank, dt > 0 ? clamp((-turned / dt) * v * 0.012, -0.24, 0.24) : rig.bank, k(6));
-    // La tête se tourne vers le ballon.
-    let look = toBall - rig.face;
-    look = Math.atan2(Math.sin(look), Math.cos(look));
-    rig.look = lerp(rig.look, Math.abs(look) < 1.9 ? look : 0, k(5));
-    rig.run = lerp(rig.run, clamp(v / 5.5, 0, 1), k(8));
-    rig.phase += v * dt * (2.5 / pose.scale);
-    rig.lie = lerp(rig.lie, pose.down ? 1 : 0, k(6));
-    if (pose.diving && rig.dive < 0.05) {
-      // Il plonge du côté où il partait : à droite ou à gauche de son regard.
-      const side = vx * Math.cos(rig.face) - vz * Math.sin(rig.face);
-      rig.diveSign = side >= 0 ? 1 : -1;
-    }
-    rig.dive = lerp(rig.dive, pose.diving ? 1 : 0, k(pose.diving ? 9 : 4));
-    rig.open = lerp(rig.open, pose.party ? 1 : 0, k(7));
-    const kick = pose.kick ?? 0;
-
-    // --- Le geste capté : il commence, avance, puis s'efface en douceur ---
-    const a = pose.act && rig.model && players?.move(pose.act.name) ? pose.act : undefined;
-    if (a) {
-      if (rig.actName !== a.name) {
-        rig.actName = a.name;
-        // Une fête ou une attente ne commence pas au même instant pour tout le monde.
-        rig.actT = a.loop ? Math.random() * 2 : 0;
-        rig.actW = 0;
-        // Le plongeon capté part vers la droite du gardien : on le joue en miroir pour un plongeon à gauche.
-        rig.actMirror = a.name === 'plongeon' && rig.diveSign > 0;
-      } else rig.actT += dt;
-      rig.actLoop = !!a.loop;
-      if (a.t !== undefined) {
-        rig.actT = a.t;
-        rig.actW = a.w ?? 1;
-      } else rig.actW = lerp(rig.actW, a.w ?? 1, k(10));
-    } else if (rig.actName) {
-      if (rig.actLoop) rig.actT += dt;
-      rig.actW = lerp(rig.actW, 0, k(8));
-      if (rig.actW < 0.02) {
-        rig.actName = '';
-        rig.actMirror = false;
-      }
-    }
-    // Un geste capté qui met le joueur à terre (plongeon, blessé, chute) remplace le basculement fait à la main.
-    const grounded = ['plongeon', 'prise', 'blesse', 'chute', 'tacle'].includes(rig.actName) ? rig.actW : 0;
-
-    const limbs = rig.limbs;
-    if (rig.model) {
-      // Le modèle animé : le mouvement capté fait la foulée, à la vitesse du joueur ramenée à sa taille réelle.
-      // Bras en croix pour fêter un but, ouverts à demi pour s'équilibrer sur une tête, tendus au-dessus de la tête pour plonger.
-      const air = clamp((pose.jump ?? 0) / (0.55 * pose.scale), 0, 1);
-      // Pour fêter un but, les bras montent en V et s'agitent : entre les bras en croix et les bras tendus au-dessus de la tête.
-      const cheer = rig.open * (0.5 + 0.14 * Math.sin(time * 9 + rig.phase));
-      const act = rig.actName ? { name: rig.actName as MoveName, t: rig.actT, w: rig.actW, loop: rig.actLoop } : undefined;
-      rig.model.animate(dt, v / pose.scale, {
-        kick, spread: Math.max(rig.open, air * 0.5), reach: Math.max(rig.dive, cheer), back: rig.back > 0.5,
-        look: rig.lie > 0.3 || rig.dive > 0.3 || rig.actW > 0.5 ? 0 : rig.look, act, keeper: pose.keeper,
-      });
-      const lie = rig.lie * (1 - grounded);
-      const dive = rig.dive * (1 - grounded);
-      rig.body.rotation.set(rig.lean * (1 - lie) - lie * (Math.PI / 2), 0, rig.bank * (1 - dive) - rig.diveSign * dive * 1.3);
-      rig.body.position.y = lie * 0.14 + dive * 0.3;
-      rig.body.scale.x = rig.actMirror ? -1 : 1;
-    } else if (limbs) {
-      // La foulée : la cuisse balance, et le genou plie quand la jambe revient vers l'avant.
-      const swing = Math.sin(rig.phase) * rig.run * 0.95;
-      const fold = Math.cos(rig.phase);
-      limbs.hips[0].rotation.x = swing;
-      limbs.hips[1].rotation.x = -swing * (1 - kick) - kick * 1.3;
-      limbs.knees[0].rotation.x = rig.run * (0.18 + 1.1 * Math.max(0, -fold));
-      limbs.knees[1].rotation.x = rig.run * (0.18 + 1.1 * Math.max(0, fold)) * (1 - kick);
-      if (pose.party) {
-        limbs.shoulders[0].rotation.x = -2.7 + Math.sin(time * 11) * 0.25;
-        limbs.shoulders[1].rotation.x = -2.7 + Math.cos(time * 11) * 0.25;
-        limbs.elbows[0].rotation.x = limbs.elbows[1].rotation.x = -0.25;
-      } else {
-        const reach = rig.dive * -2.6;
-        limbs.shoulders[0].rotation.x = -swing * 0.75 + reach + kick * 0.5;
-        limbs.shoulders[1].rotation.x = swing * 0.75 + reach - kick * 0.4;
-        // Les coudes se plient d'autant plus que le joueur court ; un gardien qui plonge tend les bras.
-        limbs.elbows[0].rotation.x = limbs.elbows[1].rotation.x = -(0.22 + rig.run * 1.15) * (1 - rig.dive);
-      }
-      limbs.shoulders[0].rotation.z = -0.09;
-      limbs.shoulders[1].rotation.z = 0.09;
-      rig.body.rotation.set(rig.run * 0.16 - rig.lie * (Math.PI / 2), 0, -rig.diveSign * rig.dive * 1.3);
-      rig.body.position.y = rig.lie * 0.14 + rig.dive * 0.3 + Math.abs(Math.sin(rig.phase)) * 0.035 * rig.run;
-    }
-    rig.root.position.set(x, pose.jump ?? 0, z);
-    rig.root.rotation.y = rig.face;
-    rig.root.scale.setScalar(pose.scale);
-    rig.root.visible = true;
-  };
+  /** Pose un joueur à sa place et l'anime (voir rig.ts). */
+  const place = (rig: Rig, x: number, z: number, dt: number, time: number, ball: Vector3, pose: Pose): void =>
+    placeRig(rig, x, z, dt, time, ball, pose, (name) => players?.move(name));
 
   const rigs: [Rig[], Rig[]] = [[], []];
   const ghosts: Rig[] = [];
@@ -1415,6 +1224,14 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   const AXIS_Z = new Vector3(0, 0, 1);
   /** La dernière coupe vue, et le fondu qui l'accompagne (de 1 à 0). */
   let lastCut: number | undefined;
+  // La conduite de balle : qui a le ballon dans les pieds, et où on le dessine devant lui (voir dribble.ts).
+  const dribble = newDribble();
+  const dribbled = { x: 0, z: 0 };
+  let holder: { side: 0 | 1; idx: number } | null = null;
+  // Le gardien qui a le ballon dans sa surface le tient dans les mains : le ballon y est dessiné (de 0 à 1).
+  let handW = 0;
+  let handRig: Rig | null = null;
+  const handAt = new Vector3();
   let cutDip = 0;
 
   const TRAIL = 200;
@@ -1658,6 +1475,31 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     const size = wide ? 1.5 : close || tight ? 0.85 : 1;
     ball.scale.setScalar(size);
     ball.position.set(wx(sim.ball.x), BALL_R * size + sim.z + extra, wz(sim.ball.y));
+    // Le porteur conduit son ballon : il le pousse du pied et le retouche, au lieu de le garder collé à lui. Une
+    // occasion mise en scène, un arrêt sur image ou une coupe montrent le ballon du match tel quel.
+    const staged = !!sc && !sim.replay;
+    holder = staged || calm ? null : sim.held !== undefined ? sim.held : carrierOf(sim.pos, sim.ball, sim.z + extra, holder);
+    // Le gardien dans sa surface le prend à la main : pas de conduite de balle pour lui.
+    const keeps = !!holder && holder.idx === 0 && inOwnBox(holder.side, sim.pos[holder.side][0]);
+    if (sim.cut !== lastCut) {
+      dribble.w = 0;
+      handW = keeps ? 1 : 0;
+    }
+    const mover = holder && !keeps ? rigs[holder.side][holder.idx] : undefined;
+    const kicking = !!holder && !!sim.touch && sim.touch.side === holder.side && sim.touch.idx === holder.idx;
+    if (
+      stepDribble(dribble, {
+        dt: step, who: holder && !keeps && mover && !mover.move.fresh ? holder : null,
+        px: holder ? wx(sim.pos[holder.side][holder.idx].x) : 0, pz: holder ? wz(sim.pos[holder.side][holder.idx].y) : 0,
+        bx: ball.position.x, bz: ball.position.z,
+        speed: mover?.move.speed ?? 0, stride: mover?.model?.stride() ?? 0, scale,
+        leftFooted: holder ? leftFooted(L.m.teams[holder.side].on[holder.idx] ?? 0) : false,
+        nextKick: sim.nextKick ?? Infinity, kicking,
+      }, dribbled)
+    ) {
+      ball.position.x = dribbled.x;
+      ball.position.z = dribbled.z;
+    }
     const high = Math.max(0, ball.position.y - BALL_R * size);
     spin.set(ball.position.z - lastBall.z, 0, lastBall.x - ball.position.x);
     const rolled = spin.length();
@@ -1708,7 +1550,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     // Une coupe : le terrain a sauté à un autre moment du match. Personne ne court d'un point à l'autre.
     if (sim.cut !== lastCut) {
       lastCut = sim.cut;
-      for (const rig of [...rigs[0], ...rigs[1]]) rig.fresh = true;
+      for (const rig of [...rigs[0], ...rigs[1]]) rig.move.fresh = true;
       lastBall.set(wx(sim.ball.x), ball.position.y, wz(sim.ball.y));
       snap = true;
       cutDip = 1;
@@ -1734,7 +1576,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       rigs[s].forEach((rig, i) => {
         if (i >= count) {
           rig.root.visible = false;
-          rig.fresh = true;
+          rig.move.fresh = true;
           return;
         }
         const id = team.on[i];
@@ -1743,7 +1585,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         // Un expulsé sorti du terrain n'est plus là : on ne voit plus que ses coéquipiers.
         if (left <= 0) {
           rig.root.visible = false;
-          rig.fresh = true;
+          rig.move.fresh = true;
           return;
         }
         const p = sim.pos[s][i];
@@ -1754,13 +1596,36 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         const swing = mine && !mine.head ? kickCurve(mine.p ?? 0.375 + 0.625 * (1 - mine.life)) * (mine.long ? 1 : 0.65) : 0;
         dress(rig, s, i === 0, L.pm.get(id) ?? anyone(id), i + 1, L.pm.get(id)?.last ?? '', id === captain);
         const down = sim.hurt.some((h) => h.id === id);
-        const diving = !!sc && s !== sc.side && i === 0 && u > SHOT_AT + 0.04 && u < 0.99 && sc.play !== 'through';
+        // Le plongeon d'une occasion mise en scène. Dans un match joué par le noyau, le gardien ne plonge que si le tir
+        // passe près de lui : c'est le match qui le dit (voir `stop`, plus bas), du bon côté et au bon moment.
+        const diving = !!sc && !sim.replay && s !== sc.side && i === 0 && u > SHOT_AT + 0.04 && u < 0.99 && sc.play !== 'through';
         // Le geste capté : frappe ou tête calée sur le contact avec le ballon, plongeon ou prise du gardien, blessé au
         // sol, joie de l'équipe qui marque, déception de celle qui encaisse.
         let act: Pose['act'];
         const hitOf = (n: MoveName): number => players?.move(n)?.hit ?? 0;
         // Un duel en cours pour ce joueur : il tacle en glissant, ou il tombe, fauché.
         const duel = sim.acts.find((g) => g.side === s && g.idx === i);
+        // Le duel à l'épaule, près du ballon : l'adversaire le plus proche court contre lui.
+        let rub: Pose['rub'];
+        if (!calm && i > 0 && Math.hypot(wx(p.x) - ball.position.x, wz(p.y) - ball.position.z) < 6) {
+          const foes = sim.pos[s === 0 ? 1 : 0];
+          let near = -1;
+          let least = 1.5;
+          for (let j = 1; j < foes.length; j++) {
+            const d = Math.hypot(foes[j].x - p.x, foes[j].y - p.y);
+            if (d < least) {
+              least = d;
+              near = j;
+            }
+          }
+          const foe = near > 0 ? rigs[s === 0 ? 1 : 0][near] : undefined;
+          if (foe?.root.visible) rub = rubOf(rig.move, wx(p.x), wz(p.y), foe.move, wx(foes[near].x), wz(foes[near].y));
+        }
+        // Le gardien face à un tir du match : où le ballon lui arrive (voir rig.ts).
+        const stop = duel && (duel.name === 'prise' || duel.name === 'parade' || duel.name === 'battu') ? duel : undefined;
+        const save: Pose['save'] = stop && !calm ? { at: stop.at ?? 0, dx: stop.x ?? 0, dz: stop.y ?? 0, high: stop.z ?? 0, from: stop.from, kind: stop.name as 'prise' | 'parade' | 'battu' } : undefined;
+        // Le perdant d'un duel de la tête saute lui aussi.
+        const leap = duel?.name === 'saut' && !calm ? 0.42 * scale * Math.sin(Math.PI * clamp((duel.from + 0.28) / 0.56, 0, 1)) : 0;
         if (!calm) {
           if (mine) {
             const name: MoveName = mine.move ?? (mine.head ? 'tete' : mine.long ? 'frappe' : 'passe');
@@ -1772,10 +1637,13 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
             const name: MoveName = sc.play === 'penalty' ? 'penalty' : header ? 'tete' : 'frappe';
             const from = ((u - SHOT_AT) * L.scene.ms) / 1000;
             if (from > -0.6 && from < 0.7) act = { name, t: hitOf(name) + from, w: envelope(from, 0.6, 0.7) };
-          } else if (duel) {
+          } else if (duel && !stop) {
+            // Le tacle debout se fait le pied en opposition : le geste de la passe, sans l'ampleur ; le duel de la
+            // tête perdu : le saut de la tête. Les autres gestes ont leur mouvement capté.
+            const name: MoveName = duel.name === 'contre' ? 'passe' : duel.name === 'saut' ? 'tete' : (duel.name as MoveName);
             const [before, after] = GESTURE_WINDOW[duel.name];
-            act = { name: duel.name, t: hitOf(duel.name) + duel.from, w: envelope(duel.from, before, after) };
-          } else if (diving) act = { name: sc?.held ? 'prise' : 'plongeon' };
+            act = { name, t: hitOf(name) + duel.from, w: envelope(duel.from, before, after) * (duel.name === 'contre' ? 0.85 : 1) };
+          } else if (diving && !stop) act = { name: sc?.held ? 'prise' : 'plongeon' };
           else if (down) act = { name: 'blesse', loop: true };
           // Chacun fête à sa façon : trois célébrations, réparties selon le joueur.
           else if (party && sc && i > 0) act = { name: sc.side === s ? CHEERS[id % CHEERS.length] : 'deception', loop: true };
@@ -1783,8 +1651,12 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         place(rig, wx(p.x), wz(p.y), step, time, ball.position, {
           scale: scale * Math.min(1, left * 2.5),
           down,
-          diving,
+          // Un arrêt du match a son propre geste, calé sur le ballon : l'ancien plongeon de mise en scène s'efface.
+          diving: diving && !stop,
+          save,
           keeper: i === 0,
+          carrier: !!holder && holder.side === s && holder.idx === i,
+          rub,
           act,
           party: party && !!sc && sc.side === s && i > 0,
           jump:
@@ -1792,7 +1664,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
               ? 0.55 * scale * Math.sin(Math.PI * clamp((u - SHOT_AT + 0.1) / 0.2, 0, 1))
               : mine?.head
                 ? 0.5 * scale * Math.sin(Math.PI * clamp(mine.p ?? 1 - mine.life, 0, 1))
-                : 0,
+                : leap,
           // La frappe : la jambe s'arme, touche le ballon, accompagne ; plus ample sur un tir ou un long ballon.
           kick: hero && !header && !calm ? kickCurve(clamp((u - SHOT_AT + 0.06) / 0.16, 0, 1)) : swing,
         });
@@ -1805,12 +1677,24 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       const q = sim.ghosts[i];
       if (!q) {
         rig.root.visible = false;
-        rig.fresh = true;
+        rig.move.fresh = true;
         return;
       }
       dress(rig, q.side, q.keeper, L.pm.get(q.id) ?? anyone(q.id), 0);
       place(rig, wx(q.x), wz(q.y), step, time, ball.position, { scale: scale * clamp(q.life * 2, 0, 1) });
     });
+
+    // --- Le ballon dans les mains du gardien : de sa prise jusqu'à sa relance ---
+    if (keeps && holder) handRig = rigs[holder.side][0];
+    handW = lerp(handW, keeps ? 1 : 0, 1 - Math.exp(-step * (keeps ? 14 : 7)));
+    if (handW > 0.01 && handRig?.model && handRig.root.visible) {
+      ball.position.lerp(handRig.model.hands(handAt), handW);
+      lastBall.copy(ball.position);
+      const up = Math.max(0, ball.position.y - BALL_R * size);
+      ballShade.position.set(ball.position.x - up * 0.18, 0.03, ball.position.z + up * 0.22);
+      ballShade.scale.setScalar(size * (1 + up * 0.12));
+      (ballShade.material as MeshBasicMaterial).opacity = 0.42 / (1 + up * 0.35);
+    }
 
     // --- Les repères : le tireur, les cartons, la croix du soigneur ---
     const star = sc ? rigs[sc.side][sc.shooter] : undefined;
@@ -1821,16 +1705,23 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       let best: Rig | undefined;
       let bestId = -1;
       let bd = 1.7;
-      for (const s of [0, 1] as const) {
-        rigs[s].forEach((rig, i) => {
-          if (!rig.root.visible) return;
-          const d = Math.hypot(rig.root.position.x - ball.position.x, rig.root.position.z - ball.position.z);
-          if (d < bd) {
-            bd = d;
-            best = rig;
-            bestId = L.m.teams[s].on[i] ?? -1;
-          }
-        });
+      // Le porteur garde son nom même quand il pousse le ballon loin devant lui.
+      const carrying = holder ? rigs[holder.side][holder.idx] : undefined;
+      if (holder && carrying?.root.visible) {
+        best = carrying;
+        bestId = L.m.teams[holder.side].on[holder.idx] ?? -1;
+      } else {
+        for (const s of [0, 1] as const) {
+          rigs[s].forEach((rig, i) => {
+            if (!rig.root.visible) return;
+            const d = Math.hypot(rig.root.position.x - ball.position.x, rig.root.position.z - ball.position.z);
+            if (d < bd) {
+              bd = d;
+              best = rig;
+              bestId = L.m.teams[s].on[i] ?? -1;
+            }
+          });
+        }
       }
       const name = best ? (L.pm.get(bestId)?.last ?? '') : '';
       // Le nom ne change pas à chaque contact : il reste un instant, le temps de le lire.

@@ -9,7 +9,7 @@ import type { MatchStadium } from '../core/stadium';
 import type { MatchEvent, Play, PlayerMap } from '../core/match';
 import { slotsOf } from '../core/ratings';
 import { anchorOf as basePos, FOLLOW, H, MID, W } from '../core/spatial/pitch';
-import type { GestureName } from '../core/spatialMatch';
+import type { GestureMark } from '../core/spatialMatch';
 import type { FormationId } from '../core/types';
 import { CAPTURE } from '../captureMode';
 import { hexToRgb } from './kit';
@@ -158,17 +158,31 @@ export function touchAt(kicks: readonly Kick[], t: number, idxOf: (s: 0 | 1, id:
   return { side: kk.s, idx, life: 1 - p, long: kk.long, p, head: kk.head, move: kk.move, from: t - kk.t, before };
 }
 
-/** Un geste de duel : son instant (le contact), le camp et le joueur, et lequel (le tacle glissé, la chute). */
-export interface Gesture {
-  t: number;
-  s: 0 | 1;
-  id: number;
-  name: GestureName;
+/** Le temps de match avant la prochaine frappe (secondes), d'après les frappes rangées dans l'ordre du temps ; l'infini s'il n'y en a plus. */
+export function nextKickIn(kicks: readonly Kick[], t: number): number {
+  let lo = 0;
+  let hi = kicks.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (kicks[mid].t < t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < kicks.length ? kicks[lo].t - t : Infinity;
 }
 
-/** Combien de temps avant et après le contact chaque geste de duel se voit (secondes). */
+/**
+ * Un geste de duel : son instant (le contact), le camp et le joueur, et lequel (le tacle glissé, la chute…) ; pour le
+ * gardien, où passe le ballon par rapport à lui.
+ */
+export type Gesture = GestureMark;
+
+/**
+ * Combien de temps avant et après le contact chaque geste se voit (secondes). Le gardien : la prise, la parade et le
+ * plongeon battu durent jusqu'à ce qu'il se soit relevé.
+ */
 export const GESTURE_WINDOW: Record<Gesture['name'], [number, number]> = {
   tacle: [0.45, 0.9], chute: [0.25, 1.8], controle: [0.3, 0.8], amorti: [0.15, 0.9], feinte: [0.5, 0.7],
+  contre: [0.3, 0.45], saut: [0.45, 0.6], prise: [0.6, 2.3], parade: [0.6, 2.3], battu: [0.6, 2.3],
 };
 
 /**
@@ -181,16 +195,18 @@ export function gesturesAt(list: readonly Gesture[], t: number, idxOf: (s: 0 | 1
   let hi = list.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (list[mid].t < t - 2) lo = mid + 1;
+    if (list[mid].t < t - 2.4) lo = mid + 1;
     else hi = mid;
   }
-  for (let n = lo; n < list.length && list[n].t <= t + 0.5; n++) {
+  for (let n = lo; n < list.length && list[n].t <= t + 0.6; n++) {
     const g = list[n];
-    const [before, after] = GESTURE_WINDOW[g.name];
+    // Un geste que cette version ne connaît pas (un fichier plus récent) : on l'ignore.
+    const window = GESTURE_WINDOW[g.name] as [number, number] | undefined;
+    if (!window) continue;
     const from = t - g.t;
-    if (from < -before || from > after) continue;
+    if (from < -window[0] || from > window[1]) continue;
     const idx = idxOf(g.s, g.id);
-    if (idx >= 0) out.push({ side: g.s, idx, name: g.name, from });
+    if (idx >= 0) out.push({ side: g.s, idx, name: g.name, from, at: g.t, ...(g.x !== undefined && { x: g.x, y: g.y ?? 0, z: g.z ?? 0 }) });
   }
   return out;
 }
@@ -314,8 +330,14 @@ export interface Sim {
    * jambe s'arme, à 1, le geste est fini ; le pied touche le ballon à 0,375). `head` : c'est une tête, il saute.
    */
   touch: { side: 0 | 1; idx: number; life: number; long: boolean; p?: number; head?: boolean; move?: Kick['move']; from?: number; before?: number } | null;
+  /**
+   * Pour la conduite de balle : le temps de match avant la prochaine frappe (secondes), quand le terrain le sait ; et,
+   * quand le terrain le dit lui-même, qui a le ballon dans les pieds (sinon la vue 3D le reconnaît à sa place).
+   */
+  nextKick?: number;
+  held?: { side: 0 | 1; idx: number } | null;
   /** Les gestes de duel en cours (un match joué par le noyau) : qui tacle, qui tombe, et depuis quand (secondes). */
-  acts: { side: 0 | 1; idx: number; name: Gesture['name']; from: number }[];
+  acts: { side: 0 | 1; idx: number; name: Gesture['name']; from: number; at?: number; x?: number; y?: number; z?: number }[];
   /**
    * Avec le noyau spatial : le terrain vient de sauter à un autre moment du match (une coupe, comme à la télévision).
    * Le compteur change à chaque coupe : les vues replacent alors les joueurs sans les faire courir d'un point à l'autre.
@@ -986,6 +1008,9 @@ export function stepSim(sim: Sim, L: PitchProps, now: number, calm: boolean): { 
       sim.ball = target;
       sim.z = 0;
     }
+    // Le ballon est dans les pieds du porteur jusqu'à sa prochaine passe.
+    sim.held = sim.pass >= 1 ? sim.carrier : null;
+    sim.nextKick = sim.nextPass;
     if (L.active && !L.m.finished) {
       sim.nextPass -= dt * pace;
       if (sim.nextPass <= 0) {

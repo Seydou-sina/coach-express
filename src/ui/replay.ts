@@ -79,7 +79,7 @@ export interface MatchFile {
    */
   kicks?: { t: number; side: 0 | 1; playerId: number; long: boolean; head?: boolean; move?: KickMove; lead?: number }[];
   /** Les gestes sans frappe d'un match joué par le noyau, dans l'ordre du temps : le tacle glissé, la chute du joueur fauché, le contrôle du pied, l'amorti de la poitrine, la feinte. */
-  gestures?: { t: number; side: 0 | 1; playerId: number; move: GestureName }[];
+  gestures?: { t: number; side: 0 | 1; playerId: number; move: GestureName; x?: number; y?: number; z?: number }[];
   /** `home` et `away` suivent l'ordre de la composition en cours (voir `lineups`). */
   frames: { t: number; minute: number; ball: [number, number, number]; home: Spot[]; away: Spot[] }[];
   /**
@@ -373,7 +373,7 @@ export function recordSpatialMatch(src: Omit<MatchSource, 'steps'> & { live: Spa
       .map((k) => ({ t: Math.round(k.t * 1000) / 1000, side: k.s, playerId: k.id, long: k.long, ...(k.head && { head: true }), ...(k.move && { move: k.move }), ...(k.lead !== undefined && { lead: k.lead }) })),
     gestures: live.gestures
       .filter((g) => g.t <= duration)
-      .map((g) => ({ t: Math.round(g.t * 1000) / 1000, side: g.s, playerId: g.id, move: g.name })),
+      .map((g) => ({ t: Math.round(g.t * 1000) / 1000, side: g.s, playerId: g.id, move: g.name, ...(g.x !== undefined && { x: g.x, y: g.y, z: g.z }) })),
     frames,
   };
 }

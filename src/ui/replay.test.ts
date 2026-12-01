@@ -218,6 +218,32 @@ describe('le match rejouable d’un match joué par le noyau spatial', () => {
     const names = new Set(gestures.map((g) => g.move));
     expect(names.has('controle')).toBe(true);
     expect(names.has('feinte')).toBe(true);
+    // Les duels debout : le tacle sans se jeter. Et le gardien face à un tir : le fichier garde où le ballon lui
+    // arrive (de côté, en hauteur), pour que la relecture le fasse plonger du bon côté, au bon moment.
+    expect(names.has('contre')).toBe(true);
+    const stops = gestures.filter((g) => g.move === 'prise' || g.move === 'parade' || g.move === 'battu');
+    expect(stops.length).toBeGreaterThan(2);
+    for (const g of stops) {
+      expect(player.viewAt(g.t).match.teams[g.side].on[0]).toBe(g.playerId);
+      expect(Math.hypot(g.x!, g.y!)).toBeLessThan(4.6);
+      expect(g.z!).toBeGreaterThanOrEqual(0);
+      expect(g.z!).toBeLessThan(3.1);
+    }
+    // Un arrêt est à portée de bras ; un gardien battu n'a qu'un geste par tir.
+    for (const g of stops.filter((x) => x.move !== 'battu')) expect(Math.hypot(g.x!, g.y!)).toBeLessThan(2.25);
+    for (let i = 1; i < stops.length; i++) if (stops[i].playerId === stops[i - 1].playerId) expect(stops[i].t - stops[i - 1].t).toBeGreaterThan(0.2);
+    const stop = stops[0];
+    player.fill(sim, stop.t - 0.2);
+    const dive = sim.acts.find((x) => x.side === stop.side && x.idx === 0 && x.name === stop.move);
+    expect(dive).toBeDefined();
+    expect(dive!.x).toBeCloseTo(stop.x!, 6);
+    expect(dive!.y).toBeCloseTo(stop.y!, 6);
+    expect(dive!.z).toBeCloseTo(stop.z!, 6);
+    expect(dive!.at).toBeCloseTo(stop.t, 6);
+    expect(dive!.from).toBeCloseTo(-0.2, 3);
+    // La conduite de balle sait quand tombe la prochaine frappe.
+    player.fill(sim, kicks[5].t - 0.3);
+    expect(sim.nextKick).toBeCloseTo(0.3, 3);
     // Le fautif est de l'autre camp, au même instant.
     expect(gestures.some((g) => g.move === 'tacle' && g.t === fall!.t && g.side !== fall!.side)).toBe(true);
     // Loin de toute frappe (pendant une remise en jeu, par exemple), personne ne frappe : le geste s'éteint.

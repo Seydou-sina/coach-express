@@ -121,6 +121,16 @@ export async function startCapture(id: string): Promise<void> {
       const wall = document.body.appendChild(document.createElement('div'));
       createRoot(wall).render(createElement(PortraitWall, { game, clubIds: scene.wall(game) }));
     }
+    if (scene.sheet) {
+      // Une planche du banc d'essai des mouvements remplace l'écran du jeu.
+      const { drawSheet } = await import('./ui/moveBench');
+      const root = document.getElementById('root');
+      if (root) root.style.display = 'none';
+      const canvas = await drawSheet(scene.sheet, `${import.meta.env.BASE_URL}models/athlete.glb`);
+      canvas.style.display = 'block';
+      document.body.style.margin = '0';
+      document.body.appendChild(canvas);
+    }
     await frames(2);
     if (scene.act) await scene.act(tools);
     await frames(2);

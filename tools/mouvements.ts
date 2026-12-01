@@ -7,9 +7,11 @@
 // Les fichiers bruts ne sont pas dans le dépôt (voir .gitignore) : seul le résultat converti l'est.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { AnimationClip, AnimationMixer, Bone, Group, Object3D, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three';
+import { AnimationClip, AnimationMixer, Object3D, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { MIXAMO_NAMES, retargetClip } from '../src/ui/retarget';
+import { gait, slide, steps, type Gait, type GaitOptions } from './allures';
+import { footballer as skeletonOf, Skeleton, type Frames } from './squelette';
 
 const SOURCE = 'mouvements-mixamo';
 const TARGET = 'public/models/athlete.glb';
@@ -24,9 +26,10 @@ const FPS = 24;
  * mouvement ne le dit pas de lui-même (le ballon reçu sur la poitrine, le tour d'une feinte). `from` : la seconde où
  * commence le passage gardé (le début, si rien n'est dit) ; `loop` : le mouvement se joue en boucle, et ses dernières
  * images (cette durée, en secondes) glissent vers la première pour qu'il recommence sans à-coup ; `arms` : les bras
- * sont rapprochés du corps de cet angle (degrés), sans jamais le toucher.
+ * sont rapprochés du corps de cet angle (degrés), sans jamais le toucher. `after` : ce qu'on garde après le contact
+ * (une seconde, si rien n'est dit) ; `mirror` : le nom sous lequel on range aussi le même geste retourné gauche-droite.
  */
-const MOVES: Record<string, { file: string; what: string; max?: number; fps?: number; at?: number; before?: number; gait?: string; from?: number; loop?: number; arms?: number }> = {
+const MOVES: Record<string, { file: string; what: string; max?: number; fps?: number; at?: number; before?: number; after?: number; gait?: string; from?: number; loop?: number; arms?: number; mirror?: [string, string] }> = {
   // Le repos, la marche et la course : ceux de l'ancien footballeur, transposés comme les autres.
   repos: { file: GAIT, gait: 'Idle', what: 'la respiration d’un joueur à l’arrêt' },
   marche: { file: GAIT, gait: 'Walk', what: 'la marche' },
@@ -38,8 +41,11 @@ const MOVES: Record<string, { file: string; what: string; max?: number; fps?: nu
   tacle: { file: 'tacle.fbx', what: 'un tacle glissé' },
   chute: { file: 'chute.fbx', what: 'un joueur fauché en pleine course' },
   blesse: { file: 'blesse.fbx', what: 'un joueur blessé, au sol' },
-  plongeon: { file: 'plongeon.fbx', what: 'le plongeon du gardien, vers sa droite' },
-  prise: { file: 'prise.fbx', what: 'le gardien qui capte le ballon' },
+  // Le plongeon : l'instant du contact est celui où le gardien est à l'horizontale, les bras tendus (0,87 s) ; on garde
+  // la suite (il retombe, se relève). Le même geste, retourné, fait le plongeon de l'autre côté.
+  plongeon: { file: 'plongeon.fbx', what: 'le plongeon du gardien, vers sa droite', at: 0.87, before: 0.87, after: 2.34, mirror: ['plongeon-g', 'le plongeon du gardien, vers sa gauche'] },
+  // La prise : les mains se referment sur le ballon devant le visage (0,42 s).
+  prise: { file: 'prise.fbx', what: 'le gardien qui capte le ballon', at: 0.42, before: 0.42, after: 0.83 },
   gardien: { file: 'gardien-attente.fbx', what: 'le gardien en attente', max: 4, fps: 12, loop: 0.5 },
   // L'enregistrement dure dix secondes, et le joueur y regarde souvent ses pieds : on en garde le passage où il a la tête
   // haute (de 7,9 s à 10,5 s). Ses bras, tenus loin du corps, sont un peu rapprochés.
@@ -60,31 +66,8 @@ const MOVES: Record<string, { file: string; what: string; max?: number; fps?: nu
   corner: { file: 'corner.fbx', what: 'un corner : le ballon posé, le recul, l’élan, puis un long ballon', before: 4.9 },
 };
 
-/** Le squelette d'un modèle, tiré de son fichier : les nœuds, leur place, sans les maillages ni les textures. */
-function footballer(file = TARGET): Object3D {
-  const b = readFileSync(file);
-  const json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()) as {
-    nodes: { name?: string; children?: number[]; translation?: number[]; rotation?: number[]; scale?: number[]; matrix?: number[] }[];
-    skins: { joints: number[] }[];
-    scenes: { nodes: number[] }[];
-    scene?: number;
-  };
-  const joints = new Set(json.skins[0].joints);
-  const made = json.nodes.map((n, i) => {
-    const o = joints.has(i) ? new Bone() : new Object3D();
-    o.name = n.name ?? '';
-    if (n.matrix) o.matrix.fromArray(n.matrix).decompose(o.position, o.quaternion, o.scale);
-    if (n.translation) o.position.fromArray(n.translation);
-    if (n.rotation) o.quaternion.fromArray(n.rotation);
-    if (n.scale) o.scale.fromArray(n.scale);
-    return o;
-  });
-  json.nodes.forEach((n, i) => n.children?.forEach((c) => made[i].add(made[c])));
-  const root = new Group();
-  for (const i of json.scenes[json.scene ?? 0].nodes) root.add(made[i]);
-  root.updateMatrixWorld(true);
-  return root;
-}
+/** Le squelette d'un modèle, tiré de son fichier (voir squelette.ts). */
+const footballer = (file = TARGET): Object3D => skeletonOf(file);
 
 /** Les mouvements rangés dans un fichier de modèle (ceux de l'ancien footballeur), relus à la main : une piste par os animé. */
 function clipsOf(file: string): AnimationClip[] {
@@ -247,14 +230,26 @@ const HIT: Record<string, 'pied' | 'tete' | 'chute' | 'glisse' | 'mains'> = {
   passe: 'pied', frappe: 'pied', penalty: 'pied', corner: 'pied', tete: 'tete', tacle: 'glisse', chute: 'chute', touche: 'mains', relance: 'mains', degagement: 'pied',
 };
 
+/** Un mouvement transposé, image par image : les rotations des os dans l'ordre du fichier, et la place du bassin. */
+function framesOf(clip: AnimationClip, fps: number): Frames {
+  const rot = clip.tracks.filter((t) => t.name.endsWith('.quaternion')) as QuaternionKeyframeTrack[];
+  const count = rot[0].times.length;
+  const q = new Float64Array(count * rot.length * 4);
+  for (let f = 0; f < count; f++) rot.forEach((t, b) => q.set(t.values.subarray(f * 4, f * 4 + 4), (f * rot.length + b) * 4));
+  const hips = Float64Array.from(clip.tracks.find((t) => t.name.endsWith('.position'))!.values);
+  return { fps, count, q, hips };
+}
+
 const target = footballer();
-const out: { source: string; fps: number; bones: string[]; moves: Record<string, { what: string; duration: number; fps: number; hit?: number; q: number[]; hips: number[] }> } = {
-  source: 'Mouvements Mixamo (Adobe), et repos, marche et course du « Footballer » de vinish.dev (CC BY 4.0), transposés sur le joueur',
+const out: { source: string; fps: number; bones: string[]; moves: Record<string, { what: string; duration: number; fps: number; hit?: number; stride?: number; mid?: number; q: number[]; hips: number[] }> } = {
+  source: 'Mouvements Mixamo (Adobe), et repos, marche et course du « Footballer » de vinish.dev (CC BY 4.0), transposés sur le joueur ; trot, pas de côté et recul calculés',
   fps: FPS,
   bones: [],
   moves: {},
 };
 let missing = 0;
+/** Chaque mouvement converti, au plus précis : les allures en sont tirées ensuite. */
+const made = new Map<string, Frames>();
 for (const [key, move] of Object.entries(MOVES)) {
   const path = move.gait ? move.file : `${SOURCE}/${move.file}`;
   if (!existsSync(path)) {
@@ -291,7 +286,7 @@ for (const [key, move] of Object.entries(MOVES)) {
   let hit = move.at ?? (HIT[key] ? hitOf(target, clip, HIT[key], fps) : undefined);
   if (hit !== undefined) {
     first = Math.max(0, Math.floor((hit - (move.before ?? 1)) * fps));
-    const after = key === 'chute' ? 1.9 : 1;
+    const after = move.after ?? (key === 'chute' ? 1.9 : 1);
     frames = Math.min(frames, Math.ceil((hit + after) * fps) + 1);
     hit -= first / fps;
   }
@@ -302,6 +297,7 @@ for (const [key, move] of Object.entries(MOVES)) {
   const place = Float64Array.from(hipsTrack.values.slice(first * 3, frames * 3));
   if (move.arms) tuck(target, bones, exact, move.arms);
   if (move.loop) close(exact, place, rot.length, Math.round(move.loop * fps));
+  made.set(key, { fps, count, q: exact, hips: place });
   const q = Array.from(exact, (v) => round(v, 3));
   const hips = Array.from(place, (v) => round(v, 3));
   const duration = (count - 1) / fps;
@@ -309,6 +305,81 @@ for (const [key, move] of Object.entries(MOVES)) {
   out.moves[key] = { what: move.what, duration: round(duration, 3), fps, ...(hit !== undefined && { hit }), q, hips };
   console.log(`  ${key.padEnd(10)} ${duration.toFixed(2)} s, ${count} images${hit !== undefined ? `, contact à ${hit.toFixed(2)} s` : ''} — ${move.what}`);
 }
+// ---------- Les allures ----------
+// La marche, la course et le sprint sont nettoyés (le pied d'appui ne glisse plus) ; le trot est tiré de la course, à
+// plus petite foulée ; le sprint gagne en foulée ce que la jambe permet ; les pas de côté et le recul d'un joueur qui
+// reste face au jeu sont calculés à partir de sa pose d'attente (celle du gardien pour le gardien).
+const sk = new Skeleton(target, out.bones);
+const from = (key: string): Frames => {
+  const m = made.get(key);
+  if (!m) throw new Error(`Le mouvement « ${key} » manque : les allures ne peuvent pas être calculées.`);
+  return m;
+};
+console.log('\nLes allures :');
+const put = (key: string, what: string, g: Gait, dir: [number, number] = [0, 1]): void => {
+  const m = g.frames;
+  out.moves[key] = {
+    what, duration: round((m.count - 1) / m.fps, 3), fps: round(m.fps, 3), stride: round(g.stride, 3), mid: round(g.mid, 3),
+    q: Array.from(m.q, (v) => round(v, 3)), hips: Array.from(m.hips, (v) => round(v, 3)),
+  };
+  made.set(key, m);
+  console.log(
+    `  ${key.padEnd(10)} ${g.speed.toFixed(2)} m/s, cycle de ${((m.count - 1) / m.fps).toFixed(2)} s et ${g.stride.toFixed(2)} m, appui ${Math.round(g.duty * 100)} % du cycle, ` +
+      `glissement ${(slide(sk, g, dir) * 100).toFixed(1)} cm/s${g.short > 0.002 ? `, jambe trop courte de ${(g.short * 100).toFixed(1)} cm` : ''} — ${what}`,
+  );
+};
+put('marche', MOVES.marche.what, gait(sk, from('marche'), { duty: 0.5, speed: 1.45 }));
+put('trot', 'le trot : une course à petite foulée, le buste droit', gait(sk, from('course'), { speed: 3, duty: 0.34, lift: 0.5, sway: 0.7, swing: 0.9, arms: 0.45, duration: 0.72 }));
+put('course', MOVES.course.what, gait(sk, from('course'), { duty: 0.25, swing: 1.25, arms: 0.28 }));
+put('sprint', MOVES.sprint.what, gait(sk, from('sprint'), { speed: 7.4, duty: 0.25 }));
+/** Les petits pas d'un joueur de champ, à partir de sa pose d'attente ; ceux du gardien, à partir de la sienne. */
+const FIELD = { speed: 2.3, cycle: 0.44, duty: 0.42, lift: 0.07, wide: 0.24, crouch: 0.07, bob: 0.012, lean: 0.05, arms: 0.05, stoop: 0.3 };
+const KEEPER = { speed: 2.1, cycle: 0.44, duty: 0.44, lift: 0.06, wide: 0.3, crouch: 0.03, bob: 0.012, lean: 0.03, arms: 0.03 };
+put('recul', 'le recul face au jeu, à petits pas', steps(sk, from('attente'), 0, { ...FIELD, dir: [0, -1], speed: 2.5, cycle: 0.46, wide: 0.13, lean: 0, stoop: 0.34, crouch: 0.1 }), [0, -1]);
+put('pas-g', 'les pas chassés vers la gauche', steps(sk, from('attente'), 0, { ...FIELD, dir: [1, 0] }), [1, 0]);
+put('pas-d', 'les pas chassés vers la droite', steps(sk, from('attente'), 0, { ...FIELD, dir: [-1, 0] }), [-1, 0]);
+put('garde-g', 'le gardien se décale vers sa gauche', steps(sk, from('gardien'), 0, { ...KEEPER, dir: [1, 0] }), [1, 0]);
+put('garde-d', 'le gardien se décale vers sa droite', steps(sk, from('gardien'), 0, { ...KEEPER, dir: [-1, 0] }), [-1, 0]);
+put('garde-recul', 'le gardien recule vers sa ligne', steps(sk, from('gardien'), 0, { ...KEEPER, dir: [0, -1], wide: 0.2, lean: -0.04 }), [0, -1]);
+
+// ---------- Les allures captées, si on les a ----------
+/**
+ * Le trot, le recul et les pas de côté ci-dessus sont calculés, faute de mouvement capté. Si un vrai mouvement est
+ * déposé dans « mouvements-mixamo » sous l'un de ces noms (un cycle qui boucle, joué sur place ou non), il prend la
+ * place du mouvement calculé : il est transposé puis nettoyé comme les autres allures (le pied d'appui ne glisse pas),
+ * et sa vitesse naturelle est mesurée. `mirror` : le même mouvement, retourné gauche-droite, sert pour l'autre côté.
+ */
+const CAPTURED: Record<string, { file: string; dir: [number, number]; what: string; mirror?: [string, string]; options?: GaitOptions }> = {
+  trot: { file: 'trot.fbx', dir: [0, 1], what: 'le trot (capté)' },
+  recul: { file: 'recul.fbx', dir: [0, -1], what: 'le recul face au jeu (capté)' },
+  'pas-g': { file: 'pas-gauche.fbx', dir: [1, 0], what: 'les pas chassés vers la gauche (captés)', mirror: ['pas-d', 'les pas chassés vers la droite (captés)'] },
+  'garde-g': { file: 'gardien-pas-gauche.fbx', dir: [1, 0], what: 'le gardien se décale vers sa gauche (capté)', mirror: ['garde-d', 'le gardien se décale vers sa droite (capté)'] },
+  'garde-recul': { file: 'gardien-recul.fbx', dir: [0, -1], what: 'le gardien recule vers sa ligne (capté)' },
+};
+for (const [key, c] of Object.entries(CAPTURED)) {
+  const path = `${SOURCE}/${c.file}`;
+  if (!existsSync(path)) continue;
+  const buf = readFileSync(path);
+  const fbx = new FBXLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
+  // Le cycle est repris en entier, à une cadence qui tombe juste sur sa dernière image.
+  const clip = fbx.animations[0];
+  const fps = Math.max(8, Math.round(clip.duration * FPS)) / clip.duration;
+  const g = gait(sk, framesOf(retargetClip(target, fbx, clip, fps, true), fps), { dir: c.dir, ...c.options });
+  put(key, c.what, g, c.dir);
+  if (c.mirror) put(c.mirror[0], c.mirror[1], { ...g, frames: sk.mirror(g.frames), mid: (g.mid + 0.5) % 1 }, [-c.dir[0], c.dir[1]]);
+}
+
+// ---------- Les gestes retournés gauche-droite ----------
+for (const [key, move] of Object.entries(MOVES)) {
+  const m = made.get(key);
+  const base = out.moves[key];
+  if (!move.mirror || !m || !base) continue;
+  const [name, what] = move.mirror;
+  const flipped = sk.mirror(m);
+  out.moves[name] = { ...base, what, q: Array.from(flipped.q, (v) => round(v, 3)), hips: Array.from(flipped.hips, (v) => round(v, 3)) };
+  console.log(`  ${name.padEnd(10)} le geste « ${key} », retourné — ${what}`);
+}
+
 const text = JSON.stringify(out);
 writeFileSync(OUT, text);
 console.log(`\n${Object.keys(out.moves).length} mouvements, ${out.bones.length} os, ${(text.length / 1024).toFixed(0)} Ko → ${OUT}${missing ? ` (${missing} absents)` : ''}`);
