@@ -13,6 +13,7 @@ import { useStore } from '../store';
 import { Crest, ordinal, SubTabs } from './bits';
 import { boardMood, trustOf } from '../core/board';
 import { CareerCard } from './coach';
+import { Head, Icon, Info, Meter, Note, Ring, Row, Stat, Tag, type IconName } from './ds';
 
 /**
  * Le parcours du club, saison après saison : une seule courbe, du bas de la Division 4 (40e) au sommet de la
@@ -211,23 +212,22 @@ export function MatchHype({ game, oppId, kind = 'league' }: { game: Game; oppId:
 export function FansMeter({ game }: { game: Game }) {
   const effect = Math.round((fanFactor(game) - 1) * 100);
   const mood = game.fans >= 75 ? 'en fête' : game.fans >= 55 ? 'contents' : game.fans >= 40 ? 'partagés' : game.fans >= 20 ? 'mécontents' : 'en colère';
+  const tone = game.fans >= 55 ? 'good' : game.fans >= 40 ? 'warn' : 'bad';
   return (
-    <div className="fans">
-      <div className="stat-row">
-        <span className="muted">Supporters {mood}</span>
-        <strong>{game.fans}/100</strong>
+    <div className="ds-section">
+      <div className="fans-head">
+        <Ring value={game.fans} size={64} tone={tone} label={`Humeur des supporters : ${game.fans} sur 100, ${mood}`} />
+        <div>
+          <strong className={`board-mood is-${tone}`}>{mood}</strong>
+          <span className={effect >= 0 ? 'money-good' : 'money-bad'}>
+            Billetterie {effect >= 0 ? '+' : '−'}
+            {Math.abs(effect)} %
+          </span>
+        </div>
       </div>
-      <div className="meter" role="img" aria-label={`Humeur des supporters : ${game.fans} sur 100`}>
-        <span style={{ width: `${game.fans}%` }} className={game.fans < 40 ? 'meter-low' : ''} />
-      </div>
-      <p className="muted small">
-        Billetterie {effect >= 0 ? '+' : '−'}
-        {Math.abs(effect)} %
-      </p>
-      <details className="more">
-        <summary>Comment ça marche</summary>
+      <Info label="Ce qui fait bouger leur humeur">
         <p>Une victoire fait monter l'humeur, une défaite la fait baisser ; le derby compte double. Plus les supporters sont contents, plus le stade rapporte.</p>
-      </details>
+      </Info>
     </div>
   );
 }
@@ -240,53 +240,70 @@ export function CupCard() {
   const cup = game.cup;
   if (cup.rounds.length === 0) {
     return (
-      <section className="card">
-        <h2>Coupe</h2>
-        <p className="muted">La Coupe commencera à la saison prochaine.</p>
+      <section className="card ds-section">
+        <Head title="Coupe" />
+        <Note icon="trophy">La Coupe commencera à la saison prochaine.</Note>
       </section>
     );
   }
   const last = cup.rounds.length - 1;
   const score = (t: (typeof cup.rounds)[number][number]): string =>
-    t.hg === null ? 'à jouer' : `${t.hg} – ${t.ag}${t.aet ? ' a.p.' : ''}${t.pens ? ` (tirs au but ${t.pens[0]} à ${t.pens[1]})` : ''}`;
+    t.hg === null ? 'à jouer' : t.home === me ? `${t.hg} – ${t.ag}${t.aet ? ' a.p.' : ''}` : `${t.ag} – ${t.hg}${t.aet ? ' a.p.' : ''}`;
+  const out = cup.rounds.some((ties) => ties.some((t) => (t.home === me || t.away === me) && tieWinner(t) !== null && tieWinner(t) !== me));
 
   return (
-    <section className="card">
-      <h2>Coupe · saison {game.season}</h2>
-      <p className="hype-line">{cupStatus(game)}</p>
-      <ol className="fixtures">
+    <section className="card ds-section">
+      <Head title={`Coupe · saison ${game.season}`}>{cup.winner === me ? <Tag tone="good" solid>vainqueur</Tag> : out ? <Tag tone="bad">éliminé</Tag> : <Tag tone="good">en course</Tag>}</Head>
+      <Note icon="trophy" tone={out ? 'bad' : undefined}>
+        {cupStatus(game)}
+      </Note>
+      <ol className="ds-list fixture-list">
         {cup.rounds.map((ties, k) => {
           const tie = ties.find((t) => t.home === me || t.away === me);
           if (!tie) return null;
           const opp = game.clubs[tie.home === me ? tie.away : tie.home];
           const w = tieWinner(tie);
           return (
-            <li key={k} className={w === null ? 'is-next' : ''}>
-              <span className="fx-cup">{CUP_ROUND_NAMES[k]}</span>
-              <span className="club-cell fx-opp">
-                <Crest club={opp} size={20} />
-                {opp.name}
-              </span>
-              <span className="fx-score">
-                {score(tie)} {w !== null && <span className={`form-dot form-${w === me ? 'V' : 'D'}`}>{w === me ? 'V' : 'D'}</span>}
-              </span>
+            <li key={k} className={w === null ? 'is-next' : 'is-played'}>
+              <Row
+                lead={<Crest club={opp} size={30} />}
+                title={opp.name}
+                sub={
+                  <>
+                    {CUP_ROUND_NAMES[k]} · {tie.home === me ? 'à domicile' : "à l'extérieur"}
+                    {tie.pens ? ` · tirs au but ${tie.home === me ? tie.pens[0] : tie.pens[1]} à ${tie.home === me ? tie.pens[1] : tie.pens[0]}` : ''}
+                  </>
+                }
+                end={
+                  w === null ? (
+                    <Tag tone="warn" solid>
+                      à jouer
+                    </Tag>
+                  ) : (
+                    <span className="fx-result">
+                      <strong>{score(tie)}</strong>
+                      <span className={`form-dot form-${w === me ? 'V' : 'D'}`}>{w === me ? 'V' : 'D'}</span>
+                    </span>
+                  )
+                }
+              />
             </li>
           );
         })}
       </ol>
-      <details className="cup-all">
-        <summary>
-          {cup.winner !== null ? 'Voir la finale' : `Voir tous les matchs : ${CUP_ROUND_NAMES[last].toLowerCase()}`}
-        </summary>
-        <ul className="results">
-          {cup.rounds[last].map((t) => (
-            <li key={`${t.home}-${t.away}`} className={t.home === me || t.away === me ? 'is-me' : ''}>
-              <span className="res-home">{game.clubs[t.home].name}</span>
-              <span className="res-score">{t.hg === null ? '–' : `${t.hg} – ${t.ag}`}</span>
-              <span className="res-away">{game.clubs[t.away].name}</span>
-            </li>
-          ))}
-        </ul>
+      <details className="ds-info">
+        <summary>{cup.winner !== null ? 'Voir la finale' : `Voir tous les matchs : ${CUP_ROUND_NAMES[last].toLowerCase()}`}</summary>
+        <div className="ds-info-body">
+          <ul className="results">
+            {cup.rounds[last].map((t) => (
+              <li key={`${t.home}-${t.away}`} className={t.home === me || t.away === me ? 'is-me' : ''}>
+                <span className="res-home">{game.clubs[t.home].name}</span>
+                <span className="res-score">{t.hg === null ? '–' : `${t.hg} – ${t.ag}`}</span>
+                <span className="res-away">{game.clubs[t.away].name}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </details>
     </section>
   );
@@ -300,33 +317,49 @@ export function EuroCard() {
   const euro = game.euro;
   if (!inEuro(game)) {
     return (
-      <section className="card">
-        <h2>Coupe d'Europe</h2>
-        <p className="muted">{euroStatus(game)}</p>
+      <section className="card ds-section euro">
+        <Head title="Coupe d'Europe" />
+        <Note icon="star">{euroStatus(game)}</Note>
       </section>
     );
   }
   return (
-    <section className="card euro">
-      <h2>Coupe d'Europe · saison {game.season}</h2>
-      <p className="hype-line">{euroStatus(game)}</p>
-      <ol className="fixtures">
+    <section className="card ds-section euro">
+      <Head title={`Coupe d'Europe · saison ${game.season}`} />
+      <Note icon="star">{euroStatus(game)}</Note>
+      <ol className="ds-list fixture-list">
         {euro.rounds.map((ties, k) => {
           const tie = ties.find((t) => t.home === me || t.away === me);
           if (!tie) return null;
           const opp = game.clubs[tie.home === me ? tie.away : tie.home];
           const w = euroTieWinner(tie);
+          const mine = tie.home === me;
           return (
-            <li key={k} className={w === null ? 'is-next' : ''}>
-              <span className="fx-cup">{EURO_ROUND_NAMES[k]}</span>
-              <span className="club-cell fx-opp">
-                <Crest club={opp} size={20} />
-                <span className="club-name">{opp.name}</span>
-              </span>
-              <span className="fx-score">
-                {tie.hg === null ? <span className="muted">après la J{EURO_AT[k]}</span> : `${tie.home === me ? tie.hg : tie.ag} – ${tie.home === me ? tie.ag : tie.hg}${tie.aet ? ' a.p.' : ''}${tie.pens ? ` (t.a.b. ${tie.home === me ? tie.pens[0] : tie.pens[1]}-${tie.home === me ? tie.pens[1] : tie.pens[0]})` : ''}`}
-                {w !== null && <span className={`form-dot form-${w === me ? 'V' : 'D'}`}>{w === me ? 'V' : 'D'}</span>}
-              </span>
+            <li key={k} className={w === null ? 'is-next' : 'is-played'}>
+              <Row
+                lead={<Crest club={opp} size={30} />}
+                title={opp.name}
+                sub={
+                  <>
+                    {EURO_ROUND_NAMES[k]}
+                    {opp.country ? ` · ${opp.country}` : ''}
+                    {tie.pens ? ` · t.a.b. ${mine ? tie.pens[0] : tie.pens[1]}-${mine ? tie.pens[1] : tie.pens[0]}` : ''}
+                  </>
+                }
+                end={
+                  tie.hg === null ? (
+                    <Tag tone="warn">après la J{EURO_AT[k]}</Tag>
+                  ) : (
+                    <span className="fx-result">
+                      <strong>
+                        {mine ? tie.hg : tie.ag} – {mine ? tie.ag : tie.hg}
+                        {tie.aet ? ' a.p.' : ''}
+                      </strong>
+                      {w !== null && <span className={`form-dot form-${w === me ? 'V' : 'D'}`}>{w === me ? 'V' : 'D'}</span>}
+                    </span>
+                  )
+                }
+              />
             </li>
           );
         })}
@@ -337,7 +370,7 @@ export function EuroCard() {
 
 // ---------- Les objectifs de la direction ----------
 
-const STATE_MARK = { ok: '✓', ko: '✗', pending: '•' } as const;
+const STATE_ICON = { ok: 'check', ko: 'alert', pending: 'target' } as const satisfies Record<string, IconName>;
 const STATE_WORD = { ok: 'atteint', ko: 'manqué', pending: 'en cours' } as const;
 
 export function ObjectivesCard({ title = 'Objectifs de la direction', trust = false }: { title?: string; trust?: boolean }) {
@@ -347,27 +380,30 @@ export function ObjectivesCard({ title = 'Objectifs de la direction', trust = fa
   const t = trustOf(game);
   return (
     <section className="card">
-      <div className="card-head">
-        <h2>{title}</h2>
+      <Head title={title}>
         {trust && (
           <button type="button" className="linklike small" onClick={() => goSub('manage', 'direction')} title="Confiance de la direction : voir Gestion › Direction">
             Confiance <strong className={boardMood(t).cls}>{t}/100</strong>
           </button>
         )}
-      </div>
-      <ul className="objectives">
+      </Head>
+      <ul className="ds-list is-flush">
         {game.objectives.map((o) => {
           const st = objectiveStatus(game, o);
           return (
-            <li key={o.id} className={`objective obj-${st.state}`}>
-              <span className="obj-mark" aria-label={STATE_WORD[st.state]} role="img">
-                {STATE_MARK[st.state]}
-              </span>
-              <span className="obj-text">
-                {o.text}
-                <span className="muted small"> · {st.progress}</span>
-              </span>
-              <span className="obj-reward">+{fmtMoney(o.reward)}</span>
+            <li key={o.id}>
+              <Row
+                className={`objective obj-${st.state}`}
+                lead={
+                  <span className="obj-mark" role="img" aria-label={STATE_WORD[st.state]}>
+                    <Icon name={STATE_ICON[st.state]} />
+                  </span>
+                }
+                title={o.text}
+                sub={st.progress}
+                wrap
+                end={<span className="obj-reward">+{fmtMoney(o.reward)}</span>}
+              />
             </li>
           );
         })}
@@ -417,10 +453,10 @@ export function TrophyScreen() {
       {tab === 'vitrine' && (
       <div className="screen screen-two">
       <div className="col">
-      <section className="card fill">
-        <h2>La vitrine</h2>
+      <section className="card ds-section">
+        <Head title="La vitrine">{won > 0 && <Tag tone="warn">{won} trophée{won > 1 ? 's' : ''}</Tag>}</Head>
         {titles.length === 0 && game.cupWins.length === 0 && game.euroWins.length === 0 && !(game.national?.wins.length) ? (
-          <p className="muted">La vitrine est vide pour l'instant. Ta première montée ou ton premier titre viendra s'y ranger.</p>
+          <Note icon="trophy">La vitrine est vide pour l'instant. Ta première montée ou ton premier titre viendra s'y ranger.</Note>
         ) : (
           <ul className="cups">
             {(game.national?.wins ?? []).map((season) => (
@@ -454,38 +490,49 @@ export function TrophyScreen() {
       </section>
       <CareerCard game={game} />
       {rival && (
-        <section className="card">
-          <h2>Ton rival</h2>
-          <p className="rival-line">
-            <Crest club={rival} size={28} />
-            <span>
-              <strong>{rival.name}</strong>. Contre lui, l'humeur des supporters et la prime de résultat comptent double.
-            </span>
-          </p>
+        <section className="card ds-section">
+          <Head title="Ton rival" />
+          <Row
+            className="rival-row"
+            lead={<Crest club={rival} size={36} />}
+            title={rival.name}
+            sub="Contre lui, l'humeur des supporters et la prime de résultat comptent double."
+            wrap
+            end={<Tag tone="fire">derby</Tag>}
+          />
         </section>
       )}
       </div>
       <div className="col">
       {/* Après de nombreuses saisons, seule cette liste défile : le reste de l'écran ne bouge pas. */}
       <section className="card fill">
-        <h2>Tes saisons</h2>
+        <Head title="Tes saisons">{game.history.length > 0 && <Tag>{game.history.length} terminée{game.history.length > 1 ? 's' : ''}</Tag>}</Head>
         <SeasonPath game={game} />
         {game.history.length === 0 ? (
-          <p className="muted">Ta première saison est en cours.</p>
+          <Note icon="calendar">Ta première saison est en cours.</Note>
         ) : (
-          <ul className="history">
-            {game.history.map((h) => (
+          <ul className="ds-list season-list">
+            {[...game.history].reverse().map((h) => (
               <li key={h.season}>
-                <span>
-                  Saison {h.season} · {DIV_NAMES[h.division]} · {ordinal(h.position)} <span className="muted">({h.points} pts)</span>
-                  {manyClubs && h.club && <span className="muted"> · {h.club}</span>}
-                  {h.best && <span className="muted"> · joueur de la saison : {h.best}</span>}
-                  {h.divisionBest && <span className="money-good"> · {h.divisionBest} élu joueur de la saison de la division</span>}
-                  {h.inEleven ? <span className="muted"> · {h.inEleven} dans le onze type de la division</span> : null}
-                </span>
-                {h.outcome !== 'maintenu' && (
-                  <span className={`tag ${h.outcome === 'relegue' ? 'tag-bad' : 'tag-good'}`}>{OUTCOME_TAG[h.outcome]}</span>
-                )}
+                <Row
+                  className={`season-row is-${h.outcome}`}
+                  lead={<span className="season-num">S{h.season}</span>}
+                  title={
+                    <>
+                      {ordinal(h.position)} de {DIV_NAMES[h.division]} <span className="season-pts">· {h.points} pts</span>
+                    </>
+                  }
+                  wrap
+                  sub={
+                    <>
+                      {manyClubs && h.club ? `${h.club} · ` : ''}
+                      {h.best ? `joueur de la saison : ${h.best}` : ''}
+                      {h.divisionBest ? ` · ${h.divisionBest} élu joueur de la saison de la division` : ''}
+                      {h.inEleven ? ` · ${h.inEleven} dans le onze type` : ''}
+                    </>
+                  }
+                  end={h.outcome !== 'maintenu' ? <Tag tone={h.outcome === 'relegue' ? 'bad' : h.outcome === 'champion' ? 'warn' : 'good'}>{OUTCOME_TAG[h.outcome]}</Tag> : undefined}
+                />
               </li>
             ))}
           </ul>
@@ -497,21 +544,26 @@ export function TrophyScreen() {
 
       {tab === 'trophees' && (
       <div className="screen screen-one">
-      <section className="card fill">
-        <div className="card-head">
-          <h2>Trophées</h2>
-          <p className="muted">
-            {game.badges.length} débloqués sur {BADGES.length}
-          </p>
-        </div>
-        <ul className="badges badges-wide">
+      <section className="card fill ds-section">
+        <Head title="Trophées">
+          <Tag tone="warn">
+            {game.badges.length} sur {BADGES.length}
+          </Tag>
+        </Head>
+        <Meter value={game.badges.length} max={BADGES.length} tone="warn" size="thick" label={`${game.badges.length} trophées débloqués sur ${BADGES.length}`} />
+        <ul className="trophy-grid">
           {BADGES.map((b) => {
             const got = game.badges.includes(b.id);
             return (
-              <li key={b.id} className={got ? 'badge is-got' : 'badge'}>
-                <strong>{b.title}</strong>
-                <span className="badge-text">{b.text}</span>
-                <span className="badge-state">{got ? 'Débloqué' : 'À débloquer'}</span>
+              <li key={b.id} className={got ? 'is-got' : undefined}>
+                <span className="trophy-icon">
+                  <Icon name={got ? 'trophy' : 'target'} />
+                </span>
+                <span className="trophy-text">
+                  <strong>{b.title}</strong>
+                  <span>{b.text}</span>
+                </span>
+                <span className="sr-only">{got ? "Débloqué" : "À débloquer"}</span>
               </li>
             );
           })}
@@ -523,61 +575,63 @@ export function TrophyScreen() {
       {tab === 'records' && (
       <div className="screen screen-two">
       <div className="col">
-      <section className="card">
-        <h2>Records du club</h2>
-        <dl className="ledger">
-          <div>
-            <dt>Victoires</dt>
-            <dd>
-              {rec.wins} en {matches(rec.played)}
-            </dd>
-          </div>
-          <div>
-            <dt>Plus large victoire</dt>
-            <dd className="wrap">{rec.bigWin ? rec.bigWin.text : 'Aucune encore'}</dd>
-          </div>
-          <div>
-            <dt>Victoires de suite (record)</dt>
-            <dd>{rec.bestStreak}</dd>
-          </div>
-          <div>
-            <dt>Matchs sans défaite (record)</dt>
-            <dd>{rec.bestUnbeaten}</dd>
-          </div>
-          <div>
-            <dt>Meilleure saison</dt>
-            <dd className="wrap">{best ? `${ordinal(best.position)} de ${DIV_NAMES[best.division]} (saison ${best.season})` : 'Première saison en cours'}</dd>
-          </div>
-        </dl>
+      <section className="card ds-section">
+        <Head title="Records du club" />
+        <div className="ds-stats">
+          <Stat label="Victoires" icon="star" value={rec.wins} note={`en ${matches(rec.played)}`} />
+          <Stat label="Série" icon="bolt" value={rec.bestStreak} note="victoires de suite" />
+          <Stat label="Invaincu" icon="check" value={rec.bestUnbeaten} note="matchs sans défaite" />
+          <Stat label="Meilleure saison" icon="trophy" value={best ? ordinal(best.position) : '–'} note={best ? `${DIV_NAMES[best.division]}, saison ${best.season}` : 'première saison en cours'} />
+        </div>
+        <Row className="owner-row" lead={<Icon name="ball" />} title="Plus large victoire" sub={rec.bigWin ? rec.bigWin.text : 'Aucune encore'} wrap />
       </section>
       </div>
       <div className="col">
       <section className="card fill">
-        <h2>Légendes du club</h2>
+        <Head title="Légendes du club" />
         {scorers.length === 0 ? (
-          <p className="muted">Les meilleurs buteurs de l'histoire du club s'afficheront ici après ton premier but.</p>
+          <Note icon="ball">Les meilleurs buteurs de l'histoire du club s'afficheront ici après ton premier but.</Note>
         ) : (
           <>
-            <h3 className="sub">Meilleurs buteurs de l'histoire</h3>
-            <ol className="scorers">
-              {scorers.map((l) => (
-                <li key={l.id}>
-                  <span>
-                    {l.name} <span className="muted">· {matches(l.apps)}</span>
-                  </span>
-                  <strong>{l.goals}</strong>
-                </li>
-              ))}
-            </ol>
-            <h3 className="sub">Les plus fidèles</h3>
-            <ol className="scorers">
-              {loyal.map((l) => (
-                <li key={l.id}>
-                  <span>{l.name}</span>
-                  <strong>{matches(l.apps)}</strong>
-                </li>
-              ))}
-            </ol>
+            <div className="sq-group">
+              <h3>Meilleurs buteurs de l'histoire</h3>
+              <ol className="ds-list rank-list">
+                {scorers.map((l, i) => (
+                  <li key={l.id}>
+                    <span className="rank-num">{i + 1}</span>
+                    <Row
+                      title={l.name}
+                      sub={matches(l.apps)}
+                      end={
+                        <span className="rank-value">
+                          <strong>{l.goals}</strong>
+                          <small>but{l.goals > 1 ? 's' : ''}</small>
+                        </span>
+                      }
+                    />
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className="sq-group">
+              <h3>Les plus fidèles</h3>
+              <ol className="ds-list rank-list">
+                {loyal.map((l, i) => (
+                  <li key={l.id}>
+                    <span className="rank-num">{i + 1}</span>
+                    <Row
+                      title={l.name}
+                      end={
+                        <span className="rank-value">
+                          <strong>{l.apps}</strong>
+                          <small>matchs</small>
+                        </span>
+                      }
+                    />
+                  </li>
+                ))}
+              </ol>
+            </div>
           </>
         )}
       </section>

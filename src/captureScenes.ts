@@ -8,7 +8,7 @@
 import { hire, hireRefusal } from './core/staff';
 import { completeRound, endSeason, squadOf, startCareer } from './core/game';
 import { ovr } from './core/ratings';
-import { offersFor, signSponsor, SLOTS } from './core/sponsors';
+import { offersFor, refreshSponsors, signSponsor, SLOTS } from './core/sponsors';
 import type { Game } from './core/types';
 import { createWorld, ROUNDS } from './core/world';
 import type { Screen } from './store';
@@ -190,6 +190,15 @@ export const SCENES: Scene[] = [
   on('Gestion', 'gestion.direction', 'Gestion › Direction', 'grand', 'manage', 'direction'),
   on('Gestion', 'gestion.finances', 'Gestion › Finances', 'grand', 'manage', 'finances'),
   on('Gestion', 'gestion.sponsors', 'Gestion › Sponsors', 'grand', 'manage', 'sponsors'),
+  {
+    // Le contrat maillot est arrivé à son terme : trois offres attendent.
+    id: 'gestion.sponsors.offres', group: 'Gestion', title: 'Gestion › Sponsors, des offres à étudier', base: 'petit',
+    state: (g) => {
+      if (g.sponsors) delete g.sponsors.deals.maillot;
+      refreshSponsors(g);
+      return { screen: 'manage', sub: { manage: 'sponsors' } };
+    },
+  },
   on('Gestion', 'gestion.stade', 'Gestion › Stade', 'grand', 'manage', 'stade'),
   on('Gestion', 'gestion.entrainement', 'Gestion › Entraînement', 'grand', 'manage', 'entrainement'),
   on('Gestion', 'gestion.medical', 'Gestion › Centre médical', 'grand', 'manage', 'medical'),

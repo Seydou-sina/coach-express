@@ -1,5 +1,5 @@
-// Classements › Statistiques : les chiffres de ton équipe sur la saison (avec les buts attendus),
-// ceux de tes joueurs, et les meilleurs passeurs de la division.
+// Classements › Statistiques : les chiffres de ton équipe sur la saison (avec les buts attendus), en chiffres clés et en
+// duels ; ceux de tes joueurs, dans un tableau qu'on trie ; et les meilleurs passeurs de la division, avec leur visage.
 
 import { useState } from 'react';
 import { squadOf } from '../core/game';
@@ -9,6 +9,7 @@ import type { Game, Player } from '../core/types';
 import { DIV_NAMES } from '../core/world';
 import { useStore } from '../store';
 import { Crest, SeasonRating } from './bits';
+import { Duel, Head, Info, Note, PlayerRow, Stat } from './ds';
 
 const n1 = (x: number): string => x.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 type Sort = 'goals' | 'assists' | 'xg' | 'shots' | 'rating';
@@ -27,7 +28,8 @@ export function StatsPage({ game }: { game: Game }) {
   const [sort, setSort] = useState<Sort>('goals');
   const t = game.teamStats && game.teamStats.season === game.season ? game.teamStats : null;
   const me = game.userClubId;
-  const div = game.clubs[me].division;
+  const club = game.clubs[me];
+  const div = club.division;
   const players = squadOf(game, me)
     .filter((p) => p.apps > 0)
     .sort((a, b) => value(b, sort) - value(a, sort) || b.apps - a.apps);
@@ -35,79 +37,69 @@ export function StatsPage({ game }: { game: Game }) {
     .filter((p) => game.clubs[p.clubId]?.division === div && (p.assists ?? 0) > 0)
     .sort((a, b) => (b.assists ?? 0) - (a.assists ?? 0))
     .slice(0, 8);
+  // Les duels : ton équipe à ses couleurs, ses adversaires en gris.
+  const colors: [string, string] = [club.colors[0], 'var(--c-text-3)'];
+  const defense = t ? t.ga - t.xga : 0;
 
   return (
     <div className="screen screen-stats">
       <div className="col">
-        <section className="card">
-          <h2>Ton équipe cette saison</h2>
+        <section className="card ds-section">
+          <Head title="Ton équipe cette saison" />
           {!t ? (
-            <p className="muted">Les chiffres apparaîtront après ton premier match.</p>
+            <Note icon="chart">Les chiffres apparaîtront après ton premier match.</Note>
           ) : (
             <>
-              <dl className="ledger">
-                <div>
-                  <dt>Matchs (championnat et coupes)</dt>
-                  <dd>{t.played}</dd>
-                </div>
-                <div>
-                  <dt>Buts marqués · buts attendus (xG)</dt>
-                  <dd>
-                    {t.gf} · {n1(t.xgf)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Buts encaissés · xG contre</dt>
-                  <dd>
-                    {t.ga} · {n1(t.xga)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Tirs par match (pour · contre)</dt>
-                  <dd>
-                    {n1(t.shots / t.played)} · {n1(t.shotsAgainst / t.played)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Possession moyenne</dt>
-                  <dd>{Math.round((100 * t.possession) / t.played)} %</dd>
-                </div>
-              </dl>
-              <p className="muted small">{finishingWord(t.gf, t.xgf)}</p>
-              <p className="muted small">
-                {t.ga - t.xga <= -3
+              <div className="ds-stats">
+                <Stat label="Matchs" icon="calendar" value={t.played} note="championnat et coupes" />
+                <Stat label="Buts" icon="ball" value={t.gf} note={`${n1(t.xgf)} attendus (xG)`} tone={t.gf - t.xgf >= 3 ? 'good' : t.gf - t.xgf <= -3 ? 'bad' : undefined} />
+                <Stat label="Encaissés" icon="alert" value={t.ga} note={`${n1(t.xga)} attendus (xG)`} tone={defense <= -3 ? 'good' : defense >= 3 ? 'bad' : undefined} />
+                <Stat label="Possession" icon="target" value={`${Math.round((100 * t.possession) / t.played)} %`} note="en moyenne" />
+              </div>
+              <div className="stats-duels">
+                <Duel label="Tirs par match" left={t.shots / t.played} right={t.shotsAgainst / t.played} format={n1} colors={colors} />
+                <Duel label="Buts attendus (xG)" left={t.xgf} right={t.xga} format={n1} colors={colors} />
+                <Duel label="Buts" left={t.gf} right={t.ga} colors={colors} />
+                <p className="stats-duels-key">
+                  <span>{club.name}</span>
+                  <span>Adversaires</span>
+                </p>
+              </div>
+              <Note tone={t.gf - t.xgf >= 3 ? 'good' : t.gf - t.xgf <= -3 ? 'warn' : undefined} icon="ball">
+                {finishingWord(t.gf, t.xgf)}
+              </Note>
+              <Note tone={defense <= -3 ? 'good' : defense >= 3 ? 'warn' : undefined} icon="medic">
+                {defense <= -3
                   ? 'En défense, tu encaisses moins que les occasions adverses ne le laissaient craindre : bravo au gardien.'
-                  : t.ga - t.xga >= 3
+                  : defense >= 3
                     ? 'En défense, tu encaisses plus que les occasions adverses ne le promettaient : le gardien est-il au niveau ?'
                     : 'En défense, tu encaisses à peu près ce que les occasions adverses promettaient.'}
-              </p>
+              </Note>
             </>
           )}
-          <details className="more">
-            <summary>Les buts attendus (xG), c'est quoi ?</summary>
+          <Info label="Les buts attendus (xG), c'est quoi ?">
             <p>
-              Chaque tir a une chance de finir au fond, selon l'occasion : environ 3 % pour une frappe lointaine, 10 % pour une occasion,
-              30 % pour une grosse occasion, 80 % pour un penalty. Les buts attendus additionnent ces chances : ils disent combien de buts
-              une équipe « aurait dû » marquer, sans compter le talent du tireur ni celui du gardien.
+              Chaque tir a une chance de finir au fond, selon l'occasion : environ 3 % pour une frappe lointaine, 10 % pour une occasion, 30 % pour une grosse
+              occasion, 80 % pour un penalty. Les buts attendus additionnent ces chances : ils disent combien de buts une équipe « aurait dû » marquer, sans
+              compter le talent du tireur ni celui du gardien.
             </p>
-          </details>
+          </Info>
         </section>
       </div>
 
       <div className="col">
         <section className="card fill">
-          <div className="card-head">
-            <h2>Tes joueurs</h2>
-            <div className="tabs" role="group" aria-label="Trier par">
+          <Head title="Tes joueurs">
+            <div className="sort-picker" role="group" aria-label="Trier par">
               {SORTS.map(([id, label]) => (
-                <button key={id} type="button" className={id === sort ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={id === sort} onClick={() => setSort(id)}>
+                <button key={id} type="button" className={id === sort ? 'is-on' : undefined} aria-pressed={id === sort} onClick={() => setSort(id)}>
                   {label}
                 </button>
               ))}
             </div>
-          </div>
+          </Head>
           {players.length === 0 ? (
-            <p className="muted">Aucun match joué cette saison.</p>
+            <Note icon="chart">Aucun match joué cette saison.</Note>
           ) : (
             <div className="table-wrap">
               <table className="table">
@@ -154,17 +146,29 @@ export function StatsPage({ game }: { game: Game }) {
 
       <div className="col">
         <section className="card fill">
-          <h2>Meilleurs passeurs · {DIV_NAMES[div]}</h2>
+          <Head title={`Meilleurs passeurs · ${DIV_NAMES[div]}`} />
           {passers.length === 0 ? (
-            <p className="muted">Les passeurs apparaîtront après la première journée.</p>
+            <Note icon="users">Les passeurs apparaîtront après la première journée.</Note>
           ) : (
-            <ol className="scorers scorers-rank">
-              {passers.map((p) => (
-                <li key={p.id} className={p.clubId === me ? 'is-me' : ''}>
-                  <span className="scorer-name">
-                    <Crest club={game.clubs[p.clubId]} size={18} /> {p.first[0]}. {p.last} <span className="muted">· {game.clubs[p.clubId].short}</span>
-                  </span>
-                  <strong>{p.assists}</strong>
+            <ol className="ds-list rank-list">
+              {passers.map((p, i) => (
+                <li key={p.id} className={p.clubId === me ? 'is-me' : undefined}>
+                  <span className="rank-num">{i + 1}</span>
+                  <PlayerRow
+                    p={p}
+                    onOpen={() => openSheet(p.id)}
+                    sub={
+                      <>
+                        <Crest club={game.clubs[p.clubId]} size={16} /> <span>{game.clubs[p.clubId].name}</span>
+                      </>
+                    }
+                    end={
+                      <span className="rank-value">
+                        <strong>{p.assists}</strong>
+                        <small>passe{(p.assists ?? 0) > 1 ? 's' : ''}</small>
+                      </span>
+                    }
+                  />
                 </li>
               ))}
             </ol>

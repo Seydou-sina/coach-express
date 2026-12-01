@@ -1,13 +1,14 @@
 // Les chantiers du stade (agrandissement, places VIP, loges) et la banque (emprunt).
 
 import { useState } from 'react';
-import { fmtMoney, homeGate, MAX_LEVEL } from '../core/economy';
+import { fmtMoney } from '../core/economy';
 import {
-  earlyRepayment, LOAN_PLANS, LOAN_TRUST, loanMax, loanRefusal, loanRemaining, SEAT_MAX, WORKS_CAPACITY, WORKS_LABEL,
+  earlyRepayment, LOAN_PLANS, LOAN_TRUST, loanMax, loanRefusal, loanRemaining, WORKS_CAPACITY, WORKS_LABEL,
   worksCost, worksLevel, worksMax, worksRefusal, worksRounds, type WorksKind,
 } from '../core/stadium';
 import type { Game } from '../core/types';
 import { useStore } from '../store';
+import { Gauge, Head, Icon, Info, Meter, Note, Row, Stat, Tag, type IconName } from './ds';
 
 const KINDS: WorksKind[] = ['stade', 'vip', 'loges'];
 const EFFECT: Record<WorksKind, string> = {
@@ -15,52 +16,51 @@ const EFFECT: Record<WorksKind, string> = {
   vip: 'Des places plus chères : +6 % de recette par niveau.',
   loges: 'Des loges pour les entreprises : +10 % de recette par niveau.',
 };
+const ICON: Record<WorksKind, IconName> = { stade: 'stadium', vip: 'star', loges: 'users' };
 const rounds = (n: number): string => `${n} journée${n > 1 ? 's' : ''}`;
 
-function Pips({ level, max }: { level: number; max: number }) {
-  return (
-    <span className="pips" role="img" aria-label={`Niveau ${level} sur ${max}`}>
-      {Array.from({ length: max }, (_, i) => (
-        <span key={i} className={i < level ? 'pip is-on' : 'pip'} aria-hidden="true" />
-      ))}
-    </span>
-  );
-}
-
+/** Les chantiers du stade : celui en cours (et son avancement), puis chacun des trois, avec son niveau et son prix. */
 export function WorksCard({ game }: { game: Game }) {
   const build = useStore((s) => s.build);
   const goSub = useStore((s) => s.goSub);
   const w = game.works;
   return (
-    <section className="card">
-      <h2>Travaux</h2>
-      {w ? (
+    <section className="card ds-section">
+      <Head title="Travaux">{w ? <Tag tone="warn">en cours</Tag> : <Tag tone="good">aucun chantier</Tag>}</Head>
+      {w && (
         <div className="works-now">
-          <p>
-            <strong>{WORKS_LABEL[w.kind]}</strong> : encore {rounds(w.left)}. Pendant le chantier, {Math.round(WORKS_CAPACITY[w.kind] * 100)} % du stade est ouvert.
-          </p>
-          <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((100 * (w.total - w.left)) / w.total)}>
-            <span style={{ width: `${(100 * (w.total - w.left)) / w.total}%` }} />
-          </div>
+          <Gauge label={WORKS_LABEL[w.kind]} text={`encore ${rounds(w.left)}`} value={w.total - w.left} max={w.total} tone="warn" size="thick" />
+          <p>Pendant le chantier, {Math.round(WORKS_CAPACITY[w.kind] * 100)} % du stade est ouvert.</p>
         </div>
-      ) : (
-        <p className="muted small">Un seul chantier à la fois. Il se paie au départ ; il avance d'un cran à chaque journée de championnat.</p>
       )}
-      <ul className="works">
+      <ul className="ds-list">
         {KINDS.map((k) => {
           const lvl = worksLevel(game, k);
           const max = worksMax(k);
           const refusal = worksRefusal(game, k);
           const cost = worksCost(game, k);
           return (
-            <li key={k}>
-              <div className="works-head">
-                <strong>{WORKS_LABEL[k]}</strong>
-                <Pips level={lvl} max={max} />
-              </div>
-              <p className="muted small">{EFFECT[k]}</p>
+            <li key={k} className="works-item">
+              <Row
+                className="works-row"
+                lead={<Icon name={ICON[k]} />}
+                title={WORKS_LABEL[k]}
+                sub={EFFECT[k]}
+                wrap
+                end={
+                  <span className="works-level">
+                    <strong>
+                      {lvl}
+                      <small>/{max}</small>
+                    </strong>
+                    <Meter value={lvl} max={max} size="thin" label={`Niveau ${lvl} sur ${max}`} />
+                  </span>
+                }
+              />
               {lvl >= max ? (
-                <p className="muted small">Niveau maximum atteint.</p>
+                <p className="works-done">
+                  <Icon name="check" /> Niveau maximum atteint.
+                </p>
               ) : (
                 <div className="works-actions">
                   <button type="button" className="btn btn-small btn-primary" disabled={refusal !== null} onClick={() => build(k)}>
@@ -77,14 +77,14 @@ export function WorksCard({ game }: { game: Game }) {
           );
         })}
       </ul>
-      <p className="muted small">
-        Prochain match à domicile : <strong className="money-good">+{fmtMoney(homeGate(game))}</strong>
-        {game.buildings.stade < MAX_LEVEL || (game.seats?.vip ?? 0) < SEAT_MAX ? '' : ' · stade au complet'}
-      </p>
+      <Info label="Comment se font les travaux">
+        <p>Un seul chantier à la fois. Il se paie au départ ; il avance d'un cran à chaque journée de championnat.</p>
+      </Info>
     </section>
   );
 }
 
+/** La banque : l'emprunt en cours (et son remboursement anticipé), ou le formulaire pour en faire un. */
 export function LoanCard({ game }: { game: Game }) {
   const borrow = useStore((s) => s.borrow);
   const repay = useStore((s) => s.repayLoan);
@@ -97,36 +97,30 @@ export function LoanCard({ game }: { game: Game }) {
   const p = LOAN_PLANS[plan];
   const total = Math.round(amount * (1 + p.rate) * 10) / 10;
   return (
-    <section className="card">
-      <h2>Banque</h2>
+    <section className="card ds-section">
+      <Head title="Banque">{l ? <Tag tone="bad">emprunt en cours</Tag> : undefined}</Head>
       {l ? (
         <>
-          <dl className="ledger">
-            <div>
-              <dt>Emprunt</dt>
-              <dd>{fmtMoney(l.amount)}</dd>
-            </div>
-            <div>
-              <dt>Échéance par journée</dt>
-              <dd className="money-bad">−{fmtMoney(l.perRound)}</dd>
-            </div>
-            <div>
-              <dt>Reste à payer</dt>
-              <dd>
-                {fmtMoney(loanRemaining(game))} · {rounds(l.left)}
-              </dd>
-            </div>
-          </dl>
-          <div className="actions">
-            <button type="button" className="btn btn-small" disabled={game.cash < earlyRepayment(game)} onClick={repay}>
-              Tout rembourser · {fmtMoney(earlyRepayment(game))}
-            </button>
+          <div className="ds-stats">
+            <Stat label="Échéance" icon="calendar" value={`−${fmtMoney(l.perRound)}`} tone="bad" note="à chaque journée" />
+            <Stat label="Reste à payer" icon="euro" value={fmtMoney(loanRemaining(game))} note={`encore ${rounds(l.left)}`} />
           </div>
-          <p className="muted small">Rembourser en avance fait économiser 5 % de ce qui reste.</p>
+          <Gauge
+            label={`Emprunt de ${fmtMoney(l.amount)}`}
+            text={`${fmtMoney(Math.max(0, Math.round((l.total - loanRemaining(game)) * 10) / 10))} remboursés sur ${fmtMoney(l.total)}`}
+            value={l.total - loanRemaining(game)}
+            max={l.total}
+            size="thin"
+          />
+          <button type="button" className="btn" disabled={game.cash < earlyRepayment(game)} onClick={repay}>
+            Tout rembourser · {fmtMoney(earlyRepayment(game))}
+          </button>
+          <Info label="Rembourser en avance">
+            <p>Rembourser en avance fait économiser 5 % de ce qui reste.</p>
+          </Info>
         </>
       ) : (
         <>
-          <p className="muted small">Pour financer des travaux ou un renfort tout de suite. Un seul emprunt à la fois ; l'échéance est prélevée à chaque journée.</p>
           <div className="loan-form">
             <label className="field">
               <span>Montant</span>
@@ -149,15 +143,23 @@ export function LoanCard({ game }: { game: Game }) {
               </select>
             </label>
           </div>
-          <p className="small">
-            Tu rembourses {fmtMoney(total)} : <strong>{fmtMoney(Math.round((total / p.rounds) * 10) / 10)}</strong> par journée pendant {rounds(p.rounds)}.
-          </p>
-          <div className="actions">
-            <button type="button" className="btn btn-small btn-primary" disabled={refusal !== null} onClick={() => borrow(amount, plan)}>
-              Emprunter {fmtMoney(amount)}
-            </button>
-            {refusal === 'trust' && <span className="muted small">La banque attend l'aval de la direction (confiance {LOAN_TRUST} au moins).</span>}
-          </div>
+          <Row
+            className="loan-sum"
+            lead={<Icon name="calendar" />}
+            title={
+              <>
+                <strong className="money-bad">{fmtMoney(Math.round((total / p.rounds) * 10) / 10)}</strong> par journée pendant {rounds(p.rounds)}
+              </>
+            }
+            sub={`Tu rembourses ${fmtMoney(total)} en tout.`}
+          />
+          <button type="button" className="btn btn-primary" disabled={refusal !== null} onClick={() => borrow(amount, plan)}>
+            Emprunter {fmtMoney(amount)}
+          </button>
+          {refusal === 'trust' && <Note tone="warn">La banque attend l'aval de la direction (confiance {LOAN_TRUST} au moins).</Note>}
+          <Info label="À quoi sert un emprunt">
+            <p>Pour financer des travaux ou un renfort tout de suite. Un seul emprunt à la fois ; l'échéance est prélevée à chaque journée.</p>
+          </Info>
         </>
       )}
     </section>

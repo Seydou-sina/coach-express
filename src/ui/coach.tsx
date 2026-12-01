@@ -9,34 +9,34 @@ import {
 import { ovr, POS_LABEL, slotsOf } from '../core/ratings';
 import type { Game, NationsGame, Player, Pos } from '../core/types';
 import { useStore } from '../store';
+import { Head, Info, Note, Ring } from './ds';
 
 export function CareerCard({ game }: { game: Game }) {
   const r = reputation(game);
   const nat = game.national;
   return (
-    <section className="card">
-      <h2>Ta carrière</h2>
-      <div className="trust-bar" role="img" aria-label={`Réputation : ${r} sur 100`}>
-        <span className="trust-fill rep-fill" style={{ width: `${r}%` }} />
+    <section className="card ds-section">
+      <Head title="Ta carrière" />
+      <div className="fans-head">
+        <Ring value={r} size={64} tone="accent" label={`Réputation : ${r} sur 100, entraîneur ${reputationWord(r)}`} />
+        <div>
+          <strong className="board-mood">entraîneur {reputationWord(r)}</strong>
+          <span className="career-rep">réputation {r}/100</span>
+        </div>
       </div>
-      <p>
-        Réputation <strong>{r}/100</strong> · entraîneur {reputationWord(r)}
-      </p>
-      <p className="muted small">
+      <Note icon={nat ? 'star' : 'target'} tone={nat ? 'good' : undefined}>
         {nat
           ? `Sélectionneur ${coachOf(nationOf(game))} depuis la saison ${nat.since}${nat.wins.length ? ` · ${nat.wins.length} Coupe${nat.wins.length > 1 ? 's' : ''} des nations` : ''}.`
           : r >= NATIONAL_REP
             ? 'Des fédérations te proposeront leur sélection en fin de saison.'
-            : `À ${NATIONAL_REP}, des fédérations te proposeront leur sélection.`}
-      </p>
-      <details className="more">
-        <summary>Ce qui construit la réputation</summary>
+            : `À ${NATIONAL_REP} de réputation, des fédérations te proposeront leur sélection.`}
+      </Note>
+      <Info label="Ce qui construit la réputation">
         <p>
-          Les titres (Division 1 : +20, Division 4 : +5), les montées (+6), les Coupes (+8), la Coupe d'Europe (+15) et la Coupe des nations
-          (+12) ; une descente (−8) et un licenciement (−10) la font baisser. Une belle réputation attire les grands clubs et fait baisser
-          les demandes de salaire.
+          Les titres (Division 1 : +20, Division 4 : +5), les montées (+6), les Coupes (+8), la Coupe d'Europe (+15) et la Coupe des nations (+12) ; une
+          descente (−8) et un licenciement (−10) la font baisser. Une belle réputation attire les grands clubs et fait baisser les demandes de salaire.
         </p>
-      </details>
+      </Info>
     </section>
   );
 }

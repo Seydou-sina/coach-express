@@ -26,14 +26,14 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
 | `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
-| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (45 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
+| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (46 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
 
 ## Captures des écrans
 
 Le filet de sécurité de l'interface : `npm run captures` photographie chaque écran du jeu, toujours dans le même état,
 et dit lesquels ont changé depuis la dernière référence, et où. À lancer avant et après un changement d'interface.
 
-- **Les scènes** (`src/captureScenes.ts`) : 45 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
+- **Les scènes** (`src/captureScenes.ts`) : 46 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
   palmarès, match, fiche d'un joueur, messages, négociations), chacun à partir d'une des quatre parties de départ
   (petit club de Division 4 à mi-saison, club de Division 1 au staff complet, fin de saison, début de la saison 2),
   toujours les mêmes : même graine, mêmes journées jouées. Ajouter un écran au jeu, c'est ajouter sa scène ici.
@@ -104,13 +104,39 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
     rapport d'après-match : le verdict, l'homme du match (son visage, sa note dans un anneau), la suite en un bouton,
     puis la note de chaque joueur (en vert à partir de 7, en rouge sous 5,5).
   - **Gestion › Finances** : la caisse, le solde par journée et la part télé de fin de saison en chiffres clés ; le
-    budget de salaires en jauge ; les salaires avec les visages.
+    budget de salaires en jauge, avec la demande à la direction pour le relever ; les salaires avec les visages ; la
+    valeur du club et ses parts en jauges ; la banque (l'échéance et le reste à payer en chiffres clés).
+  - **Gestion › Direction** : la confiance dans un anneau, ses deux seuils (licenciement, ultimatum) en étiquettes, ce
+    que donnerait le bilan aujourd'hui en bandeau ; le propriétaire et ce qu'il attend ; les objectifs en lignes
+    cochées ; les trois demandes (transferts, salaires, stade), chacune avec ce qu'elle apporte, la confiance requise
+    (en vert ou en rouge) et son coût, et la réponse de la direction.
+  - **Gestion › Sponsors** : ce qu'ils rapportent en chiffres clés ; chaque contrat en ligne, ses primes cochées une à
+    une ; les offres en cartes à comparer (sûre en vert, équilibrée en bleu, ambitieuse en orange).
+  - **Gestion › Stade** : le plan du stade, les places, l'affluence et la recette en chiffres clés ; chaque chantier
+    avec son niveau en jauge ; les supporters dans un anneau.
+  - **Équipe › Contrats** : l'effectif en trois groupes (fin de contrat cette saison, peuvent prolonger, sous
+    contrat), avec le visage de chacun et ce qu'il demande ; toucher un joueur ouvre la négociation, avec ses raisons
+    fléchées et son salaire actuel et demandé en chiffres clés.
+  - **Marché › Scout** : les missions en lignes, le pays choisi et le conseil du scout en bandeaux, le départ en gros
+    bouton, les explications à la demande.
+  - **Classements** : la division en quatre boutons courts ; ta place, tes points, tes buts et ta forme en chiffres
+    clés ; les buteurs, les meilleures notes et les passeurs avec leur visage et leur rang ; les chiffres de l'équipe en
+    duels (tirs, buts attendus, buts).
+  - **Calendrier** : chaque match en ligne (blason, journée, domicile ou extérieur), le score et son résultat à
+    droite, le prochain en avant ; la saison en chiffres clés avec la courbe des points ; la Coupe et la Coupe
+    d'Europe sur le même modèle.
+  - **Palmarès** : les saisons en lignes (la plus récente en haut, colorée selon le titre, la montée ou la descente) ;
+    les trophées en tuiles et leur avancée en jauge ; les records en chiffres clés ; la réputation dans un anneau.
+  - **La fiche d'un joueur** : son visage, son niveau et son potentiel en tête ; son état en étiquettes ; ses quatre
+    notes en jauges ; sa valeur, son salaire et son contrat en chiffres clés ; sa fraîcheur et son moral en jauges ; sa
+    saison avec la courbe de ses dernières notes ; son caractère et ses engagements en lignes.
   - **Gestion › Entraînement** : les visages sur le terrain d'entraînement, les progrès en lignes, les explications à la
     demande ; et l'adjoint, dont les tâches tiennent en trois cases à cocher.
   - Partout : chaque écran arrive en fondu ; « Nouvelle carrière » a quitté l'en-tête pour Gestion › Sauvegarde.
-- Ce qui n'est pas encore refait : les classements, le calendrier, le palmarès, les contrats, le scout (hors ses cartes de
-  joueur), le stade, les sponsors, la direction, la fiche d'un joueur. Ils gardent leur allure, avec les nouvelles
-  briques là où elles sont communes (étiquettes, cartes de joueur).
+- Ce qui n'est pas encore refait : les consignes, la progression, les cartes du staff (centre médical, centre de
+  formation, cellule de recrutement), l'identité, la sauvegarde, les échanges, les prêts, le mercato, les messages et
+  les négociations. Ils gardent leur allure, avec les nouvelles briques là où elles sont communes (étiquettes, cartes
+  de joueur).
 
 ## Sauvegardes
 

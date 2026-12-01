@@ -15,6 +15,7 @@ import { BONUS_LABEL, contractEnd } from '../core/contracts';
 import { freeBonus } from '../core/mercato';
 import { STAT_LABEL } from '../core/development';
 import { SeasonRating } from './bits';
+import { Gauge, Icon, Level, Note, Notes, PosBadge, Row, Spark, Stat, Tag } from './ds';
 import { canTalk, moraleOf, moraleWord } from '../core/morale';
 import { traitOf, TRAITS } from '../core/character';
 import { isWindowOpen } from '../core/transfers';
@@ -66,15 +67,15 @@ export function PlayerSheet() {
     const on = validLineup(game, club);
     role = on.includes(found.p.id) ? 'Titulaire' : validBench(game, club, on).includes(found.p.id) ? 'Remplaçant' : 'Réserve';
   }
-  const status: string[] = [];
+  const status: { text: string; tone: 'bad' | 'warn' | 'fire' }[] = [];
   if (found) {
     const p = found.p;
-    if (p.fire) status.push(`En feu (${p.fire} match${p.fire > 1 ? 's' : ''})`);
-    if ((p.out ?? 0) > 0) status.push(`Blessé : ${p.out} match${(p.out ?? 0) > 1 ? 's' : ''} d'absence`);
-    if ((p.banned ?? 0) > 0) status.push(`Suspendu : ${p.banned} match${(p.banned ?? 0) > 1 ? 's' : ''}`);
-    if (p.wantsOut) status.push('Demande son transfert');
-    else if (p.wantsTime) status.push('Réclame du temps de jeu');
-    if ((p.yellows ?? 0) > 0) status.push(`${p.yellows} carton${(p.yellows ?? 0) > 1 ? 's' : ''} jaune${(p.yellows ?? 0) > 1 ? 's' : ''}`);
+    if (p.fire) status.push({ text: `en feu (${p.fire} match${p.fire > 1 ? 's' : ''})`, tone: 'fire' });
+    if ((p.out ?? 0) > 0) status.push({ text: `blessé : ${p.out} match${(p.out ?? 0) > 1 ? 's' : ''} d'absence`, tone: 'bad' });
+    if ((p.banned ?? 0) > 0) status.push({ text: `suspendu : ${p.banned} match${(p.banned ?? 0) > 1 ? 's' : ''}`, tone: 'bad' });
+    if (p.wantsOut) status.push({ text: 'demande son transfert', tone: 'bad' });
+    else if (p.wantsTime) status.push({ text: 'réclame du temps de jeu', tone: 'warn' });
+    if ((p.yellows ?? 0) > 0) status.push({ text: `${p.yellows} carton${(p.yellows ?? 0) > 1 ? 's' : ''} jaune${(p.yellows ?? 0) > 1 ? 's' : ''}`, tone: 'warn' });
   }
   const origin =
     found?.where === 'market' ? 'Sur le marché' : found?.where === 'youth' ? 'Jeune du centre de formation' : found?.where === 'scout' ? 'Repéré par ton scout' : found?.where === 'free' ? 'Joueur libre' : found?.where === 'other' && game ? game.clubs[found.p.clubId]?.name : role;
@@ -82,176 +83,149 @@ export function PlayerSheet() {
   return (
     <dialog ref={ref} className="sheet" onClose={close} aria-labelledby="sheet-title">
       {found && (
-        <div className="sheet-body">
-          <div className="sheet-id">
-            <Portrait p={found.p} size={76} />
-            <div>
-              <div className="pcard-head">
-                <span className={`pos-tag pos-${found.p.pos}`} title={POS_LABEL[found.p.pos]}>
-                  {found.p.pos}
-                </span>
-                <h2 id="sheet-title">
-                  {found.p.first} {found.p.last}
-                </h2>
-              </div>
-              <p className="muted">
+        <div className="sheet-body ds-section">
+          <div className={`sheet-hero ds-pc pos-${found.p.pos}`}>
+            <span className="ds-pc-face">
+              <Portrait p={found.p} size={80} />
+              <PosBadge pos={found.p.pos} />
+            </span>
+            <div className="sheet-hero-id">
+              <h2 id="sheet-title">
+                {found.p.first} {found.p.last}
+              </h2>
+              <p>
                 {POS_LABEL[found.p.pos]} · {found.p.age} ans · {heightText(appearanceOf(found.p).height)}
                 {found.p.nation ? ` · ${countryOf(found.p.nation).name}` : ''}
-                {origin ? ` · ${origin}` : ''}
               </p>
-            </div>
-          </div>
-          {status.length > 0 && <p className="sheet-status">{status.join(' · ')}</p>}
-          <dl className="pstats">
-            <div className="pstats-main">
-              <dt>Niveau</dt>
-              <dd>{ovr(found.p)}</dd>
-            </div>
-            <div>
-              <dt>ATT</dt>
-              <dd>{found.p.att}</dd>
-            </div>
-            <div>
-              <dt>DÉF</dt>
-              <dd>{found.p.def}</dd>
-            </div>
-            <div>
-              <dt>PHY</dt>
-              <dd>{found.p.phy}</dd>
-            </div>
-            <div>
-              <dt>MEN</dt>
-              <dd>{found.p.men}</dd>
-            </div>
-          </dl>
-          {game && found.p.clubId === game.userClubId && <ProgressGauge game={game} p={found.p} />}
-          <dl className="ledger">
-            <div>
-              <dt>Potentiel</dt>
-              <dd>
+              <span className="sheet-pot">
                 <Potential p={found.p} />
-                {found.p.hidden !== undefined && <span className="muted small"> précis après {REVEAL_APPS} matchs</span>}
-              </dd>
+                {found.p.hidden !== undefined && <small> précis après {REVEAL_APPS} matchs</small>}
+              </span>
             </div>
-            {found.price !== undefined && (
-              <div>
-                <dt>Prix</dt>
-                <dd>{fmtMoney(found.price)}</dd>
-              </div>
+            <Level value={ovr(found.p)} />
+          </div>
+          {(origin || status.length > 0) && (
+            <div className="ds-tags">
+              {origin && <Tag tone="info">{origin}</Tag>}
+              {status.map((x) => (
+                <Tag key={x.text} tone={x.tone}>
+                  {x.text}
+                </Tag>
+              ))}
+            </div>
+          )}
+          <Notes p={found.p} />
+          {game && found.p.clubId === game.userClubId && <ProgressGauge game={game} p={found.p} />}
+          <div className="ds-stats sheet-stats">
+            {found.price !== undefined && <Stat label="Prix" icon="euro" value={fmtMoney(found.price)} tone="warn" />}
+            <Stat label="Valeur" icon="chart" value={fmtMoney(valueOf(found.p))} note="estimée" />
+            <Stat label="Salaire" icon="euro" value={fmtMoney(wageOf(found.p))} note="par journée" />
+            {(found.where === 'mine' || found.where === 'other') && found.p.contract !== undefined && (
+              <Stat
+                label="Contrat"
+                icon="doc"
+                value={found.p.contract === 1 ? 'fin' : `S${contractEnd(game!, found.p)}`}
+                tone={found.p.contract === 1 ? 'bad' : undefined}
+                note={found.p.contract === 1 ? (found.where === 'other' ? 'peut partir libre' : 'cette saison') : 'fin du contrat'}
+              />
             )}
-            <div>
-              <dt>Valeur estimée</dt>
-              <dd>{fmtMoney(valueOf(found.p))}</dd>
+          </div>
+          {found.where === 'mine' && (
+            <div className="sheet-gauges">
+              <Gauge
+                label={`Fraîcheur · ${FRESH_LABEL[freshState(freshOf(found.p))]}`}
+                text={`${Math.round(freshOf(found.p))}/100`}
+                value={freshOf(found.p)}
+                tone={freshState(freshOf(found.p)) === 'frais' ? undefined : freshState(freshOf(found.p)) === 'entame' ? 'warn' : 'bad'}
+              />
+              <Gauge
+                label={`Moral · ${moraleWord(moraleOf(found.p)).word}`}
+                text={`${moraleOf(found.p)}/100`}
+                value={moraleOf(found.p)}
+                tone={moraleOf(found.p) >= 60 ? undefined : moraleOf(found.p) >= 40 ? 'warn' : 'bad'}
+              />
+              {found.p.age > PRIME_AGE && <p className="sheet-small">Récupère moins vite à {found.p.age} ans.</p>}
             </div>
-            <div>
-              <dt>Salaire par journée</dt>
-              <dd>{fmtMoney(wageOf(found.p))}</dd>
+          )}
+          {(found.where === 'mine' || found.p.rn || (found.p.recent?.length ?? 0) > 0) && (
+            <div className="sheet-season sheet-stats">
+              <h3>Cette saison</h3>
+              <div className="ds-stats">
+                <Stat label="Matchs" icon="calendar" value={found.p.apps} note={`${found.p.goals} but${found.p.goals > 1 ? 's' : ''}`} />
+                {found.p.rn ? (
+                  <Stat label="Note" icon="star" value={<SeasonRating p={found.p} />} note="moyenne" title={found.p.motm ? `${found.p.motm} fois homme du match` : undefined} />
+                ) : null}
+                {found.p.recent && found.p.recent.length > 0 && (
+                  <Stat
+                    label="Forme"
+                    icon="bolt"
+                    value={FORM_LABEL[formState(formBonus(found.p))]}
+                    tone={formBonus(found.p) >= 0.6 ? 'good' : formBonus(found.p) <= -0.6 ? 'bad' : undefined}
+                    title={formTitle(found.p)}
+                  >
+                    {found.p.recent.length > 1 && (
+                      <Spark values={found.p.recent} tone={formBonus(found.p) <= -0.6 ? 'bad' : undefined} label={`Dernières notes : ${found.p.recent.map(fmtRating).join(', ')}`} />
+                    )}
+                  </Stat>
+                )}
+              </div>
+              {(found.p.shots ?? 0) + (found.p.saves ?? 0) + (found.p.assists ?? 0) > 0 && (
+                <p className="sheet-small">
+                  {found.p.shots ?? 0} tir{(found.p.shots ?? 0) > 1 ? 's' : ''} · {(found.p.xg ?? 0).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} buts attendus (xG)
+                  {` · ${found.p.assists ?? 0} passe${(found.p.assists ?? 0) > 1 ? 's' : ''} décisive${(found.p.assists ?? 0) > 1 ? 's' : ''}`}
+                  {found.p.pos === 'G' ? ` · ${found.p.saves ?? 0} arrêts` : ''}
+                </p>
+              )}
             </div>
+          )}
+          <ul className="ds-list">
+            {traitOf(found.p) && (
+              <li>
+                <Row className="owner-row" lead={<Icon name="heart" />} title={TRAITS[traitOf(found.p)!].label} sub={TRAITS[traitOf(found.p)!].text} wrap />
+              </li>
+            )}
             {found.where === 'mine' && (found.p.focus || found.p.retrain) && (
-              <div>
-                <dt>Plan de progression</dt>
-                <dd className="wrap">
-                  {[found.p.focus ? `travaille ${STAT_LABEL[found.p.focus].toLowerCase()}` : '', found.p.retrain ? `devient ${POS_LABEL[found.p.retrain.to].toLowerCase()} dans ${found.p.retrain.left} j.` : '']
+              <li>
+                <Row
+                  className="owner-row"
+                  lead={<Icon name="up" />}
+                  title="Plan de progression"
+                  wrap
+                  sub={[found.p.focus ? `travaille ${STAT_LABEL[found.p.focus].toLowerCase()}` : '', found.p.retrain ? `devient ${POS_LABEL[found.p.retrain.to].toLowerCase()} dans ${found.p.retrain.left} j.` : '']
                     .filter(Boolean)
                     .join(', ')}
-                </dd>
-              </div>
-            )}
-            {found.where === 'mine' && (
-              <div>
-                <dt>Fraîcheur</dt>
-                <dd className={`wrap fresh-${freshState(freshOf(found.p))}`}>
-                  {Math.round(freshOf(found.p))}/100 · {FRESH_LABEL[freshState(freshOf(found.p))]}
-                  {found.p.age > PRIME_AGE && <span className="muted small"> · récupère moins vite à {found.p.age} ans</span>}
-                </dd>
-              </div>
-            )}
-            {found.where === 'mine' && (
-              <div>
-                <dt>Moral</dt>
-                <dd className={moraleWord(moraleOf(found.p)).cls}>
-                  {moraleOf(found.p)}/100 · {moraleWord(moraleOf(found.p)).word}
-                </dd>
-              </div>
+                />
+              </li>
             )}
             {found.where === 'mine' && (found.p.bonus || found.p.clause) && (
-              <div>
-                <dt>Prime · clause</dt>
-                <dd className="wrap">
-                  {found.p.bonus ? `${fmtMoney(found.p.bonus.amount)} ${BONUS_LABEL[found.p.bonus.kind]}` : 'pas de prime'} ·{' '}
-                  {found.p.clause ? `clause ${fmtMoney(found.p.clause)}` : 'pas de clause'}
-                </dd>
-              </div>
-            )}
-            {traitOf(found.p) && (
-              <div>
-                <dt>Caractère</dt>
-                <dd className="wrap">
-                  <strong>{TRAITS[traitOf(found.p)!].label}</strong>
-                  <span className="muted small"> · {TRAITS[traitOf(found.p)!].text}</span>
-                </dd>
-              </div>
+              <li>
+                <Row
+                  className="owner-row"
+                  lead={<Icon name="doc" />}
+                  title="Prime et clause"
+                  wrap
+                  sub={`${found.p.bonus ? `${fmtMoney(found.p.bonus.amount)} ${BONUS_LABEL[found.p.bonus.kind]}` : 'pas de prime'} · ${found.p.clause ? `clause libératoire de ${fmtMoney(found.p.clause)}` : 'pas de clause'}`}
+                />
+              </li>
             )}
             {found.where === 'mine' && found.p.promise && (
-              <div>
-                <dt>Promesse</dt>
-                <dd className="wrap">
-                  {found.p.promise.apps} matchs joués d'ici la fin de la saison {found.p.promise.season} (il en a {found.p.apps})
-                </dd>
-              </div>
+              <li>
+                <Row
+                  className="owner-row"
+                  lead={<Icon name="clock" />}
+                  title="Promesse de temps de jeu"
+                  wrap
+                  sub={`${found.p.promise.apps} matchs joués d'ici la fin de la saison ${found.p.promise.season} (il en a ${found.p.apps})`}
+                />
+              </li>
             )}
-            {(found.where === 'mine' || found.where === 'other') && found.p.contract !== undefined && (
-              <div>
-                <dt>Contrat</dt>
-                <dd className="wrap">
-                  {found.p.contract === 1
-                    ? found.where === 'other'
-                      ? 'se termine cette saison : il peut partir libre'
-                      : 'se termine cette saison'
-                    : `jusqu'à la fin de la saison ${contractEnd(game!, found.p)}`}
-                </dd>
-              </div>
-            )}
-            {(found.p.shots ?? 0) + (found.p.assists ?? 0) + (found.p.saves ?? 0) > 0 && (
-              <div>
-                <dt>Tirs · xG · passes déc.{found.p.pos === 'G' ? ' · arrêts' : ''}</dt>
-                <dd>
-                  {found.p.shots ?? 0} · {(found.p.xg ?? 0).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} · {found.p.assists ?? 0}
-                  {found.p.pos === 'G' ? ` · ${found.p.saves ?? 0}` : ''}
-                </dd>
-              </div>
-            )}
-            {found.p.recent && found.p.recent.length > 0 && (
-              <div>
-                <dt>Forme du moment</dt>
-                <dd className={`wrap form-${formState(formBonus(found.p))}`} title={formTitle(found.p)}>
-                  {FORM_LABEL[formState(formBonus(found.p))]}
-                  <span className="muted small"> · dernières notes {found.p.recent.map(fmtRating).join(' · ')}</span>
-                </dd>
-              </div>
-            )}
-            {found.p.rn ? (
-              <div>
-                <dt>Note moyenne</dt>
-                <dd>
-                  <SeasonRating p={found.p} />
-                  {found.p.motm ? <span className="muted small"> · {found.p.motm} fois homme du match</span> : null}
-                </dd>
-              </div>
-            ) : null}
-            {found.where === 'mine' && (
-              <div>
-                <dt>Cette saison</dt>
-                <dd>
-                  {found.p.apps} match{found.p.apps > 1 ? 's' : ''}, {found.p.goals} but{found.p.goals > 1 ? 's' : ''}
-                </dd>
-              </div>
-            )}
-          </dl>
+          </ul>
           {game && found.p.sellOn?.clubId === game.userClubId && found.p.clubId !== game.userClubId && (
-            <p className="small money-good">Tu touches {Math.round(found.p.sellOn.pct * 100)} % du prix si {game.clubs[found.p.clubId]?.name ?? 'son club'} le revend.</p>
+            <Note tone="good" icon="euro">
+              Tu touches {Math.round(found.p.sellOn.pct * 100)} % du prix si {game.clubs[found.p.clubId]?.name ?? 'son club'} le revend.
+            </Note>
           )}
-          <div className="actions">
+          <div className="ds-pc-actions sheet-actions">
             {found.where === 'other' && game && game.userClubId >= 0 && game.clubs[found.p.clubId]?.division < DIVISIONS && !found.p.loanOut && !found.p.loanIn && (
               <button type="button" className="btn" disabled={!isWindowOpen(game)} onClick={() => openSwap(found.p.id)} title={isWindowOpen(game) ? undefined : 'Les échanges se font pendant le mercato'}>
                 Proposer un échange

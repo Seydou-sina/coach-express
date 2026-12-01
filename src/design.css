@@ -360,7 +360,7 @@ button.ds-pc-row:hover { border-color: var(--pos); background: var(--c-hover); }
 .ds-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-5); margin-bottom: var(--sp-5); min-width: 0; }
 .ds-head > h2, .ds-head > h3 { margin: 0; min-width: 0; }
 .ds-head > .linklike, .ds-head > a { flex: none; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
-.ds-section { display: grid; gap: var(--sp-5); }
+.ds-section { display: grid; gap: var(--sp-5); align-content: start; }
 .ds-section > * { min-width: 0; }
 
 /* Un bandeau d'état : une phrase, une couleur. */
@@ -486,3 +486,174 @@ html.capture .ds-screen { animation: none; }
   .screen-club > .col:nth-child(2) { grid-column: 2; grid-row: 1 / span 2; }
   .screen-club > .col:nth-child(3) { grid-column: 1; grid-row: 2; }
 }
+
+/* Gestion › Direction : la confiance en anneau, les seuils en étiquettes, les objectifs et les demandes en lignes. */
+.board-trust { display: flex; align-items: center; gap: var(--sp-6); }
+.board-trust-text { display: grid; gap: var(--sp-3); min-width: 0; }
+.board-mood { font-family: var(--font-display); font-size: var(--fs-2xl); font-weight: 800; line-height: var(--lh-tight); text-transform: uppercase; letter-spacing: 0.02em; }
+.board-mood.is-good { color: var(--c-good); }
+.board-mood.is-warn { color: var(--c-warn); }
+.board-mood.is-bad { color: var(--c-bad); }
+.board-rules { display: grid; gap: var(--sp-3); margin: 0; padding-left: 1.2em; }
+.board-ask .ds-row-lead, .owner-row .ds-row-lead, .works-row .ds-row-lead { width: 36px; height: 36px; border-radius: 50%; color: var(--c-accent); background: color-mix(in srgb, var(--c-accent) 16%, transparent); }
+.board-ask .ds-row-sub { display: grid; gap: var(--sp-1); }
+.board-ask-cost { font-size: var(--fs-xs); color: var(--c-text-3); }
+.board-ask .ds-row-end .btn { min-height: 36px; }
+.objective .obj-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--c-text-3); background: var(--c-well); }
+.objective.obj-ok .obj-mark { color: var(--c-good); background: color-mix(in srgb, var(--c-good) 16%, transparent); }
+.objective.obj-ko .obj-mark { color: var(--c-bad); background: color-mix(in srgb, var(--c-bad) 16%, transparent); }
+.objective.obj-ko .ds-row-title { color: var(--c-text-2); text-decoration: line-through; text-decoration-color: var(--c-text-3); }
+.objective .ds-row-title { white-space: normal; }
+.obj-reward { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; color: var(--c-warn); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Gestion › Finances : la valeur du club, ses parts en jauges. */
+.value-parts { display: grid; gap: var(--sp-4); }
+.board-ask .ds-row-title { white-space: normal; }
+/* Sur téléphone, le bouton passe sous le texte de la demande : le titre et le prix restent lisibles en entier. */
+@media (max-width: 700px) {
+  .board-ask { grid-template-columns: auto minmax(0, 1fr); }
+  .board-ask .ds-row-end { grid-column: 2; }
+}
+
+/* Gestion › Sponsors : le contrat en cours en ligne, ses primes cochées, les offres en cartes à comparer. */
+.sponsor-deal .ds-row-lead { width: 40px; height: 40px; border-radius: 50%; color: var(--c-accent); background: color-mix(in srgb, var(--c-accent) 16%, transparent); }
+.sponsor-deal .ds-row-end small, .sponsor-offer-money small { font-size: var(--fs-sm); font-weight: 600; color: var(--c-text-2); margin-left: 1px; }
+.sponsor-deal.is-locked { opacity: 0.75; }
+.sponsor-deal.is-locked .ds-row-lead { color: var(--c-text-3); background: var(--c-well); }
+.sponsor-none { margin: 0; font-size: var(--fs-sm); color: var(--c-text-3); }
+.clause { min-height: 0; padding-top: var(--sp-3); padding-bottom: var(--sp-3); }
+.clause .ds-row-lead { color: var(--c-text-3); }
+.clause .ds-row-title { white-space: normal; font-size: var(--fs-sm); }
+.clause.is-met .ds-row-lead, .clause.is-met .ds-row-title { color: var(--c-good); }
+.clause-bonus { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; color: var(--c-warn); }
+.sponsor-offers { display: grid; gap: var(--sp-5); margin: 0; padding: 0; list-style: none; }
+.sponsor-offer { --tone: var(--c-info); display: grid; gap: var(--sp-4); padding: var(--sp-5); background: var(--c-raised); border: 1px solid var(--c-line); border-top: 3px solid var(--tone); border-radius: var(--r-lg); }
+.sponsor-offer.is-sur { --tone: var(--c-good); }
+.sponsor-offer.is-ambitieux { --tone: var(--c-fire); }
+.sponsor-offer-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--sp-4); }
+.sponsor-offer-name { display: grid; justify-items: start; gap: var(--sp-2); min-width: 0; }
+.sponsor-offer-name > strong { font-size: var(--fs-lg); }
+.sponsor-offer-name > span { font-size: var(--fs-sm); color: var(--c-text-2); }
+.sponsor-offer-sum { margin: 0; font-size: var(--fs-sm); color: var(--c-text-2); }
+.sponsor-offer-money { font-family: var(--font-display); font-size: var(--fs-2xl); font-weight: 800; font-variant-numeric: tabular-nums; line-height: var(--lh-tight); }
+
+/* Gestion › Stade : les chantiers en lignes (niveau et jauge à droite), la banque en chiffres clés, les supporters en anneau. */
+.works-item { display: grid; gap: var(--sp-3); }
+.works-item .ds-row-sub { white-space: normal; }
+.works-level { display: grid; justify-items: end; gap: var(--sp-2); width: 56px; }
+.works-level > strong { font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 800; line-height: 1; }
+.works-level > strong small { font-size: var(--fs-sm); color: var(--c-text-3); }
+.works-level .ds-meter { width: 100%; }
+.works-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); padding-left: calc(36px + var(--sp-5) + var(--sp-5)); }
+.works-done { display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding-left: calc(36px + var(--sp-5) + var(--sp-5)); font-size: var(--fs-sm); color: var(--c-good); }
+.works-now { display: grid; gap: var(--sp-3); }
+.works-now > p { margin: 0; font-size: var(--fs-sm); color: var(--c-text-2); }
+@media (max-width: 700px) {
+  .works-actions, .works-done { padding-left: 0; }
+  .works-actions .btn-primary { flex: 1 1 100%; }
+}
+.loan-sum .ds-row-lead { color: var(--c-text-3); }
+.loan-sum .ds-row-title { white-space: normal; }
+.fans-head { display: flex; align-items: center; gap: var(--sp-5); }
+.fans-head > div { display: grid; gap: var(--sp-1); font-size: var(--fs-sm); font-weight: 700; }
+
+/* Équipe › Contrats : l'effectif en trois groupes, ce que chacun demande ; la négociation avec ses raisons fléchées. */
+.contracts-bill { display: flex; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-5); font-size: var(--fs-sm); color: var(--c-text-2); }
+.contracts-bill strong { color: var(--c-text); }
+.contract-picked > .ds-pc-row { border-color: var(--c-accent); background: color-mix(in srgb, var(--c-accent) 12%, var(--c-raised)); box-shadow: inset 3px 0 0 var(--c-accent); }
+.contract-ask { display: grid; justify-items: end; line-height: 1.1; }
+.contract-ask small { font-size: var(--fs-2xs); color: var(--c-text-3); }
+.contract-ask strong { font-family: var(--font-display); font-size: var(--fs-lg); }
+.nego-reasons { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.nego-reasons li { display: flex; align-items: flex-start; gap: var(--sp-3); }
+.nego-reasons li.is-up .ds-icon { color: var(--c-bad); }
+.nego-reasons li.is-down .ds-icon { color: var(--c-good); }
+.nego-note { margin: 0; font-size: var(--fs-sm); color: var(--c-text-2); }
+.lastcall { display: grid; gap: var(--sp-3); justify-items: end; }
+.lastcall > .ds-pc-row { justify-self: stretch; }
+
+/* Marché › Scout : le pays choisi en ligne, le conseil du scout en bandeau, le départ en gros bouton. */
+.scout-country .ds-row-lead { color: var(--c-accent); }
+.scout-country .ds-row-end > strong { color: var(--c-accent); }
+.scout-advice { display: grid; gap: var(--sp-3); justify-items: start; }
+.scout-new .seg { margin: 0; }
+.scout-new .criteria { margin: 0; }
+.scout-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); margin: 0 0 var(--sp-5); font-size: var(--fs-sm); }
+.scout-new .ds-cta .btn-big { font-size: var(--fs-lg); }
+
+/* Classements : le choix de la division en quatre boutons courts, ta ligne en chiffres clés, les classements de joueurs avec leur rang. */
+.div-picker { display: inline-flex; flex: none; padding: 2px; gap: 2px; background: var(--c-well); border: 1px solid var(--c-line); border-radius: var(--r-pill); }
+.div-picker > button { min-width: 40px; min-height: 32px; padding: 0 var(--sp-4); border: 0; border-radius: var(--r-pill); background: none; color: var(--c-text-2); font-family: var(--font-display); font-size: var(--fs-md); font-weight: 700; cursor: pointer; transition: background-color var(--t-fast) ease-out, color var(--t-fast) ease-out; }
+.div-picker > button:hover { color: var(--c-text); }
+.div-picker > button.is-on { background: var(--c-accent); color: var(--c-on-accent); }
+.table-me .ds-stat-value .form { display: inline-flex; vertical-align: middle; }
+.rank-list > li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr); align-items: center; gap: var(--sp-3); }
+.rank-num { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; color: var(--c-text-3); text-align: center; font-variant-numeric: tabular-nums; }
+.rank-list > li:nth-child(-n + 3) > .rank-num { color: var(--c-warn); }
+.rank-list > li.is-me > .ds-pc-row { border-color: var(--c-accent); box-shadow: inset 3px 0 0 var(--c-accent); }
+.rank-list .ds-pc-sub .crest { flex: none; }
+.rank-value { display: grid; justify-items: end; line-height: 1.1; }
+.rank-value > strong { font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 800; }
+.rank-value > small { font-size: var(--fs-2xs); color: var(--c-text-3); }
+.rank-value > span:first-child { font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 800; }
+/* Le tri d'un tableau : comme le choix de la division, en boutons courts dans une gouttière. */
+.sort-picker { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; padding: 2px; background: var(--c-well); border: 1px solid var(--c-line); border-radius: var(--r-md); }
+.sort-picker > button { min-height: 30px; padding: 0 var(--sp-4); border: 0; border-radius: var(--r-sm); background: none; color: var(--c-text-2); font: inherit; font-size: var(--fs-sm); font-weight: 700; cursor: pointer; }
+.sort-picker > button:hover { color: var(--c-text); }
+.sort-picker > button.is-on { background: var(--c-accent); color: var(--c-on-accent); }
+@media (max-width: 700px) {
+  .ds-head:has(> .sort-picker) { flex-wrap: wrap; }
+}
+.stats-duels { display: grid; gap: var(--sp-5); padding: var(--sp-5); background: var(--c-raised); border: 1px solid var(--c-line); border-radius: var(--r-md); }
+.stats-duels-key { display: flex; justify-content: space-between; margin: 0; font-size: var(--fs-xs); color: var(--c-text-3); }
+
+/* Calendrier : chaque match en ligne (blason, adversaire, journée), le score et son résultat à droite ; le prochain en avant. */
+.fixture-list { gap: var(--sp-2); }
+.fixture-list .ds-row { min-height: 52px; padding-top: var(--sp-3); padding-bottom: var(--sp-3); }
+.fixture-list .is-played .ds-row { background: none; }
+.fixture-list .is-next .ds-row { border-color: var(--c-warn); background: color-mix(in srgb, var(--c-warn) 10%, var(--c-raised)); box-shadow: inset 3px 0 0 var(--c-warn); }
+.fx-result { display: inline-flex; align-items: center; gap: var(--sp-4); }
+.fx-result > strong { font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 800; font-variant-numeric: tabular-nums; }
+.fx-where-icon { color: var(--c-text-3); }
+
+/* Palmarès : les saisons en lignes (la plus récente en haut), les trophées en tuiles, les records en chiffres clés. */
+.season-list { margin-top: var(--sp-5); }
+.season-num { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-sm); font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; color: var(--c-text-2); background: var(--c-well); border: 1px solid var(--c-line); }
+.season-row.is-champion .season-num { color: #1c1400; background: var(--c-warn); border-color: var(--c-warn); }
+.season-row.is-promu .season-num { color: #06120c; background: var(--c-good); border-color: var(--c-good); }
+.season-row.is-relegue .season-num { color: var(--c-bad); border-color: color-mix(in srgb, var(--c-bad) 50%, var(--c-line)); }
+.season-row .ds-row-title { white-space: normal; }
+.season-pts { font-weight: 400; color: var(--c-text-2); }
+.rival-row .ds-row-lead .crest { flex: none; }
+.trophy-grid { display: grid; gap: var(--sp-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); margin: 0; padding: 0; list-style: none; }
+.trophy-grid > li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--sp-5); padding: var(--sp-5); border-radius: var(--r-md); border: 1px dashed var(--c-line-strong); color: var(--c-text-2); }
+.trophy-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--c-text-3); background: var(--c-well); }
+.trophy-text { display: grid; gap: var(--sp-1); min-width: 0; }
+.trophy-text > strong { color: var(--c-text-2); }
+.trophy-text > span { font-size: var(--fs-sm); line-height: var(--lh-tight); }
+.trophy-grid > li.is-got { border: 1px solid color-mix(in srgb, var(--c-warn) 60%, var(--c-line)); background: linear-gradient(135deg, color-mix(in srgb, var(--c-warn) 16%, var(--c-raised)), var(--c-raised)); }
+.trophy-grid > li.is-got .trophy-icon { color: #1c1400; background: var(--c-warn); }
+.trophy-grid > li.is-got .trophy-text > strong { color: var(--c-text); }
+.career-rep { color: var(--c-text-2); font-weight: 600; }
+
+/* La fiche d'un joueur : son visage et son niveau en tête, son état en étiquettes, ses notes en jauges, sa saison en chiffres. */
+.sheet-hero { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-5); }
+.sheet-hero .ds-pc-face .ds-pos { left: -2px; bottom: 0; }
+.sheet-hero-id { display: grid; gap: var(--sp-1); min-width: 0; }
+.sheet-hero-id > h2 { margin: 0; font-size: var(--fs-xl); line-height: var(--lh-tight); }
+.sheet-hero-id > p { margin: 0; font-size: var(--fs-sm); color: var(--c-text-2); }
+.sheet-pot small { font-size: var(--fs-xs); color: var(--c-text-3); }
+.sheet-hero .ds-lvl { font-size: var(--fs-3xl); }
+.sheet-gauges { display: grid; gap: var(--sp-4); }
+.sheet-small { margin: 0; font-size: var(--fs-sm); color: var(--c-text-2); }
+.sheet-season { display: grid; gap: var(--sp-4); }
+.sheet-season > h3 { margin: 0; font-family: var(--font-display); font-size: var(--fs-md); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c-text-2); }
+.sheet-season .ds-stat-value .motm-star { font-size: 0.7em; }
+.sheet-actions { margin-top: var(--sp-2); }
+.sheet-body.ds-section { gap: var(--sp-5); }
+/* Dans la fiche, les chiffres tiennent à trois par ligne, même sur téléphone. */
+.sheet-stats.ds-stats, .sheet-stats .ds-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); }
+.sheet-stats .ds-stat { padding: var(--sp-4); }
+.sheet-stats .ds-stat-value { font-size: var(--fs-xl); }
+.sheet-stats .ds-stat-label .ds-icon { display: none; }
+@media (max-width: 420px) { .sheet-stats .ds-stat-value { font-size: var(--fs-lg); } }

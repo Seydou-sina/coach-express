@@ -15,7 +15,7 @@ import { useStore } from '../store';
 import { DeptCard } from './staff';
 import { isWindowOpen } from '../core/transfers';
 import { BudgetRoom } from './manage';
-import { PlayerFull, Tag } from './ds';
+import { Head, Icon, Info, Meter, Note, PlayerFull, Row, Tag } from './ds';
 
 const POS_CHOICES: (Pos | null)[] = [null, 'G', 'D', 'M', 'A'];
 const BANDS: ScoutBand[] = ['pepites', 'espoirs', 'confirmes'];
@@ -52,7 +52,7 @@ function ScoutMap({ game, country, scoutId, onPick }: { game: Game; country: str
   const away = new Set(game.scouting.missions.map((m) => m.country));
   return (
     <section className="card scout-map-card">
-      <h2>Carte des voyages</h2>
+      <Head title="Carte des voyages">{away.size > 0 && <Tag tone="info">{away.size} en mission</Tag>}</Head>
       <svg className="scout-map" viewBox={`0 0 ${MAP.w} ${MAP.h}`} role="group" aria-label="Carte des pays du scout">
         {/* Le quadrillage des méridiens et des parallèles. */}
         {Array.from({ length: 10 }, (_, k) => (
@@ -104,7 +104,9 @@ function ScoutMap({ game, country, scoutId, onPick }: { game: Game; country: str
           );
         })}
       </svg>
-      <p className="muted small">Plus le point est gros, mieux le scout choisi connaît le pays. Touche un pays pour le choisir.</p>
+      <Info label="Comment lire la carte">
+        <p>Plus le point est gros, mieux le scout choisi connaît le pays. Le pointillé suit un scout en mission. Touche un pays pour le choisir.</p>
+      </Info>
     </section>
   );
 }
@@ -167,23 +169,30 @@ export function ScoutPage({ game }: { game: Game }) {
     <div className="screen screen-scout">
       <div className="col">
         <DeptCard game={game} dept="recrutement" />
-        <section className="card">
-          <h2>Missions en cours</h2>
+        <section className="card ds-section">
+          <Head title="Missions en cours">{sc.missions.length > 0 && <Tag tone="info">{sc.missions.length}</Tag>}</Head>
           {sc.missions.length === 0 ? (
-            <p className="muted">
+            <Note icon="home">
               {scouts.length === 0 ? 'Pas encore de scout.' : scouts.length === 1 ? 'Ton scout est au club, prêt à partir.' : 'Tes scouts sont au club, prêts à partir.'}
-            </p>
+            </Note>
           ) : (
-            <ul className="missions">
+            <ul className="ds-list">
               {sc.missions.map((m) => (
                 <li key={m.id}>
-                  <strong>{countryOf(m.country).name}</strong>
-                  <span className="muted small">
-                    {m.scoutId !== undefined && memberById(game, m.scoutId) ? `${memberById(game, m.scoutId)!.last} · ` : ''}
-                    {m.pos ? POS_LABEL[m.pos].toLowerCase() : 'tous postes'} · {BAND_LABEL[m.band].toLowerCase()}
-                    {m.criteria ? ` · ${criteriaText(m.criteria)}` : ''}
-                  </span>
-                  <span className="tag tag-mid">retour dans {days(m.left)}</span>
+                  <Row
+                    className="board-ask"
+                    lead={<Icon name="away" />}
+                    title={countryOf(m.country).name}
+                    wrap
+                    sub={
+                      <>
+                        {m.scoutId !== undefined && memberById(game, m.scoutId) ? `${memberById(game, m.scoutId)!.last} · ` : ''}
+                        {m.pos ? POS_LABEL[m.pos].toLowerCase() : 'tous postes'} · {BAND_LABEL[m.band].toLowerCase()}
+                        {m.criteria ? ` · ${criteriaText(m.criteria)}` : ''}
+                      </>
+                    }
+                    end={<Tag tone="info">retour dans {days(m.left)}</Tag>}
+                  />
                 </li>
               ))}
             </ul>
@@ -192,8 +201,8 @@ export function ScoutPage({ game }: { game: Game }) {
       </div>
 
       <div className="col">
-        <section className="card">
-          <h2>Nouvelle mission</h2>
+        <section className="card ds-section scout-new">
+          <Head title="Nouvelle mission" />
           {scouts.length > 1 && (
             <fieldset className="seg">
               <legend>Scout</legend>
@@ -222,10 +231,8 @@ export function ScoutPage({ game }: { game: Game }) {
                     title={x.profile}
                   >
                     <span className="country-name">{x.name}</span>
-                    <span className="know-bar" aria-hidden="true">
-                      <span style={{ width: `${k}%` }} />
-                    </span>
-                    <span className="muted small">
+                    <Meter value={k} size="thin" tone={k >= 50 ? undefined : k >= 20 ? 'warn' : 'muted'} />
+                    <span className="country-sub">
                       connu à {k} % · {days(tripOf(game, x.id, sid))}
                     </span>
                   </button>
@@ -233,16 +240,23 @@ export function ScoutPage({ game }: { game: Game }) {
               })}
             </div>
           </fieldset>
-          <p className="country-line">
-            <strong>{c.name}</strong> : {c.profile.toLowerCase()}. {scout ? scout.last : 'Ton scout'} : {knowledgeWord(know)}.
-          </p>
+          <Row
+            className="scout-country"
+            lead={<Icon name="target" />}
+            title={c.name}
+            sub={`${c.profile}. ${scout ? scout.last : 'Ton scout'} : ${knowledgeWord(know)}.`}
+            wrap
+            end={<strong>{know} %</strong>}
+          />
           {advised.id !== country && (
-            <p className="country-line">
-              Pour cette recherche, ton scout irait plutôt en <strong>{advised.name}</strong>.{' '}
+            <div className="scout-advice">
+              <Note icon="eye">
+                Pour cette recherche, ton scout irait plutôt en <strong>{advised.name}</strong>.
+              </Note>
               <button type="button" className="btn btn-small" onClick={() => setCountry(advised.id)}>
                 Suivre son conseil
               </button>
-            </p>
+            </div>
           )}
           <fieldset className="seg">
             <legend>Poste</legend>
@@ -265,13 +279,15 @@ export function ScoutPage({ game }: { game: Game }) {
             </div>
           </fieldset>
           <h3 className="sub">Tes critères</h3>
-          <p className="muted small">
-            Donne des critères à ton scout : il observe plus de joueurs et ne te propose que ceux qui les remplissent tous (frais de mission
-            +{Math.round((TARGETED_FEE - 1) * 100)} %). Trop exigeant, il peut revenir avec un seul nom, le plus proche de ta demande.
-          </p>
-          <p className="small">
+          <Note icon="chart">
             En {c.name}, à cet âge, il trouve d'habitude des joueurs de niveau <strong>{usual - 3}</strong> à <strong>{usual + 3}</strong>.
-          </p>
+          </Note>
+          <Info label="À quoi servent les critères">
+            <p>
+              Donne des critères à ton scout : il observe plus de joueurs et ne te propose que ceux qui les remplissent tous (frais de mission +
+              {Math.round((TARGETED_FEE - 1) * 100)} %). Trop exigeant, il peut revenir avec un seul nom, le plus proche de ta demande.
+            </p>
+          </Info>
           <fieldset className="seg">
             <legend>Qualité recherchée</legend>
             <div className="seg-row">
@@ -310,13 +326,13 @@ export function ScoutPage({ game }: { game: Game }) {
               <input type="text" inputMode="decimal" value={budget} placeholder="Sans limite" onChange={(e) => setBudget(e.target.value.replace(/[^0-9.,]/g, ''))} />
             </label>
           </div>
-          <div className="actions">
-            <button type="button" className="btn btn-primary" disabled={refusal !== null} onClick={() => send(country, pos, band, criteria, sid)}>
+          <div className="ds-cta">
+            <button type="button" className="btn btn-primary btn-big" disabled={refusal !== null} onClick={() => send(country, pos, band, criteria, sid)}>
               {criteria ? 'Lancer la recherche ciblée' : 'Envoyer le scout'} · {fmtMoney(cost)}
             </button>
-            <span className="muted small">
+            <p className={why ? 'ds-cta-note money-bad' : 'ds-cta-note'}>
               {why ?? (criteria ? `${criteriaText(criteria)}. Retour dans ${days(tripOf(game, country, sid))}.` : `Retour dans ${days(tripOf(game, country, sid))}.`)}
-            </span>
+            </p>
           </div>
         </section>
       </div>
@@ -324,14 +340,15 @@ export function ScoutPage({ game }: { game: Game }) {
       <div className="col">
         <ScoutMap game={game} country={country} scoutId={sid} onPick={setCountry} />
         <section className="card fill">
-          <div className="card-head">
-            <h2>Rapports des scouts</h2>
-            <p className="muted small">
-              Effectif : {squadOf(game, game.userClubId).length}/{SQUAD_MAX} · <BudgetRoom game={game} />
-            </p>
-          </div>
+          <Head title="Rapports des scouts">{sc.finds.length > 0 && <Tag tone="good">{sc.finds.length}</Tag>}</Head>
+          <p className="scout-facts">
+            <Tag>
+              effectif {squadOf(game, game.userClubId).length}/{SQUAD_MAX}
+            </Tag>
+            <BudgetRoom game={game} />
+          </p>
           {sc.finds.length === 0 ? (
-            <p className="muted">Aucun joueur en vue. Envoie ton scout en mission : il reviendra avec 2 à 4 noms, ou seulement ceux qui remplissent tes critères.</p>
+            <Note icon="eye">Aucun joueur en vue. Envoie ton scout en mission : il reviendra avec 2 à 4 noms, ou seulement ceux qui remplissent tes critères.</Note>
           ) : (
             <ul className="ds-pcs">
               {sc.finds.map((f, i) => (
@@ -377,15 +394,14 @@ export function ScoutPage({ game }: { game: Game }) {
               ))}
             </ul>
           )}
-          <details className="more">
-            <summary>Comment lire un rapport</summary>
+          <Info label="Comment lire un rapport">
             <p>
               Une pépite se signe contre une prime ; un joueur confirmé s'achète. Chaque joueur attend ta réponse {days(FIND_DAYS)}, puis signe
               ailleurs. Quand un scout connaît mal un pays, son avis sur le potentiel est flou, et il lui arrive de s'emballer pour une fausse
               pépite : le vrai potentiel se révèle après quelques matchs. Un analyste rend les rapports plus fiables, un négociateur fait baisser
               les prix. Chaque mission apprend au scout à mieux connaître le pays, et ce savoir part avec lui s'il quitte le club.
             </p>
-          </details>
+          </Info>
         </section>
       </div>
     </div>

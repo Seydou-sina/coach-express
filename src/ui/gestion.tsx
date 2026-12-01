@@ -23,7 +23,7 @@ import { useStore } from '../store';
 import { ordinal, SubTabs } from './bits';
 import { FansMeter } from './hooksUi';
 import { Potential, ReportCard } from './manage';
-import { Gauge, Info, Meter, PlayerFull, PlayerRow, Stat, Tag } from './ds';
+import { Gauge, Head, Icon, Info, Meter, Note, PlayerFull, PlayerRow, Row, Stat, Tag } from './ds';
 import { Portrait } from './Portrait';
 import { SaveCard } from './SaveCard';
 import { InstallCard } from './InstallCard';
@@ -231,23 +231,32 @@ function Finances({ game }: { game: Game }) {
           <p className={room > 0.05 ? 'fin-room money-good' : 'fin-room money-bad'}>
             {room > 0.05 ? `${fmtMoney(room)} de salaire par journée pour une recrue` : 'Aucune marge pour une recrue'}
           </p>
-          <ul className="requests">
-            <li>
-              <span>
-                <strong>Demander plus à la direction</strong>
-                <span className="muted small">
-                  {' '}
-                  · +{fmtMoney(wageRaise(game))} par journée jusqu'à la fin de la saison · confiance {REQUEST_TRUST.salaires} au moins (elle est à{' '}
-                  {trustOf(game)}) · coûte {REQUEST_COST.salaires} points
+          <Row
+            className="board-ask"
+            lead={<Icon name="users" />}
+            title="Demander plus à la direction"
+            wrap
+            sub={
+              <>
+                <span>+{fmtMoney(wageRaise(game))} par journée jusqu'à la fin de la saison</span>
+                <span className="board-ask-cost">
+                  <span className={trustOf(game) >= REQUEST_TRUST.salaires ? 'money-good' : 'money-bad'}>
+                    confiance {REQUEST_TRUST.salaires} requise (elle est à {trustOf(game)})
+                  </span>
+                  {' · '}coûte {REQUEST_COST.salaires} points
                 </span>
-              </span>
+              </>
+            }
+            end={
               <button type="button" className="btn btn-small" disabled={!canAsk(game)} onClick={() => askBoard('salaires')}>
                 Demander
               </button>
-            </li>
-          </ul>
+            }
+          />
           {!canAsk(game) && (
-            <p className="muted small">{boardAnswer(game) ?? 'Tu as déjà fait ta demande à la direction cette saison.'}</p>
+            <Note tone={/^La direction refuse/.test(boardAnswer(game) ?? '') ? 'bad' : undefined}>
+              {boardAnswer(game) ?? 'Tu as déjà fait ta demande à la direction cette saison.'}
+            </Note>
           )}
           <Info label={frozen ? 'Pourquoi la masse salariale est gelée' : 'Ce que fait ce budget'}>
             <p>
@@ -384,48 +393,33 @@ function Stadium({ game }: { game: Game }) {
   return (
     <div className="screen screen-stade">
       <div className="col">
-        <section className="card">
-          <h2>{game.clubs[game.userClubId].name} : ton stade</h2>
+        <section className="card ds-section">
+          <Head title={`${game.clubs[game.userClubId].name} : ton stade`}>
+            <Tag>niveau {game.buildings.stade}/{MAX_LEVEL}</Tag>
+          </Head>
           <StadiumView game={game} />
-          <dl className="stadium-facts">
-            <div>
-              <dt>Places</dt>
-              <dd>{capacityOf(game).toLocaleString('fr-FR')}</dd>
-            </div>
-            <div>
-              <dt>Prochain match à domicile</dt>
-              <dd>{crowdOf(game, true, false).toLocaleString('fr-FR')} spectateurs</dd>
-            </div>
-            {rival && (
-              <div>
-                <dt>Derby</dt>
-                <dd>{crowdOf(game, true, true).toLocaleString('fr-FR')}</dd>
-              </div>
-            )}
-          </dl>
-          <p className="muted small">
-            Les pointillés montrent les tribunes que tu peux encore construire
-            {game.works?.kind === 'stade' ? ', la tribune orange est en travaux' : ''}.
-          </p>
+          <div className="ds-stats">
+            <Stat label="Places" icon="stadium" value={capacityOf(game).toLocaleString('fr-FR')} />
+            <Stat label="À domicile" icon="users" value={crowdOf(game, true, false).toLocaleString('fr-FR')} note="au prochain match" />
+            <Stat label="Recette" icon="euro" value={`+${fmtMoney(homeGate(game))}`} tone="good" note="au prochain match" />
+            {rival && <Stat label="Derby" icon="fans" value={crowdOf(game, true, true).toLocaleString('fr-FR')} note={`contre ${rival.name}`} />}
+          </div>
+          <Info label="Que montre ce plan ?">
+            <p>
+              Les tribunes pleines sont construites, et se remplissent avec l'humeur des supporters. Les pointillés montrent celles que tu peux encore construire
+              {game.works?.kind === 'stade' ? ' ; la tribune orange est en travaux' : ''}.
+            </p>
+          </Info>
         </section>
       </div>
       <div className="col">
         <WorksCard game={game} />
-        <section className="card">
-          <h2>Supporters</h2>
+        <section className="card ds-section">
+          <Head title="Supporters" />
           <FansMeter game={game} />
-          <dl className="ledger">
-            <div>
-              <dt>Recette du prochain match à domicile</dt>
-              <dd className="money-good">+{fmtMoney(homeGate(game))}</dd>
-            </div>
-            {rival && (
-              <div>
-                <dt>Derby contre {rival.name}</dt>
-                <dd>humeur et prime × 2</dd>
-              </div>
-            )}
-          </dl>
+          {rival && (
+            <Row lead={<Icon name="fans" />} className="owner-row" title={`Derby contre ${rival.name}`} sub="L'humeur des supporters et la prime de victoire comptent double." wrap />
+          )}
         </section>
       </div>
     </div>
