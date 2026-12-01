@@ -1,6 +1,7 @@
 // Marché des transferts (acheter, vendre), offres reçues, bilan de la journée, et petites pièces partagées.
 
-import { fmtMoney, quickSalePrice, quickSaleBuyer, quickSalesDone, REVEAL_APPS, sellOnAmount, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/economy';
+import { fmtMoney, marketWage, quickSalePrice, quickSaleBuyer, quickSalesDone, REVEAL_APPS, sellOnAmount, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/economy';
+import { budgetRefusal, reportNet, wageBudget, wageRoom } from '../core/finances';
 import { useState } from 'react';
 import { squadOf, validBench, validLineup } from '../core/game';
 import { levelAt, ovr, POS_LABEL, slotsOf, stars } from '../core/ratings';
@@ -39,6 +40,16 @@ export function Potential({ p }: { p: Player }) {
 }
 
 /** L'essentiel d'un joueur ; le détail (notes, valeur, salaire) est dans sa fiche, au clic sur son nom. */
+/** La marge sous le budget de salaires, en une ligne : à côté de la caisse sur les écrans du marché. */
+export function BudgetRoom({ game }: { game: Game }) {
+  const room = wageRoom(game);
+  return (
+    <span title={`Budget de salaires fixé par la direction : ${fmtMoney(wageBudget(game))} par journée`}>
+      Budget salaires : <strong className={room > 0.05 ? 'money-good' : 'money-bad'}>{room > 0.05 ? `${fmtMoney(room)} de marge` : 'aucune marge'}</strong>
+    </span>
+  );
+}
+
 export function PlayerLine({ p, stats }: { p: Player; stats?: boolean }) {
   const openSheet = useStore((s) => s.openSheet);
   return (
@@ -170,7 +181,7 @@ export function ReportCard() {
   const game = useStore((s) => s.game)!;
   const r = game.report;
   if (!r || r.season !== game.season) return null;
-  const net = r.tickets + r.sponsor + r.bonus - r.wages - r.upkeep - (r.loan ?? 0) - (r.primes ?? 0);
+  const net = reportNet(r);
   const name = (id: number): string => {
     const p = game.players.find((x) => x.id === id);
     return p ? `${p.first[0]}. ${p.last}` : 'Joueur parti';
@@ -200,7 +211,9 @@ export function ReportCard() {
         <p>
           {r.tickets > 0 ? `Billetterie +${fmtMoney(r.tickets)} · ` : ''}
           Sponsors +{fmtMoney(r.sponsor)}
-          {r.bonus > 0 ? ` · Prime de résultat +${fmtMoney(r.bonus)}` : ''} · Salaires −{fmtMoney(r.wages)}
+          {r.bonus > 0 ? ` · Prime de résultat +${fmtMoney(r.bonus)}` : ''}
+          {r.tv ? ` · Droits télé +${fmtMoney(r.tv)}${r.showcase ? " (match à l'affiche)" : ''}` : ''}
+          {r.jerseys ? ` · Maillots +${fmtMoney(r.jerseys)}` : ''} · Salaires −{fmtMoney(r.wages)}
           {r.upkeep > 0 ? ` · Bâtiments et staff −${fmtMoney(r.upkeep)}` : ''}
           {r.loan ? ` · Emprunt −${fmtMoney(r.loan)}` : ''}
           {r.primes ? ` · Primes des joueurs −${fmtMoney(r.primes)}` : ''}
@@ -313,7 +326,7 @@ export function MarketScreen() {
         <div className="card-head">
           <h2>Joueurs à vendre</h2>
           <p className="muted">
-            Caisse : <strong className="cash">{fmtMoney(game.cash)}</strong> · Effectif : {squad.length}/{SQUAD_MAX}
+            Caisse : <strong className="cash">{fmtMoney(game.cash)}</strong> · Effectif : {squad.length}/{SQUAD_MAX} · <BudgetRoom game={game} />
           </p>
         </div>
         <p className="muted small">
@@ -327,6 +340,7 @@ export function MarketScreen() {
           <ul className="pcards pcards-wide">
             {game.market.map((l, i) => {
               const tooDear = game.cash < l.price;
+              const overBudget = budgetRefusal(game, marketWage(l.player));
               const boost = ovr(l.player) > weakest[l.player.pos];
               return (
                 <li key={l.player.id} className="pcard">
@@ -336,14 +350,14 @@ export function MarketScreen() {
                       Renfort pour ton onze
                     </p>
                   )}
-                  <button type="button" className="btn btn-primary" disabled={tooDear || full || !open} onClick={() => buy(i)} aria-label={`Acheter ${l.player.first} ${l.player.last} pour ${fmtMoney(l.price)}`}>
+                  <button type="button" className="btn btn-primary" disabled={tooDear || full || !open || !!overBudget} onClick={() => buy(i)} aria-label={`Acheter ${l.player.first} ${l.player.last} pour ${fmtMoney(l.price)}`}>
                     Acheter · {fmtMoney(l.price)}
                   </button>
                   <div className="buy-more">
                     <button
                       type="button"
                       className="btn btn-small"
-                      disabled={full || !open || game.cash < splitPlan(l.price).now}
+                      disabled={full || !open || game.cash < splitPlan(l.price).now || !!overBudget}
                       onClick={() => buy(i, true)}
                       title={`${fmtMoney(splitPlan(l.price).now)} tout de suite, puis ${fmtMoney(splitPlan(l.price).perRound)} par journée pendant 9 journées (${fmtMoney(splitPlan(l.price).total)} au total)`}
                     >
@@ -352,7 +366,7 @@ export function MarketScreen() {
                     <button
                       type="button"
                       className="btn btn-small"
-                      disabled={full || !open}
+                      disabled={full || !open || !!overBudget}
                       onClick={() => openBuyHaggle('market', i)}
                       title={l.noDeal ? 'Prix déjà négocié (ou négociation rompue)' : 'Proposer ton prix au vendeur'}
                     >
@@ -370,7 +384,11 @@ export function MarketScreen() {
                       </button>
                     )}
                   </div>
-                  {(tooDear || full) && <p className="muted small">{full ? 'Effectif complet : vends un joueur avant.' : `Il te manque ${fmtMoney(Math.round((l.price - game.cash) * 10) / 10)}.`}</p>}
+                  {(tooDear || full || overBudget) && (
+                    <p className="muted small">
+                      {full ? 'Effectif complet : vends un joueur avant.' : overBudget ?? `Il te manque ${fmtMoney(Math.round((l.price - game.cash) * 10) / 10)}.`}
+                    </p>
+                  )}
                 </li>
               );
             })}

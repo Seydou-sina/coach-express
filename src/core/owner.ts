@@ -4,6 +4,7 @@
 // lui fait confiance.
 
 import { divScale, fmtMoney, quickSalePrice, round1, scale, upgradeCost } from './economy';
+import { fixWageBudget } from './finances';
 import { hashSeed, makeRng, pick, rnd } from './rng';
 import type { Game, Owner, OwnerKind, Story } from './types';
 
@@ -158,6 +159,8 @@ export function settleTakeover(g: Game, advice: 'a' | 'b' | 'c'): string | null 
   g.fans = Math.max(0, Math.min(100, g.fans + OWNER[bid.kind].fans));
   const delta = advice === 'a' ? 5 : advice === 'b' ? -10 : 0;
   g.board = { ...(g.board ?? { trust: 60 }), trust: Math.max(0, Math.min(100, trust + delta)) };
+  // Le nouveau propriétaire fixe son budget de salaires, plus large.
+  fixWageBudget(g);
   return `Rachat du club : ${bid.name} (${OWNER_LABEL[bid.kind].toLowerCase()}) devient propriétaire et injecte ${fmtMoney(bid.cash)}. ${OWNER[bid.kind].wants}${advice === 'b' ? ' Il sait que tu étais contre.' : ''}`;
 }
 

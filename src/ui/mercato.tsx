@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { fmtMoney, SQUAD_MAX } from '../core/economy';
+import { budgetRefusal } from '../core/finances';
 import { squadOf } from '../core/game';
 import { ABROAD, budgets, FREE, freeBonus, freeWage, freeYears, movesOf } from '../core/mercato';
 import { ovr, POS_LABEL } from '../core/ratings';
@@ -9,7 +10,7 @@ import type { Game, MercatoMove } from '../core/types';
 import { DIV_NAMES } from '../core/world';
 import { useStore } from '../store';
 import { Crest } from './bits';
-import { PlayerLine } from './manage';
+import { BudgetRoom, PlayerLine } from './manage';
 
 export function FreeAgentsPage({ game }: { game: Game }) {
   const sign = useStore((s) => s.signFree);
@@ -22,7 +23,7 @@ export function FreeAgentsPage({ game }: { game: Game }) {
         <div className="card-head">
           <h2>Joueurs libres</h2>
           <p className="muted">
-            Caisse : <strong className="cash">{fmtMoney(game.cash)}</strong> · Effectif : {mine}/{SQUAD_MAX}
+            Caisse : <strong className="cash">{fmtMoney(game.cash)}</strong> · Effectif : {mine}/{SQUAD_MAX} · <BudgetRoom game={game} />
           </p>
         </div>
         <p className="muted small">
@@ -49,12 +50,13 @@ export function FreeAgentsPage({ game }: { game: Game }) {
                   <button
                     type="button"
                     className="btn btn-primary"
-                    disabled={full || game.cash < bonus}
+                    disabled={full || game.cash < bonus || !!budgetRefusal(game, freeWage(a.player))}
                     onClick={() => sign(i)}
                     aria-label={`Signer ${a.player.first} ${a.player.last} pour une prime de ${fmtMoney(bonus)}`}
                   >
                     Signer · prime {fmtMoney(bonus)}
                   </button>
+                  {budgetRefusal(game, freeWage(a.player)) && <p className="muted small">{budgetRefusal(game, freeWage(a.player))}</p>}
                 </li>
               );
             })}

@@ -3,6 +3,7 @@
 // Chaque mouvement est inscrit au journal du mercato.
 
 import { divScale, marketWage, round1, SQUAD_MAX, valueOf } from './economy';
+import { budgetRefusal } from './finances';
 import { autoLineup, levelAt, ovr, slotsOf } from './ratings';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from './rng';
 import type { Club, Game, MercatoMove, Player } from './types';
@@ -207,7 +208,7 @@ export function signFree(g: Game, index: number): boolean {
   const a = g.free[index];
   if (!a) return false;
   const bonus = freeBonus(a.player);
-  if (g.cash < bonus || g.players.filter((p) => p.clubId === g.userClubId).length >= SQUAD_MAX) return false;
+  if (g.cash < bonus || g.players.filter((p) => p.clubId === g.userClubId).length >= SQUAD_MAX || budgetRefusal(g, freeWage(a.player))) return false;
   g.cash = round1(g.cash - bonus);
   const p = signOn({ ...a.player, clubId: g.userClubId }, freeYears(a.player));
   p.wage = freeWage(a.player);

@@ -605,6 +605,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/fresh.ts` — la fraîcheur physique entre les matchs : ce qu'un match coûte, ce que le repos rend.
 - `src/core/form.ts`, `src/ui/formMark.tsx` — la forme du moment, tirée des dernières notes, et sa flèche à l'écran.
 - `src/core/character.ts` — le caractère des joueurs : les traits, leurs effets, la patience en tribune.
+- `src/core/finances.ts` — droits télé, maillots des vedettes, budget de salaires de la direction.
 - `src/core/sponsors.ts` — les contrats de sponsoring : emplacements, offres, primes, négociation.
 - `src/core/owner.ts` — le propriétaire du club, les offres de rachat et la valeur du club.
 - `src/core/milestones.ts` — les prochaines étapes du club et les étapes franchies.
@@ -1152,6 +1153,23 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   - Fidèle (6 %) : ne se plaint jamais de la tribune et ne demande jamais à partir.
   - Les deux moteurs de match en tiennent compte (cartons, meneur, grands soirs). Le trait s'affiche sur la fiche de
     chaque joueur (le tien, ceux du marché et des autres clubs) et dans le tableau de l'effectif.
+- Finances de vrai club (voir `src/core/finances.ts`) :
+  - Droits télé : une part fixe à chaque journée (1 × l'échelle de la division : 1 k€ en Division 4, 6 k€ en Division 1),
+    autant de plus quand le match est à l'affiche (contre le rival, contre un des trois premiers, ou quand on y est
+    soi-même), et la part au classement en fin de saison (l'ancienne prime de fin de saison, mêmes montants).
+  - Maillots : les trois vedettes du club, les joueurs les plus au-dessus du niveau de leur division (de 4 points et plus),
+    font vendre des maillots à chaque journée, d'autant plus qu'elles marquent et sont homme du match, et que les
+    supporters sont nombreux. Vendre sa star, c'est perdre ces ventes. Gestion › Finances montre qui les fait vendre.
+  - Budget de salaires : fixé par la direction à chaque reprise (et à l'arrivée dans un club, ou d'un propriétaire) :
+    78 % des recettes attendues (sponsors, la moitié d'une billetterie, droits télé, maillots, primes, part au classement
+    pour une 5e place), un peu des réserves de la caisse (un quart, étalé sur la saison, au plus un quart du budget), et
+    plus avec un propriétaire (mécène +8 %, fonds +15 %, magnat +30 %). Il monte en cours de saison si l'on signe un
+    meilleur sponsor, jamais il ne baisse. Toute arrivée qui le ferait dépasser est refusée : achat (comptant, en
+    plusieurs fois, négocié), recrue du scout, joueur libre, prêt, échange (le salaire du joueur qui part est déduit).
+    Si la masse salariale le dépasse déjà à la reprise, la direction la gèle à ce niveau. La marge restante s'affiche
+    sur les écrans du marché, du scout et des joueurs libres ; le bilan de la journée détaille télé et maillots.
+  - Sur 4 carrières automatiques de 10 saisons, le budget freine surtout en Divisions 4 et 3 ; les mêmes clubs
+    atteignent la Division 1, un peu plus riches à la fin (télé et maillots : environ 450 k€ par saison en Division 1).
 - Temps de jeu : un des 18 meilleurs joueurs du club, disponible mais laissé en tribune 5 matchs de championnat
   d'affilée (3 pour un ambitieux, jamais pour un fidèle), réclame du temps de jeu (moral −5, étiquette « veut jouer ») ;
   4 matchs de plus, il demande son transfert (moral −10, puis −3 par match, étiquette « veut partir »). Le faire jouer

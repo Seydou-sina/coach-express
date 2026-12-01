@@ -6,7 +6,7 @@
 import { canRenew, demandOf, expiring, maxYears, renew } from '../src/core/contracts';
 import {
   answerOffer, buyListing, careCost, careLeft, MAX_LEVEL, quickSalePrice, sellNow, sellOnAmount, signYouth,
-  treatPlayer, upgradeBuilding, upgradeCost, valueOf, wageBill, upkeep,
+  marketWage, treatPlayer, upgradeBuilding, upgradeCost, valueOf, wageBill, upkeep,
 } from '../src/core/economy';
 import {
   candidatesFor, courseCostOf, courseRefusal, DEPT_KEYS, hire, hireCost, hireRefusal, holders, membersOf, scoutsOf, startCourse, staffReview, staffWages,
@@ -19,6 +19,7 @@ import { trustOf } from '../src/core/board';
 import { simulate } from '../src/core/match';
 import { objectiveStatus } from '../src/core/objectives';
 import { autoLineup, levelAt, ovr, slotsOf } from '../src/core/ratings';
+import { budgetRefusal, wageBudget } from '../src/core/finances';
 import { COUNTRIES, knowledgeOf, missionCost, missionRefusal, signFind, startMission } from '../src/core/scout';
 import type { BuildingKey, Difficulty, Game, Player, Pos } from '../src/core/types';
 import { createWorld, DIV_NAMES, DIVISIONS, ROUNDS } from '../src/core/world';
@@ -299,10 +300,18 @@ for (const c of CAREERS) {
     swapsThisSeason = 0;
     const div = g.clubs[g.userClubId].division;
     const cash0 = g.cash;
+    const budget0 = wageBudget(g);
+    let tvSum = 0;
+    let jerseySum = 0;
+    let blocked = 0;
     for (const key of Object.keys(money) as (keyof typeof money)[]) money[key] = 0;
     while (g.round < ROUNDS) {
       manage(g);
+      // Ce que le budget de salaires a bloqué sur le marché à cette journée.
+      blocked += g.market.filter((l) => budgetRefusal(g, marketWage(l.player)) && g.cash >= l.price).length;
       playNext(g);
+      tvSum += g.report?.tv ?? 0;
+      jerseySum += g.report?.jerseys ?? 0;
       track(g);
     }
     manage(g);
@@ -322,6 +331,7 @@ for (const c of CAREERS) {
       `${Math.round(g.mercato.filter((m) => m.season === g.season && m.from === g.userClubId).reduce((s, m) => s + m.fee, 0))} / ${Math.round(spent)}`,
       String(trustOf(g)),
       String(reputation(g)),
+      `budget ${budget0} (masse ${wageBill(g)}) · télé ${Math.round(tvSum)} · maillots ${Math.round(jerseySum)} · bloqués ${blocked}`,
     ];
     if (nationalOffer(g)) acceptNational(g);
     if (g.national && playNations(g, playerMap(g))) line.push(g.national.last?.champion ? 'France championne' : `France : ${g.national.last?.games.length} tour(s)`);

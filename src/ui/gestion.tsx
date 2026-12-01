@@ -13,6 +13,7 @@ import { SponsorsPage } from './sponsors';
 import { ValueCard } from './owner';
 import { subOpen } from '../core/unlocks';
 import { ultimatumOf } from '../core/owner';
+import { jerseyIncome, jerseyStars, tvFixed, tvShowcase, wageBudget, wageRoom } from '../core/finances';
 import { sponsorsWaiting } from '../core/sponsors';
 import { squadOf, standings } from '../core/game';
 import { ovr, POS_LABEL } from '../core/ratings';
@@ -160,9 +161,16 @@ function Finances({ game }: { game: Game }) {
   const staff = staffWages(game);
   const buildings = Math.max(0, Math.round((upkeep(game) - staff) * 10) / 10);
   const loan = game.loan?.perRound ?? 0;
-  const max = Math.max(sponsor, gate, win, wages, staff, buildings, loan);
-  // Une estimation simple : un match sur deux à domicile, une victoire sur deux.
-  const perRound = Math.round((sponsor + gate / 2 + win / 2 - wages - staff - buildings - loan) * 10) / 10;
+  const tv = tvFixed(game);
+  const showcase = tvShowcase(game);
+  const jerseys = jerseyIncome(game);
+  const stars = jerseyStars(game);
+  const budget = wageBudget(game);
+  const room = wageRoom(game);
+  const frozen = game.wageBudget?.season === game.season && game.wageBudget.frozen;
+  const max = Math.max(sponsor, gate, win, tv, jerseys, wages, staff, buildings, loan);
+  // Une estimation simple : un match sur deux à domicile, une victoire sur deux, un match sur trois à l'affiche.
+  const perRound = Math.round((sponsor + gate / 2 + win / 2 + tv + showcase / 3 + jerseys - wages - staff - buildings - loan) * 10) / 10;
   const topWages = squadOf(game, me)
     .sort((a, b) => wageOf(b) - wageOf(a));
 
@@ -181,7 +189,7 @@ function Finances({ game }: { game: Game }) {
               </dd>
             </div>
             <div>
-              <dt>Prime de fin de saison à ta place actuelle ({ordinal(position)})</dt>
+              <dt>Droits télé, part au classement (fin de saison, à ta place actuelle : {ordinal(position)})</dt>
               <dd>+{fmtMoney(seasonPrize(game, position))}</dd>
             </div>
           </dl>
@@ -205,6 +213,8 @@ function Finances({ game }: { game: Game }) {
             <Flow label="Sponsors" note="chaque journée" value={sponsor} max={max} sign="+" />
             <Flow label="Billetterie" note="match à domicile" value={gate} max={max} sign="+" />
             <Flow label="Prime de victoire" note="derby ×2" value={win} max={max} sign="+" />
+            <Flow label="Droits télé" note={`chaque journée, +${fmtMoney(showcase)} si le match est à l'affiche`} value={tv} max={max} sign="+" />
+            <Flow label="Maillots" note={stars.length > 0 ? `portés par ${stars.map((s) => s.p.last).join(', ')}` : 'aucune vedette'} value={jerseys} max={max} sign="+" />
           </ul>
           <h3 className="sub">Dépenses, chaque journée</h3>
           <ul className="flows">
@@ -215,6 +225,47 @@ function Finances({ game }: { game: Game }) {
           </ul>
         </section>
         <LoanCard game={game} />
+        <section className="card">
+          <h2>Budget de salaires</h2>
+          <dl className="ledger">
+            <div>
+              <dt>Fixé par la direction pour la saison</dt>
+              <dd>{fmtMoney(budget)} par journée</dd>
+            </div>
+            <div>
+              <dt>Masse salariale des joueurs</dt>
+              <dd>{fmtMoney(wages)} par journée</dd>
+            </div>
+            <div>
+              <dt>Marge pour une recrue</dt>
+              <dd className={room > 0.05 ? 'money-good' : 'money-bad'}>{room > 0.05 ? `${fmtMoney(room)} de salaire par journée` : 'aucune'}</dd>
+            </div>
+          </dl>
+          <p className="muted small">
+            {frozen
+              ? 'La masse salariale dépassait ce que la direction peut payer : elle l’a gelée à ce niveau. Pas de nouvelle recrue sans départ.'
+              : 'La direction refuse toute arrivée (achat, joueur libre, prêt, échange) qui ferait dépasser ce budget. Il est fixé à chaque reprise d’après les recettes attendues, et monte quand tu signes un meilleur sponsor ; un propriétaire l’élargit.'}
+          </p>
+          {stars.length > 0 && (
+            <>
+              <h3 className="sub">Les maillots les plus vendus</h3>
+              <ol className="scorers">
+                {stars.map(({ p, amount }) => (
+                  <li key={p.id}>
+                    <span className="scorer-name">
+                      <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
+                        {p.first[0]}. {p.last}
+                      </button>{' '}
+                      <span className="muted">· niveau {ovr(p)}, {p.goals} but{p.goals > 1 ? 's' : ''}</span>
+                    </span>
+                    <strong className="money-good">+{fmtMoney(amount)}/j.</strong>
+                  </li>
+                ))}
+              </ol>
+              <p className="muted small">Ce sont tes vedettes qui font vendre les maillots : vendre la star, c’est aussi perdre ces ventes.</p>
+            </>
+          )}
+        </section>
       </div>
 
       <div className="col">

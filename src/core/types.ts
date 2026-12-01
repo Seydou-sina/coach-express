@@ -477,6 +477,10 @@ export interface Report {
   tickets: number;
   sponsor: number;
   bonus: number;
+  /** Droits télé de la journée (part fixe, et match à l'affiche) ; maillots vendus grâce aux vedettes. */
+  tv?: number;
+  showcase?: boolean;
+  jerseys?: number;
   wages: number;
   upkeep: number;
   /** Échéance de l'emprunt payée cette journée. */
@@ -669,6 +673,8 @@ export interface Game {
   unlockAll?: boolean;
   /** Le propriétaire du club (absent : ses sociétaires), et l'offre de rachat en cours d'examen. */
   owner?: Owner;
+  /** Le budget de salaires fixé par la direction pour la saison (voir finances.ts) ; gelé s'il était déjà dépassé. */
+  wageBudget?: { season: number; clubId: number; owner: OwnerKind | null; amount: number; frozen: boolean };
   takeover?: { kind: OwnerKind; name: string; cash: number };
   /** La valeur du club et sa caisse au début de la saison, pour mesurer le chemin parcouru. */
   valueStart?: { season: number; value: number; cash: number };

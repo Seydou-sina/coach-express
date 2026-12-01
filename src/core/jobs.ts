@@ -2,6 +2,7 @@
 // Changer de club relance la carrière sur un nouveau projet, en gardant trophées et palmarès de l'entraîneur.
 
 import { scale } from './economy';
+import { fixWageBudget } from './finances';
 import { clubLevel, standings } from './game';
 import { pickRival } from './hooks';
 import type { Game } from './types';
@@ -136,6 +137,8 @@ export function switchClub(g: Game, clubId: number): string {
   delete g.loan;
   g.cash = Math.round(30 * scale(g));
   g.fans = 50;
+  // Nouveau club : sa direction fixe son budget de salaires.
+  fixWageBudget(g);
   g.legends = [];
   g.records = { bigWin: null, streak: 0, bestStreak: 0, unbeaten: 0, bestUnbeaten: 0, wins: 0, played: 0 };
   g.offer = null;

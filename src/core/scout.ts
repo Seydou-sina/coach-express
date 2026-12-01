@@ -3,7 +3,8 @@
 // Chaque mission dans un pays fait grandir SA connaissance de ce pays : elle part avec lui s'il quitte le club.
 // Son flair fait le niveau des joueurs ramenés ; l'analyste rend les rapports fiables, le négociateur baisse les prix.
 
-import { round1, scale, SQUAD_MAX, valueOf } from './economy';
+import { marketWage, round1, scale, SQUAD_MAX, valueOf } from './economy';
+import { budgetRefusal } from './finances';
 import { ovr, stars } from './ratings';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from './rng';
 import type { Game, Player, Pos, ScoutBand, ScoutCriteria, ScoutFind, Scouting, StaffMember, StatKey } from './types';
@@ -384,7 +385,7 @@ export function scoutAfterRound(g: Game): string[] {
 export function signFind(g: Game, index: number): boolean {
   const f = g.scouting.finds[index];
   const squad = g.players.filter((p) => p.clubId === g.userClubId).length;
-  if (!f || g.cash < f.price || squad >= SQUAD_MAX || !isWindowOpen(g)) return false;
+  if (!f || g.cash < f.price || squad >= SQUAD_MAX || !isWindowOpen(g) || budgetRefusal(g, marketWage(f.player))) return false;
   g.cash = round1(g.cash - f.price);
   credit(g, 'signed');
   // Ce que le négociateur a fait gagner sur une recrue (3 % par niveau).

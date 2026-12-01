@@ -4,6 +4,7 @@
 // signature (division, supporters) : un contrat long rassure, mais il ne grandit pas avec le club.
 
 import { sponsorStandard } from './economy';
+import { raiseWageBudget } from './finances';
 import { standings } from './game';
 import { cupReached } from './objectives';
 import { CUP_ROUND_NAMES } from './cup';
@@ -216,6 +217,8 @@ export function signSponsor(g: Game, offerId: number): boolean {
   if (now && !now.open) return false;
   s.deals[o.slot] = { slot: o.slot, name: o.name, perRound: o.perRound, clauses: o.clauses.map((c) => ({ ...c })), seasons: o.seasons };
   s.offers = s.offers.filter((x) => x.slot !== o.slot);
+  // Un meilleur contrat : la direction relève le budget de salaires d'autant (jamais elle ne le baisse en cours de saison).
+  raiseWageBudget(g);
   return true;
 }
 

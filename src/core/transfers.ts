@@ -3,6 +3,7 @@
 
 import { NEW_CONTRACT } from './contracts';
 import { marketWage, removePlayer, round1, SQUAD_MAX, SQUAD_MIN, valueOf } from './economy';
+import { budgetRefusal } from './finances';
 import { tell } from './inbox';
 import { logMove, releaseToFree } from './mercato';
 import { autoLineup, levelAt, ovr, slotsOf } from './ratings';
@@ -93,12 +94,13 @@ export const loanedIn = (g: Game): Player[] => mine(g).filter((p) => p.loanIn);
 export const loanFee = (p: Player): number => Math.max(1, Math.round(valueOf(p) * 0.15));
 export const optionPrice = (p: Player): number => Math.max(1, Math.round(valueOf(p) * 0.9));
 
-export type BorrowRefusal = 'closed' | 'cash' | 'full' | null;
+export type BorrowRefusal = 'closed' | 'cash' | 'full' | 'budget' | null;
 export function borrowRefusal(g: Game, index: number): BorrowRefusal {
   const l = g.market[index];
   if (!isWindowOpen(g)) return 'closed';
   if (mine(g).length >= SQUAD_MAX) return 'full';
   if (!l?.loan || g.cash < l.loan.fee) return 'cash';
+  if (budgetRefusal(g, marketWage(l.player))) return 'budget';
   return null;
 }
 

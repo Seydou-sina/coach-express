@@ -456,7 +456,9 @@ describe('économie du club', () => {
     const r = g.report!;
     expect(r.wages).toBe(wages);
     expect(r.sponsor).toBeGreaterThan(0);
-    expect(g.cash).toBeCloseTo(before + r.tickets + r.sponsor + r.bonus - r.wages - r.upkeep, 5);
+    // Droits télé et maillots compris (voir finances.ts).
+    expect(r.tv).toBeGreaterThan(0);
+    expect(g.cash).toBeCloseTo(before + r.tickets + r.sponsor + r.bonus + r.tv! + (r.jerseys ?? 0) - r.wages - r.upkeep, 5);
     expect(g.market).toHaveLength(6);
   });
 
@@ -471,7 +473,8 @@ describe('économie du club', () => {
     const cash = g.cash;
     endSeason(g);
     expect(g.cash).toBeGreaterThan(cash);
-    expect(g.notice).toContain('Prime de fin de saison');
+    // La part télé au classement (l'ancienne prime de fin de saison) est annoncée dans les messages.
+    expect((g.inbox ?? []).some((m) => m.text.includes('Droits télé, part au classement'))).toBe(true);
     expect(g.youth).toHaveLength(3);
     expect(Number.isFinite(g.cash)).toBe(true);
   });

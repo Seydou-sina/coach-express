@@ -3,7 +3,8 @@
 // Tu peux aussi garder un pourcentage à la revente sur le joueur qui part : le club l'estime alors un peu moins.
 
 import { signOn } from './contracts';
-import { removePlayer, valueOf, saleWindow } from './economy';
+import { marketWage, removePlayer, valueOf, saleWindow, wageOf } from './economy';
+import { budgetRefusal } from './finances';
 import { tell } from './inbox';
 import { logMove, SELL_ON_DISCOUNT, SELL_ON_PCT, spendable, strip } from './mercato';
 import { ovr } from './ratings';
@@ -71,6 +72,9 @@ export function swapTerms(g: Game, theirId: number, myId: number, sellOn = false
   if (!mine) return { cash: 0, refusal: 'Choisis un de tes joueurs.' };
   if (mine.loanIn || mine.loanOut) return { cash: 0, refusal: 'Un joueur prêté ne peut pas être échangé.' };
   if (!isWindowOpen(g)) return { cash: 0, refusal: `${windowText(g)}. Les échanges se font pendant le mercato.` };
+  // Le budget de salaires : son salaire arrive, celui du tien part.
+  const overBudget = budgetRefusal(g, marketWage(theirs), wageOf(mine));
+  if (overBudget) return { cash: 0, refusal: overBudget };
   const gap = askValue(g, theirs) - offerValue(g, mine, theirs, sellOn);
   if (gap > 0) {
     const cash = Math.ceil(gap);

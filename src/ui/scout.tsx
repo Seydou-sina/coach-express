@@ -1,7 +1,8 @@
 // Marché › Scout : la cellule de recrutement, les pays que connaît chaque scout, la mission à lancer, et les rapports.
 
 import { useState } from 'react';
-import { fmtMoney, SQUAD_MAX } from '../core/economy';
+import { fmtMoney, marketWage, SQUAD_MAX } from '../core/economy';
+import { budgetRefusal } from '../core/finances';
 import { squadOf } from '../core/game';
 import { POS_LABEL } from '../core/ratings';
 import {
@@ -13,7 +14,7 @@ import type { Game, Pos, ScoutBand, ScoutCriteria, StatKey } from '../core/types
 import { useStore } from '../store';
 import { DeptCard } from './staff';
 import { isWindowOpen } from '../core/transfers';
-import { PlayerLine } from './manage';
+import { BudgetRoom, PlayerLine } from './manage';
 
 const POS_CHOICES: (Pos | null)[] = [null, 'G', 'D', 'M', 'A'];
 const BANDS: ScoutBand[] = ['pepites', 'espoirs', 'confirmes'];
@@ -324,7 +325,7 @@ export function ScoutPage({ game }: { game: Game }) {
           <div className="card-head">
             <h2>Rapports des scouts</h2>
             <p className="muted small">
-              Effectif : {squadOf(game, game.userClubId).length}/{SQUAD_MAX}
+              Effectif : {squadOf(game, game.userClubId).length}/{SQUAD_MAX} · <BudgetRoom game={game} />
             </p>
           </div>
           {sc.finds.length === 0 ? (
@@ -347,8 +348,8 @@ export function ScoutPage({ game }: { game: Game }) {
                     <button
                       type="button"
                       className="btn btn-primary btn-small"
-                      disabled={full || game.cash < f.price || !isWindowOpen(game)}
-                      title={isWindowOpen(game) ? undefined : 'Mercato fermé : le joueur attend sa réouverture'}
+                      disabled={full || game.cash < f.price || !isWindowOpen(game) || !!budgetRefusal(game, marketWage(f.player))}
+                      title={!isWindowOpen(game) ? 'Mercato fermé : le joueur attend sa réouverture' : (budgetRefusal(game, marketWage(f.player)) ?? undefined)}
                       onClick={() => sign(i)}
                       aria-label={`${f.kind === 'pepite' ? 'Signer' : 'Acheter'} ${f.player.first} ${f.player.last} pour ${fmtMoney(f.price)}`}
                     >

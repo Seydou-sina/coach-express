@@ -7,6 +7,7 @@ import type { BuildingKey, Difficulty, Fixture, Game, Player, Pos, StatKey } fro
 import { CARE_DISCOUNT, credit, doubt, ensureCandidates, EXTRA_CARE, initStaff, staffLevel, staffNewSeason, staffWages } from './staff';
 import { GROW, INTENSITY, intensityOf, progressAfterRound, type Gain } from './progress';
 import { sponsorPerRound } from './sponsors';
+import { budgetFixed, budgetRefusal, fixWageBudget, jerseyIncome, tvFixed, tvShowcase } from './finances';
 import { DIV_BASE, makePlayer } from './world';
 import { initScouting } from './scout';
 import { initContracts, signOn } from './contracts';
@@ -366,6 +367,7 @@ export function acceptSellerPrice(g: Game, source: 'market' | 'scout', index: nu
 export function buyListing(g: Game, index: number, split = false): boolean {
   const l = g.market[index];
   if (!l || !isWindowOpen(g) || squad(g).length >= SQUAD_MAX) return false;
+  if (budgetRefusal(g, marketWage(l.player))) return false;
   const plan = splitPlan(l.price);
   if (g.cash < (split ? plan.now : l.price)) return false;
   if (split) {
@@ -509,7 +511,9 @@ export function upgradeBuilding(g: Game, key: BuildingKey): boolean {
  * Après chaque journée : les joueurs progressent, puis, pour le club du joueur,
  * on passe à la caisse, on renouvelle le marché et une offre peut arriver.
  */
-export function afterRound(g: Game, played: Set<number>, f: Fixture | null, ratings: { playerId: number; rating: number }[] = []): void {
+export function afterRound(
+  g: Game, played: Set<number>, f: Fixture | null, ratings: { playerId: number; rating: number }[] = [], showcase = false,
+): void {
   const rng = makeRng(hashSeed(g.seed, g.season, g.round, 4242));
   const gains = train(g, played, rng, new Map(ratings.map((x) => [x.playerId, x.rating])));
   if (g.userClubId < 0 || !f || f.hg === null || f.ag === null) return;
@@ -522,10 +526,15 @@ export function afterRound(g: Game, played: Set<number>, f: Fixture | null, rati
   // La prime de résultat est doublée dans un derby.
   const derby = f.home === g.rivalId || f.away === g.rivalId ? 2 : 1;
   const bonus = round1(resultBonus(g, mine > theirs ? 'win' : mine === theirs ? 'draw' : 'loss') * derby);
+  // Droits télé (part fixe, et le match à l'affiche) et maillots des vedettes : voir finances.ts.
+  const tv = round1(tvFixed(g) + (showcase ? tvShowcase(g) : 0));
+  const jerseys = jerseyIncome(g);
   const wages = wageBill(g);
   const cost = upkeep(g);
   const loan = round1(loanPayment(g) + debtPayments(g));
-  g.cash = round1(g.cash + tickets + sponsor + bonus - wages - cost - loan);
+  g.cash = round1(g.cash + tickets + sponsor + bonus + tv + jerseys - wages - cost - loan);
+  // Une partie chargée en cours de saison n'a pas encore de budget fixé : la direction le fixe maintenant.
+  if (!budgetFixed(g)) fixWageBudget(g);
   worksAfterRound(g);
 
   const revealed: number[] = [];
@@ -536,7 +545,10 @@ export function afterRound(g: Game, played: Set<number>, f: Fixture | null, rati
     }
   }
 
-  g.report = { season: g.season, round: g.round, tickets, sponsor, bonus, wages, upkeep: cost, loan: loan || undefined, gains, revealed };
+  g.report = {
+    season: g.season, round: g.round, tickets, sponsor, bonus, tv, showcase: showcase || undefined, jerseys: jerseys || undefined,
+    wages, upkeep: cost, loan: loan || undefined, gains, revealed,
+  };
   g.notice = null;
   refreshMarket(g, rng);
   maybeOffer(g, rng);
@@ -550,7 +562,7 @@ export function seasonMoney(g: Game, position: number): void {
   if (g.userClubId < 0) return;
   const prize = seasonPrize(g, position);
   g.cash = round1(g.cash + prize);
-  const notes = [`Prime de fin de saison : ${fmtMoney(prize)}.`];
+  const notes = [`Droits télé, part au classement : ${fmtMoney(prize)}.`];
   while (g.cash < 0 && squad(g).length > SQUAD_MIN) {
     const best = squad(g).sort((a, b) => valueOf(b) - valueOf(a))[0];
     const price = Math.round(valueOf(best) * 0.8);

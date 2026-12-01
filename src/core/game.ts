@@ -6,6 +6,7 @@ import { credit, holders, legendCandidate, staffAfterRound, staffReview } from '
 import { freshOf, MIDWEEK_REST, rest, tire, tiredOnes, WEEK_REST } from './fresh';
 import { recordForm, resetForm } from './form';
 import { restFactor } from './character';
+import { budgetNote, fixWageBudget, onShowcase, reportNet } from './finances';
 import { awardsNote, playerOfSeason, settleDivisionAwards } from './awards';
 import { refreshSponsors, settleSponsors } from './sponsors';
 import { markValue } from './owner';
@@ -141,6 +142,7 @@ export function startCareer(g: Game, clubId: number, difficulty: Difficulty = 'n
   // Les sponsors : le sponsor local pour commencer, et les premières offres.
   refreshSponsors(g);
   markValue(g);
+  fixWageBudget(g);
   note(g, `Bienvenue à ${g.clubs[clubId].name} ! Tu peux personnaliser ton club (nom, couleurs, blason) dans Gestion › Identité.`);
 }
 
@@ -272,7 +274,7 @@ const resultWord = (gf: number, ga: number): string => (gf > ga ? 'victoire' : g
 function roundMoney(g: Game): string {
   const r = g.report;
   if (!r || r.season !== g.season || r.round !== g.round) return '';
-  const net = Math.round(r.tickets + r.sponsor + r.bonus - r.wages - r.upkeep - (r.loan ?? 0) - (r.primes ?? 0));
+  const net = Math.round(reportNet(r));
   return ` · caisse ${net >= 0 ? '+' : '−'}${fmtMoney(Math.abs(net))}`;
 }
 
@@ -498,6 +500,7 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   }
   const pm = playerMap(g);
   const mine = userFixture(g)?.fixture ?? null;
+  const top3Before = new Set(g.userClubId >= 0 ? standings(g, g.clubs[g.userClubId].division).slice(0, 3).map((r) => r.clubId) : []);
   let mineResult: MatchResult | null = null;
   const played = new Set<number>();
   const results: MatchResult[] = [];
@@ -516,7 +519,9 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   // Le match entame la fraîcheur de ceux qui l'ont joué, puis une semaine de repos passe pour tout le monde.
   for (const r of results) applyLoads(r, pm);
   recover(g, WEEK_REST);
-  afterRound(g, played, mine, (mineResult as MatchResult | null)?.ratings);
+  // Le match du club était-il à l'affiche (droits télé) ? D'après le classement d'avant la journée.
+  const showcase = !!mine && g.userClubId >= 0 && onShowcase(g, mine, top3Before);
+  afterRound(g, played, mine, (mineResult as MatchResult | null)?.ratings, showcase);
   notes.push(...scoutAfterRound(g));
   notes.push(...staffAfterRound(g));
   notes.push(...mercatoAfterRound(g));
@@ -833,4 +838,6 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   if (refreshSponsors(g)) tell(g, 'Sponsors : de nouvelles offres t\'attendent (Gestion › Sponsors).');
   // La valeur du club au départ de la saison : le repère de ce que tu vas construire.
   markValue(g);
+  // La direction fixe le budget de salaires de la nouvelle saison.
+  if (g.userClubId >= 0) tell(g, budgetNote(g));
 }

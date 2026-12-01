@@ -6,6 +6,7 @@ import { autoLineup, BENCH_SIZE, levelAt, ovr, POS_LABEL, slotsOf, STYLE_LABEL }
 import { FRESH_LABEL, freshOf, freshState, tiredOnes, TIRED } from '../core/fresh';
 import { FormMark } from './formMark';
 import { traitOf, TRAITS } from '../core/character';
+import { reportNet } from '../core/finances';
 import type { Game, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
@@ -244,7 +245,7 @@ function ClubPulse({ game }: { game: Game }) {
   const mine = squadOf(game, game.userClubId);
   const absent = mine.filter((p) => (p.out ?? 0) > 0 || (p.banned ?? 0) > 0).length;
   const r = game.report && game.report.season === game.season ? game.report : null;
-  const net = r ? Math.round((r.tickets + r.sponsor + r.bonus - r.wages - r.upkeep - (r.loan ?? 0) - (r.primes ?? 0)) * 10) / 10 : null;
+  const net = r ? reportNet(r) : null;
   const mood = game.fans >= 70 ? 'en feu' : game.fans >= 45 ? 'confiants' : game.fans >= 25 ? 'inquiets' : 'en colère';
   const squadMorale = Math.round(mine.reduce((s, p) => s + moraleOf(p), 0) / Math.max(1, mine.length));
   const rows: { label: string; value: string; cls?: string; go: () => void; to: string }[] = [
