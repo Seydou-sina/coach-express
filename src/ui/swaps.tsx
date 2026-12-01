@@ -10,12 +10,13 @@ import { ovr, POS_LABEL } from '../core/ratings';
 import { askValue, isKeyPlayer, swapBlocked, swapHaggle, swapTargets, swapTerms, wouldPlay } from '../core/swaps';
 import { HaggleBox, outcomeText } from './haggle';
 import { aiWageBill } from '../core/rivals';
-import { contractEnd } from '../core/contracts';
 import { isWindowOpen, windowText } from '../core/transfers';
 import type { Game, Player, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS } from '../core/world';
 import { useStore } from '../store';
 import { Crest } from './bits';
+import { Head, Icon, Info, Note, PlayerRow, Row, Tag } from './ds';
+import { Portrait } from './Portrait';
 
 const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 const byPos = (a: Player, b: Player): number => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a);
@@ -42,11 +43,10 @@ export function SwapsPage({ game }: { game: Game }) {
   return (
     <div className="screen screen-two">
       <div className="col">
-        <section className="card fill">
-          <div className="card-head">
-            <h2>Les joueurs d'un club</h2>
-            <label className="small swap-club">
-              Club{' '}
+        <section className="card fill ds-section">
+          <Head title="Les joueurs d'un club">
+            <label className="swap-club">
+              <span className="sr-only">Club</span>
               <select value={clubId} onChange={(e) => setClubId(Number(e.target.value))}>
                 {Array.from({ length: DIVISIONS }, (_, d) => (
                   <optgroup key={d} label={DIV_NAMES[d]}>
@@ -61,99 +61,81 @@ export function SwapsPage({ game }: { game: Game }) {
                 ))}
               </select>
             </label>
-          </div>
-          <p className="muted small">
-            <Crest club={club} size={16} /> {club.name} · {DIV_NAMES[club.division]} · caisse {fmtMoney(club.cash ?? 0)} · salaires{' '}
-            {fmtMoney(aiWageBill(game, club.id))} par journée
-          </p>
-          <div className="table-wrap">
-          <table className="table swap-table">
-            <thead>
-              <tr>
-                <th scope="col">Joueur</th>
-                <th scope="col" className="num">Niv.</th>
-                <th scope="col" className="num">Valeur</th>
-                <th scope="col">Contrat</th>
-                <th scope="col" className="num">Échange</th>
-              </tr>
-            </thead>
-            <tbody>
-              {squad.map((p) => (
-                <tr key={p.id}>
-                  <td className="name-td">
-                    <span className={`pos-tag pos-${p.pos}`} title={POS_LABEL[p.pos]}>
-                      {p.pos}
-                    </span>{' '}
-                    <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
-                      {p.first[0]}. {p.last}
-                    </button>{' '}
-                    <span className="muted small">{p.age} ans</span>
-                    {isKeyPlayer(game, p) && <span className="tag tag-mid" title="L'un des 3 meilleurs du club : il coûte plus cher">joueur clé</span>}
-                  </td>
-                  <td className="num">{ovr(p)}</td>
-                  <td className="num">{fmtMoney(valueOf(p))}</td>
-                  <td>
-                    {p.contract === 1 ? (
-                      <span className="tag tag-mid" title="Dernière année : il vaut moins cher, et peut partir libre en fin de saison">
-                        fin de saison
-                      </span>
-                    ) : p.contract ? (
-                      <span className="muted small">saison {contractEnd(game, p)}</span>
-                    ) : null}
-                  </td>
-                  <td className="num">
-                    <button type="button" className="btn btn-small btn-row" disabled={!open} onClick={() => openSwap(p.id)} aria-label={`Proposer un échange pour ${p.first} ${p.last}`}>
-                      Échanger
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          </div>
+          </Head>
+          <Row
+            className="opp-row"
+            lead={<Crest club={club} size={40} />}
+            title={club.name}
+            sub={`${DIV_NAMES[club.division]} · caisse ${fmtMoney(club.cash ?? 0)} · salaires ${fmtMoney(aiWageBill(game, club.id))}/j.`}
+          />
+          {!open && <Note tone="warn" icon="clock">{windowText(game)} : les échanges se font pendant le mercato.</Note>}
+          <ul className="ds-list">
+            {squad.map((p) => (
+              <li key={p.id} className="swap-item">
+                <PlayerRow
+                  p={p}
+                  onOpen={() => openSheet(p.id)}
+                  sub={
+                    <>
+                      <span>{p.age} ans</span>
+                      <span>{fmtMoney(valueOf(p))}</span>
+                      {isKeyPlayer(game, p) && <Tag tone="warn">clé</Tag>}
+                      {p.contract === 1 ? <Tag tone="info">fin</Tag> : null}
+                    </>
+                  }
+                />
+                <button type="button" className="btn btn-small" disabled={!open} onClick={() => openSwap(p.id)} aria-label={`Proposer un échange pour ${p.first} ${p.last}`}>
+                  <Icon name="swap" /> <span className="swap-label">Échanger</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         </section>
       </div>
       <div className="col">
-        <section className="card">
-          <h2>Comment marche un échange</h2>
-          <p className="muted small">
-            {open ? '' : `${windowText(game)} : les échanges se font pendant le mercato. `}
-            Tu proposes un de tes joueurs contre celui d'un club du pays. Le club demande 10 % de plus que la valeur de son joueur (35 % pour
-            l'un de ses 3 meilleurs). Ton joueur compte à sa valeur s'il jouerait chez lui, à 60 % sinon, et à 70 % s'il a 31 ans ou plus.
-            S'il manque de la valeur, tu ajoutes de l'argent ; s'il y en a trop, le club ajoute 80 % de la différence, dans la limite de sa
-            caisse.
-          </p>
-          <p className="muted small">
-            Tu peux garder {pct} % de la prochaine revente de ton joueur : le club l'estime alors {Math.round(SELL_ON_DISCOUNT * 100)} % de
-            moins. Même chose quand tu acceptes une offre.
-          </p>
-          <p className="muted small">
-            Les clubs paient des salaires, que couvrent leurs recettes (selon leur taille et leur classement). En fin de contrat, ils
-            prolongent leurs joueurs utiles ; les autres, et parfois un bon joueur ambitieux, partent libres : Marché › Libres.
-          </p>
-        </section>
-        <section className="card fill">
-          <h2>Tes pourcentages à la revente</h2>
+        <section className="card ds-section">
+          <Head title="Tes pourcentages à la revente">{sold.length > 0 && <Tag tone="good">{sold.length}</Tag>}</Head>
           {sold.length === 0 ? (
-            <p className="muted small">Aucun pour l'instant. Tu touches ta part quand le club revend le joueur.</p>
+            <Note icon="euro">Aucun pour l'instant. Tu touches ta part quand le club revend le joueur.</Note>
           ) : (
-            <ul className="loans">
+            <ul className="ds-list">
               {sold.map((p) => (
                 <li key={p.id}>
-                  <span className="loan-text">
-                    <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
-                      {p.first[0]}. {p.last}
-                    </button>
-                    <span className="muted small">
-                      {' '}
-                      · {game.clubs[p.clubId]?.name ?? "à l'étranger"} · valeur {fmtMoney(valueOf(p))}
-                    </span>
-                  </span>
-                  <span className="tag tag-good">{Math.round((p.sellOn?.pct ?? 0) * 100)} % à la revente</span>
+                  <PlayerRow
+                    p={p}
+                    full
+                    onOpen={() => openSheet(p.id)}
+                    sub={
+                      <span>
+                        {game.clubs[p.clubId]?.name ?? "à l'étranger"} · valeur {fmtMoney(valueOf(p))}
+                      </span>
+                    }
+                    end={<Tag tone="good">{Math.round((p.sellOn?.pct ?? 0) * 100)} %</Tag>}
+                  />
                 </li>
               ))}
             </ul>
           )}
+        </section>
+        <section className="card ds-section">
+          <Head title="Comment marche un échange" />
+          <ul className="ds-list">
+            <li>
+              <Row className="advice-row" lead={<Icon name="swap" />} title="Un de tes joueurs contre celui d'un club du pays." sub={`Le club demande 10 % de plus que la valeur de son joueur, 35 % pour l'un de ses 3 meilleurs.`} wrap />
+            </li>
+            <li>
+              <Row className="advice-row" lead={<Icon name="euro" />} title="Le complément d'argent équilibre l'échange." sub="Ton joueur compte à sa valeur s'il jouerait chez lui, à 60 % sinon, et à 70 % s'il a 31 ans ou plus. S'il manque de la valeur, tu ajoutes de l'argent ; s'il y en a trop, le club ajoute 80 % de la différence, dans la limite de sa caisse." wrap />
+            </li>
+            <li>
+              <Row className="advice-row" lead={<Icon name="chart" />} title={`Garde ${pct} % de la prochaine revente.`} sub={`Le club estime alors ton joueur ${Math.round(SELL_ON_DISCOUNT * 100)} % de moins. Même chose quand tu acceptes une offre.`} wrap />
+            </li>
+          </ul>
+          <Info label="Les salaires et les fins de contrat des autres clubs">
+            <p>
+              Les clubs paient des salaires, que couvrent leurs recettes (selon leur taille et leur classement). En fin de contrat, ils prolongent leurs joueurs
+              utiles ; les autres, et parfois un bon joueur ambitieux, partent libres : Marché › Libres.
+            </p>
+          </Info>
         </section>
       </div>
     </div>
@@ -203,24 +185,29 @@ export function SwapDialog() {
   return (
     <dialog ref={ref} className="sheet swap" onClose={done} aria-labelledby="swap-title">
       <div className="sheet-body">
-        <div className="card-head">
+        <div className="ds-head">
           <h2 id="swap-title">Échange avec {club.name}</h2>
           <button type="button" className="btn btn-small" onClick={done}>
             Fermer
           </button>
         </div>
-        <p className="small">
-          Tu veux{' '}
-          <button type="button" className="linklike" onClick={() => openSheet(theirs.id)}>
-            <strong>
-              {theirs.first} {theirs.last}
-            </strong>
-          </button>{' '}
-          ({POS_LABEL[theirs.pos].toLowerCase()}, {theirs.age} ans, niveau {ovr(theirs)}). Valeur {fmtMoney(valueOf(theirs))} ; le club en
-          demande <strong>{fmtMoney(askValue(game, theirs))}</strong>
+        <PlayerRow
+          p={theirs}
+          full
+          size={56}
+          onOpen={() => openSheet(theirs.id)}
+          sub={
+            <span>
+              {POS_LABEL[theirs.pos]}, {theirs.age} ans · valeur {fmtMoney(valueOf(theirs))}
+            </span>
+          }
+        />
+        <Note icon="euro">
+          {club.name} en demande <strong>{fmtMoney(askValue(game, theirs))}</strong>
           {isKeyPlayer(game, theirs) ? ', car c’est l’un de ses 3 meilleurs joueurs' : ''}.
-        </p>
-        <p className="muted small">Lequel de tes joueurs part ? Le montant indique le complément d'argent demandé (+) ou offert (−).</p>
+        </Note>
+        <h3 className="sub">Lequel de tes joueurs part ?</h3>
+        <p className="swap-hint">Le montant indique le complément d'argent demandé (+) ou offert (−).</p>
         <ul className="picker-list" role="radiogroup" aria-label="Ton joueur qui part">
           {mine.map((p) => {
             const t = swapTerms(game, theirs.id, p.id, sellOn);
@@ -231,6 +218,7 @@ export function SwapDialog() {
                     setMineId(p.id);
                     setSaid(null);
                   }} aria-label={`Proposer ${p.first} ${p.last}`} />
+                <Portrait p={p} size={28} />
                 <span className="swap-name">
                   {p.first[0]}. {p.last}
                 </span>
@@ -249,12 +237,12 @@ export function SwapDialog() {
           <input type="checkbox" checked={sellOn} onChange={(e) => setSellOn(e.target.checked)} /> Garder {pct} % de sa prochaine revente (le club
           l'estime {Math.round(SELL_ON_DISCOUNT * 100)} % de moins)
         </label>
-        <p className={terms?.refusal ? 'small money-bad' : 'small'}>
+        <Note tone={!chosen ? undefined : terms?.refusal ? 'bad' : 'good'} icon={!chosen ? 'info' : terms?.refusal ? 'alert' : 'check'}>
           {!chosen
             ? 'Choisis le joueur que tu proposes.'
             : (terms!.refusal ??
               `${club.name} accepte : ${theirs.first} ${theirs.last} contre ${chosen.first} ${chosen.last}, ${cashWords(terms!.cash, club.short)}.`)}
-        </p>
+        </Note>
         <div className="actions">
           <button
             type="button"
@@ -273,11 +261,15 @@ export function SwapDialog() {
             </button>
           )}
         </div>
-        {chosen && blocked && <p className="small money-bad">{club.name} ne négocie plus cet échange pendant ce mercato : ses conditions tiennent toujours.</p>}
+        {chosen && blocked && (
+          <Note tone="bad" icon="alert">
+            {club.name} ne négocie plus cet échange pendant ce mercato : ses conditions tiennent toujours.
+          </Note>
+        )}
         {said && (
-          <p className="small" role="status">
-            {said}
-          </p>
+          <div role="status">
+            <Note>{said}</Note>
+          </div>
         )}
         {chosen && terms && haggling && !blocked && (
           <HaggleBox

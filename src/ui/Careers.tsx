@@ -6,6 +6,7 @@ import type { Club } from '../core/types';
 import { DIV_NAMES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
 import { Crest } from './bits';
+import { Head, Note, Row, Tag } from './ds';
 
 const date = (iso: string): string => {
   try {
@@ -26,29 +27,31 @@ export function CareersCard({ title = 'Mes carrières', hideEmpty = false }: { t
   const current = game && game.userClubId >= 0 ? game.clubs[game.userClubId].name : null;
 
   return (
-    <section className="card">
-      <h2>{title}</h2>
+    <section className="card ds-section">
+      <Head title={title}>{careers.length > 0 && <Tag>{careers.length}</Tag>}</Head>
       {careers.length === 0 ? (
-        <p className="muted small">
-          Aucune autre carrière. « Nouvelle carrière », ci-dessous, range celle-ci ici avant d'en commencer une autre : tu pourras la reprendre quand
-          tu veux.
-        </p>
+        <Note icon="doc">
+          Aucune autre carrière. « Nouvelle carrière », ci-dessous, range celle-ci ici avant d'en commencer une autre : tu pourras la reprendre quand tu veux.
+        </Note>
       ) : (
         <>
-          {current && <p className="muted small">Reprendre une autre carrière range {current} ici, sans rien perdre.</p>}
-          <ul className="careers">
+          {current && <p className="career-hint">Reprendre une autre carrière range {current} ici, sans rien perdre.</p>}
+          <ul className="ds-list careers">
             {careers.map((c) => (
               <li key={c.id}>
-                <Crest club={{ name: c.club, short: c.short, colors: c.colors } as Club} size={28} />
-                <span className="career-text">
-                  <strong>{c.club}</strong>
-                  <span className="muted small">
-                    Saison {c.season} · {DIV_NAMES[c.division]} · {c.round >= ROUNDS ? 'fin de saison' : `journée ${c.round + 1}`} ·{' '}
-                    {DIFFICULTY_LABEL[c.difficulty]}
-                    {c.titles > 0 ? ` · ${c.titles} titre${c.titles > 1 ? 's' : ''}` : ''}
-                  </span>
-                  <span className="muted small">Rangée le {date(c.savedAt)}</span>
-                </span>
+                <Row
+                  className="career-row"
+                  lead={<Crest club={{ name: c.club, short: c.short, colors: c.colors } as Club} size={32} />}
+                  title={c.club}
+                  wrap
+                  sub={
+                    <>
+                      Saison {c.season} · {DIV_NAMES[c.division]} · {c.round >= ROUNDS ? 'fin de saison' : `journée ${c.round + 1}`} ·{' '}
+                      {DIFFICULTY_LABEL[c.difficulty]}
+                      {c.titles > 0 ? ` · ${c.titles} titre${c.titles > 1 ? 's' : ''}` : ''} · rangée le {date(c.savedAt)}
+                    </>
+                  }
+                />
                 <span className="career-actions">
                   <button type="button" className="btn btn-small btn-primary" onClick={() => setError(switchCareer(c.id))}>
                     Reprendre
@@ -69,12 +72,14 @@ export function CareersCard({ title = 'Mes carrières', hideEmpty = false }: { t
         </>
       )}
       {error && (
-        <p className="save-msg money-bad" role="alert">
-          {error}
-        </p>
+        <div role="alert">
+          <Note tone="bad" icon="alert">
+            {error}
+          </Note>
+        </div>
       )}
       {current && (
-        <div className="actions">
+        <div>
           <button
             type="button"
             className="btn"

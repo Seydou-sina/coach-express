@@ -9,6 +9,7 @@ import { splitPlan } from '../core/transfers';
 import type { Haggle } from '../core/types';
 import { useStore } from '../store';
 import { PlayerLine } from './manage';
+import { Gauge, Note, Stat } from './ds';
 
 /** Le bloc de négociation : les tours passés, ce qu'il reste, et la prochaine proposition. */
 export function HaggleBox(props: {
@@ -41,15 +42,29 @@ export function HaggleBox(props: {
         <ol className="nego-history" aria-label="Les tours de la négociation">
           {state.history.map((h, i) => (
             <li key={i}>
-              <span className="muted small">Tour {i + 1}</span> Toi : <strong>{show(h.ask)}</strong> → {them} : <strong>{show(h.offer)}</strong>
+              <span className="nego-turn">{i + 1}</span>
+              <span>
+                Toi <strong>{show(h.ask)}</strong>
+              </span>
+              <span className="nego-them">
+                {them} <strong>{show(h.offer)}</strong>
+              </span>
             </li>
           ))}
         </ol>
       )}
-      <p className={left <= 1 ? 'small money-bad' : 'muted small'}>
+      <Gauge
+        label={tries === 0 ? 'Propositions' : left === 1 ? 'Dernière chance' : `Encore ${left} propositions`}
+        text={`${tries} sur ${MAX_TRIES}`}
+        value={tries}
+        max={MAX_TRIES}
+        tone={left <= 1 ? 'bad' : 'warn'}
+        size="thin"
+      />
+      <p className="nego-note">
         {tries === 0
-          ? `Tu as ${MAX_TRIES} propositions : sans accord, ${them.toLowerCase().startsWith('le ') ? them.toLowerCase() : them} met fin aux négociations.`
-          : `${tries} proposition${tries > 1 ? 's' : ''} sur ${MAX_TRIES}. ${left === 1 ? 'Dernière chance avant la fin des négociations.' : `Encore ${left} propositions.`} Jusqu’au prochain match.`}
+          ? `Sans accord après ${MAX_TRIES} propositions, ${them.toLowerCase().startsWith('le ') ? them.toLowerCase() : them} met fin aux négociations.`
+          : 'Les propositions restantes tiennent jusqu’au prochain match.'}
       </p>
       <div className="field-row">
         <label className="field" htmlFor={askId}>
@@ -125,32 +140,34 @@ export function BuyHaggleDialog() {
   return (
     <dialog ref={ref} className="sheet sale" onClose={done} aria-labelledby="buy-haggle-title">
       <div className="sheet-body">
-        <div className="card-head">
+        <div className="ds-head">
           <h2 id="buy-haggle-title">Négocier l’achat</h2>
           <button type="button" className="btn btn-small" onClick={done}>
             Fermer
           </button>
         </div>
         {!item ? (
-          <p className="money-good" role="status">
-            {last}
-          </p>
+          <div role="status">
+            <Note tone="good" icon="check">
+              {last}
+            </Note>
+          </div>
         ) : (
           <>
             <PlayerLine p={item.player} />
-            <p className="small">
-              Prix demandé : <strong>{fmtMoney(item.price)}</strong>
-              {isElite(item.player) ? ' · joueur d’exception : le vendeur lâche peu' : ''}
-            </p>
+            <div className="ds-stats">
+              <Stat label="Prix demandé" icon="euro" value={fmtMoney(item.price)} note={isElite(item.player) ? 'joueur d’exception : le vendeur lâche peu' : undefined} tone="warn" />
+              <Stat label="Ta caisse" icon="euro" value={fmtMoney(game.cash)} tone={game.cash < item.price ? 'bad' : undefined} />
+            </div>
             {last && (
-              <p className="small" role="status">
-                {last}
-              </p>
+              <div role="status">
+                <Note tone={/accepte/.test(last) ? 'good' : /met fin/.test(last) ? 'bad' : undefined}>{last}</Note>
+              </div>
             )}
             {agreed ? (
               <>
-                <p className="muted small">Le prix est fixé : tu peux l’acheter à {fmtMoney(item.price)}.</p>
-                <div className="actions">
+                <Note icon="check">Le prix est fixé : tu peux l’acheter à {fmtMoney(item.price)}.</Note>
+                <div className="ds-pc-actions">
                   <button type="button" className="btn btn-primary" disabled={game.cash < item.price} onClick={() => doBuy()}>
                     {target.source === 'scout' && 'kind' in item && item.kind === 'pepite' ? 'Signer' : 'Acheter'} · {fmtMoney(item.price)}
                   </button>

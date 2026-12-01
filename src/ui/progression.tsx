@@ -1,4 +1,5 @@
 // Équipe › Progression : pour chaque joueur, la note travaillée en priorité et une éventuelle reconversion de poste.
+// L'effectif en lignes (du plus jeune au plus âgé), avec sa jauge de progression ; toucher un joueur règle son plan.
 
 import { useState } from 'react';
 import {
@@ -9,7 +10,7 @@ import { squadOf } from '../core/game';
 import { ovr, POS_LABEL } from '../core/ratings';
 import type { Game, Player, Pos } from '../core/types';
 import { useStore } from '../store';
-import { Potential } from './manage';
+import { Gauge, Head, Icon, Info, Note, Notes, PlayerRow, Potential, Row, Tag } from './ds';
 
 const POSTS: Pos[] = ['D', 'M', 'A'];
 const pct = (x: number): string => `${Math.round(x * 100)} %`;
@@ -25,60 +26,36 @@ export function DevelopmentPage({ game }: { game: Game }) {
       <div className="col">{selected && <Plan game={game} p={selected} />}</div>
       <div className="col">
         <section className="card fill">
-          <div className="card-head">
-            <h2>Plan de progression</h2>
-            <p className="muted small">Du plus jeune au plus âgé · clique sur un nom pour régler son plan</p>
-          </div>
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th scope="col">Poste</th>
-                  <th scope="col">Joueur</th>
-                  <th scope="col" className="num hide-phone">Âge</th>
-                  <th scope="col" className="num">Niv.</th>
-                  <th scope="col">Potentiel</th>
-                  <th scope="col" title="Sa jauge de progression : pleine, il gagne un point">Jauge</th>
-                  <th scope="col" className="hide-phone">Plan</th>
-                </tr>
-              </thead>
-              <tbody>
-                {squad.map((p) => {
-                  return (
-                    <tr key={p.id} className={p.id === selected?.id ? 'is-picked' : ''}>
-                      <td>
-                        <span className={`pos-tag pos-${p.pos}`} title={POS_LABEL[p.pos]}>
-                          {p.pos}
-                        </span>
-                      </td>
-                      <td className="name-td">
-                        <button type="button" className="linklike" onClick={() => setPicked(p.id)} aria-label={`Régler le plan de ${p.first} ${p.last}`}>
-                          {p.first[0]}. {p.last}
-                        </button>
-                      </td>
-                      <td className="num hide-phone">{p.age}</td>
-                      <td className="num pts">{ovr(p)}</td>
-                      <td>
-                        <Potential p={p} />
-                      </td>
-                      <td className="gauge-td">
-                        <GaugeBar game={game} p={p} />
-                      </td>
-                      <td className="small hide-phone">
-                        {p.retrain ? (
-                          <span className="tag tag-mid">→ {POS_LABEL[p.retrain.to].toLowerCase()}</span>
-                        ) : p.focus ? (
-                          STAT_LABEL[p.focus]
-                        ) : (
-                          <span className="muted">selon le poste</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <Head title="Plan de progression">
+            <Tag>du plus jeune au plus âgé</Tag>
+          </Head>
+          <ul className="ds-list">
+            {squad.map((p) => (
+              <li key={p.id} className={p.id === selected?.id ? 'contract-picked' : undefined}>
+                <PlayerRow
+                  p={p}
+                  onOpen={() => setPicked(p.id)}
+                  sub={
+                    <>
+                      <span>{p.age} ans</span>
+                      <Potential p={p} />
+                      {p.retrain ? (
+                        <span className="dev-plan">→ {POS_LABEL[p.retrain.to].toLowerCase()}</span>
+                      ) : p.focus ? (
+                        <span className="dev-plan">{STAT_LABEL[p.focus].toLowerCase()}</span>
+                      ) : null}
+                    </>
+                  }
+                  end={
+                    <span className="dev-end">
+                      <GaugeBar game={game} p={p} />
+                      <strong>{ovr(p)}</strong>
+                    </span>
+                  }
+                />
+              </li>
+            ))}
+          </ul>
         </section>
       </div>
     </div>
@@ -93,24 +70,23 @@ function Plan({ game, p }: { game: Game; p: Player }) {
   const advised = KEY_STATS[p.pos];
 
   return (
-    <section className="card">
-      <p className="kicker">Plan de progression</p>
-      <h2>
-        <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
-          {p.first} {p.last}
-        </button>
-      </h2>
-      <p className="muted small">
-        {POS_LABEL[p.pos]}, {p.age} ans, niveau {o} · potentiel <Potential p={p} />
-      </p>
-      <dl className="pstats">
-        {STATS.map((k) => (
-          <div key={k} className={p.focus === k ? 'pstats-main' : ''}>
-            <dt>{STAT_LABEL[k]}</dt>
-            <dd>{p[k]}</dd>
-          </div>
-        ))}
-      </dl>
+    <section className="card ds-section">
+      <Head title="Plan de progression">{p.retrain ? <Tag tone="warn">en reconversion</Tag> : p.focus ? <Tag tone="info">{STAT_LABEL[p.focus].toLowerCase()}</Tag> : undefined}</Head>
+      <PlayerRow
+        p={p}
+        full
+        size={56}
+        onOpen={() => openSheet(p.id)}
+        sub={
+          <>
+            <span>
+              {POS_LABEL[p.pos]}, {p.age} ans
+            </span>
+            <Potential p={p} />
+          </>
+        }
+      />
+      <Notes p={p} />
       <ProgressGauge game={game} p={p} />
 
       <fieldset className="seg">
@@ -127,59 +103,67 @@ function Plan({ game, p }: { game: Game; p: Player }) {
           ))}
         </div>
       </fieldset>
-      <p className="muted small">
-        {p.focus
-          ? `${pct(FOCUS_SHARE)} de ses progrès iront en ${STAT_LABEL[p.focus].toLowerCase()}.`
-          : 'Ses progrès vont aux notes utiles à son poste.'}{' '}
-        ★ : ce qui compte le plus pour un {POS_LABEL[p.pos].toLowerCase()}.
-      </p>
+      <Note icon="target">
+        {p.focus ? `${pct(FOCUS_SHARE)} de ses progrès iront en ${STAT_LABEL[p.focus].toLowerCase()}.` : 'Ses progrès vont aux notes utiles à son poste.'} ★ : ce qui
+        compte le plus pour un {POS_LABEL[p.pos].toLowerCase()}.
+      </Note>
 
-      <h3 className="sub">Reconversion</h3>
-      {p.pos === 'G' ? (
-        <p className="muted small">Un gardien reste gardien.</p>
-      ) : p.retrain ? (
-        <>
-          <p>
-            Devient <strong>{POS_LABEL[p.retrain.to].toLowerCase()}</strong> dans {rounds(p.retrain.left)} : niveau {levelIfRetrained(p, p.retrain.to)} à ce
-            poste.
-          </p>
-          <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(retrainShare(p) * 100)}>
-            <span style={{ width: `${retrainShare(p) * 100}%` }} />
-          </div>
-          <div className="actions">
+      <div className="sq-group">
+        <h3>Reconversion</h3>
+        {p.pos === 'G' ? (
+          <Note icon="info">Un gardien reste gardien.</Note>
+        ) : p.retrain ? (
+          <>
+            <Gauge
+              label={`Devient ${POS_LABEL[p.retrain.to].toLowerCase()} (niveau ${levelIfRetrained(p, p.retrain.to)})`}
+              text={`encore ${rounds(p.retrain.left)}`}
+              value={retrainShare(p)}
+              max={1}
+              tone="warn"
+              size="thick"
+            />
             <button type="button" className="btn btn-quiet btn-small" onClick={() => retrain(p.id, null)}>
               Arrêter la reconversion
             </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <ul className="retrain">
+          </>
+        ) : (
+          <ul className="ds-list">
             {POSTS.filter((to) => canRetrain(p, to)).map((to) => {
               const lvl = levelIfRetrained(p, to);
               const diff = lvl - o;
               return (
                 <li key={to}>
-                  <span>
-                    {POS_LABEL[to]} : niveau <strong>{lvl}</strong>{' '}
-                    <span className={diff > 0 ? 'money-good' : diff < 0 ? 'money-bad' : 'muted'}>
-                      ({diff > 0 ? '+' : ''}
-                      {diff})
-                    </span>
-                  </span>
-                  <button type="button" className="btn btn-small" onClick={() => retrain(p.id, to)}>
-                    Former · {rounds(retrainRounds(game, p))}
-                  </button>
+                  <Row
+                    className="advice-row"
+                    lead={<Icon name="swap" />}
+                    title={
+                      <>
+                        {POS_LABEL[to]} : niveau {lvl}{' '}
+                        <span className={diff > 0 ? 'money-good' : diff < 0 ? 'money-bad' : 'muted'}>
+                          ({diff > 0 ? '+' : ''}
+                          {diff})
+                        </span>
+                      </>
+                    }
+                    sub={`en ${rounds(retrainRounds(game, p))}`}
+                    end={
+                      <button type="button" className="btn btn-small" onClick={() => retrain(p.id, to)}>
+                        Former
+                      </button>
+                    }
+                  />
                 </li>
               );
             })}
           </ul>
-          <p className="muted small">
-            Pendant sa reconversion, il joue normalement à son poste actuel. Plus il est jeune, plus elle est rapide ; le centre
-            d'entraînement et un adjoint l'accélèrent.
-          </p>
-        </>
-      )}
+        )}
+      </div>
+      <Info label="Comment se passe une reconversion">
+        <p>
+          Pendant sa reconversion, il joue normalement à son poste actuel. Plus il est jeune, plus elle est rapide ; le centre d'entraînement et un adjoint
+          l'accélèrent.
+        </p>
+      </Info>
     </section>
   );
 }

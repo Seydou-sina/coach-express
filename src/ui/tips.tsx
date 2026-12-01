@@ -8,6 +8,7 @@ import { fatigueNote, nextUserMatch } from '../core/game';
 import { formBonus } from '../core/form';
 import type { Game } from '../core/types';
 import { useStore, type Screen } from '../store';
+import { Gauge, Head, Tag } from './ds';
 
 type Where = Screen | 'seasonEnd';
 
@@ -239,13 +240,10 @@ export function TipsCard() {
   const setTipsOff = useStore((s) => s.setTipsOff);
   const resetTips = useStore((s) => s.resetTips);
   return (
-    <section className="card">
-      <h2>Conseils</h2>
-      <p className="muted small">
-        Une bulle explique chaque écran la première fois que tu y viens. {seen.length} conseil{seen.length > 1 ? 's' : ''} déjà lu
-        {seen.length > 1 ? 's' : ''} sur {TIPS.length}.
-      </p>
-      <div className="actions">
+    <section className="card ds-section">
+      <Head title="Conseils">{off ? <Tag>masqués</Tag> : <Tag tone="good">affichés</Tag>}</Head>
+      <Gauge label="Bulles d'aide lues" text={`${seen.length} sur ${TIPS.length}`} value={seen.length} max={TIPS.length} size="thin" />
+      <div className="ds-pc-actions">
         <button type="button" className="btn btn-small" onClick={() => setTipsOff(!off)}>
           {off ? 'Afficher les conseils' : 'Masquer les conseils'}
         </button>

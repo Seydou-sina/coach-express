@@ -4,6 +4,7 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { SaveError } from '../core/saveFile';
 import { useStore } from '../store';
 import { download } from './download';
+import { Head, Info, Note } from './ds';
 
 /** Bouton d'import : ouvre le sélecteur de fichier et reprend la partie choisie. */
 export function ImportButton({ label, onDone }: { label: string; onDone?: (message: string, ok: boolean) => void }) {
@@ -73,13 +74,12 @@ export function SaveCard() {
   };
 
   return (
-    <section className="card">
-      <h2>Sauvegarde</h2>
-      <p className="muted small">
-        Enregistrée automatiquement dans ce navigateur. Exporte-la pour la garder à l'abri, la reprendre ailleurs, ou la déposer dans le dossier{' '}
-        <code>sauvegardes</code> du projet.
-      </p>
-      <div className="actions">
+    <section className="card ds-section">
+      <Head title="Sauvegarde" />
+      <Note tone="good" icon="check">
+        Enregistrée automatiquement dans ce navigateur.
+      </Note>
+      <div className="ds-pc-actions">
         <button type="button" className="btn btn-primary" onClick={onExport}>
           Exporter la sauvegarde
         </button>
@@ -87,10 +87,17 @@ export function SaveCard() {
         <OpenMatchButton label="Revoir un match exporté" onError={(text) => setMsg({ text, ok: false })} />
       </div>
       {msg && (
-        <p className={msg.ok ? 'save-msg money-good' : 'save-msg money-bad'} role={msg.ok ? 'status' : 'alert'}>
-          {msg.text}
-        </p>
+        <div role={msg.ok ? 'status' : 'alert'}>
+          <Note tone={msg.ok ? 'good' : 'bad'} icon={msg.ok ? 'check' : 'alert'}>
+            {msg.text}
+          </Note>
+        </div>
       )}
+      <Info label="Pourquoi exporter ?">
+        <p>
+          Pour garder ta partie à l'abri, la reprendre sur un autre appareil, ou la déposer dans le dossier <code>sauvegardes</code> du projet.
+        </p>
+      </Info>
     </section>
   );
 }

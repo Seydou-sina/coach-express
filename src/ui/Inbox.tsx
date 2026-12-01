@@ -8,6 +8,10 @@ import { KIND_LABEL, kindOf, targetOf, toHandle, unread, type InboxKind, type Me
 import type { InboxItem } from '../core/types';
 import { ROUNDS } from '../core/world';
 import { useStore, type Screen } from '../store';
+import { Icon, Info, Note, type IconName } from './ds';
+
+/** Le pictogramme de chaque sujet de message. */
+const KIND_ICON: Record<InboxKind, IconName> = { transferts: 'swap', equipe: 'users', argent: 'euro', competitions: 'trophy' };
 
 export function InboxButton() {
   const game = useStore((s) => s.game);
@@ -115,7 +119,10 @@ export function InboxDialog() {
     const cls = ['inbox-item', m.read ? '' : 'is-new', m.summary ? 'is-summary' : '', pinned ? 'is-urgent' : ''].filter(Boolean).join(' ');
     return (
       <li key={m.id} className={cls}>
-        <span className={`inbox-kind kind-${kindOf(m)}`}>{pinned ? when(m).replace('Saison ', 'S') : m.summary ? 'Match' : KIND_LABEL[kindOf(m)]}</span>
+        <span className={`inbox-kind kind-${kindOf(m)}`}>
+          <Icon name={m.summary ? 'whistle' : pinned ? 'alert' : KIND_ICON[kindOf(m)]} />
+          {pinned ? when(m).replace('Saison ', 'S') : m.summary ? 'Match' : KIND_LABEL[kindOf(m)]}
+        </span>
         <span className="inbox-text">{m.text}</span>
         {(a || pinned) && (
           <span className="inbox-actions">
@@ -139,7 +146,7 @@ export function InboxDialog() {
     <dialog ref={ref} className="sheet inbox" onClose={close} aria-labelledby="inbox-title">
       {isOpen && (
         <div className="sheet-body">
-          <div className="card-head">
+          <div className="ds-head">
             <h2 id="inbox-title">Messages du club</h2>
             <span className="inbox-head-actions">
               {game && game.inbox?.some((m) => !m.read) && (
@@ -155,20 +162,20 @@ export function InboxDialog() {
           {urgent.length > 0 && (
             <section className="inbox-urgent" aria-labelledby="inbox-urgent-title">
               <h3 id="inbox-urgent-title" className="sub">
-                À traiter ({urgent.length})
+                À traiter <span className="ds-count">{urgent.length}</span>
               </h3>
               <ul>{urgent.map((m) => item(m, true))}</ul>
             </section>
           )}
-          <div className="tabs" role="group" aria-label="Sujet des messages">
+          <div className="sort-picker inbox-filters" role="group" aria-label="Sujet des messages">
             {FILTERS.map((f) => (
-              <button key={f} type="button" className={f === filter ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={f === filter} onClick={() => setFilter(f)}>
+              <button key={f} type="button" className={f === filter ? 'is-on' : undefined} aria-pressed={f === filter} onClick={() => setFilter(f)}>
                 {f === 'tous' ? `Tous (${all.length})` : KIND_LABEL[f]}
               </button>
             ))}
           </div>
           {shown.length === 0 ? (
-            <p className="muted">{all.length === 0 ? 'Aucun message pour l’instant. Ils arrivent après chaque match.' : 'Aucun autre message sur ce sujet.'}</p>
+            <Note icon="mail">{all.length === 0 ? 'Aucun message pour l’instant. Ils arrivent après chaque match.' : 'Aucun autre message sur ce sujet.'}</Note>
           ) : (
             <div className="inbox-list">
               {groups.map((grp) => (
@@ -179,10 +186,12 @@ export function InboxDialog() {
               ))}
             </div>
           )}
-          <p className="muted small">
-            En fermant cette fenêtre, les messages sont marqués comme lus, sauf ceux à traiter : ils restent en haut jusqu'à ce que tu
-            cliques sur « Vu » ou sur leur bouton. Les 120 derniers messages sont gardés.
-          </p>
+          <Info label="Lus, à traiter : comment ça marche">
+            <p>
+              En fermant cette fenêtre, les messages sont marqués comme lus, sauf ceux à traiter : ils restent en haut jusqu'à ce que tu cliques sur « Vu » ou
+              sur leur bouton. Les 120 derniers messages sont gardés.
+            </p>
+          </Info>
         </div>
       )}
     </dialog>

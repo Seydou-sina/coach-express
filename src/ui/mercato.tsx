@@ -5,13 +5,13 @@ import { fmtMoney, SQUAD_MAX } from '../core/economy';
 import { budgetRefusal } from '../core/finances';
 import { squadOf } from '../core/game';
 import { ABROAD, budgets, FREE, freeBonus, freeWage, freeYears, movesOf } from '../core/mercato';
-import { ovr, POS_LABEL } from '../core/ratings';
+import { ovr } from '../core/ratings';
 import type { Game, MercatoMove } from '../core/types';
 import { DIV_NAMES } from '../core/world';
 import { useStore } from '../store';
 import { Crest } from './bits';
 import { MarketFacts } from './manage';
-import { PlayerFull, Tag } from './ds';
+import { Gauge, Head, Icon, Info, Note, PlayerFull, PosBadge, Row, Tag } from './ds';
 
 export function FreeAgentsPage({ game }: { game: Game }) {
   const sign = useStore((s) => s.signFree);
@@ -22,14 +22,13 @@ export function FreeAgentsPage({ game }: { game: Game }) {
   return (
     <div className="screen screen-buy">
       <section className="card">
-        <div className="card-head">
-          <h2>Joueurs libres</h2>
-
-        </div>
+        <Head title="Joueurs libres">{list.length > 0 && <Tag tone="good">{list.length}</Tag>}</Head>
         <MarketFacts game={game} />
-        <p className="muted small">Pas d'indemnité : une prime à la signature, et un contrat court. Les autres clubs signent aussi ces joueurs.</p>
+        <Info label="Comment signer un joueur libre">
+          <p>Pas d'indemnité : une prime à la signature, et un contrat court. Les autres clubs signent aussi ces joueurs.</p>
+        </Info>
         {list.length === 0 ? (
-          <p className="muted">Aucun joueur libre pour l'instant. Il en arrive à chaque fin de contrat.</p>
+          <Note icon="users">Aucun joueur libre pour l'instant. Il en arrive à chaque fin de contrat.</Note>
         ) : (
           <ul className="ds-pcs">
             {list.map(({ a, i }) => {
@@ -88,91 +87,90 @@ export function MercatoPage({ game }: { game: Game }) {
     ['all', `Tout (${all.length})`],
   ];
   const place = (id: number) => {
-    if (id === FREE) return <span className="muted">libre</span>;
-    if (id === ABROAD) return <span className="muted">étranger</span>;
+    if (id === FREE) return <span className="move-club is-muted">libre</span>;
+    if (id === ABROAD) return <span className="move-club is-muted">étranger</span>;
     const c = game.clubs[id];
     return (
-      <span className={`club-cell${id === game.userClubId ? ' is-me' : ''}`}>
+      <span className={`move-club${id === game.userClubId ? ' is-me' : ''}${id === game.rivalId ? ' is-rival' : ''}`}>
         <Crest club={c} size={16} />
-        <span className="club-name">{c.name}</span>
-        {id === game.rivalId && <span className="tag tag-bad">rival</span>}
+        <span>{c.short}</span>
       </span>
     );
   };
   const money = budgets(game, div);
-  const top = Math.max(1, ...money.map((b) => b.cash));
+  const top = Math.max(1, ...money.map((b) => Math.abs(b.cash)));
   return (
     <div className="screen screen-mercato">
-      <section className="card fill">
-        <div className="card-head">
-          <h2>Mercato · saison {game.season}</h2>
-          <p className="muted small">{all.length} mouvements depuis le début de la saison</p>
-        </div>
-        <div className="tabs" role="group" aria-label="Mouvements affichés">
+      <section className="card fill ds-section">
+        <Head title={`Mercato · saison ${game.season}`}>
+          <Tag>{all.length} mouvements</Tag>
+        </Head>
+        <div className="sort-picker" role="group" aria-label="Mouvements affichés">
           {views.map(([id, label]) => (
-            <button key={id} type="button" className={id === filter ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={id === filter} onClick={() => setFilter(id)}>
+            <button key={id} type="button" className={id === filter ? 'is-on' : undefined} aria-pressed={id === filter} onClick={() => setFilter(id)}>
               {label}
             </button>
           ))}
         </div>
         {shown.length === 0 ? (
-          <p className="muted">Aucun mouvement pour l'instant. Le marché bouge après chaque journée de championnat.</p>
+          <Note icon="swap">Aucun mouvement pour l'instant. Le marché bouge après chaque journée de championnat.</Note>
         ) : (
-          <div className="table-wrap">
-            <table className="table mercato">
-              <thead>
-                <tr>
-                  <th scope="col" className="num" title="Journée">J</th>
-                  <th scope="col">Joueur</th>
-                  <th scope="col">De</th>
-                  <th scope="col">Vers</th>
-                  <th scope="col" className="num">Montant</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((m: MercatoMove, i) => (
-                  <tr key={`${m.season}-${m.round}-${m.name}-${i}`} className={m.ex || m.scout ? 'is-mine-move' : ''}>
-                    <td className="num">{m.round + 1}</td>
-                    <td className="name-td">
-                      <span className={`pos-tag pos-${m.pos}`} title={POS_LABEL[m.pos]}>
-                        {m.pos}
-                      </span>{' '}
-                      {m.name} <span className="muted small">· {m.level}</span>
-                      {m.scout && <span className="tag tag-mid">repéré par ton scout</span>}
-                      {m.forced && <span className="tag tag-bad" title="Le club vendeur avait la caisse dans le rouge">vente forcée</span>}
-                      {m.loan && <span className="tag tag-mid">prêt</span>}
-                      {m.swap && <span className="tag tag-mid">échange</span>}
-                    </td>
-                    <td>{place(m.from)}</td>
-                    <td>{place(m.to)}</td>
-                    <td className="num">{m.fee > 0 ? fmtMoney(m.fee) : <span className="muted">{m.swap ? 'échange' : 'libre'}</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ol className="ds-list is-flush moves">
+            {shown.map((m: MercatoMove, i) => (
+              <li key={`${m.season}-${m.round}-${m.name}-${i}`} className={m.ex || m.scout ? 'is-mine' : undefined}>
+                <Row
+                  lead={<PosBadge pos={m.pos} />}
+                  title={
+                    <>
+                      {m.name} <span className="move-level">{m.level}</span>
+                    </>
+                  }
+                  sub={
+                    <span className="move-path">
+                      <span className="move-round">J{m.round + 1}</span>
+                      {place(m.from)}
+                      <Icon name="chevron" />
+                      {place(m.to)}
+                      {m.scout && <Tag tone="good">ton scout</Tag>}
+                      {m.forced && <Tag tone="bad">vente forcée</Tag>}
+                      {m.loan && <Tag tone="info">prêt</Tag>}
+                      {m.swap && <Tag tone="info">échange</Tag>}
+                    </span>
+                  }
+                  end={m.fee > 0 ? <strong className="move-fee">{fmtMoney(m.fee)}</strong> : <span className="move-free">{m.swap ? 'échange' : 'libre'}</span>}
+                />
+              </li>
+            ))}
+          </ol>
         )}
       </section>
-      <section className="card fill">
-        <h2>Budgets · {DIV_NAMES[div]}</h2>
-        <p className="muted small">L'argent des clubs : les riches achètent, ceux qui finissent dans le rouge doivent vendre.</p>
+      <section className="card fill ds-section">
+        <Head title={`Budgets · ${DIV_NAMES[div]}`} />
         <ol className="budgets">
           {money.map((b) => {
             const c = game.clubs[b.clubId];
             return (
-              <li key={b.clubId} className={b.clubId === game.userClubId ? 'is-me' : ''}>
-                <span className="club-cell">
-                  <Crest club={c} size={16} />
-                  <span className="club-name">{c.name}</span>
-                </span>
-                <span className="flow-bar flow-in" aria-hidden="true">
-                  <span style={{ width: `${Math.max(2, (100 * Math.max(0, b.cash)) / top)}%` }} />
-                </span>
-                <strong className={b.cash < 0 ? 'money-bad' : ''}>{fmtMoney(Math.round(b.cash))}</strong>
+              <li key={b.clubId} className={b.clubId === game.userClubId ? 'is-me' : undefined}>
+                <Gauge
+                  label={
+                    <span className="move-club">
+                      <Crest club={c} size={16} />
+                      <span>{c.name}</span>
+                    </span>
+                  }
+                  text={<span className={b.cash < 0 ? 'money-bad' : undefined}>{fmtMoney(Math.round(b.cash))}</span>}
+                  value={Math.abs(b.cash)}
+                  max={top}
+                  tone={b.cash < 0 ? 'bad' : b.clubId === game.userClubId ? 'accent' : undefined}
+                  size="thin"
+                />
               </li>
             );
           })}
         </ol>
+        <Info label="À quoi sert ce classement">
+          <p>L'argent des clubs : les riches achètent, ceux qui finissent dans le rouge doivent vendre.</p>
+        </Info>
       </section>
     </div>
   );

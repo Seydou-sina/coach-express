@@ -11,6 +11,10 @@ import {
 } from '../core/staff';
 import type { DeptKey, Game, StaffCandidate, StaffMember } from '../core/types';
 import { useStore } from '../store';
+import { Head, Icon, Info, Meter, Tag, type IconName } from './ds';
+
+/** Le pictogramme de chaque service. */
+const DEPT_ICON: Record<DeptKey, IconName> = { medical: 'medic', entrainement: 'whistle', formation: 'cap', recrutement: 'eye' };
 
 const days = (n: number): string => `${n} journée${n > 1 ? 's' : ''}`;
 const missing = (g: Game, cost: number): string => `Il te manque ${fmtMoney(Math.round((cost - g.cash) * 10) / 10)}.`;
@@ -19,12 +23,12 @@ const missing = (g: Game, cost: number): string => `Il te manque ${fmtMoney(Math
 function Note({ label, value }: { label: string; value: number }) {
   return (
     <span className="staff-note">
-      <span className="muted small">{label}</span>
-      <span className="pips" role="img" aria-label={`${label} : ${value} sur ${SKILL_MAX}`}>
-        {Array.from({ length: SKILL_MAX }, (_, i) => (
-          <span key={i} className={i < value ? 'pip is-on' : 'pip'} aria-hidden="true" />
-        ))}
-      </span>
+      <span>{label}</span>
+      <Meter value={value} max={SKILL_MAX} size="thin" tone={value >= 4 ? 'warn' : undefined} label={`${label} : ${value} sur ${SKILL_MAX}`} />
+      <strong>
+        {value}
+        <small>/{SKILL_MAX}</small>
+      </strong>
     </span>
   );
 }
@@ -39,14 +43,21 @@ function knownCountries(m: StaffMember): string {
 
 function Identity({ m }: { m: StaffMember }) {
   return (
-    <p className="staff-who">
-      <strong>{ROLE_LABEL[m.role]}</strong>
-      <span>
-        {fullName(m)} <span className="muted small">· {m.age} ans</span>
+    <div className="staff-who">
+      <span className="staff-face" aria-hidden="true">
+        <Icon name={DEPT_ICON[deptOf(m.role)]} />
       </span>
-      <span className="tag tag-model">{MODEL_LABEL[m.model]}</span>
-      {m.trait && <span className={m.trait === 'ancien' ? 'tag tag-good' : 'tag tag-trait'}>{TRAIT_LABEL[m.trait]}</span>}
-    </p>
+      <span className="staff-name">
+        <strong>{fullName(m)}</strong>
+        <span>
+          {ROLE_LABEL[m.role]} · {m.age} ans · {fmtMoney(m.wage)}/j.
+        </span>
+      </span>
+      <span className="ds-tags">
+        <Tag>{MODEL_LABEL[m.model]}</Tag>
+        {m.trait && <Tag tone={m.trait === 'ancien' ? 'good' : 'info'}>{TRAIT_LABEL[m.trait]}</Tag>}
+      </span>
+    </div>
   );
 }
 
@@ -54,7 +65,7 @@ function Identity({ m }: { m: StaffMember }) {
 function Trait({ m }: { m: StaffMember }) {
   if (!m.trait) return null;
   return (
-    <p className="muted small">
+    <p className="staff-small">
       {TRAIT_LABEL[m.trait]} : {TRAIT_TEXT[m.trait]}.
     </p>
   );
@@ -100,22 +111,25 @@ function MemberRow({ game, m }: { game: Game; m: StaffMember }) {
   return (
     <li className="staff-row">
       <Identity m={m} />
-      <p className="staff-notes">
+      <div className="staff-notes">
         <Note label={ROLE_SKILL[m.role]} value={m.skill} />
         {m.lead !== undefined && <Note label="Direction" value={m.lead} />}
-        <span className="muted small">{fmtMoney(m.wage)} par journée</span>
-        {m.course && <span className="tag tag-mid">en stage, retour dans {days(m.course.left)}</span>}
-        {away && <span className="tag tag-mid">en mission</span>}
-      </p>
+      </div>
+      {(m.course || away) && (
+        <div className="ds-tags">
+          {m.course && <Tag tone="warn">en stage, retour dans {days(m.course.left)}</Tag>}
+          {away && <Tag tone="info">en mission</Tag>}
+        </div>
+      )}
       <p className="small staff-effect">
         {memberEffect(game, m)}
         {m.course ? ' Il travaille à mi-temps pendant son stage.' : ''}
       </p>
-      {m.knowledge && <p className="muted small">Connaît bien : {knownCountries(m)}.</p>}
+      {m.knowledge && <p className="staff-small">Connaît bien : {knownCountries(m)}.</p>}
       <Trait m={m} />
       <div className="staff-actions">
         {m.courses >= maxCourses(m) && !m.course ? (
-          <span className="muted small">
+          <span className="staff-small">
             Stages : {maxCourses(m)} sur {maxCourses(m)} suivis.
           </span>
         ) : (
@@ -180,13 +194,12 @@ function CandidateRow({ game, c }: { game: Game; c: StaffCandidate }) {
   return (
     <li className={c.legend ? 'staff-row is-candidate is-legend' : 'staff-row is-candidate'}>
       <Identity m={m} />
-      <p className="staff-notes">
+      <div className="staff-notes">
         <Note label={ROLE_SKILL[m.role]} value={m.skill} />
         {m.lead !== undefined && <Note label="Direction" value={m.lead} />}
-        <span className="muted small">{fmtMoney(m.wage)} par journée</span>
-      </p>
+      </div>
       <p className="small staff-effect">{effect}</p>
-      {m.knowledge && <p className="muted small">Connaît bien : {knownCountries(m)}.</p>}
+      {m.knowledge && <p className="staff-small">Connaît bien : {knownCountries(m)}.</p>}
       <Trait m={m} />
       <div className="staff-actions">
         {free ? (
@@ -194,7 +207,7 @@ function CandidateRow({ game, c }: { game: Game; c: StaffCandidate }) {
             <button type="button" className="btn btn-primary btn-small" disabled={why !== null} onClick={() => hire(m.id)} aria-label={`Engager ${fullName(m)} pour ${fmtMoney(c.fee)}`}>
               Engager · {fmtMoney(c.fee)}
             </button>
-            {why && <span className="muted small">{hireWhy(game, c, why, c.fee)}</span>}
+            {why && <span className="staff-small money-bad">{hireWhy(game, c, why, c.fee)}</span>}
           </>
         ) : (
           inPost.map((old) => {
@@ -211,7 +224,7 @@ function CandidateRow({ game, c }: { game: Game; c: StaffCandidate }) {
                 >
                   Remplacer {old.last} · {fmtMoney(cost)}
                 </button>
-                {no && <span className="muted small">{hireWhy(game, c, no, cost)}</span>}
+                {no && <span className="staff-small money-bad">{hireWhy(game, c, no, cost)}</span>}
               </span>
             );
           })
@@ -235,15 +248,17 @@ export function DeptCard({ game, dept }: { game: Game; dept: DeptKey }) {
   // Le service ne reste pas plié quand un ancien du club frappe à la porte.
   const knock = candidates.some((c) => c.legend);
   return (
-    <section className="card staff-card">
-      <div className="card-head">
-        <h2>{DEPT_LABEL[dept]}</h2>
-        <p className="muted small">
-          {members.length} en poste · {capacity} poste{capacity > 1 ? 's' : ''} ouvert{capacity > 1 ? 's' : ''} sur {size}
-        </p>
-      </div>
+    <section className="card ds-section staff-card">
+      <Head title={DEPT_LABEL[dept]}>
+        <Tag tone={free > 0 ? 'warn' : undefined} title={`${capacity} poste${capacity > 1 ? 's' : ''} ouvert${capacity > 1 ? 's' : ''} sur ${size}`}>
+          {members.length}/{capacity} en poste
+        </Tag>
+      </Head>
       {members.length === 0 ? (
-        <p className="muted">Personne pour le moment. Engage d'abord un {boss} parmi les candidats.</p>
+        <p className="ds-note is-warn">
+          <Icon name="alert" />
+          <span>Personne pour le moment. Engage d'abord un {boss} parmi les candidats.</span>
+        </p>
       ) : (
         <ul className="staff-list">
           {members.map((m) => (
@@ -252,31 +267,37 @@ export function DeptCard({ game, dept }: { game: Game; dept: DeptKey }) {
         </ul>
       )}
       {brought.length > 0 && (
-        <p className="small staff-tally">
-          <strong>Cette saison :</strong> {brought.join(', ')}.
+        <p className="ds-note is-good">
+          <Icon name="check" />
+          <span>
+            <strong>Cette saison :</strong> {brought.join(', ')}.
+          </span>
         </p>
       )}
       {members.length > 0 && (
-        <p className="muted small staff-posts">
+        <p className="staff-small">
           {free > 0 ? `${free} poste${free > 1 ? 's' : ''} libre${free > 1 ? 's' : ''} : choisis parmi les candidats.` : 'Tous les postes ouverts sont pris.'}
           {next ? ` ${next}.` : ''}
         </p>
       )}
-      <details className="more" open={members.length === 0 || knock}>
+      <details className="staff-candidates" open={members.length === 0 || knock}>
         <summary>
-          Candidats du mercato ({candidates.length}){knock ? ' · un ancien du club se présente' : ''}
+          <Icon name="users" /> Candidats du mercato <span className="ds-count">{candidates.length}</span>
+          {knock ? <Tag tone="good">un ancien du club se présente</Tag> : null}
         </summary>
         <ul className="staff-list">
           {candidates.map((c) => (
             <CandidateRow key={c.member.id} game={game} c={c} />
           ))}
         </ul>
-        <p className="muted small">
+      </details>
+      <Info label="Comment marche le staff">
+        <p>
           Chaque personne a une spécialité, notée de 1 à 5 : un poste vide ne donne rien. La direction du chef augmente l'effet de tout le
           service. Les candidats changent au début de la saison et à la trêve ; un stagiaire est toujours disponible pour chaque métier. Un stage
           de qualification ajoute un point (deux stages au plus par personne). Certains ont un trait de caractère, écrit sous leur nom.
         </p>
-      </details>
+      </Info>
     </section>
   );
 }

@@ -7,6 +7,7 @@ import {
 import type { Club, Game } from '../core/types';
 import { useStore } from '../store';
 import { Crest, TeamTag } from './bits';
+import { Head, Info, Note, Tag } from './ds';
 
 /** Le choix d'une couleur : des couleurs classiques, ou n'importe laquelle avec le sélecteur. */
 function ColorPicker({ legend, value, onChange }: { legend: string; value: string; onChange: (c: string) => void }) {
@@ -52,8 +53,8 @@ export function IdentityPage({ game }: { game: Game }) {
   return (
     <div className="screen screen-two">
       <div className="col">
-        <section className="card fill identity-form">
-          <h2>Identité du club</h2>
+        <section className="card fill ds-section identity-form">
+          <Head title="Identité du club">{changed && <Tag tone="warn">modifiée</Tag>}</Head>
           <label className="field" htmlFor={nameId}>
             <span>Nom</span>
             <input id={nameId} type="text" autoComplete="off" value={draft.name} maxLength={NAME_MAX} onChange={(e) => set({ name: e.target.value })} />
@@ -81,7 +82,9 @@ export function IdentityPage({ game }: { game: Game }) {
             <button type="button" className="btn btn-small" onClick={() => set({ colors: [draft.colors[1], draft.colors[0]] })}>
               Inverser les couleurs
             </button>
-            <span className={ratio < MIN_CONTRAST ? 'small money-bad' : 'muted small'}>Contraste {ratio.toFixed(1)} (au moins {MIN_CONTRAST})</span>
+            <Tag tone={ratio < MIN_CONTRAST ? 'bad' : 'good'} title={`Le contraste entre les deux couleurs doit atteindre ${MIN_CONTRAST}`}>
+              contraste {ratio.toFixed(1)}
+            </Tag>
           </div>
           <fieldset className="pattern-picker">
             <legend>Motif du blason</legend>
@@ -94,10 +97,12 @@ export function IdentityPage({ game }: { game: Game }) {
               ))}
             </div>
           </fieldset>
-          <p className={refusal ? 'small money-bad' : 'muted small'} role="status">
-            {refusal ?? (changed ? 'Prêt à enregistrer.' : 'Aucun changement pour l’instant.')}
-          </p>
-          <div className="actions">
+          <div role="status">
+            <Note tone={refusal ? 'bad' : changed ? 'good' : undefined} icon={refusal ? 'alert' : changed ? 'check' : 'info'}>
+              {refusal ?? (changed ? 'Prêt à enregistrer.' : 'Aucun changement pour l’instant.')}
+            </Note>
+          </div>
+          <div className="ds-pc-actions">
             <button type="button" className="btn btn-primary" disabled={!changed || !!refusal} onClick={() => save(clean)}>
               Enregistrer
             </button>
@@ -108,8 +113,8 @@ export function IdentityPage({ game }: { game: Game }) {
         </section>
       </div>
       <div className="col">
-        <section className="card identity-preview">
-          <h2>Aperçu</h2>
+        <section className="card ds-section identity-preview">
+          <Head title="Aperçu" />
           <div className="identity-hero">
             <Crest club={preview} size={110} />
             <div>
@@ -120,10 +125,12 @@ export function IdentityPage({ game }: { game: Game }) {
           <p className="identity-scoreline">
             <TeamTag club={preview} mine /> <strong>2 – 1</strong> <TeamTag club={rival} />
           </p>
-          <p className="muted small">
-            Le blason et les couleurs apparaissent partout : classements, calendrier, tableau de match, cartons et buts. Le changement est
-            gratuit ; un nouveau nom est annoncé dans la boîte de réception.
-          </p>
+          <Info label="Où apparaît l'identité du club">
+            <p>
+              Le blason et les couleurs apparaissent partout : classements, calendrier, tableau de match, cartons et buts. Le changement est gratuit ; un
+              nouveau nom est annoncé dans la boîte de réception.
+            </p>
+          </Info>
         </section>
       </div>
     </div>

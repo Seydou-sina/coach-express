@@ -399,11 +399,6 @@ body:has(.stage-cinema) { overflow: hidden; }
 .pcard { display: grid; gap: 8px; align-content: start; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
 .pcard-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pcard-tag { margin: 0; justify-self: start; border-radius: 8px; }
-.pstats { display: grid; grid-template-columns: 1.4fr repeat(4, 1fr); gap: 6px; margin: 0; }
-.pstats div { background: #0b171299; border-radius: 8px; padding: 6px 4px; text-align: center; }
-.pstats dt { color: var(--muted); font-size: 0.68rem; }
-.pstats dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
-.pstats-main dd { font-size: 1.25rem; color: var(--accent); }
 .btn-small { padding: 6px 12px; min-height: 36px; font-size: 0.88rem; }
 
 .ledger { margin: 10px 0; display: grid; gap: 6px; }
@@ -417,25 +412,8 @@ body:has(.stage-cinema) { overflow: hidden; }
 .pips { display: inline-flex; gap: 4px; }
 .pip { width: 16px; height: 8px; border-radius: 3px; background: #2a4136; }
 .pip.is-on { background: var(--accent); }
-/* Le staff d'un service : une ligne par personne (en poste ou candidate), avec ses notes et ses boutons. */
-.staff-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.staff-row { display: grid; gap: 4px; padding: 10px 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
-.staff-row.is-candidate { background: transparent; border-style: dashed; }
-.staff-row p { margin: 0; }
-.staff-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-.staff-who .tag { margin-left: 0; }
+/* Le staff d'un service : son style est dans design.css. */
 .tag-model { color: var(--muted); }
-.staff-notes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
-.staff-notes .tag { margin-left: 0; }
-.staff-note { display: inline-flex; align-items: center; gap: 6px; }
-.staff-note .pip { width: 12px; }
-.staff-effect { font-weight: 600; }
-.staff-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 4px; }
-.staff-swap { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.staff-posts { margin: 10px 0 0; }
-.tag-trait { color: var(--accent); }
-.staff-row.is-legend { border-style: solid; border-color: var(--good); }
-.staff-tally { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
 /* Le résumé du match : un fondu au noir entre deux extraits, et une pastille par temps fort. */
 .reel-cut { position: absolute; inset: 0; z-index: 3; background: #000; pointer-events: none; animation: reel-cut 450ms ease-out both; }
 @keyframes reel-cut { from { opacity: 0.9; } to { opacity: 0; } }
@@ -652,8 +630,6 @@ code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-si
   .moment h2 { font-size: 1.2rem; margin: 2px 0 4px; }
   .pcards { margin-top: 8px; gap: 8px; }
   .pcard { padding: 10px; gap: 5px; }
-  .pstats div { padding: 2px; }
-  .pstats-main dd { font-size: 1.1rem; }
   .ledger { margin: 6px 0; gap: 4px; }
   .ledger div { padding-bottom: 4px; }
   .cash-big { font-size: 1.8rem; }
@@ -839,9 +815,6 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 .stadium { display: block; width: 100%; max-width: 520px; margin: 4px auto 8px; background: #0b1712; border-radius: 12px; }
 
 /* Infirmerie */
-.absents { display: grid; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
-.absents li { display: flex; align-items: center; gap: 8px; }
-.absents .tag { margin-left: auto; }
 
 /* Écran Club : le point sur le club, une ligne par sujet avec un bouton vers sa page. */
 .pulse { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -873,11 +846,6 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 }
 
 /* Centre médical : un blessé par ligne, avec le bouton de soin. */
-.patients { display: grid; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
-.patients li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding-bottom: 6px; border-bottom: 1px solid #1f3029; }
-.patients li:last-child { border-bottom: 0; }
-.patient-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.patients .tag { margin-left: 0; }
 @media (min-width: 1100px) and (min-height: 560px) {
   .screen-med { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); }
 }
@@ -924,12 +892,6 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 }
 
 /* Mercato : le journal des transferts. */
-.mercato .club-cell { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
-.mercato .club-cell .tag { margin-left: 2px; padding: 0 5px; font-size: 0.68rem; }
-.mercato .is-me .club-name { color: var(--accent); font-weight: 700; }
-.mercato tr.is-mine-move td { background: #2a2410; }
-.mercato .name-td { max-width: 20em; }
-.mercato .name-td .tag { margin-left: 4px; padding: 0 6px; font-size: 0.7rem; }
 
 /* Prolongation : un second repère sur la frise du match, à la 90e. */
 .timeline-half { transform: translateX(-1px); }
@@ -999,12 +961,6 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 }
 
 /* Mercato : le journal, et les budgets des clubs de ta division. */
-.budgets { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
-.budgets li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 5em; gap: 8px; align-items: center; font-size: 0.88rem; }
-.budgets .club-cell { display: flex; align-items: center; gap: 5px; min-width: 0; }
-.budgets .club-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.budgets strong { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.budgets .is-me .club-name { color: var(--accent); font-weight: 700; }
 @media (min-width: 1100px) and (min-height: 560px) {
   .screen-mercato { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
   .screen-mercato > .card { overflow: auto; min-height: 0; }
@@ -1059,16 +1015,7 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 }
 
 /* Mes carrières */
-.careers { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
-.careers li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); }
-.career-text { display: grid; min-width: 0; }
-.career-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.career-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .start-careers { width: min(720px, 100%); margin: 16px auto 0; }
-@media (max-width: 700px) {
-  .careers li { grid-template-columns: auto minmax(0, 1fr); }
-  .career-actions { grid-column: 1 / -1; justify-content: flex-start; }
-}
 
 /* Consignes d'équipe */
 .orders { display: grid; gap: 4px; }
@@ -1243,9 +1190,6 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
 .nation-switch .actions { margin-top: 4px; }
 
 /* La négociation d'une vente. */
-.nego { display: grid; gap: 8px; }
-.nego-history { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; font-size: 0.9rem; }
-.nego-history .muted { margin-right: 6px; }
 
 /* ======================================================================
    Ambiance stade : on joue la nuit, sous les projecteurs.
@@ -1562,12 +1506,6 @@ h2 { font-size: 1.2rem; font-weight: 700; text-transform: uppercase; letter-spac
 .trainee:hover { background: #12241c; }
 
 /* Centre médical : le tableau des disponibilités. */
-.avail { display: grid; gap: 8px; }
-.avail-head { display: flex; align-items: center; gap: 6px; font-weight: 600; }
-.avail-head strong { margin-left: auto; font-family: var(--display); font-size: 1.1rem; }
-.avail-players { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-.avail-chip { font: inherit; font-size: 0.8rem; color: var(--text); background: #12301f; border: 1px solid #2f6b4a; border-radius: 999px; padding: 1px 8px; cursor: pointer; }
-.avail-chip.is-out { background: #3a1d1d; border-color: var(--bad); color: #ffb3b3; text-decoration: line-through; }
 
 /* Scout : la carte des voyages. */
 .scout-map-card { display: flex; flex-direction: column; }
@@ -1585,10 +1523,6 @@ h2 { font-size: 1.2rem; font-weight: 700; text-transform: uppercase; letter-spac
 .map-pt.is-away .map-dot { fill: var(--warn); }
 .map-pt.is-on .map-dot { fill: var(--club); stroke: #fff; stroke-width: 1.5; }
 @media (min-width: 1100px) and (min-height: 560px) {
-  /* Le tableau des disponibilités occupe sa colonne : une ligne de terrain par poste. */
-  .screen-med .col:last-child > .card { display: flex; flex-direction: column; }
-  .screen-med .avail { flex: 1 1 auto; align-content: space-around; }
-  .screen-med .avail li { padding: 8px 0; border-bottom: 1px solid #1f3029; }
 }
 .map-home-label { fill: var(--club) !important; }
 .map-pt.is-on text { fill: var(--club); }

@@ -23,7 +23,7 @@ import { useStore } from '../store';
 import { ordinal, SubTabs } from './bits';
 import { FansMeter } from './hooksUi';
 import { Potential, ReportCard } from './manage';
-import { Gauge, Head, Icon, Info, Meter, Note, PlayerFull, PlayerRow, Row, Stat, Tag } from './ds';
+import { Gauge, Head, Icon, Info, Meter, Note, PlayerFull, PlayerRow, PosBadge, Row, Stat, Tag } from './ds';
 import { Portrait } from './Portrait';
 import { SaveCard } from './SaveCard';
 import { InstallCard } from './InstallCard';
@@ -73,12 +73,10 @@ export function ManageScreen() {
             <CareersCard />
           </div>
           <div className="col">
-            <section className="card">
-              <h2>Ta partie</h2>
-              <p>
-                Difficulté : <strong>{DIFFICULTY_LABEL[difficultyOf(game)]}</strong>
-              </p>
-              <p className="muted small">{DIFFICULTY[difficultyOf(game)].text} Elle se choisit au début d'une carrière.</p>
+            <section className="card ds-section">
+              <Head title="Ta partie" />
+              <Stat label="Difficulté" icon="bolt" value={DIFFICULTY_LABEL[difficultyOf(game)]} note="se choisit au début d'une carrière" />
+              <p className="install-text">{DIFFICULTY[difficultyOf(game)].text}</p>
             </section>
             <InstallCard />
             <TipsCard />
@@ -91,15 +89,6 @@ export function ManageScreen() {
 
 // ---------- Bloc commun : un bâtiment (le staff de chaque service est dans staff.tsx) ----------
 
-function Pips({ level, max }: { level: number; max: number }) {
-  return (
-    <span className="pips" role="img" aria-label={`Niveau ${level} sur ${max}`}>
-      {Array.from({ length: max }, (_, i) => (
-        <span key={i} className={i < level ? 'pip is-on' : 'pip'} aria-hidden="true" />
-      ))}
-    </span>
-  );
-}
 
 function BuildingCard({ game, kind, title }: { game: Game; kind: BuildingKey; title?: string }) {
   const upgrade = useStore((s) => s.upgrade);
@@ -107,25 +96,27 @@ function BuildingCard({ game, kind, title }: { game: Game; kind: BuildingKey; ti
   const cost = upgradeCost(level);
   const maxed = level >= MAX_LEVEL;
   return (
-    <section className="card">
-      <div className="card-head">
-        <h2>{title ?? BUILDING_LABEL[kind]}</h2>
-        <Pips level={level} max={MAX_LEVEL} />
-      </div>
-      <p className="big-line">{buildingEffect(game, kind, level)}</p>
+    <section className="card ds-section">
+      <Head title={title ?? BUILDING_LABEL[kind]}>
+        <Tag tone={maxed ? 'good' : undefined}>
+          niveau {level}/{MAX_LEVEL}
+        </Tag>
+      </Head>
+      <Meter value={level} max={MAX_LEVEL} size="thick" tone={maxed ? 'warn' : undefined} label={`Niveau ${level} sur ${MAX_LEVEL}`} />
+      <p className="building-now">{buildingEffect(game, kind, level)}</p>
       {maxed ? (
-        <p className="muted small">Niveau maximum atteint.</p>
+        <Note tone="good" icon="check">
+          Niveau maximum atteint.
+        </Note>
       ) : (
         <>
-          <p className="muted small">
+          <Note icon="up">
             Au niveau {level + 1} : {buildingEffect(game, kind, level + 1)}
-          </p>
-          <div className="actions">
-            <button type="button" className="btn btn-primary" disabled={game.cash < cost} onClick={() => upgrade(kind)}>
-              Améliorer · {fmtMoney(cost)}
-            </button>
-            {game.cash < cost && <span className="muted small">Il te manque {fmtMoney(Math.round((cost - game.cash) * 10) / 10)}.</span>}
-          </div>
+          </Note>
+          <button type="button" className="btn btn-primary" disabled={game.cash < cost} onClick={() => upgrade(kind)}>
+            Améliorer · {fmtMoney(cost)}
+          </button>
+          {game.cash < cost && <p className="building-miss money-bad">Il te manque {fmtMoney(Math.round((cost - game.cash) * 10) / 10)}.</p>}
         </>
       )}
     </section>
@@ -542,8 +533,8 @@ function Availability({ game }: { game: Game }) {
   const squad = squadOf(game, game.userClubId).sort((a, b) => ovr(b) - ovr(a));
   const out = (p: Player): string | null => ((p.out ?? 0) > 0 ? `blessé ${p.out} m.` : (p.banned ?? 0) > 0 ? 'suspendu' : null);
   return (
-    <section className="card">
-      <h2>Disponibles pour le prochain match</h2>
+    <section className="card ds-section">
+      <Head title="Disponibles pour le prochain match" />
       <ul className="avail">
         {LINES.map(([pos, label]) => {
           const line = squad.filter((p) => p.pos === pos);
@@ -551,14 +542,16 @@ function Availability({ game }: { game: Game }) {
           return (
             <li key={pos}>
               <p className="avail-head">
-                <span className={`pos-tag pos-${pos}`}>{pos}</span> {label}{' '}
+                <PosBadge pos={pos} /> <span>{label}</span>
                 <strong className={ok < line.length ? 'money-bad' : 'money-good'}>
                   {ok}/{line.length}
                 </strong>
               </p>
+              <Meter value={ok} max={Math.max(1, line.length)} size="thin" tone={ok < line.length ? 'bad' : undefined} />
               <p className="avail-players">
                 {line.map((p) => (
                   <button key={p.id} type="button" className={`avail-chip${out(p) ? ' is-out' : ''}`} onClick={() => openSheet(p.id)} title={out(p) ?? 'disponible'}>
+                    <Portrait p={p} size={22} />
                     {p.first[0]}. {p.last}
                     {out(p) ? <span className="sr-only"> ({out(p)})</span> : null}
                   </button>
@@ -594,33 +587,28 @@ function Medical({ game }: { game: Game }) {
         <DeptCard game={game} dept="medical" />
       </div>
       <div className="col">
-        <section className="card fill">
-          <div className="card-head">
-            <h2>Infirmerie</h2>
-            <p className="muted small">
-              {slots === 0
-                ? 'Pas de soins au niveau 1 du bâtiment'
-                : `Soins disponibles : ${left} sur ${slots} · ${fmtMoney(cost)} le soin`}
-            </p>
-          </div>
+        <section className="card fill ds-section">
+          <Head title="Infirmerie">
+            <Tag tone={slots === 0 ? undefined : left > 0 ? 'good' : 'warn'}>{slots === 0 ? 'pas de soins' : `${left}/${slots} soins · ${fmtMoney(cost)}`}</Tag>
+          </Head>
           {injured.length === 0 ? (
-            <p className="muted">Aucun blessé. Toute l'équipe peut jouer.</p>
+            <Note tone="good" icon="check">
+              Aucun blessé. Toute l'équipe peut jouer.
+            </Note>
           ) : (
-            <ul className="patients">
+            <ul className="ds-list">
               {injured.map((p) => (
-                <li key={p.id}>
-                  <span className={`pos-tag pos-${p.pos}`} title={POS_LABEL[p.pos]}>
-                    {p.pos}
-                  </span>
-                  <span className="patient-name">
-                    <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
-                      {p.first[0]}. {p.last}
-                    </button>{' '}
-                    <span className="muted small">niveau {ovr(p)}</span>
-                  </span>
-                  <span className="tag tag-bad">
-                    absent {p.out} match{(p.out ?? 0) > 1 ? 's' : ''}
-                  </span>
+                <li key={p.id} className="lastcall">
+                  <PlayerRow
+                    p={p}
+                    onOpen={() => openSheet(p.id)}
+                    sub={<span>{POS_LABEL[p.pos]} · niveau {ovr(p)}</span>}
+                    end={
+                      <Tag tone="bad">
+                        absent {p.out} match{(p.out ?? 0) > 1 ? 's' : ''}
+                      </Tag>
+                    }
+                  />
                   {slots > 0 && (
                     <button
                       type="button"
@@ -637,47 +625,52 @@ function Medical({ game }: { game: Game }) {
             </ul>
           )}
           {slots > 0 && left === 0 && injured.length > 0 && (
-            <p className="muted small">Tous les soins sont donnés : les prochains seront possibles après le prochain match.</p>
+            <Note tone="warn" icon="clock">
+              Tous les soins sont donnés : les prochains seront possibles après le prochain match.
+            </Note>
           )}
-          {slots === 0 && injured.length > 0 && (
-            <p className="muted small">Améliore le centre médical pour pouvoir soigner tes blessés et les faire revenir plus vite.</p>
+          {slots === 0 && (
+            <Note icon="up">Pas de soins au niveau 1 du bâtiment : améliore le centre médical pour soigner tes blessés et les faire revenir plus vite.</Note>
           )}
-          <details className="more">
-            <summary>Comment marchent les soins</summary>
+          <Info label="Comment marchent les soins">
             <p>
               Un soin retire un match d'absence à un blessé. Le nombre de soins entre deux matchs dépend du niveau du centre médical. Le médecin
               chef raccourcit les absences et fait baisser le prix des soins, le kiné réduit le risque de blessure, et l'ostéopathe la fatigue en
               match.
             </p>
-          </details>
+          </Info>
         </section>
-        <section className="card">
-          <h2>Suspensions</h2>
+        <section className="card ds-section">
+          <Head title="Suspensions">{banned.length > 0 && <Tag tone="bad">{banned.length}</Tag>}</Head>
           {banned.length === 0 ? (
-            <p className="muted">Aucun joueur suspendu.</p>
+            <Note tone="good" icon="check">
+              Aucun joueur suspendu.
+            </Note>
           ) : (
-            <ul className="absents">
+            <ul className="ds-list">
               {banned.map((p) => (
                 <li key={p.id}>
-                  <span className={`pos-tag pos-${p.pos}`}>{p.pos}</span>
-                  <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
-                    {p.first[0]}. {p.last}
-                  </button>
-                  <span className="tag tag-bad">
-                    suspendu {p.banned} match{(p.banned ?? 0) > 1 ? 's' : ''}
-                  </span>
+                  <PlayerRow
+                    p={p}
+                    onOpen={() => openSheet(p.id)}
+                    end={
+                      <Tag tone="bad">
+                        suspendu {p.banned} match{(p.banned ?? 0) > 1 ? 's' : ''}
+                      </Tag>
+                    }
+                  />
                 </li>
               ))}
             </ul>
           )}
           {warned.length > 0 && (
-            <p className="muted small">Menacés de suspension (2 jaunes) : {warned.map((p) => p.last).join(', ')}.</p>
+            <Note tone="warn" icon="alert">
+              Menacés de suspension (2 jaunes) : {warned.map((p) => p.last).join(', ')}.
+            </Note>
           )}
-          <div className="actions">
-            <button type="button" className="btn btn-small" onClick={() => go('squad')}>
-              Revoir la composition
-            </button>
-          </div>
+          <button type="button" className="btn" onClick={() => go('squad')}>
+            Revoir la composition
+          </button>
         </section>
       </div>
       <div className="col">
@@ -702,15 +695,14 @@ function Academy({ game }: { game: Game }) {
         <DeptCard game={game} dept="formation" />
       </div>
       <div className="col">
-        <section className="card">
-          <div className="card-head">
-            <h2>Jeunes à signer</h2>
-            <p className="muted small">
-              Effectif : {mine.length}/{SQUAD_MAX}
-            </p>
-          </div>
+        <section className="card ds-section">
+          <Head title="Jeunes à signer">
+            <Tag tone={full ? 'bad' : undefined}>
+              effectif {mine.length}/{SQUAD_MAX}
+            </Tag>
+          </Head>
           {game.youth.length === 0 ? (
-            <p className="muted">Plus aucun jeune à signer cette saison. Les prochains arrivent à la saison suivante.</p>
+            <Note icon="cap">Plus aucun jeune à signer cette saison. Les prochains arrivent à la saison suivante.</Note>
           ) : (
             <ul className="ds-pcs">
               {game.youth.map((p, i) => (
@@ -724,21 +716,20 @@ function Academy({ game }: { game: Game }) {
               ))}
             </ul>
           )}
-          <details className="more">
-            <summary>Comment marche le centre</summary>
+          <Info label="Comment marche le centre">
             <p>
               Trois jeunes sortent du centre à chaque saison. Les signer ne coûte que leur salaire. Leur potentiel n'est connu qu'à peu près : il se
               précise après {REVEAL_APPS} matchs joués, ou tout de suite avec un bon observateur. Le directeur du centre relève leur potentiel,
               l'éducateur leur niveau à la sortie.
             </p>
-          </details>
+          </Info>
         </section>
       </div>
       <div className="col">
         <section className="card fill">
-          <h2>Tes jeunes pousses</h2>
+          <Head title="Tes jeunes pousses">{kids.length > 0 && <Tag tone="good">{kids.length}</Tag>}</Head>
           {kids.length === 0 ? (
-            <p className="muted">Aucun joueur de 21 ans ou moins dans l'effectif.</p>
+            <Note icon="cap">Aucun joueur de 21 ans ou moins dans l'effectif.</Note>
           ) : (
             <ul className="ds-list">
               {kids.map((p) => (

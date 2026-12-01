@@ -132,11 +132,20 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
     saison avec la courbe de ses dernières notes ; son caractère et ses engagements en lignes.
   - **Gestion › Entraînement** : les visages sur le terrain d'entraînement, les progrès en lignes, les explications à la
     demande ; et l'adjoint, dont les tâches tiennent en trois cases à cocher.
-  - Partout : chaque écran arrive en fondu ; « Nouvelle carrière » a quitté l'en-tête pour Gestion › Sauvegarde.
-- Ce qui n'est pas encore refait : les consignes, la progression, les cartes du staff (centre médical, centre de
-  formation, cellule de recrutement), l'identité, la sauvegarde, les échanges, les prêts, le mercato, les messages et
-  les négociations. Ils gardent leur allure, avec les nouvelles briques là où elles sont communes (étiquettes, cartes
-  de joueur).
+  - **Le staff** (médical, entraînement, formation, recrutement) : une carte par personne, son métier en pictogramme,
+    ses notes en jauges sur 5, ce qu'elle apporte ; les candidats dans un volet qui se déplie. Le bâtiment de chaque
+    service avec son niveau en jauge ; l'infirmerie, les suspensions et les disponibles avec les visages.
+  - **Équipe › Consignes** : le prochain adversaire en ligne et en chiffres clés (pressing, défense, jeu, vitesse),
+    ses buteurs avec leur visage, les conseils de l'adjoint en lignes à appliquer ; le capitaine et le tireur choisis.
+  - **Équipe › Progression** : l'effectif en lignes avec la jauge de progression de chacun ; le plan du joueur choisi,
+    ses notes en jauges et sa reconversion en jauge.
+  - **Marché** : les échanges, les prêts et les pourcentages à la revente avec les visages ; le mercato en lignes (d'où
+    vers où, montant) et les budgets des clubs en jauges ; les négociations avec leurs tours en lignes et les
+    propositions restantes en jauge.
+  - **Gestion › Identité, Sauvegarde** et **les messages** : en-têtes, bandeaux et explications à la demande ; les
+    carrières rangées en lignes ; un pictogramme et une couleur par sujet de message.
+- Ce qui garde son allure : l'accueil sans partie en cours, le tableau du match en direct et le bilan de fin de saison
+  (qui reprend pourtant les nouvelles cartes : objectifs, fins de contrat).
 
 ## Sauvegardes
 

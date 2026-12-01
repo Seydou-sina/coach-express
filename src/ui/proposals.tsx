@@ -10,6 +10,7 @@ import { ovr, POS_LABEL } from '../core/ratings';
 import type { Club, Player } from '../core/types';
 import { DIV_NAMES } from '../core/world';
 import { useStore } from '../store';
+import { Gauge, Note, PlayerRow, Stat } from './ds';
 import { Crest } from './bits';
 
 const ORDER: Interest[] = ['fort', 'moyen', 'faible', 'aucun'];
@@ -77,7 +78,7 @@ export function SaleDialog() {
   return (
     <dialog ref={ref} className="sheet sale" onClose={done} aria-labelledby="sale-title">
       <div className="sheet-body">
-        <div className="card-head">
+        <div className="ds-head">
           <h2 id="sale-title">{player ? `Proposer ${player.first} ${player.last}` : 'Proposition de vente'}</h2>
           <button type="button" className="btn btn-small" onClick={done}>
             Fermer
@@ -163,13 +164,13 @@ function SaleForm(props: {
   const blocked = !chosen || chosen.tried || chosen.view.interest === 'aucun' || !(price >= 1);
   return (
     <>
-      <p className="small">
-        {POS_LABEL[player.pos]}, {player.age} ans, niveau {ovr(player)} · valeur <strong>{fmtMoney(value)}</strong> · vente immédiate{' '}
-        {fmtMoney(quick)}
-      </p>
-      <p className="muted small">
-        Choisis un club : il te dit son intérêt, pas son prix. Une seule proposition par club pour ce joueur pendant ce mercato.
-      </p>
+      <PlayerRow p={player} full size={48} sub={<span>{POS_LABEL[player.pos]}, {player.age} ans</span>} level={ovr(player)} />
+      <div className="ds-stats">
+        <Stat label="Sa valeur" icon="chart" value={fmtMoney(value)} />
+        <Stat label="Vente immédiate" icon="euro" value={fmtMoney(quick)} note="sans négocier" />
+      </div>
+      <h3 className="sub">À quel club le proposer ?</h3>
+      <p className="nego-note">Chaque club te dit son intérêt, pas son prix. Une seule proposition par club pour ce joueur pendant ce mercato.</p>
       <ul className="picker-list" role="radiogroup" aria-label="Club à qui proposer le joueur">
         {clubs.map(({ c, view, tried }) => {
           const on = c.id === clubId;
@@ -236,21 +237,31 @@ function Negotiation(props: {
   const [ask, setAsk] = useState(Math.round((lastAsk + counter.amount) / 2));
   return (
     <div className="nego">
-      <p>
+      <Note tone="warn" icon="euro">
         {club} ne va pas jusque-là pour {name} : son offre est de <strong>{fmtMoney(counter.amount)}</strong>.
-      </p>
+      </Note>
       <ol className="nego-history" aria-label="Les tours de la négociation">
         {history.map((h, i) => (
           <li key={i}>
-            <span className="muted small">Tour {i + 1}</span> Toi : <strong>{fmtMoney(h.ask)}</strong> → {club} : <strong>{fmtMoney(h.offer)}</strong>
+            <span className="nego-turn">{i + 1}</span>
+            <span>
+              Toi <strong>{fmtMoney(h.ask)}</strong>
+            </span>
+            <span className="nego-them">
+              {club} <strong>{fmtMoney(h.offer)}</strong>
+            </span>
           </li>
         ))}
       </ol>
-      <p className={left <= 1 ? 'small money-bad' : 'muted small'}>
-        {tries} proposition{tries > 1 ? 's' : ''} sur {MAX_TRIES}.{' '}
-        {left === 1 ? 'Dernière chance : sans accord, le club mettra fin aux négociations.' : `Encore ${left} propositions avant la fin des négociations.`} L’offre tient
-        jusqu’au prochain match.
-      </p>
+      <Gauge
+        label={left === 1 ? 'Dernière chance' : `Encore ${left} propositions`}
+        text={`${tries} sur ${MAX_TRIES}`}
+        value={tries}
+        max={MAX_TRIES}
+        tone={left <= 1 ? 'bad' : 'warn'}
+        size="thin"
+      />
+      <p className="nego-note">Sans accord, le club mettra fin aux négociations. Son offre tient jusqu’au prochain match.</p>
       <div className="field-row">
         <label className="field" htmlFor={askId}>
           <span>Ton nouveau prix (k€)</span>

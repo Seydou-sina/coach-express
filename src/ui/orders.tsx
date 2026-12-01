@@ -10,6 +10,7 @@ import { useStore } from '../store';
 import { Crest, FormDots, StyleDuel } from './bits';
 import { delegated } from '../core/assistant';
 import { DelegateToggle } from './assistant';
+import { Head, Icon, Info, Note, PlayerRow, Row, Stat, Tag } from './ds';
 
 type Key = 'press' | 'line' | 'width' | 'passing';
 const ROWS: { key: Key; legend: string; options: readonly string[] }[] = [
@@ -87,20 +88,38 @@ export function OrdersPage({ game }: { game: Game }) {
   const danger = opp && !opp.country ? squadOf(game, opp.id).filter((p) => p.goals > 0).sort((a, b) => b.goals - a.goals).slice(0, 2) : [];
   const oppOrders = opp ? ordersOf(opp.tactic) : null;
 
+  const oppLevel = opp ? Math.round(squadOf(game, opp.id).map(ovr).sort((x, y) => y - x).slice(0, 11).reduce((t, x) => t + x, 0) / 11) : 0;
+  const captain = tactic.captain !== undefined ? byId.get(tactic.captain) : undefined;
+  const taker = tactic.taker !== undefined ? byId.get(tactic.taker) : undefined;
+
   return (
     <div className="screen screen-orders">
       <div className="col">
-        <section className="card fill">
-          <h2>Consignes d'équipe</h2>
+        <section className="card fill ds-section">
+          <Head title="Consignes d'équipe">{byAssistant && <Tag tone="info">par l'adjoint</Tag>}</Head>
           <DelegateToggle game={game} task="tactic" label="Laisser l'adjoint régler la tactique et les consignes avant chaque match" />
-          {byAssistant && <p className="muted small">Ton adjoint a choisi ces consignes pour le prochain adversaire. Décoche la case pour reprendre la main.</p>}
+          {byAssistant && <Note icon="users">Ton adjoint a choisi ces consignes pour le prochain adversaire. Décoche la case pour reprendre la main.</Note>}
           <OrdersControls value={orders} onChange={setOrders} disabled={byAssistant} />
         </section>
       </div>
 
       <div className="col">
-        <section className="card">
-          <h2>Capitaine et tireur</h2>
+        <section className="card ds-section">
+          <Head title="Capitaine et tireur" />
+          {(captain || taker) && (
+            <ul className="ds-list">
+              {captain && (
+                <li>
+                  <PlayerRow p={captain} sub={<span>capitaine · mental {captain.men}</span>} end={<Tag tone="warn">C</Tag>} />
+                </li>
+              )}
+              {taker && (
+                <li>
+                  <PlayerRow p={taker} sub={<span>tireur · attaque {taker.att} · mental {taker.men}</span>} end={<Tag tone="info">tireur</Tag>} />
+                </li>
+              )}
+            </ul>
+          )}
           <label className="field">
             <span>Capitaine</span>
             <select
@@ -115,7 +134,6 @@ export function OrdersPage({ game }: { game: Game }) {
               ))}
             </select>
           </label>
-          <p className="muted small">Sur le terrain, il donne un peu plus de maîtrise (selon son mental) et calme les esprits : moins de cartons. S'il ne joue pas, l'équipe n'a pas de capitaine.</p>
           <label className="field">
             <span>Tireur (penaltys et coups francs)</span>
             <select
@@ -132,83 +150,95 @@ export function OrdersPage({ game }: { game: Game }) {
                 ))}
             </select>
           </label>
-          <p className="muted small">Il est proposé en premier quand tu choisis un tireur de penalty, et il frappe les coups francs directs.</p>
+          <Info label="À quoi servent-ils ?">
+            <p>Le capitaine donne un peu plus de maîtrise (selon son mental) et calme les esprits : moins de cartons. S'il ne joue pas, l'équipe n'a pas de capitaine.</p>
+            <p>Le tireur est proposé en premier quand tu choisis un tireur de penalty, et il frappe les coups francs directs.</p>
+          </Info>
         </section>
       </div>
 
       <div className="col">
-        <section className="card fill">
-          <h2>Face au prochain adversaire</h2>
+        <section className="card fill ds-section">
+          <Head title="Face au prochain adversaire" />
           {!opp || !oppOrders ? (
-            <p className="muted">Pas de match à venir.</p>
+            <Note icon="calendar">Pas de match à venir.</Note>
           ) : (
             <>
-              <p className="opp-line">
-                <Crest club={opp} size={24} /> <strong>{opp.name}</strong>
-                <span className="muted small">
-                  {' '}
-                  · {opp.tactic.formation} · {STYLE_LABEL[opp.tactic.style]}
-                </span>
-              </p>
+              <Row
+                className="opp-row"
+                lead={<Crest club={opp} size={40} />}
+                title={opp.name}
+                sub={`${opp.tactic.formation} · ${STYLE_LABEL[opp.tactic.style]} · niveau ${oppLevel}`}
+                end={<FormDots letters={form(game, opp.id).slice(-5)} />}
+              />
               <StyleDuel mine={tactic.style} theirs={opp.tactic.style} />
-              <p className="opp-form">
-                <span className="muted small">Forme :</span> <FormDots letters={form(game, opp.id)} />
-                {danger.length > 0 && (
-                  <span className="muted small">
-                    {' '}
-                    · À surveiller : {danger.map((p) => `${p.last} (${p.goals} but${p.goals > 1 ? 's' : ''})`).join(', ')}
-                  </span>
-                )}
-              </p>
-              <dl className="ledger">
-                <div>
-                  <dt>Son pressing</dt>
-                  <dd>{ORDER_LABEL.press[oppOrders.press]}</dd>
-                </div>
-                <div>
-                  <dt>Sa défense</dt>
-                  <dd>{ORDER_LABEL.line[oppOrders.line]}</dd>
-                </div>
-                <div>
-                  <dt>Son jeu</dt>
-                  <dd>
-                    {ORDER_LABEL.width[oppOrders.width]} · {ORDER_LABEL.passing[oppOrders.passing]}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Ses attaquants face à tes défenseurs</dt>
-                  <dd className={gapTheirs >= FAST_GAP ? 'money-bad' : gapTheirs <= -FAST_GAP ? 'money-good' : ''}>
-                    {gapTheirs >= FAST_GAP ? 'plus rapides' : gapTheirs <= -FAST_GAP ? 'moins rapides' : 'aussi rapides'}
-                  </dd>
-                </div>
-              </dl>
-              <h3 className="sub">Les conseils de ton adjoint</h3>
-              <ul className="advice">
-                {advice.map((a) => {
-                  const done = a.set && Object.entries(a.set).every(([k, v]) => orders[k as keyof Instructions] === v);
-                  return (
-                    <li key={a.text}>
-                      <span>{a.text}</span>
-                      {a.set &&
-                        (done || byAssistant ? (
-                          <span className="tag tag-good">appliqué</span>
-                        ) : (
-                          <button type="button" className="btn btn-small" onClick={() => setOrders({ ...orders, ...a.set })}>
-                            Appliquer
-                          </button>
-                        ))}
-                    </li>
-                  );
-                })}
-              </ul>
-              {!byAssistant && Object.keys(allAdvice).length > 1 && (
-                <div className="actions">
-                  <button type="button" className="btn btn-primary btn-small" onClick={() => setOrders({ ...orders, ...allAdvice })}>
-                    Appliquer tous les conseils
-                  </button>
+              <div className="ds-stats opp-stats">
+                <Stat label="Pressing" icon="bolt" value={ORDER_LABEL.press[oppOrders.press]} />
+                <Stat label="Défense" icon="medic" value={ORDER_LABEL.line[oppOrders.line]} />
+                <Stat label="Son jeu" icon="ball" value={ORDER_LABEL.width[oppOrders.width]} note={ORDER_LABEL.passing[oppOrders.passing]} />
+                <Stat
+                  label="Vitesse"
+                  icon="clock"
+                  value={gapTheirs >= FAST_GAP ? 'plus vite' : gapTheirs <= -FAST_GAP ? 'moins vite' : 'égale'}
+                  tone={gapTheirs >= FAST_GAP ? 'bad' : gapTheirs <= -FAST_GAP ? 'good' : undefined}
+                  note="de ses attaquants"
+                />
+              </div>
+              {danger.length > 0 && (
+                <div className="sq-group">
+                  <h3>À surveiller</h3>
+                  <ul className="ds-list">
+                    {danger.map((p) => (
+                      <li key={p.id}>
+                        <PlayerRow
+                          p={p}
+                          full
+                          sub={<span>{POS_LABEL[p.pos]}</span>}
+                          end={
+                            <span className="rank-value">
+                              <strong>{p.goals}</strong>
+                              <small>but{p.goals > 1 ? 's' : ''}</small>
+                            </span>
+                          }
+                        />
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
-              <p className="muted small">Le niveau de ses joueurs : environ {Math.round(squadOf(game, opp.id).map(ovr).sort((a, b) => b - a).slice(0, 11).reduce((s, x) => s + x, 0) / 11)}.</p>
+              <div className="sq-group">
+                <h3>Les conseils de ton adjoint</h3>
+                <ul className="ds-list">
+                  {advice.map((a) => {
+                    const done = a.set && Object.entries(a.set).every(([k, v]) => orders[k as keyof Instructions] === v);
+                    return (
+                      <li key={a.text}>
+                        <Row
+                          className="advice-row"
+                          lead={<Icon name={done ? 'check' : 'users'} />}
+                          title={a.text}
+                          wrap
+                          end={
+                            a.set &&
+                            (done || byAssistant ? (
+                              <Tag tone="good">appliqué</Tag>
+                            ) : (
+                              <button type="button" className="btn btn-small" onClick={() => setOrders({ ...orders, ...a.set })}>
+                                Appliquer
+                              </button>
+                            ))
+                          }
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+              {!byAssistant && Object.keys(allAdvice).length > 1 && (
+                <button type="button" className="btn btn-primary" onClick={() => setOrders({ ...orders, ...allAdvice })}>
+                  Appliquer tous les conseils
+                </button>
+              )}
             </>
           )}
         </section>
