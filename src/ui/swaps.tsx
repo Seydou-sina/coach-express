@@ -1,6 +1,7 @@
 // Les échanges : Marché › Échanges (choisir un club et un de ses joueurs), la fenêtre d'échange (choisir lequel de
 // tes joueurs part, et garder ou non un pourcentage à la revente), et la liste de tes pourcentages à la revente.
 
+import { openDialog } from './dialog';
 import { useEffect, useRef, useState } from 'react';
 import { fmtMoney, valueOf } from '../core/economy';
 import { squadOf } from '../core/game';
@@ -177,7 +178,7 @@ export function SwapDialog() {
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (theirs && !d.open) d.showModal();
+    if (theirs && !d.open) openDialog(d);
     if (!theirs && d.open) d.close();
   }, [theirs]);
 

@@ -1,6 +1,7 @@
 // La fiche joueur : toutes les informations d'un joueur, affichées seulement à la demande (clic sur son nom).
 // Elle s'ouvre dans une boîte de dialogue native : Échap la ferme et le focus revient où il était.
 
+import { openDialog } from './dialog';
 import { useEffect, useRef } from 'react';
 import { fmtMoney, REVEAL_APPS, valueOf, wageOf } from '../core/economy';
 import { validBench, validLineup } from '../core/game';
@@ -53,7 +54,7 @@ export function PlayerSheet() {
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (found && !d.open) d.showModal();
+    if (found && !d.open) openDialog(d);
     if (!found && d.open) d.close();
   }, [found]);
 
@@ -150,7 +151,7 @@ export function PlayerSheet() {
             {found.where === 'mine' && (
               <div>
                 <dt>Fraîcheur</dt>
-                <dd className={`fresh-${freshState(freshOf(found.p))}`}>
+                <dd className={`wrap fresh-${freshState(freshOf(found.p))}`}>
                   {Math.round(freshOf(found.p))}/100 · {FRESH_LABEL[freshState(freshOf(found.p))]}
                   {found.p.age > PRIME_AGE && <span className="muted small"> · récupère moins vite à {found.p.age} ans</span>}
                 </dd>

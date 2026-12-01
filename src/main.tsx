@@ -6,6 +6,11 @@ import '@fontsource/barlow-condensed/latin-700.css';
 import '@fontsource/barlow-condensed/latin-800.css';
 import './styles.css';
 import { setupInstall } from './ui/install';
+import { CAPTURE } from './captureMode';
+
+// Le mode capture (« ?capture=<scène> » dans l'adresse) : un écran dans un état fixe, pour le photographier. Tout
+// mouvement y est figé dès la première image (voir styles.css), et son code n'est chargé que dans ce mode.
+if (CAPTURE !== null) document.documentElement.classList.add('capture');
 
 setupInstall();
 
@@ -14,3 +19,5 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+if (CAPTURE !== null) void import('./capture').then((m) => m.startCapture(CAPTURE!));

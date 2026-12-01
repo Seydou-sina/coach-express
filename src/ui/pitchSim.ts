@@ -11,6 +11,7 @@ import { slotsOf } from '../core/ratings';
 import { anchorOf as basePos, FOLLOW, H, MID, W } from '../core/spatial/pitch';
 import type { GestureName } from '../core/spatialMatch';
 import type { FormationId } from '../core/types';
+import { CAPTURE } from '../captureMode';
 
 export interface Scene {
   id: number;
@@ -48,8 +49,9 @@ export const WEATHER_LABEL: Record<Weather, string> = {
   fog: 'Brouillard sur le stade',
 };
 
-/** Tire le temps du match : plus de neige et de brouillard en hiver. */
+/** Tire le temps du match : plus de neige et de brouillard en hiver. (En mode capture : toujours un ciel dégagé.) */
 export function drawWeather(winter: boolean): Weather {
+  if (CAPTURE !== null) return 'clear';
   const r = Math.random();
   if (winter) return r < 0.38 ? 'clear' : r < 0.6 ? 'rain' : r < 0.76 ? 'fog' : 'snow';
   return r < 0.58 ? 'clear' : r < 0.84 ? 'rain' : r < 0.95 ? 'fog' : 'snow';
@@ -1162,7 +1164,8 @@ export function runPitch(
     raf = requestAnimationFrame(frame);
     const L = live.current;
     const drive: Driver = L.drive ?? stepSim;
-    const { u, time, dt, step } = drive(sim, L, now, calm);
+    // En mode capture, l'horloge du terrain est arrêtée : chacun reste à son poste, et l'image est toujours la même.
+    const { u, time, dt, step } = drive(sim, L, CAPTURE !== null ? 0 : now, calm || CAPTURE !== null);
     draw(sim, L, u, time, dt, step ?? dt);
   };
   raf = requestAnimationFrame(frame);

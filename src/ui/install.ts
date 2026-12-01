@@ -2,6 +2,7 @@
 // on garde sa proposition pour l'afficher au bon moment avec un bouton « Installer le jeu ».
 
 import { useSyncExternalStore } from 'react';
+import { CAPTURE } from '../captureMode';
 
 interface InstallPrompt extends Event {
   prompt: () => Promise<void>;
@@ -22,6 +23,9 @@ export const isIos = (): boolean => typeof navigator !== 'undefined' && /iPad|iP
 
 /** À appeler une fois au démarrage : écoute la proposition d'installation et enregistre le service worker. */
 export function setupInstall(): void {
+  // En mode capture, le bouton « Installer le jeu » n'apparaît pas : il dépend du moment où le navigateur le propose,
+  // et l'image doit être la même d'une prise à l'autre.
+  if (CAPTURE !== null) return;
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     pending = e as InstallPrompt;
@@ -32,6 +36,7 @@ export function setupInstall(): void {
     notify();
   });
   // Le service worker ne sert qu'à la version publiée : en développement, il gênerait le rechargement à chaud.
+  // (Ni en mode capture, quitté plus haut : il servirait une version gardée en cache au lieu de celle qu'on photographie.)
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch(() => undefined);

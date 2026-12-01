@@ -1,0 +1,205 @@
+// Les scènes du mode capture : chaque écran du jeu, dans un état fixe. Une scène dit de quelle partie elle part
+// (toujours la même : même graine, mêmes journées jouées), quel écran et quel sous-onglet ouvrir, et, s'il le faut,
+// quels boutons presser une fois l'écran affiché. « npm run captures » les photographie toutes ; on peut aussi en ouvrir
+// une à la main en ajoutant « ?capture=<scène> » à l'adresse du jeu (« ?capture= » en donne la liste).
+//
+// Rien ici ne touche au navigateur à la lecture du fichier : l'outil de captures et les tests le lisent sous Node.
+
+import { hire, hireRefusal } from './core/staff';
+import { completeRound, endSeason, squadOf, startCareer } from './core/game';
+import { ovr } from './core/ratings';
+import { offersFor, signSponsor, SLOTS } from './core/sponsors';
+import type { Game } from './core/types';
+import { createWorld, ROUNDS } from './core/world';
+import type { Screen } from './store';
+
+/** Ce qu'une scène règle dans le jeu, en plus de la partie (le reste garde sa valeur de départ). */
+export interface SceneState {
+  screen?: Screen;
+  sub?: Partial<Record<Screen, string>>;
+  /** La fiche d'un joueur, ouverte. */
+  sheet?: number | null;
+  inboxOpen?: boolean;
+  buyHaggle?: { source: 'market' | 'scout'; index: number } | null;
+  saleTarget?: number | null;
+  swapTarget?: number | null;
+  pitchView?: '2d' | '3d' | '3d-wide';
+  engine?: 'classic' | 'spatial';
+}
+
+/** Ce qu'une scène peut faire une fois l'écran affiché : attendre un élément, presser un bouton. */
+export interface SceneTools {
+  /** Attend qu'un élément existe (sélecteur CSS). */
+  until: (selector: string) => Promise<void>;
+  /** Attend qu'un bouton porte exactement ce texte. */
+  see: (label: string) => Promise<void>;
+  /** Presse le bouton qui porte exactement ce texte, et attend que l'écran se redessine. */
+  click: (label: string) => Promise<void>;
+}
+
+// ---------- Les parties de départ ----------
+
+const SEED = 2024;
+/** Le petit club : FC Nérondal, Division 4. */
+const SMALL = 33;
+
+/** Un petit club de Division 4, après quelques journées (9 : en plein mercato d'hiver). Tout le jeu est dévoilé. */
+export function smallClub(rounds = 9): Game {
+  const g = createWorld(SEED);
+  startCareer(g, SMALL);
+  g.unlockAll = true;
+  for (let i = 0; i < rounds; i++) completeRound(g);
+  return g;
+}
+
+/**
+ * Un club de Division 1, au staff complet et aux sponsors signés, après quelques journées : les écrans de gestion y sont
+ * bien remplis.
+ */
+export function bigClub(rounds = 9): Game {
+  const g = createWorld(SEED);
+  const club = g.clubs.filter((c) => c.division === 0).sort((a, b) => a.id - b.id)[0];
+  startCareer(g, club.id);
+  g.unlockAll = true;
+  g.cash += 2000;
+  // Tout le staff qu'on peut embaucher, et le premier sponsor proposé pour chaque emplacement.
+  for (const c of [...g.staff.candidates]) if (hireRefusal(g, c.member.id) === null) hire(g, c.member.id);
+  for (const slot of SLOTS) {
+    const offer = offersFor(g, slot)[0];
+    if (offer) signSponsor(g, offer.id);
+  }
+  for (let i = 0; i < rounds; i++) completeRound(g);
+  return g;
+}
+
+/** Le début de la saison suivante : les prix, la cérémonie, le nouveau budget. */
+export function nextSeason(): Game {
+  const g = smallClub(ROUNDS);
+  endSeason(g);
+  return g;
+}
+
+/**
+ * Les parties de départ. L'outil de captures les fabrique une fois et les range à côté du jeu (capture-<nom>.json) ;
+ * une scène ouverte à la main, sans ces fichiers, fabrique la sienne sur place.
+ */
+export const BASES = {
+  /** Petit club de Division 4, mi-saison. */
+  petit: (): Game => smallClub(),
+  /** Club de Division 1, staff complet. */
+  grand: (): Game => bigClub(),
+  /** La dernière journée jouée : l'écran de fin de saison. */
+  fin: (): Game => smallClub(ROUNDS),
+  /** Le début de la saison 2. */
+  reprise: nextSeason,
+} satisfies Record<string, () => Game>;
+export type BaseName = keyof typeof BASES;
+
+export interface Scene {
+  id: string;
+  /** Le groupe de la scène dans la planche (Club, Équipe, Marché…). */
+  group: string;
+  title: string;
+  /** La partie de départ ; null : aucune partie en cours (l'accueil). */
+  base: BaseName | null;
+  state: (g: Game) => SceneState;
+  act?: (t: SceneTools) => Promise<void>;
+  /** « ecran » : photographier ce que montre l'écran (une fenêtre ouverte par-dessus), et non toute la page. */
+  view?: 'ecran';
+}
+
+const best = (g: Game): number => [...squadOf(g, g.userClubId)].sort((a, b) => ovr(b) - ovr(a) || a.id - b.id)[0].id;
+const weakest = (g: Game): number => [...squadOf(g, g.userClubId)].sort((a, b) => ovr(a) - ovr(b) || a.id - b.id)[0].id;
+
+// ---------- Les scènes ----------
+
+/** Un écran et son sous-onglet. */
+const on = (group: string, id: string, title: string, base: BaseName, screen: Screen, sub?: string): Scene => ({
+  id, group, title, base, state: () => ({ screen, sub: sub ? { [screen]: sub } : {} }),
+});
+
+const MATCH: SceneState = { screen: 'match', pitchView: '2d', engine: 'classic' };
+
+export const SCENES: Scene[] = [
+  { id: 'accueil', group: 'Accueil', title: 'Accueil, sans partie en cours', base: null, state: () => ({}) },
+
+  on('Club', 'club', 'Club : petit club, mi-saison', 'petit', 'club'),
+  on('Club', 'club.grand', 'Club : club de Division 1', 'grand', 'club'),
+  on('Club', 'club.reprise', 'Club : début de la saison 2', 'reprise', 'club'),
+  on('Club', 'fin-de-saison', 'Bilan de fin de saison', 'fin', 'club'),
+  { id: 'messages', group: 'Club', title: 'Messages', base: 'petit', view: 'ecran', state: () => ({ screen: 'club', inboxOpen: true }) },
+
+  on('Équipe', 'equipe.compo', 'Équipe › Composition', 'petit', 'squad', 'compo'),
+  on('Équipe', 'equipe.consignes', 'Équipe › Consignes', 'petit', 'squad', 'consignes'),
+  on('Équipe', 'equipe.contrats', 'Équipe › Contrats', 'petit', 'squad', 'contrats'),
+  on('Équipe', 'equipe.progression', 'Équipe › Progression', 'petit', 'squad', 'progression'),
+  {
+    id: 'fiche-joueur', group: 'Équipe', title: 'Fiche du meilleur joueur', base: 'petit', view: 'ecran',
+    state: (g) => ({ screen: 'squad', sub: { squad: 'compo' }, sheet: best(g) }),
+  },
+
+  on('Marché', 'marche.acheter', 'Marché › Acheter', 'petit', 'market', 'acheter'),
+  on('Marché', 'marche.libres', 'Marché › Joueurs libres', 'petit', 'market', 'libres'),
+  on('Marché', 'marche.vendre', 'Marché › Vendre', 'petit', 'market', 'vendre'),
+  on('Marché', 'marche.echanges', 'Marché › Échanges', 'petit', 'market', 'echanges'),
+  on('Marché', 'marche.prets', 'Marché › Prêts', 'petit', 'market', 'prets'),
+  on('Marché', 'marche.scout', 'Marché › Scout', 'grand', 'market', 'scout'),
+  on('Marché', 'marche.mercato', 'Marché › Mercato', 'petit', 'market', 'mercato'),
+  {
+    id: 'negociation', group: 'Marché', title: "Négociation d'un achat", base: 'petit', view: 'ecran',
+    state: () => ({ screen: 'market', sub: { market: 'acheter' }, buyHaggle: { source: 'market', index: 0 } }),
+  },
+  {
+    id: 'proposer-vente', group: 'Marché', title: 'Proposer un joueur à un club', base: 'petit', view: 'ecran',
+    state: (g) => ({ screen: 'market', sub: { market: 'vendre' }, saleTarget: weakest(g) }),
+  },
+
+  on('Gestion', 'gestion.direction', 'Gestion › Direction', 'grand', 'manage', 'direction'),
+  on('Gestion', 'gestion.finances', 'Gestion › Finances', 'grand', 'manage', 'finances'),
+  on('Gestion', 'gestion.sponsors', 'Gestion › Sponsors', 'grand', 'manage', 'sponsors'),
+  on('Gestion', 'gestion.stade', 'Gestion › Stade', 'grand', 'manage', 'stade'),
+  on('Gestion', 'gestion.entrainement', 'Gestion › Entraînement', 'grand', 'manage', 'entrainement'),
+  on('Gestion', 'gestion.medical', 'Gestion › Centre médical', 'grand', 'manage', 'medical'),
+  on('Gestion', 'gestion.formation', 'Gestion › Centre de formation', 'grand', 'manage', 'formation'),
+  on('Gestion', 'gestion.identite', 'Gestion › Identité', 'grand', 'manage', 'identite'),
+  on('Gestion', 'gestion.sauvegarde', 'Gestion › Sauvegarde', 'grand', 'manage', 'sauvegarde'),
+  on('Gestion', 'gestion.finances.petit', 'Gestion › Finances, petit club', 'petit', 'manage', 'finances'),
+
+  on('Classements', 'classement.classement', 'Classements › Classement', 'petit', 'table', 'classement'),
+  on('Classements', 'classement.buteurs', 'Classements › Buteurs et notes', 'petit', 'table', 'buteurs'),
+  on('Classements', 'classement.stats', 'Classements › Statistiques', 'petit', 'table', 'stats'),
+
+  on('Calendrier', 'calendrier.championnat', 'Calendrier › Championnat', 'petit', 'fixtures', 'championnat'),
+  on('Calendrier', 'calendrier.coupe', 'Calendrier › Coupe', 'petit', 'fixtures', 'coupe'),
+  on('Calendrier', 'calendrier.europe', "Calendrier › Coupe d'Europe", 'grand', 'fixtures', 'europe'),
+
+  on('Palmarès', 'palmares.vitrine', 'Palmarès › Vitrine et saisons', 'reprise', 'trophy', 'vitrine'),
+  on('Palmarès', 'palmares.trophees', 'Palmarès › Trophées', 'reprise', 'trophy', 'trophees'),
+  on('Palmarès', 'palmares.records', 'Palmarès › Records et légendes', 'reprise', 'trophy', 'records'),
+
+  {
+    id: 'match.avant', group: 'Match', title: 'Match : les deux onze, avant le coup d’envoi', base: 'petit',
+    state: () => MATCH,
+    act: async (t) => t.until('.tunnel'),
+  },
+  {
+    id: 'match.terrain', group: 'Match', title: 'Match : sur le terrain, avant le coup d’envoi', base: 'petit',
+    state: () => MATCH,
+    act: async (t) => {
+      await t.until('.tunnel');
+      await t.click('Entrer sur le terrain');
+    },
+  },
+  {
+    id: 'match.fin', group: 'Match', title: 'Match : au coup de sifflet final', base: 'petit',
+    state: () => MATCH,
+    act: async (t) => {
+      await t.until('.tunnel');
+      await t.click('Entrer sur le terrain');
+      await t.click('Aller au coup de sifflet final');
+      await t.see('Voir le résumé');
+    },
+  },
+];
+
+export const sceneById = (id: string): Scene | undefined => SCENES.find((s) => s.id === id);

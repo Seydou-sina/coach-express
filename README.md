@@ -26,6 +26,39 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
 | `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
+| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (42 scènes, taille téléphone et ordinateur) et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans) |
+
+## Captures des écrans
+
+Le filet de sécurité de l'interface : `npm run captures` photographie chaque écran du jeu, toujours dans le même état,
+et dit lesquels ont changé depuis la dernière référence, et où. À lancer avant et après un changement d'interface.
+
+- **Les scènes** (`src/captureScenes.ts`) : 42 écrans (accueil, club, équipe, marché, gestion, classements, calendrier,
+  palmarès, match, fiche d'un joueur, messages, négociations), chacun à partir d'une des quatre parties de départ
+  (petit club de Division 4 à mi-saison, club de Division 1 au staff complet, fin de saison, début de la saison 2),
+  toujours les mêmes : même graine, mêmes journées jouées. Ajouter un écran au jeu, c'est ajouter sa scène ici.
+- **Le mode capture** (`src/captureMode.ts`, `src/capture.ts`) : l'adresse `?capture=<scène>` affiche une scène
+  (`?capture=` en donne la liste). Dans ce mode, le jeu ne lit ni n'écrit la vraie sauvegarde, n'installe pas le service
+  hors connexion, coupe toutes ses animations, arrête l'horloge du terrain 2D et cache ce qui dépend du moment ou de la
+  machine (conseils du guide, bouton d'installation, météo). Son code n'est chargé que dans ce mode. On peut s'en
+  servir à la main pour retrouver un écran dans un état précis, y compris sur le jeu publié.
+- **L'outil** (`tools/captures.ts`) : il construit le jeu comme pour le publier (dans `captures/site`), prépare les
+  quatre parties une fois, lance Edge ou Chrome sans fenêtre (ceux de la machine : rien à télécharger, aucune
+  bibliothèque de plus) et le pilote par son protocole de mise au point. Deux tailles par défaut : téléphone
+  (390 × 844, la page entière) et ordinateur (1366 × 768, ce que montre l'écran) ; `--tailles=tablette` en ajoute une.
+- **La comparaison** (`tools/pixels.ts`) : point par point, avec une tolérance pour le grain de l'anticrénelage. Deux
+  passes de suite sans rien changer donnent 84 images identiques sur 84. Une scène changée a son image des écarts (les
+  points changés en rose) ; une scène sans référence la reçoit d'office.
+- **Le résultat**, dans `captures/` (hors du dépôt, refait à la demande) : `planche-telephone.png` et
+  `planche-ordinateur.png` (tous les écrans sur une image), `index.html` (la page qui montre tout, les écrans changés
+  en tête, avec la référence, l'image du jour et les écarts côte à côte), et les images elles-mêmes (`actuel/`,
+  `reference/`, `ecarts/`). L'outil se termine en erreur si un écran a changé ou n'a pas pu s'afficher.
+- Ce que les captures ne couvrent pas : la vue 3D du match (son image dépend de la carte graphique et du moment), et ce
+  que donne un vrai téléphone (les captures viennent d'un navigateur d'ordinateur réglé à la taille d'un téléphone).
+
+Dès sa première passe, l'outil a montré deux défauts de la fiche d'un joueur sur téléphone, corrigés depuis : une ligne
+trop longue (« récupère moins vite à 29 ans ») poussait tout le contenu hors de la fenêtre, et une fiche plus haute que
+l'écran s'ouvrait défilée jusqu'à ses boutons du bas (`src/ui/dialog.ts` : toute fenêtre s'ouvre désormais en haut).
 
 ## Sauvegardes
 

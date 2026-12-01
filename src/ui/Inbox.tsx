@@ -2,6 +2,7 @@
 // qui range tous les messages du club, du plus récent au plus ancien, filtrables par sujet.
 // Les messages ne s'affichent plus en bulle : c'est ici qu'on les lit.
 
+import { openDialog } from './dialog';
 import { useEffect, useRef, useState } from 'react';
 import { KIND_LABEL, kindOf, targetOf, toHandle, unread, type InboxKind, type MessageTarget } from '../core/inbox';
 import type { InboxItem } from '../core/types';
@@ -83,7 +84,7 @@ export function InboxDialog() {
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (isOpen && !d.open) d.showModal();
+    if (isOpen && !d.open) openDialog(d);
     if (!isOpen && d.open) d.close();
   }, [isOpen]);
 

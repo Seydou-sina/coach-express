@@ -1,5 +1,6 @@
 // Marché › Vendre › Proposer : choisir un club, fixer son prix, puis négocier (4 propositions au plus) jusqu'à l'accord ou la rupture.
 
+import { openDialog } from './dialog';
 import { useEffect, useId, useRef, useState } from 'react';
 import { fmtMoney, quickSalePrice, valueOf } from '../core/economy';
 import { SELL_ON_DISCOUNT, SELL_ON_PCT } from '../core/mercato';
@@ -34,7 +35,7 @@ export function SaleDialog() {
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) openDialog(d);
     if (!open && d.open) d.close();
   }, [open]);
 

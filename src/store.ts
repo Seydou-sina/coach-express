@@ -32,6 +32,7 @@ import { ensureForeignClubs } from './core/euro';
 import { isStarted, listCareers, newCareerId, removeCareer, storeCareer, takeCareer, type CareerMeta } from './careers';
 import { createWorld, ROUNDS } from './core/world';
 import type { MatchFile } from './ui/replay';
+import { CAPTURE } from './captureMode';
 
 /** La vue du terrain pendant le match : du dessus, ou en 3D (caméra de télévision, ou vue large sur tout le terrain). */
 export type PitchView = '2d' | '3d' | '3d-wide';
@@ -471,7 +472,7 @@ export const useStore = create<Store>()(
         },
         quit: () => set({ game: null, screen: 'club' }),
         careerId: null,
-        careers: listCareers(),
+        careers: CAPTURE === null ? listCareers() : [],
         newCareer: () => {
           const err = shelve();
           if (err) return err;
@@ -498,7 +499,9 @@ export const useStore = create<Store>()(
       };
     },
     {
-      name: 'coach-express-sauvegarde', version: SAVE_VERSION, migrate,
+      // En mode capture (voir captureMode.ts), la vraie sauvegarde n'est ni lue ni écrite : une autre case, jamais relue.
+      name: CAPTURE === null ? 'coach-express-sauvegarde' : 'coach-express-capture', skipHydration: CAPTURE !== null,
+      version: SAVE_VERSION, migrate,
       partialize: (s) => ({ game: s.game, sound: s.sound, pitchView: s.pitchView, fx: s.fx, engine: s.engine, engineChosen: s.engineChosen, seenTips: s.seenTips, tipsOff: s.tipsOff, careerId: s.careerId }),
       // Le noyau spatial est devenu le moteur par défaut : un moteur enregistré sans avoir été choisi (l'ancien réglage
       // par défaut, le moteur par temps forts) cède la place au noyau. Un choix fait par le joueur est respecté.

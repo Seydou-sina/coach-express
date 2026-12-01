@@ -19,7 +19,8 @@
     "possession": "tsx tools/possession.ts",
     "save": "tsx tools/save-report.ts",
     "icons": "tsx tools/icons.ts",
-    "career": "tsx tools/career.ts"
+    "career": "tsx tools/career.ts",
+    "captures": "tsx tools/captures.ts"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.0",

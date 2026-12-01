@@ -1,6 +1,7 @@
 // La négociation à l'écran : un bloc commun (historique, propositions restantes, ton prix, accepter, rompre), et la
 // fenêtre de négociation d'un achat (marché ou rapport du scout).
 
+import { openDialog } from './dialog';
 import { useEffect, useId, useRef, useState } from 'react';
 import { fmtMoney, sellerFloor } from '../core/economy';
 import { isElite, live, MAX_TRIES, type HaggleOutcome } from '../core/haggle';
@@ -102,7 +103,7 @@ export function BuyHaggleDialog() {
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) openDialog(d);
     if (!open && d.open) d.close();
   }, [open]);
 

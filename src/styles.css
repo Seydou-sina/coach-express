@@ -795,6 +795,11 @@ code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-si
 .sheet-body { display: grid; gap: 10px; padding: 16px; justify-items: stretch; }
 .sheet-body h2 { margin: 0; font-size: 1.2rem; }
 .sheet-body .btn { justify-self: start; }
+/* La fiche tient toujours dans sa fenêtre, même sur un petit téléphone : une valeur trop longue passe à la ligne au lieu
+   de pousser tout le contenu hors de l'écran (le libellé, lui, reste entier). */
+.sheet-body, .sheet-body .ledger { grid-template-columns: minmax(0, 1fr); }
+.sheet-body .ledger dt { flex: none; max-width: 60%; }
+.sheet-body .ledger dd { min-width: 0; white-space: normal; text-align: right; }
 .sheet-status { color: var(--warn); font-weight: 600; }
 details.more, details.reserve { margin-top: 8px; }
 details.more summary, details.reserve summary { cursor: pointer; color: var(--muted); font-weight: 600; min-height: 32px; display: flex; align-items: center; }
@@ -1618,6 +1623,22 @@ h2 { font-size: 1.2rem; font-weight: 700; text-transform: uppercase; letter-spac
 /* Hors de son poste : bordure en tirets et mention en rouge, pour que ça se voie d'un coup d'œil. */
 .chip.is-off { border-style: dashed; box-shadow: 0 0 0 2px rgba(255, 123, 123, 0.55), 0 4px 10px rgba(0, 0, 0, 0.35); }
 .chip.is-off .chip-meta { color: var(--bad); opacity: 1; font-weight: 700; }
+
+/* ---------- Mode capture (« ?capture=<scène> », voir src/captureMode.ts) ---------- */
+/* Rien ne bouge : l'image doit être la même d'une prise à l'autre. */
+html.capture *, html.capture *::before, html.capture *::after { animation: none !important; transition: none !important; caret-color: transparent !important; scroll-behavior: auto !important; }
+html.capture { scrollbar-width: none; }
+/* Pas de liseré autour du bouton qui a la main : il dépend de la façon dont la fenêtre a été ouverte. */
+html.capture :focus-visible { outline: none !important; }
+html.capture ::-webkit-scrollbar { display: none; }
+/* La page est photographiée en entier, d'un seul tenant : ce qui est fixé à l'écran (le fond, la barre d'onglets du
+   téléphone) se cale sur la page entière au lieu de rester au milieu de l'image. */
+html.capture body { position: relative; min-height: 100vh; }
+html.capture body::before, html.capture body::after { position: absolute; }
+html.capture body::after { top: min(50%, 50vh); }
+@media (max-width: 700px) {
+  html.capture .nav { position: absolute; }
+}
 
 /* ---------- Petites animations de récompense (aucune si le système demande de réduire les animations) ---------- */
 .count { display: inline-block; font-variant-numeric: tabular-nums; }

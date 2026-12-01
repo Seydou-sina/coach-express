@@ -5,5 +5,8 @@ sauvegardes/*.json
 # Les mouvements Mixamo bruts (FBX) : seul leur résultat converti est servi par le jeu.
 mouvements-mixamo/
 
+# Les captures des écrans (npm run captures) : des images refaites à la demande
+captures/
+
 # Modèles 3D bruts à l'essai (hors du dépôt)
 modeles-bruts/

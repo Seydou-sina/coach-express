@@ -1,5 +1,6 @@
 // La carrière de l'entraîneur : sa réputation (Palmarès), et l'équipe nationale (fin de saison).
 
+import { openDialog } from './dialog';
 import { useEffect, useRef, useState } from 'react';
 import {
   autoNationalSquad, coachOf, lineupLevel, NATION_ROUND_ONE, NATION_ROUNDS, NATIONAL_REP, NATIONAL_SIZE, nationalOffers, nationalPool, nationalSquad,
@@ -202,7 +203,7 @@ function SelectionDialog({ game, onClose }: { game: Game; onClose: () => void })
 
   useEffect(() => {
     const d = ref.current;
-    if (d && !d.open) d.showModal();
+    if (d && !d.open) openDialog(d);
   }, []);
 
   const formation = game.clubs[game.userClubId].tactic.formation;
