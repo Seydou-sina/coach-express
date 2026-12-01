@@ -95,6 +95,11 @@ export interface Player {
   yellows?: number;
   /** Nombre de matchs pendant lesquels le joueur est « en feu » (niveau +4). */
   fire?: number;
+  /** Joueur du club : sa jauge de progression, de 0 à 100 (pleine, il gagne un point), et ce qu'elle doit aux préparateurs. */
+  prog?: number;
+  progCoach?: number;
+  /** Joueur du club : matchs joués d'affilée (un jeune qui enchaîne progresse plus vite). */
+  streak?: number;
 }
 
 /** Une carte de récompense proposée après un match. Tout ce qu'elle donne est déjà tiré au sort. */
@@ -599,6 +604,8 @@ export interface Game {
   objectives: Objective[];
   /** Dernières cartes et histoires tirées, pour éviter les répétitions. */
   recent?: string[];
+  /** L'intensité de l'entraînement (normale si absente) : voir progress.ts. */
+  intensity?: 'leger' | 'intense';
   /** Les étapes franchies au dernier match (`at` : le nombre de matchs joués à la tête du club à ce moment-là). */
   feats?: { at: number; lines: string[] };
 }

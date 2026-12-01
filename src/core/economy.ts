@@ -4,13 +4,14 @@
 import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from './rng';
 import { ovr } from './ratings';
 import type { BuildingKey, Difficulty, Fixture, Game, Player, Pos, StatKey } from './types';
-import { CARE_DISCOUNT, credit, doubt, ensureCandidates, EXTRA_CARE, initStaff, staffLevel, staffNewSeason, staffWages, trainingBonus } from './staff';
+import { CARE_DISCOUNT, credit, doubt, ensureCandidates, EXTRA_CARE, initStaff, staffLevel, staffNewSeason, staffWages } from './staff';
+import { GROW, INTENSITY, intensityOf, progressAfterRound, type Gain } from './progress';
 import { DIV_BASE, makePlayer } from './world';
 import { initScouting } from './scout';
 import { initContracts, signOn } from './contracts';
 import { buyerNear, initClubCash, initFreeAgents, SELL_ON_DISCOUNT, SELL_ON_PCT, sellToAi, spendable } from './mercato';
 import { haggleTurn, isElite, live, MAX_TRIES, type HaggleOutcome } from './haggle';
-import { pickStat } from './development';
+
 import { tell } from './inbox';
 import { gateFactor, loanPayment, seatUpkeep, startWorks, worksAfterRound } from './stadium';
 import { debtPayments, isOpenAt, isWindowOpen, loanFee, optionPrice, splitPlan, SPLIT_ROUNDS } from './transfers';
@@ -53,7 +54,8 @@ export const careSlots = (g: Game, level = g.buildings.medical): number =>
 export const careLeft = (g: Game): number => Math.max(0, careSlots(g) - (g.careUsed ?? 0));
 /** Ce que le centre médical change en match pour l'équipe du joueur. */
 export const careInMatch = (g: Game): { risk: number; cut: number } => ({
-  risk: CARE_RISK[g.buildings.medical - 1] ?? 1,
+  // Un entraînement intense expose davantage aux blessures ; un entraînement léger les épargne.
+  risk: (CARE_RISK[g.buildings.medical - 1] ?? 1) * INTENSITY[intensityOf(g)].risk,
   cut: CARE_CUT[g.buildings.medical - 1] ?? 0,
 });
 /** Ce que l'équipe médicale change en match : risque de blessure (kiné), chance de raccourcir une absence d'un match (médecin chef). */
@@ -107,8 +109,8 @@ export function buildingEffect(g: Game, key: BuildingKey, level: number): string
 
 /** L'adjoint améliore le contrôle du jeu en match. */
 export const adjointBoost = (g: Game): number => 1 + 0.015 * staffLevel(g, 'adjoint');
-/** L'ostéopathe ralentit la fatigue en match. */
-export const kineDrain = (g: Game): number => 1 - 0.08 * staffLevel(g, 'osteo');
+/** L'ostéopathe ralentit la fatigue en match ; l'intensité de l'entraînement la fait monter ou baisser. */
+export const kineDrain = (g: Game): number => (1 - 0.08 * staffLevel(g, 'osteo')) * INTENSITY[intensityOf(g)].drain;
 /** Le négociateur fait baisser les prix du marché. */
 const marketDiscount = (g: Game): number => 1 - 0.05 * staffLevel(g, 'negociateur');
 /**
@@ -198,21 +200,11 @@ export const resultBonus = (g: Game, result: 'win' | 'draw' | 'loss'): number =>
 // ---------- Progression des joueurs ----------
 
 const STATS: StatKey[] = ['att', 'def', 'phy', 'men'];
-/** Les notes qui progressent le plus à chaque poste (attaque, défense, physique, mental). */
-const GROW: Record<Pos, number[]> = {
-  G: [0, 6, 1, 3],
-  D: [0.5, 6, 2.5, 1.5],
-  M: [3, 3, 2, 2],
-  A: [6, 0.3, 2.5, 1.5],
-};
 
 /**
- * Après chaque journée, les joueurs qui ont encore une marge peuvent gagner un point dans une note.
- * Les jeunes progressent vite, ceux qui ont joué deux fois plus que les autres.
- */
-/**
- * Chance qu'un joueur gagne un point après une journée.
- * `training` vaut 1 pour les clubs de l'ordinateur, et le multiplicateur du centre d'entraînement pour le tien.
+ * Les joueurs des clubs de l'ordinateur : après chaque journée, ceux qui ont encore une marge peuvent gagner un point
+ * dans une note. Les jeunes progressent vite, ceux qui ont joué deux fois plus que les autres. (Les joueurs de ton
+ * club, eux, ont une jauge visible, de même vitesse moyenne : voir progress.ts.)
  */
 export function progressChance(p: Player, played: boolean, training = 1): number {
   if (p.age > 28 || ovr(p) >= p.pot) return 0;
@@ -226,28 +218,17 @@ export function progressChance(p: Player, played: boolean, training = 1): number
 /** Vitesse de progression des joueurs du club, selon le centre d'entraînement. */
 export const trainingBoost = (g: Game): number => TRAINING[g.buildings.entrainement - 1];
 
-function train(g: Game, played: Set<number>, rng: Rng): { playerId: number; stat: StatKey }[] {
-  const mine = g.userClubId >= 0 ? TRAINING[g.buildings.entrainement - 1] : 1;
-  // Les préparateurs : chacun fait progresser sa note plus vite chez tes joueurs.
-  const coach = g.userClubId >= 0 ? trainingBonus(g) : null;
-  const top = coach ? Math.max(coach.att, coach.def, coach.phy, coach.men) : 0;
-  const gains: { playerId: number; stat: StatKey; coach?: boolean }[] = [];
+function train(g: Game, played: Set<number>, rng: Rng, ratings: Map<number, number>): Gain[] {
+  // Les autres clubs : un tirage au sort par joueur.
   for (const p of g.players) {
-    const user = p.clubId === g.userClubId;
-    const chance = progressChance(p, played.has(p.id), user ? mine * (1 + top) : 1);
-    const roll = rnd(rng);
-    if (chance <= 0 || roll >= chance) continue;
-    // Sans préparateur, la chance était plus mince : au-delà, le point leur est dû.
-    const coached = user && top > 0 && roll >= chance / (1 + top);
-    const stat = user ? pickStat(p, rng, GROW[p.pos]) : STATS[weighted(rng, GROW[p.pos])];
-    // La chance a été tirée pour la note la mieux encadrée : les autres notes passent un peu moins souvent.
-    if (user && coach && top > 0 && rnd(rng) >= (1 + coach[stat]) / (1 + top)) continue;
-    if (p[stat] >= 99) continue;
-    p[stat]++;
-    if (user) gains.push(coached ? { playerId: p.id, stat, coach: true } : { playerId: p.id, stat });
-    if (coached) credit(g, 'coached');
+    if (p.clubId === g.userClubId) continue;
+    const chance = progressChance(p, played.has(p.id));
+    if (chance <= 0 || rnd(rng) >= chance) continue;
+    const stat = STATS[weighted(rng, GROW[p.pos])];
+    if (p[stat] < 99) p[stat]++;
   }
-  return gains;
+  // Ton club : la jauge de chaque joueur (entraînement, match joué, élan des jeunes, préparateurs).
+  return progressAfterRound(g, played, ratings, rng);
 }
 
 // ---------- Marché, jeunes, offres ----------
@@ -523,9 +504,9 @@ export function upgradeBuilding(g: Game, key: BuildingKey): boolean {
  * Après chaque journée : les joueurs progressent, puis, pour le club du joueur,
  * on passe à la caisse, on renouvelle le marché et une offre peut arriver.
  */
-export function afterRound(g: Game, played: Set<number>, f: Fixture | null): void {
+export function afterRound(g: Game, played: Set<number>, f: Fixture | null, ratings: { playerId: number; rating: number }[] = []): void {
   const rng = makeRng(hashSeed(g.seed, g.season, g.round, 4242));
-  const gains = train(g, played, rng);
+  const gains = train(g, played, rng, new Map(ratings.map((x) => [x.playerId, x.rating])));
   if (g.userClubId < 0 || !f || f.hg === null || f.ag === null) return;
 
   const home = f.home === g.userClubId;

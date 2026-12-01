@@ -16,6 +16,7 @@ import { SeasonRating } from './bits';
 import { canTalk, moraleOf, moraleWord } from '../core/morale';
 import { isWindowOpen } from '../core/transfers';
 import { DIVISIONS } from '../core/world';
+import { ProgressGauge } from './gauge';
 
 type Found = { p: Player; where: 'mine' | 'market' | 'youth' | 'scout' | 'free' | 'other'; price?: number };
 
@@ -105,6 +106,7 @@ export function PlayerSheet() {
               <dd>{found.p.men}</dd>
             </div>
           </dl>
+          {game && found.p.clubId === game.userClubId && <ProgressGauge game={game} p={found.p} />}
           <dl className="ledger">
             <div>
               <dt>Potentiel</dt>

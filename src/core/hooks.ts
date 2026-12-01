@@ -14,6 +14,7 @@ import { ABROAD, buyerNear, logMove, sellToAi } from './mercato';
 import { tell } from './inbox';
 import { gateFactor } from './stadium';
 import { featsSince, snapshot } from './milestones';
+import { progressAfterCup } from './progress';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const MAIN_STAT: Record<Pos, StatKey> = { G: 'def', D: 'def', M: 'att', A: 'att' };
@@ -619,6 +620,12 @@ export function hooksAfterRound(
   for (const s of result.scorers) {
     const p = byId.get(s.playerId);
     if (p && s.side === side && p.clubId === g.userClubId) legend(p).goals++;
+  }
+
+  // Un match de coupe fait aussi progresser ceux qui l'ont joué (le championnat, lui, passe par le bilan de la journée).
+  if (cup) {
+    const gains = progressAfterCup(g, result.played, new Map((result.ratings ?? []).map((x) => [x.playerId, x.rating])), rng);
+    if (gains.length > 0 && g.report && g.report.season === g.season) g.report.gains.push(...gains);
   }
 
   // Les étapes franchies ce soir (un record battu, le 50e but d'un joueur…) : on les fête, et les supporters aussi.

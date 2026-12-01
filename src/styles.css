@@ -383,6 +383,14 @@ body:has(.stage-cinema) { overflow: hidden; }
 .tag-trait { color: var(--accent); }
 .staff-row.is-legend { border-style: solid; border-color: var(--good); }
 .staff-tally { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+/* La jauge de progression d'un joueur : pleine, il gagne un point. */
+.gauge { display: block; height: 7px; min-width: 64px; border-radius: 4px; background: #0b1712; overflow: hidden; }
+.gauge > span { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--accent), var(--good)); transition: width 400ms ease-out; }
+.gauge.is-done { opacity: 0.45; }
+.gauge-td { min-width: 80px; vertical-align: middle; }
+.gauge-block { display: grid; gap: 4px; margin: 10px 0; }
+.gauge-block p { margin: 0; }
+.gauge-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 /* Prochaines étapes : ce qui vient d'être franchi (en fête), puis ce qui est à portée de main. */
 .feats { display: grid; gap: 6px; margin: 0 0 10px; padding: 10px 12px; list-style: none; border-radius: 12px; border: 1px solid var(--good); background: linear-gradient(160deg, #17402b, var(--panel) 80%); animation: feat-in 500ms ease-out both; }
 .feats li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: baseline; }

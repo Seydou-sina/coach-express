@@ -33,6 +33,12 @@ import { borrow, capacityOf, crowdOf, matchStadium, earlyRepayment, gateFactor, 
 import { homeGate } from './economy';
 import { careInMatch, kineDrain, medicalInMatch } from './economy';
 import { featsSince, latestFeats, nextSteps, snapshot } from './milestones';
+import {
+  baseRate, GAUGE, gaugeGain, INTENSITY, MATCH_SHARE, nextPointIn, progressAfterCup, progressAfterRound, ratingBonus, setIntensity, STREAK_FULL,
+  stuck, TRAIN_SHARE, youthBoost,
+} from './progress';
+import { strip } from './mercato';
+import { trainingBoost } from './economy';
 import { awardsNote, BEST_MORALE, divisionAwards, ELEVEN_MORALE, seasonAwards, settleDivisionAwards } from './awards';
 import { credit } from './staff';
 import { attachSpatial } from './spatialMatch';
@@ -1257,6 +1263,149 @@ describe('les prochaines étapes et la cérémonie de fin de saison', () => {
     endSeason(g);
     expect(g.history.at(-1)!.best).toBe(best.name);
     expect(g.inbox!.some((m) => m.text.startsWith(`Trophées de la saison 1 : joueur de la saison ${best.name}`))).toBe(true);
+  });
+});
+
+describe('la jauge de progression', () => {
+  const fresh = () => {
+    const g = createWorld(4242);
+    startCareer(g, 36);
+    return g;
+  };
+  /** Un joueur du club réglé pour le test : âge, niveau (par ses notes) et potentiel. */
+  const player = (g: Game, age: number, level: number, pot: number): Player => {
+    const p = squadOf(g, 36).find((x) => x.pos === 'M')!;
+    Object.assign(p, { age, att: level, def: level, phy: level, men: level, pot });
+    for (const k of ['prog', 'progCoach', 'streak', 'focus'] as const) delete p[k];
+    return p;
+  };
+  const total = (p: Player): number => p.att + p.def + p.phy + p.men;
+
+  it('se remplit à l’entraînement, davantage en match, et donne un point quand elle est pleine', () => {
+    const g = fresh();
+    const p = player(g, 25, 60, 70);
+    const rest = gaugeGain(g, p, false, 0).own;
+    const game = gaugeGain(g, p, true, 1).own;
+    // Une journée pleine se partage entre l'entraînement et le match ; pour un joueur ordinaire, elle vaut en moyenne
+    // exactement l'ancienne chance de progresser.
+    expect(rest).toBeCloseTo(baseRate(p) * trainingBoost(g) * TRAIN_SHARE, 5);
+    expect(game).toBeCloseTo(baseRate(p) * trainingBoost(g) * (TRAIN_SHARE + MATCH_SHARE), 5);
+    expect(game).toBeCloseTo(GAUGE * progressChance(p, true, trainingBoost(g)), 5);
+    // La jauge avance sans rien donner, puis déborde : un point, et le surplus est gardé.
+    expect(progressAfterRound(g, new Set([p.id]), new Map(), makeRng(1)).filter((x) => x.playerId === p.id)).toEqual([]);
+    expect(p.prog).toBeCloseTo(game, 1);
+    p.prog = 99;
+    const before = total(p);
+    const gains = progressAfterRound(g, new Set([p.id]), new Map(), makeRng(1)).filter((x) => x.playerId === p.id);
+    expect(gains).toHaveLength(1);
+    expect(total(p)).toBe(before + 1);
+    expect(p.prog).toBeCloseTo(99 + game - GAUGE, 1);
+  });
+
+  it('un jeune à potentiel qui enchaîne les matchs progresse bien plus vite ; un match manqué casse la série', () => {
+    const g = fresh();
+    const p = player(g, 19, 55, 75);
+    expect(youthBoost(p, 1)).toBeCloseTo(1.25, 5);
+    expect(youthBoost(p, STREAK_FULL)).toBeCloseTo(1.5 * 1.25, 5);
+    expect(youthBoost(p, 30)).toBe(youthBoost(p, STREAK_FULL));
+    // Ni un joueur de 24 ans, ni un jeune déjà près de son potentiel n'ont cet élan.
+    expect(youthBoost({ ...p, age: 24 }, STREAK_FULL)).toBe(1);
+    expect(youthBoost({ ...p, pot: 57 }, STREAK_FULL)).toBe(1);
+    // La série se compte match après match, et retombe à zéro au premier match manqué.
+    progressAfterRound(g, new Set([p.id]), new Map(), makeRng(1));
+    progressAfterRound(g, new Set([p.id]), new Map(), makeRng(1));
+    expect(p.streak).toBe(2);
+    progressAfterRound(g, new Set(), new Map(), makeRng(1));
+    expect(p.streak).toBeUndefined();
+    // Sur une saison : le jeune titulaire gagne bien plus de points que le même jeune resté sur le banc.
+    const season = (plays: boolean): number => {
+      const h = fresh();
+      const q = player(h, 19, 55, 85);
+      const start = total(q);
+      for (let i = 0; i < 18; i++) progressAfterRound(h, new Set(plays ? [q.id] : []), new Map(), makeRng(i));
+      return total(q) - start;
+    };
+    const regular = season(true);
+    const bench = season(false);
+    expect(regular).toBeGreaterThanOrEqual(8);
+    expect(bench).toBeLessThanOrEqual(3);
+    expect(regular).toBeGreaterThanOrEqual(bench * 3);
+  });
+
+  it('compte la note du match, et s’arrête au potentiel ou après 28 ans', () => {
+    const g = fresh();
+    const p = player(g, 25, 60, 70);
+    expect(ratingBonus(8.5)).toBeGreaterThan(0);
+    expect(ratingBonus(5)).toBeLessThan(0);
+    expect(ratingBonus(undefined)).toBe(0);
+    expect(gaugeGain(g, p, true, 1, 9).own).toBeGreaterThan(gaugeGain(g, p, true, 1, 5).own);
+    // Un mauvais match ne fait jamais reculer la jauge.
+    expect(gaugeGain(g, p, true, 1, 3).own).toBeGreaterThanOrEqual(gaugeGain(g, p, false, 0).own);
+    expect(stuck(p)).toBeNull();
+    expect(nextPointIn(g, p)).toBeGreaterThan(1);
+    p.prog = 99;
+    expect(nextPointIn(g, p)).toBe(1);
+    expect(nextSteps(g, 20).map((s) => s.id)).toContain(`point-${p.id}`);
+    const old = player(g, 29, 60, 70);
+    expect(stuck(old)).toBe('age');
+    expect(gaugeGain(g, old, true, 1).own).toBe(0);
+    expect(nextPointIn(g, old)).toBeNull();
+    const done = player(g, 22, 70, 70);
+    expect(stuck(done)).toBe('pot');
+    done.prog = 99;
+    expect(progressAfterRound(g, new Set([done.id]), new Map(), makeRng(1)).filter((x) => x.playerId === done.id)).toEqual([]);
+    expect(done.prog).toBe(99);
+  });
+
+  it('l’intensité de l’entraînement se paie : plus de progrès, plus de blessures et de fatigue', () => {
+    const g = fresh();
+    const p = player(g, 25, 60, 70);
+    const normal = { gauge: gaugeGain(g, p, false, 0).own, risk: careInMatch(g).risk, drain: kineDrain(g) };
+    expect(createUserMatch(g)!.match.teams.every((t) => t.drain === undefined)).toBe(true);
+    expect(setIntensity(g, 'intense')).toBe(true);
+    expect(gaugeGain(g, p, false, 0).own).toBeCloseTo(normal.gauge * INTENSITY.intense.gauge, 5);
+    expect(careInMatch(g).risk).toBeGreaterThan(normal.risk);
+    expect(kineDrain(g)).toBeGreaterThan(normal.drain);
+    const um = createUserMatch(g)!;
+    expect(um.match.teams[um.uf.side].drain).toBeCloseTo(INTENSITY.intense.drain, 5);
+    expect(um.match.teams[um.uf.side === 0 ? 1 : 0].drain).toBeUndefined();
+    setIntensity(g, 'leger');
+    expect(gaugeGain(g, p, false, 0).own).toBeLessThan(normal.gauge);
+    expect(careInMatch(g).risk).toBeLessThan(normal.risk);
+    // Le match, lui, compte autant quelle que soit l'intensité.
+    expect(gaugeGain(g, p, true, 1).own - gaugeGain(g, p, false, 0).own).toBeCloseTo(baseRate(p) * trainingBoost(g) * MATCH_SHARE, 5);
+    setIntensity(g, 'normal');
+    expect(g.intensity).toBeUndefined();
+  });
+
+  it('un match de coupe fait progresser ceux qui l’ont joué, et un transfert remet la jauge à zéro', () => {
+    const g = fresh();
+    const p = player(g, 20, 55, 80);
+    const other = squadOf(g, 36).find((x) => x.id !== p.id)!;
+    Object.assign(other, { age: 20, pot: 90 });
+    delete other.prog;
+    progressAfterCup(g, [p.id], new Map(), makeRng(1));
+    expect(p.prog).toBeGreaterThan(0);
+    expect(p.streak).toBe(1);
+    expect(other.prog).toBeUndefined();
+    const gone = strip({ ...p, progCoach: 3 });
+    expect(gone.prog).toBeUndefined();
+    expect(gone.progCoach).toBeUndefined();
+    expect(gone.streak).toBeUndefined();
+  });
+
+  it('une saison jouée remplit des jauges et donne des points, visibles dans le bilan de la journée', () => {
+    const g = fresh();
+    let gains = 0;
+    for (let i = 0; i < 10; i++) {
+      completeRound(g);
+      gains += g.report!.gains.length;
+    }
+    const squad = squadOf(g, 36);
+    expect(gains).toBeGreaterThan(5);
+    expect(squad.some((p) => (p.prog ?? 0) > 0)).toBe(true);
+    expect(squad.every((p) => (p.prog ?? 0) < GAUGE)).toBe(true);
+    expect(squad.some((p) => (p.streak ?? 0) >= 5)).toBe(true);
   });
 });
 

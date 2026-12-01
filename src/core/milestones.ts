@@ -4,6 +4,7 @@
 import { REVEAL_APPS } from './economy';
 import { standings } from './game';
 import { BADGES } from './hooks';
+import { GAUGE, nextPointIn } from './progress';
 import { ovr } from './ratings';
 import { countryOf } from './scout';
 import { fullName, memberById } from './staff';
@@ -218,6 +219,13 @@ function playerSteps(g: Game): Step[] {
     if (best && best.goals >= 8 && best.goals < 12) {
       out.push({ id: 'scorer', group: 'joueur', near: (12 - best.goals) * 1.5, progress: best.goals / 12, playerId: best.id, text: `${short(best)} à ${plural(12 - best.goals, 'but')} du trophée « ${badgeTitle('scorer')} ».` });
     }
+  }
+  // Un joueur à un match de son prochain point : le jeune au plus fort potentiel d'abord.
+  const ready = squad
+    .filter((p) => nextPointIn(g, p) === 1)
+    .sort((a, b) => a.age - b.age || b.pot - ovr(b) - (a.pot - ovr(a)))[0];
+  if (ready) {
+    out.push({ id: `point-${ready.id}`, group: 'joueur', near: 1.05, progress: Math.min(1, (ready.prog ?? 0) / GAUGE), playerId: ready.id, text: `${short(ready)} gagne un point au prochain match, s'il le joue.` });
   }
   // Un potentiel qui va se révéler.
   const hidden = squad

@@ -8,6 +8,7 @@ import {
   staffWages, upgradeCost, upkeep, wageBill, wageOf,
 } from '../core/economy';
 import { DeptCard } from './staff';
+import { IntensityCard } from './gauge';
 import { squadOf, standings } from '../core/game';
 import { ovr, POS_LABEL } from '../core/ratings';
 import type { BuildingKey, Game } from '../core/types';
@@ -410,6 +411,7 @@ function Training({ game }: { game: Game }) {
     <div className="screen screen-two">
       <div className="col">
         <BuildingCard game={game} kind="entrainement" />
+        <IntensityCard game={game} />
         <DeptCard game={game} dept="entrainement" />
         <DelegateCard game={game} />
         <section className="card">
@@ -433,9 +435,10 @@ function Training({ game }: { game: Game }) {
           <details className="more">
             <summary>Comment les joueurs progressent</summary>
             <p>
-              Après chaque match, un joueur de 28 ans ou moins encore sous son potentiel peut gagner un point. Jusqu'à 23 ans, il progresse trois
-              fois plus souvent ; jouer le match double ses chances ; plus il est fort, plus chaque point est dur. Le centre d'entraînement accélère
-              le tout, et chaque préparateur fait progresser sa note plus vite : l'attaque, la défense, le physique ou le mental.
+              Chaque joueur de 28 ans ou moins encore sous son potentiel a une jauge : l'entraînement de chaque journée et chaque match joué la
+              remplissent, et pleine, il gagne un point. Jusqu'à 23 ans, elle se remplit trois fois plus vite ; un jeune à potentiel qui enchaîne
+              les matchs va plus vite encore, un remplaçant qui ne joue pas avance lentement. Plus un joueur est fort, plus chaque point est long à
+              venir. Le centre d'entraînement et l'intensité accélèrent le tout, et chaque préparateur fait progresser sa note plus vite.
             </p>
           </details>
         </section>

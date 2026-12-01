@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { answerOffer, buyListing, fmtMoney, sellNow, signYouth, treatPlayer, upgradeBuilding } from './core/economy';
 import { dismiss, hire, startCourse } from './core/staff';
+import { setIntensity, type Intensity } from './core/progress';
 import { completeCupRound, completeEuroRound, completeRound, endSeason, squadOf, startCareer, validLineup, type UserFixture , playerMap } from './core/game';
 import { answerStory, applyReward, refreshBadges } from './core/hooks';
 import type { MatchResult } from './core/match';
@@ -103,6 +104,8 @@ interface Store {
   hireStaff: (candidateId: number, replaceId?: number) => void;
   /** Se sépare d'un membre du staff (il touche son indemnité de départ). */
   dismissStaff: (memberId: number) => void;
+  /** Règle l'intensité de l'entraînement de toute l'équipe. */
+  setIntensity: (i: Intensity) => void;
   /** Envoie un membre du staff en stage de qualification : sa spécialité, ou sa direction pour un chef. */
   trainStaff: (memberId: number, what: 'skill' | 'lead') => void;
   /** Soigne un blessé au centre médical : un match d'absence en moins. */
@@ -368,6 +371,7 @@ export const useStore = create<Store>()(
             hire(g, candidateId, replaceId);
             refreshBadges(g);
           }),
+        setIntensity: (i) => update((g) => void setIntensity(g, i)),
         dismissStaff: (memberId) => update((g) => void dismiss(g, memberId)),
         trainStaff: (memberId, what) => update((g) => void startCourse(g, memberId, what)),
         inboxOpen: false,

@@ -152,7 +152,7 @@ function userMods(g: Game, m: MatchState, f: { home: number; away: number }, lea
   const adjoint = holders(g, 'adjoint').length > 0;
   if (adjoint) t.boosts.push({ att: 1, def: 1, ctl: adjointBoost(g), until: 90 });
   if (adjoint && g.delegate?.subs) t.autoSubs = true;
-  if (holders(g, 'osteo').length > 0) t.drain = kineDrain(g);
+  if (kineDrain(g) !== 1) t.drain = kineDrain(g);
   t.medical = medicalInMatch(g);
   t.care = careInMatch(g);
 }
@@ -460,7 +460,7 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   // Les absences en cours raccourcissent, puis les cartons et blessures du jour sont enregistrés.
   serveAbsences(g, new Set(g.clubs.filter((c) => c.division < DIVISIONS).map((c) => c.id)));
   const notes = results.flatMap((r) => applyIncidents(g, r, pm));
-  afterRound(g, played, mine);
+  afterRound(g, played, mine, (mineResult as MatchResult | null)?.ratings);
   notes.push(...scoutAfterRound(g));
   notes.push(...staffAfterRound(g));
   notes.push(...mercatoAfterRound(g));

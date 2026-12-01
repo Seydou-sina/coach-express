@@ -4,7 +4,7 @@ import { useState } from 'react';
 import {
   canRetrain, FOCUS_SHARE, KEY_STATS, levelIfRetrained, retrainRounds, retrainShare, STAT_LABEL, STATS,
 } from '../core/development';
-import { progressChance, trainingBoost } from '../core/economy';
+import { GaugeBar, ProgressGauge } from './gauge';
 import { squadOf } from '../core/game';
 import { ovr, POS_LABEL } from '../core/ratings';
 import type { Game, Player, Pos } from '../core/types';
@@ -19,7 +19,6 @@ export function DevelopmentPage({ game }: { game: Game }) {
   const squad = squadOf(game, game.userClubId).sort((a, b) => a.age - b.age || b.pot - ovr(b) - (a.pot - ovr(a)));
   const [picked, setPicked] = useState<number | null>(null);
   const selected = squad.find((p) => p.id === picked) ?? [...squad].sort((a, b) => b.pot - ovr(b) - (a.pot - ovr(a)))[0];
-  const boost = trainingBoost(game);
 
   return (
     <div className="screen screen-contracts">
@@ -39,13 +38,12 @@ export function DevelopmentPage({ game }: { game: Game }) {
                   <th scope="col" className="num">Âge</th>
                   <th scope="col" className="num">Niv.</th>
                   <th scope="col">Potentiel</th>
-                  <th scope="col" className="num" title="Chance de progresser après un match joué">Progrès</th>
+                  <th scope="col" title="Sa jauge de progression : pleine, il gagne un point">Jauge</th>
                   <th scope="col">Plan</th>
                 </tr>
               </thead>
               <tbody>
                 {squad.map((p) => {
-                  const chance = progressChance(p, true, boost);
                   return (
                     <tr key={p.id} className={p.id === selected?.id ? 'is-picked' : ''}>
                       <td>
@@ -63,7 +61,9 @@ export function DevelopmentPage({ game }: { game: Game }) {
                       <td>
                         <Potential p={p} />
                       </td>
-                      <td className="num">{chance > 0 ? pct(chance) : <span className="muted">–</span>}</td>
+                      <td className="gauge-td">
+                        <GaugeBar game={game} p={p} />
+                      </td>
                       <td className="small">
                         {p.retrain ? (
                           <span className="tag tag-mid">→ {POS_LABEL[p.retrain.to].toLowerCase()}</span>
@@ -90,7 +90,6 @@ function Plan({ game, p }: { game: Game; p: Player }) {
   const retrain = useStore((s) => s.retrain);
   const openSheet = useStore((s) => s.openSheet);
   const o = ovr(p);
-  const chance = progressChance(p, true, trainingBoost(game));
   const advised = KEY_STATS[p.pos];
 
   return (
@@ -112,13 +111,7 @@ function Plan({ game, p }: { game: Game; p: Player }) {
           </div>
         ))}
       </dl>
-      <p className="muted small">
-        {chance > 0
-          ? `Chance de progresser après un match joué : ${pct(chance)} (moitié moins s'il ne joue pas).`
-          : p.age > 28
-            ? 'À plus de 28 ans, il ne progresse plus.'
-            : 'Il a atteint son potentiel : il ne progresse plus.'}
-      </p>
+      <ProgressGauge game={game} p={p} />
 
       <fieldset className="seg">
         <legend>Axe de travail</legend>
