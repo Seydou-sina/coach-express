@@ -3,13 +3,16 @@ import { autoLineup, levelAt, slotsOf, STYLE_LABEL } from '../core/ratings';
 import type { Game } from '../core/types';
 import { DIVISIONS } from '../core/world';
 import { useStore } from '../store';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Crest } from './bits';
 import { DIFFICULTY, DIFFICULTY_LABEL } from '../core/economy';
 import type { Difficulty } from '../core/types';
 import { ImportButton, OpenMatchButton } from './SaveCard';
 import { InstallButton } from './InstallCard';
 import { CareersCard } from './Careers';
+
+/** Le fond animé de l'accueil : téléchargé à part, après l'affichage de la page. */
+const StartBackdrop = lazy(() => import('./StartBackdrop'));
 
 /** Niveau moyen du meilleur onze d'un club. */
 function clubLevel(g: Game, clubId: number): number {
@@ -30,7 +33,10 @@ export function Start() {
 
   if (!game) {
     return (
-      <main className="start">
+      <main className="start start-home">
+        <Suspense fallback={null}>
+          <StartBackdrop />
+        </Suspense>
         <div className="start-hero">
           <p className="kicker">Jeu de manager de football</p>
           <h1>Coach Express</h1>

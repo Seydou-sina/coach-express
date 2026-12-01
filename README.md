@@ -598,6 +598,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/coach.ts` — la réputation de l'entraîneur et l'équipe nationale.
 - `src/core/scout.ts` — les scouts : les 13 pays, les missions (une par scout), les rapports.
 - `src/core/unlocks.ts` — le dévoilement du club pendant la première saison.
+- `src/ui/demoMatch.ts`, `src/ui/StartBackdrop.tsx` — le match de démonstration de l'accueil et son affichage en fond.
 - `src/ui/highlights.ts` — le choix des temps forts du résumé d'un match.
 - `src/core/progress.ts` — la jauge de progression des joueurs du club et l'intensité de l'entraînement.
 - `src/core/sponsors.ts` — les contrats de sponsoring : emplacements, offres, primes, négociation.
@@ -1051,6 +1052,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   les cartons rouges, puis les plus grosses occasions (0,15 xG ou plus) jusqu'à 5 extraits, 8 au plus ; deux actions
   qui se suivent n'en font qu'une. Une pastille par temps fort (cliquer dessus y saute), « Temps fort suivant »,
   « Revoir le résumé », et « Voir tout le match » pour passer à la relecture entière.
+- Écran d'accueil vivant : derrière le titre, les temps forts d'un match de démonstration tournent en boucle (deux
+  clubs de Division 1 tirés au sort, un match différent chaque jour). En 3D sur un grand écran, en 2D sur un téléphone,
+  et rien du tout pour qui a réduit les animations ou économise ses données. Le fond n'arrive qu'une fois l'accueil
+  affiché et le navigateur au repos : ce que la page télécharge d'emblée ne change pas (75,7 Ko compressés pour le
+  script principal, contre 75,6). Il est dessiné une fois et demie plus petit puis agrandi, derrière un voile sombre.
 - Prochaines étapes (écran Club) : ce qui est à portée de main, quatre lignes au plus, les plus proches d'abord et pas
   plus de deux du même genre. Un record à battre (série de victoires, invincibilité), un trophée tout proche, le
   nombre rond d'un joueur (10e, 25e, 50e but… 50e, 100e match sous tes couleurs), le record de buts du club, un

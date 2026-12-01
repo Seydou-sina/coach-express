@@ -92,6 +92,23 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .start-hero { min-height: 70vh; display: grid; align-content: center; justify-items: start; gap: 16px; }
 .start-hero h1 { font-size: clamp(2.4rem, 8vw, 4rem); }
 .start-head { display: grid; gap: 8px; }
+/* L'accueil : les temps forts d'un match de démonstration en fond, derrière un voile qui garde le texte lisible. */
+.start-home { position: relative; }
+.start-home > :not(.start-backdrop) { position: relative; z-index: 1; }
+.start-backdrop { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 1.4s ease-out; }
+.start-backdrop.is-on { opacity: 1; }
+/* (Dessiné une fois et demie plus petit puis agrandi : derrière le voile, la différence ne se voit pas, et la carte
+   graphique a deux fois moins de points à calculer.) */
+.start-backdrop-stage { position: absolute; left: 50%; top: 50%; width: calc(max(100vw, 100vh * 111 / 72) / 1.5); transform: translate(-50%, -50%) scale(1.5); }
+.start-backdrop-stage .pitch-caption, .start-backdrop-stage .pitch-note { display: none; }
+.start-backdrop::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(7, 18, 12, 0.94) 0%, rgba(7, 18, 12, 0.78) 45%, rgba(7, 18, 12, 0.45) 100%), linear-gradient(0deg, rgba(7, 18, 12, 0.9) 0%, rgba(7, 18, 12, 0) 40%);
+}
+@media (max-width: 700px) {
+  /* Sur téléphone, le texte occupe le haut de l'écran : le voile y est le plus épais, et s'allège vers le bas. */
+  .start-backdrop::after { background: linear-gradient(180deg, rgba(7, 18, 12, 0.93) 0%, rgba(7, 18, 12, 0.9) 62%, rgba(7, 18, 12, 0.5) 100%); }
+}
 .club-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
 .club-card { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
 .club-card-body { flex: 1; min-width: 0; }

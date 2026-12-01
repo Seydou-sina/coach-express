@@ -86,3 +86,24 @@ describe('le résumé du match', () => {
     expect(highlightsOf({ ...file, match: { ...file.match, duration: 600 }, events, scenes: [] })).toEqual([]);
   });
 });
+
+describe('le match de démonstration de l’accueil', () => {
+  it('est le même pour la même graine, oppose deux clubs différents, et a de quoi faire un résumé', async () => {
+    const { demoMatchFile } = await import('./demoMatch');
+    const a = demoMatchFile(20000);
+    expect(demoMatchFile(20000)).toEqual(a);
+    expect(a.teams[0].name).not.toBe(a.teams[1].name);
+    expect(a.match.duration).toBeGreaterThan(20);
+    expect(a.frames.length).toBeGreaterThan(100);
+    // Sur une semaine de matchs du jour : presque toujours des buts, et toujours un résumé à montrer.
+    let goals = 0;
+    for (let day = 20000; day < 20007; day++) {
+      const file = demoMatchFile(day);
+      goals += file.match.score[0] + file.match.score[1];
+      const clips = highlightsOf(file);
+      expect(clips.length).toBeGreaterThanOrEqual(1);
+      expect(reelLength(clips)).toBeGreaterThan(5);
+    }
+    expect(goals).toBeGreaterThanOrEqual(10);
+  });
+});
