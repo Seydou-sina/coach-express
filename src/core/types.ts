@@ -299,6 +299,45 @@ export interface ScoutFind {
   noDeal?: boolean;
 }
 
+/** Les emplacements de sponsoring du club. */
+export type SponsorSlot = 'maillot' | 'equipementier' | 'stade';
+
+/** Une prime à objectif d'un contrat de sponsoring, versée en fin de saison si l'objectif est rempli. */
+export interface SponsorClause {
+  kind: 'place' | 'montee' | 'buts' | 'coupe' | 'supporters';
+  /** Place à atteindre, buts à marquer, tour de coupe ou niveau de supporters, selon le genre. */
+  target: number;
+  /** La prime, en k€. */
+  bonus: number;
+}
+
+/** Un contrat de sponsoring en cours. */
+export interface SponsorDeal {
+  slot: SponsorSlot;
+  name: string;
+  /** La somme fixe versée à chaque journée, en k€ : elle ne change pas pendant le contrat. */
+  perRound: number;
+  clauses: SponsorClause[];
+  /** Saisons restantes, celle en cours comprise. */
+  seasons: number;
+  /** Sans engagement (le sponsor local du début) : on le remplace quand on veut. */
+  open?: boolean;
+}
+
+/** Une offre de sponsoring qui attend ta réponse. */
+export interface SponsorOffer extends Omit<SponsorDeal, 'open'> {
+  id: number;
+  profile: 'sur' | 'equilibre' | 'ambitieux';
+  /** Tu as déjà demandé mieux. */
+  asked?: boolean;
+}
+
+export interface Sponsors {
+  deals: Partial<Record<SponsorSlot, SponsorDeal>>;
+  offers: SponsorOffer[];
+  nextId: number;
+}
+
 /** Niveau de difficulté, choisi au début de la carrière. */
 export type Difficulty = 'facile' | 'normal' | 'difficile';
 
@@ -493,7 +532,7 @@ export interface Objective {
 }
 
 export interface Game {
-  version: 14;
+  version: 15;
   seed: number;
   season: number;
   /** Prochaine journée à jouer (0 à 17). 18 = saison terminée. */
@@ -604,6 +643,8 @@ export interface Game {
   objectives: Objective[];
   /** Dernières cartes et histoires tirées, pour éviter les répétitions. */
   recent?: string[];
+  /** Les contrats de sponsoring et les offres en attente (voir sponsors.ts). */
+  sponsors?: Sponsors;
   /** L'intensité de l'entraînement (normale si absente) : voir progress.ts. */
   intensity?: 'leger' | 'intense';
   /** Les étapes franchies au dernier match (`at` : le nombre de matchs joués à la tête du club à ce moment-là). */

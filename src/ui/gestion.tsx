@@ -9,6 +9,8 @@ import {
 } from '../core/economy';
 import { DeptCard } from './staff';
 import { IntensityCard } from './gauge';
+import { SponsorsPage } from './sponsors';
+import { sponsorsWaiting } from '../core/sponsors';
 import { squadOf, standings } from '../core/game';
 import { ovr, POS_LABEL } from '../core/ratings';
 import type { BuildingKey, Game } from '../core/types';
@@ -29,7 +31,7 @@ import type { Player, Pos, StatKey } from '../core/types';
 import { IdentityPage } from './identity';
 import { trustOf, ULTIMATUM } from '../core/board';
 
-type Tab = 'direction' | 'finances' | 'stade' | 'entrainement' | 'medical' | 'formation' | 'identite' | 'sauvegarde';
+type Tab = 'direction' | 'finances' | 'sponsors' | 'stade' | 'entrainement' | 'medical' | 'formation' | 'identite' | 'sauvegarde';
 
 export function ManageScreen() {
   const game = useStore((s) => s.game)!;
@@ -38,6 +40,7 @@ export function ManageScreen() {
   const items: { id: Tab; label: string; dot?: boolean }[] = [
     { id: 'direction', label: 'Direction', dot: trustOf(game) < ULTIMATUM },
     { id: 'finances', label: 'Finances' },
+    { id: 'sponsors', label: 'Sponsors', dot: sponsorsWaiting(game) },
     { id: 'stade', label: 'Stade' },
     { id: 'entrainement', label: 'Entraînement' },
     { id: 'medical', label: 'Centre médical', dot: canTreat(game) },
@@ -50,6 +53,7 @@ export function ManageScreen() {
       <SubTabs items={items} value={tab} onChange={(id) => goSub('manage', id)} label="Gestion du club" />
       {tab === 'direction' && <BoardPage game={game} />}
       {tab === 'finances' && <Finances game={game} />}
+      {tab === 'sponsors' && <SponsorsPage game={game} />}
       {tab === 'stade' && <Stadium game={game} />}
       {tab === 'entrainement' && <Training game={game} />}
       {tab === 'medical' && <Medical game={game} />}

@@ -12,7 +12,7 @@ const INBOX_MAX = 120;
 export type MessageTarget =
   | 'offre' | 'medical' | 'compo' | 'direction' | 'finances' | 'libres' | 'scout' | 'echanges' | 'contrats' | 'prets'
   | 'progression' | 'formation' | 'stade' | 'acheter' | 'mercato' | 'classement' | 'coupe' | 'europe' | 'trophees' | 'vitrine'
-  | 'identite';
+  | 'identite' | 'sponsors';
 
 export interface MessageRule {
   test: RegExp;
@@ -55,6 +55,7 @@ export const MESSAGE_RULES: MessageRule[] = [
   { test: /^Coupe :|^Tu remportes la Coupe/, target: 'coupe' },
   { test: /Coupe des nations|sélectionneur/, target: 'vitrine' },
   { test: /^Fin des travaux|agrandissement du stade/, target: 'stade' },
+  { test: /^Sponsors : /, target: 'sponsors' },
   { test: /banque|[Ee]mprunt|échéance|^Prime de fin de saison/, target: 'finances' },
   { test: /^La direction débloque un budget/, target: 'acheter' },
   { test: /^La direction refuse|^Objectifs de la direction/, target: 'direction' },

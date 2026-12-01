@@ -8,6 +8,7 @@ import type { Game } from './types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from './world';
 import { initScouting } from './scout';
 import { initStaff } from './staff';
+import { resetSponsors } from './sponsors';
 import { initContracts } from './contracts';
 import { resetBoard } from './board';
 import { reputation } from './coach';
@@ -125,6 +126,8 @@ export function switchClub(g: Game, clubId: number): string {
   // Un club de Division 1 a déjà un chef dans chaque service.
   initScouting(g);
   initStaff(g, div === 0);
+  // Les sponsors de l'ancien club restent là-bas : le nouveau a les siens, proposés au début de la saison.
+  resetSponsors(g);
   initContracts(g);
   // Nouveau club, nouvelle direction ; chantier, places et emprunt restent à l'ancien club.
   resetBoard(g);

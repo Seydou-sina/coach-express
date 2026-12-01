@@ -59,6 +59,7 @@ const TARGETS: Record<MessageTarget, MessageAction> = {
   trophees: { label: 'Trophées', screen: 'trophy', sub: 'trophees' },
   vitrine: { label: 'Palmarès', screen: 'trophy', sub: 'vitrine' },
   identite: { label: 'Identité du club', screen: 'manage', sub: 'identite' },
+  sponsors: { label: 'Sponsors', screen: 'manage', sub: 'sponsors' },
 };
 
 /** Le bouton d'action d'un message (null s'il n'y a rien à faire, ou si l'offre est déjà réglée). */

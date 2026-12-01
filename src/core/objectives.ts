@@ -94,6 +94,9 @@ function reached(g: Game, rounds: Game['cup']['rounds'], winner: number | null):
 }
 
 /** Où en est un objectif : atteint, manqué, ou encore à jouer, avec une phrase de suivi. */
+/** Le dernier tour de Coupe atteint par le club cette saison (0 = tour préliminaire), ou -1 s'il n'a pas encore joué. */
+export const cupReached = (g: Game): number => reached(g, g.cup.rounds, g.cup.winner).last;
+
 export function objectiveStatus(g: Game, o: Objective): { state: ObjectiveState; progress: string } {
   const me = g.userClubId;
   const over = g.round >= ROUNDS;

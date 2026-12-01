@@ -9,13 +9,14 @@ import { initHooks } from './hooks';
 import type { Game, Scouting, Staff } from './types';
 import { COUNTRIES, emptyScouting } from './scout';
 import { emptyStaff, staffFromLevels } from './staff';
+import { refreshSponsors } from './sponsors';
 import { initContracts } from './contracts';
 import { initClubCash, initFreeAgents } from './mercato';
 import { initStatures } from './rivals';
 import { hashSeed, makeRng, rint } from './rng';
 
 /** Version actuelle de la sauvegarde. À augmenter, avec une étape dans migrate(), dès que Game change. */
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 export const SAVE_APP = 'coach-express';
 
 export interface SaveState {
@@ -128,7 +129,6 @@ export function migrate(state: unknown, version: number): unknown {
     // Sauvegarde d'avant le staff en personnes : chaque ancien niveau (0 à 3) devient les personnes équivalentes, et la
     // connaissance des pays, jusque-là celle du club, passe au chef scout.
     const g = s.game;
-    g.version = 14;
     const old = g.staff as unknown as OldStaff | Staff | undefined;
     if (!old || !Array.isArray((old as Staff).members)) {
       const scouting = (g.scouting ??= emptyScouting()) as OldScouting;
@@ -136,6 +136,13 @@ export function migrate(state: unknown, version: number): unknown {
       else g.staff = emptyStaff();
       delete scouting.knowledge;
     }
+  }
+  if (version < 15 && s?.game) {
+    // Sauvegarde d'avant les contrats de sponsoring : le sponsor de toujours devient un contrat sans engagement, au même
+    // montant, et les premières offres arrivent.
+    const g = s.game;
+    g.version = 15;
+    if (g.userClubId >= 0 && !g.sponsors) refreshSponsors(g);
   }
   return s;
 }

@@ -7,6 +7,7 @@ import { BADGES } from './hooks';
 import { GAUGE, nextPointIn } from './progress';
 import { ovr } from './ratings';
 import { countryOf } from './scout';
+import { clauseState, dealOf, SLOTS } from './sponsors';
 import { fullName, memberById } from './staff';
 import { WINDOWS } from './transfers';
 import type { Game, Player } from './types';
@@ -168,6 +169,18 @@ function clubSteps(g: Game): Step[] {
   if (wins && wins - rec.wins <= 3) {
     const left = wins - rec.wins;
     out.push({ id: 'wins', group: 'club', near: left * 2, progress: rec.wins / wins, text: `Encore ${plural(left, 'victoire')} pour ta ${nth(wins)} avec le club.` });
+  }
+  // Une prime de sponsor à portée : encore quelques buts, encore quelques supporters.
+  for (const slot of SLOTS) {
+    const deal = dealOf(g, slot);
+    for (const c of deal?.clauses ?? []) {
+      if (c.kind !== 'buts' && c.kind !== 'supporters') continue;
+      const st = clauseState(g, c);
+      const left = c.target - st.now;
+      if (st.met || left > (c.kind === 'buts' ? 5 : 6)) continue;
+      const what = c.kind === 'buts' ? plural(left, 'but') : `${plural(left, 'point')} de supporters`;
+      out.push({ id: `sponsor-${slot}-${c.kind}`, group: 'club', near: c.kind === 'buts' ? left * 0.8 : Math.ceil(left / 3), progress: st.now / c.target, text: `Encore ${what} pour la prime de ${deal!.name} (+${c.bonus} k€).` });
+    }
   }
   if (!g.badges.includes('rich') && g.cash >= 200 && g.cash < 300) {
     out.push({ id: 'rich', group: 'club', near: 3, progress: g.cash / 300, text: `Encore ${Math.ceil(300 - g.cash)} k€ en caisse pour le trophée « ${badgeTitle('rich')} ».` });

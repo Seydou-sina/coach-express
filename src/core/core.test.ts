@@ -38,6 +38,12 @@ import {
   stuck, TRAIN_SHARE, youthBoost,
 } from './progress';
 import { strip } from './mercato';
+import {
+  autoSign, awaiting, bonusTotal, clauseState, clauseText, dealOf, fixedSeason, HAGGLE_GAIN, LOCAL_SHARE, negotiateSponsor, offersFor, refreshSponsors,
+  settleSponsors, signSponsor, slotOpen, slotStandard, sponsorsWaiting,
+} from './sponsors';
+import { sponsorStandard } from './economy';
+import { switchClub } from './jobs';
 import { trainingBoost } from './economy';
 import { awardsNote, BEST_MORALE, divisionAwards, ELEVEN_MORALE, seasonAwards, settleDivisionAwards } from './awards';
 import { credit } from './staff';
@@ -1263,6 +1269,163 @@ describe('les prochaines étapes et la cérémonie de fin de saison', () => {
     endSeason(g);
     expect(g.history.at(-1)!.best).toBe(best.name);
     expect(g.inbox!.some((m) => m.text.startsWith(`Trophées de la saison 1 : joueur de la saison ${best.name}`))).toBe(true);
+  });
+});
+
+describe('les sponsors', () => {
+  const fresh = () => {
+    const g = createWorld(4242);
+    startCareer(g, 36);
+    return g;
+  };
+
+  it('commence avec le sponsor local au montant de toujours, et trois offres pour le maillot', () => {
+    const g = fresh();
+    const local = dealOf(g, 'maillot')!;
+    expect(local).toMatchObject({ name: 'Sponsor local', open: true, clauses: [], perRound: Math.round(sponsorStandard(g)) });
+    expect(sponsorIncome(g)).toBe(local.perRound);
+    const offers = offersFor(g, 'maillot');
+    expect(offers.map((o) => o.profile)).toEqual(['sur', 'equilibre', 'ambitieux']);
+    expect(offers.map((o) => o.clauses.length)).toEqual([0, 1, 2]);
+    expect(new Set(offers.map((o) => o.name)).size).toBe(3);
+    const [safe, mid, bold] = offers;
+    // Moins de fixe, plus de primes : l'offre ambitieuse rapporte moins à coup sûr, et bien plus si tout réussit.
+    expect(safe.perRound).toBeGreaterThan(mid.perRound);
+    expect(mid.perRound).toBeGreaterThan(bold.perRound);
+    expect(fixedSeason(bold) + bonusTotal(bold)).toBeGreaterThan(fixedSeason(safe) * 1.2);
+    for (const o of offers) {
+      expect(o.seasons).toBeGreaterThanOrEqual(1);
+      expect(o.seasons).toBeLessThanOrEqual(3);
+      for (const c of o.clauses) expect(clauseText(c).length).toBeGreaterThan(5);
+    }
+    expect(awaiting(g, 'maillot')).toBe(true);
+    expect(sponsorsWaiting(g)).toBe(true);
+    // En Division 4, avec un stade de niveau 1 : ni équipementier, ni nom du stade.
+    expect(slotOpen(g, 'equipementier')).toBe(false);
+    expect(slotOpen(g, 'stade')).toBe(false);
+    expect(offersFor(g, 'equipementier')).toEqual([]);
+  });
+
+  it('signe une offre : elle remplace le sponsor local, et les autres offres de l’emplacement s’en vont', () => {
+    const g = fresh();
+    const bold = offersFor(g, 'maillot')[2];
+    expect(signSponsor(g, bold.id)).toBe(true);
+    expect(dealOf(g, 'maillot')).toMatchObject({ name: bold.name, perRound: bold.perRound, seasons: bold.seasons });
+    expect(dealOf(g, 'maillot')!.open).toBeUndefined();
+    expect(sponsorIncome(g)).toBe(bold.perRound);
+    expect(offersFor(g, 'maillot')).toEqual([]);
+    expect(awaiting(g, 'maillot')).toBe(false);
+    expect(signSponsor(g, bold.id)).toBe(false);
+    // Un contrat ferme n'attire plus d'offres ; la somme fixe tombe à chaque journée.
+    expect(refreshSponsors(g)).toBe(false);
+    completeRound(g);
+    expect(g.report!.sponsor).toBe(bold.perRound);
+  });
+
+  it('se négocie une fois par offre : il monte de 8 %, ne bouge pas, ou se retire (jamais la dernière offre)', () => {
+    const seen = new Set<string>();
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
+      const g = createWorld(seed);
+      startCareer(g, 36);
+      for (const o of [...offersFor(g, 'maillot')]) {
+        const before = { perRound: o.perRound, bonus: bonusTotal(o), left: offersFor(g, 'maillot').length };
+        const res = negotiateSponsor(g, o.id)!;
+        seen.add(res);
+        if (res === 'better') {
+          expect(o.perRound).toBeCloseTo(before.perRound * HAGGLE_GAIN, 1);
+          expect(bonusTotal(o)).toBeGreaterThanOrEqual(before.bonus);
+        } else if (res === 'same') expect(o.perRound).toBe(before.perRound);
+        else expect(offersFor(g, 'maillot')).toHaveLength(before.left - 1);
+        if (res !== 'gone') expect(negotiateSponsor(g, o.id)).toBeNull();
+      }
+      expect(offersFor(g, 'maillot').length).toBeGreaterThanOrEqual(1);
+    }
+    expect([...seen].sort()).toEqual(['better', 'gone', 'same']);
+  });
+
+  it('ouvre l’équipementier en Division 3 et le nom du stade au niveau 3, pour un dixième du maillot chacun', () => {
+    const g = fresh();
+    g.clubs[36].division = 2;
+    g.buildings.stade = 3;
+    expect(refreshSponsors(g)).toBe(true);
+    expect(offersFor(g, 'equipementier')).toHaveLength(3);
+    expect(offersFor(g, 'stade').every((o) => o.name.startsWith('Stade '))).toBe(true);
+    expect(slotStandard(g, 'equipementier')).toBeCloseTo(slotStandard(g, 'maillot') * 0.1, 5);
+    // Les supporters font monter ou baisser ce que proposent les sponsors.
+    const calm = slotStandard(g, 'maillot');
+    g.fans = 95;
+    expect(slotStandard(g, 'maillot')).toBeGreaterThan(calm * 1.05);
+    // Un deuxième appel n'ajoute rien : les offres sont déjà là.
+    expect(refreshSponsors(g)).toBe(false);
+    const before = sponsorIncome(g);
+    signSponsor(g, offersFor(g, 'equipementier')[0].id);
+    expect(sponsorIncome(g)).toBeGreaterThan(before);
+  });
+
+  it('verse les primes en fin de saison, puis laisse la place au sponsor local quand le contrat s’achève', () => {
+    const g = fresh();
+    g.fans = 50;
+    g.sponsors!.deals.maillot = {
+      slot: 'maillot', name: 'Meubles Castelroc', perRound: 5, seasons: 2,
+      clauses: [{ kind: 'supporters', target: 40, bonus: 30 }, { kind: 'buts', target: 999, bonus: 50 }],
+    };
+    expect(clauseState(g, g.sponsors!.deals.maillot.clauses[0])).toMatchObject({ now: 50, met: true });
+    const cash = g.cash;
+    const first = settleSponsors(g);
+    expect(g.cash).toBe(cash + 30);
+    expect(first).toEqual([
+      'Sponsors : Meubles Castelroc verse 30 k€ de prime (finir la saison avec 40 de supporters ou plus).',
+      'Sponsors : pas de prime de Meubles Castelroc pour « marquer 999 buts en championnat ».',
+    ]);
+    expect(dealOf(g, 'maillot')!.seasons).toBe(1);
+    expect(offersFor(g, 'maillot')).toEqual([]);
+    // Dernière saison du contrat : la prime tombe encore, puis il s'arrête.
+    const last = settleSponsors(g);
+    expect(g.cash).toBe(cash + 60);
+    expect(last.some((n) => /le contrat de Meubles Castelroc \(sponsor maillot\) est arrivé à son terme/.test(n))).toBe(true);
+    expect(dealOf(g, 'maillot')).toBeUndefined();
+    expect(sponsorIncome(g)).toBeCloseTo(sponsorStandard(g) * LOCAL_SHARE, 1);
+    expect(refreshSponsors(g)).toBe(true);
+    expect(offersFor(g, 'maillot')).toHaveLength(3);
+  });
+
+  it('suit le club sur une saison entière, puis reste à l’ancien club si l’entraîneur en change', () => {
+    const g = fresh();
+    g.board = { trust: 90 };
+    autoSign(g);
+    const deal = dealOf(g, 'maillot')!;
+    expect(deal.clauses).toHaveLength(1);
+    while (g.round < ROUNDS) completeRound(g);
+    const seasons = deal.seasons;
+    endSeason(g);
+    expect(g.inbox!.some((m) => m.text.startsWith(`Sponsors : `) && m.text.includes(deal.name))).toBe(true);
+    // Le contrat a perdu une saison ; s'il s'est achevé, de nouvelles offres attendent.
+    if (seasons > 1) expect(dealOf(g, 'maillot')!.seasons).toBe(seasons - 1);
+    else expect(offersFor(g, 'maillot')).toHaveLength(3);
+    switchClub(g, 5);
+    expect(g.sponsors).toBeUndefined();
+    expect(sponsorIncome(g)).toBe(Math.round(sponsorStandard(g)));
+  });
+
+  it('signale une prime toute proche dans les prochaines étapes', () => {
+    const g = fresh();
+    for (let i = 0; i < 4; i++) completeRound(g);
+    const gf = standings(g, 3).find((r) => r.clubId === 36)!.gf;
+    g.sponsors!.deals.maillot = { slot: 'maillot', name: 'Kervo', perRound: 5, seasons: 1, clauses: [{ kind: 'buts', target: gf + 2, bonus: 40 }] };
+    const step = nextSteps(g, 20).find((s) => s.id === 'sponsor-maillot-buts')!;
+    expect(step.text).toBe('Encore 2 buts pour la prime de Kervo (+40 k€).');
+  });
+
+  it('donne à une ancienne sauvegarde le sponsor de toujours, sans engagement, et les premières offres', () => {
+    const g = fresh();
+    completeRound(g);
+    const old = structuredClone(g) as unknown as Record<string, unknown>;
+    delete old.sponsors;
+    const back = readSaveFile(JSON.stringify({ state: { game: old }, version: 14 })).game;
+    expect(dealOf(back, 'maillot')).toMatchObject({ open: true, perRound: Math.round(sponsorStandard(back)) });
+    expect(offersFor(back, 'maillot')).toHaveLength(3);
+    expect(back.version).toBe(SAVE_VERSION);
+    completeRound(back);
   });
 });
 
@@ -3340,6 +3503,7 @@ describe('les règles des messages', () => {
     'Coupe : tu es éliminé en huitièmes de finale par Racing Lussange.',
     'La France remporte la Coupe des nations ! Ta réputation grimpe.',
     'Fin des travaux : le stade passe au niveau 4, toutes ses tribunes sont ouvertes.',
+    'Sponsors : Kervo verse 45 k€ de prime (marquer 26 buts en championnat).',
     'La banque te prête 120 k€ : 7,4 k€ à rembourser à chaque journée pendant 18 journées.',
     'La direction débloque un budget de 90 k€ pour les transferts. Elle attend des résultats en retour.',
     'Objectifs de la direction : 2 sur 3 atteints, prime de 108 k€.',

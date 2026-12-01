@@ -23,6 +23,7 @@ import { COUNTRIES, knowledgeOf, missionCost, missionRefusal, signFind, startMis
 import type { BuildingKey, Difficulty, Game, Player, Pos } from '../src/core/types';
 import { createWorld, DIV_NAMES, DIVISIONS, ROUNDS } from '../src/core/world';
 import { SEAT_MAX, startWorks, worksCost } from '../src/core/stadium';
+import { autoSign } from '../src/core/sponsors';
 import { aiWageBill } from '../src/core/rivals';
 import { freeBonus, signFree } from '../src/core/mercato';
 import { proposeSwap, swapTerms } from '../src/core/swaps';
@@ -103,6 +104,8 @@ function weakest(g: Game): Record<Pos, number> {
 
 /** La gestion de la semaine : ce que ferait un joueur raisonnable entre deux matchs. */
 function manage(g: Game): void {
+  // Les sponsors : l'offre équilibrée de chaque emplacement en attente.
+  autoSign(g);
   if (g.rewards) applyReward(g, 0);
   if (g.story) answerStory(g, 'a');
   const squad = mine(g);

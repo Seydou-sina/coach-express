@@ -4,6 +4,7 @@ import { advanceCup, CUP_ROUND_NAMES, cupDue, drawCup, tieWinner, userCupTie } f
 import { adjointBoost, afterRound, careInMatch, DIFFICULTY, difficultyOf, fmtMoney, valueOf, initCareer, kineDrain, medicalInMatch, seasonIntake, seasonMoney } from './economy';
 import { credit, holders, legendCandidate, staffAfterRound, staffReview } from './staff';
 import { awardsNote, playerOfSeason, settleDivisionAwards } from './awards';
+import { refreshSponsors, settleSponsors } from './sponsors';
 import { advanceEuro, drawEuro, emptyEuro, EURO_BASE, EURO_ROUND_NAMES, EURO_SPOTS, euroDue, euroTieWinner, foreignize, FOREIGN, userEuroTie } from './euro';
 import { hooksAfterRound, hooksSeasonEnd, initHooks, WINTER_ROUND } from './hooks';
 import { firedOffer, jobOffers, switchClub } from './jobs';
@@ -101,6 +102,8 @@ export function startCareer(g: Game, clubId: number, difficulty: Difficulty = 'n
   g.euro = emptyEuro();
   g.euroWins = [];
   g.objectives = makeObjectives(g);
+  // Les sponsors : le sponsor local pour commencer, et les premières offres.
+  refreshSponsors(g);
   note(g, `Bienvenue à ${g.clubs[clubId].name} ! Tu peux personnaliser ton club (nom, couleurs, blason) dans Gestion › Identité.`);
 }
 
@@ -465,6 +468,8 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   notes.push(...staffAfterRound(g));
   notes.push(...mercatoAfterRound(g));
   notes.push(...developmentAfterRound(g));
+  // Un emplacement qui s'ouvre en cours de saison (stade agrandi) attire aussitôt des offres.
+  if (refreshSponsors(g)) notes.push('Sponsors : de nouvelles offres t\'attendent (Gestion › Sponsors).');
   // Ce que le staff a fait aujourd'hui figure aussi dans le bilan de la journée.
   const staffNotes = notes.filter((n) => n.startsWith('Staff : ')).map((n) => n.slice('Staff : '.length));
   if (g.report && staffNotes.length > 0) g.report.staff = staffNotes;
@@ -704,6 +709,8 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
     if (g.cup.winner !== null && g.cup.winner !== g.userClubId) note(g, `Actualité : ${g.clubs[g.cup.winner].name} remporte la Coupe.`);
     // Les primes d'objectifs comptent avant la vérification de la caisse en fin de saison.
     objectives = settleObjectives(g);
+    // Les primes des sponsors comptent, elles aussi, avant la vérification de la caisse.
+    tell(g, ...settleSponsors(g));
     seasonMoney(g, outcome.position);
     tell(g, objectives.text);
     // Fin des contrats du club que le joueur quitte : sans objet s'il change de club.
@@ -754,4 +761,6 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
     if (note) tell(g, note);
   }
   if (g.userClubId >= 0) g.objectives = makeObjectives(g);
+  // Nouvelle saison : des offres pour les emplacements sans contrat (une fois les objectifs connus : les primes en dépendent).
+  if (refreshSponsors(g)) tell(g, 'Sponsors : de nouvelles offres t\'attendent (Gestion › Sponsors).');
 }

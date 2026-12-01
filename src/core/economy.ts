@@ -6,6 +6,7 @@ import { ovr } from './ratings';
 import type { BuildingKey, Difficulty, Fixture, Game, Player, Pos, StatKey } from './types';
 import { CARE_DISCOUNT, credit, doubt, ensureCandidates, EXTRA_CARE, initStaff, staffLevel, staffNewSeason, staffWages } from './staff';
 import { GROW, INTENSITY, intensityOf, progressAfterRound, type Gain } from './progress';
+import { sponsorPerRound } from './sponsors';
 import { DIV_BASE, makePlayer } from './world';
 import { initScouting } from './scout';
 import { initContracts, signOn } from './contracts';
@@ -189,8 +190,10 @@ const income = (g: Game): number => DIFFICULTY[difficultyOf(g)].income;
 
 export const seasonPrize = (g: Game, position: number): number => Math.round((11 - position) * 4 * scale(g) * income(g));
 
-/** Sponsors : versés à chaque journée, quel que soit le résultat. */
-export const sponsorIncome = (g: Game): number => Math.round(7 * scale(g) * income(g));
+/** Le montant habituel du sponsor maillot, par journée : il grandit avec la division (voir sponsors.ts pour les contrats). */
+export const sponsorStandard = (g: Game): number => 7 * scale(g) * income(g);
+/** Sponsors : la somme fixe de tous les contrats, versée à chaque journée quel que soit le résultat. */
+export const sponsorIncome = (g: Game): number => sponsorPerRound(g);
 /** Recette d'un match à domicile, selon le stade et l'humeur des supporters. */
 export const homeGate = (g: Game): number => Math.round(ticketIncome(g, g.buildings.stade) * fanFactor(g) * income(g) * gateFactor(g));
 /** Prime de résultat (doublée dans un derby). */
