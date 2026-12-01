@@ -751,39 +751,56 @@ export function SeasonEnd() {
     <main className="main">
     <div className="screen screen-season">
       <div className="col">
-      <section className={`card banner ${o.cls}`}>
-        <p className="kicker">
-          Fin de la saison {game.season} · {DIV_NAMES[div]}
+      <section className={`card ds-hero season-hero is-${out.outcome}`}>
+        <p className="ds-hero-kicker">
+          <span>Fin de la saison {game.season}</span>
+          <span>{DIV_NAMES[div]}</span>
         </p>
-        <h1>{o.title}</h1>
-        <p className="lead">
-          {ordinal(out.position)} avec {out.points} points. {o.text}
-          {out.outcome === 'champion' && goesUp ? ' Tu montes aussi en division supérieure.' : ''}
-        </p>
-        <p>
-          Prime de classement : <strong>+{fmtMoney(seasonPrize(game, out.position))}</strong>
-        </p>
-        <button type="button" className="linklike small" onClick={() => document.getElementById('partage')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
-          Partager ta saison en une image ↓
-        </button>
-        {out.division === 0 && out.position <= EURO_SPOTS && (
-          <p className="hype-line">Qualifié pour la Coupe d'Europe la saison prochaine !</p>
-        )}
-        {best && best.goals > 0 && (
+        <div className="season-verdict">
+          <Crest club={game.clubs[game.userClubId]} size={64} />
+          <h1>{o.title}</h1>
           <p>
-            Meilleur buteur du club : <strong>{best.first} {best.last}</strong> ({best.goals} buts).
+            {o.text}
+            {out.outcome === 'champion' && goesUp ? ' Tu montes aussi en division supérieure.' : ''}
           </p>
+        </div>
+        <div className="ds-stats season-stats">
+          <Stat label="Place" icon="chart" value={ordinal(out.position)} note={DIV_NAMES[div]} />
+          <Stat label="Points" icon="star" value={out.points} />
+          <Stat label="Prime" icon="euro" value={`+${fmtMoney(seasonPrize(game, out.position))}`} tone="good" note="de classement" />
+          <Stat
+            label="Direction"
+            icon="users"
+            value={`${verdict.trust}/100`}
+            tone={verdict.fired ? 'bad' : verdict.trust >= 60 ? 'good' : 'warn'}
+            note={verdict.fired ? 'tu es remercié' : boardMood(verdict.trust).word}
+          />
+        </div>
+        {out.division === 0 && out.position <= EURO_SPOTS && (
+          <Note tone="good" icon="star">
+            Qualifié pour la Coupe d'Europe la saison prochaine !
+          </Note>
         )}
-        {verdict.fired ? (
-          <p className="board-verdict money-bad">
+        {verdict.fired && (
+          <Note tone="bad" icon="alert">
             La direction te remercie : sa confiance tombe à {verdict.trust}/100.
             {fired ? ` Tu rebondis à ${game.clubs[fired.clubId].name}, qui cherche un entraîneur.` : ''}
-          </p>
-        ) : (
-          <p className="board-verdict">
-            Direction : confiance <strong className={boardMood(verdict.trust).cls}>{verdict.trust}/100</strong> après le bilan, {boardMood(verdict.trust).word}.
-          </p>
+          </Note>
         )}
+        {best && best.goals > 0 && (
+          <PlayerRow
+            p={best}
+            full
+            sub={<span>meilleur buteur du club</span>}
+            end={
+              <span className="rank-value">
+                <strong>{best.goals}</strong>
+                <small>buts</small>
+              </span>
+            }
+          />
+        )}
+        <div className="ds-cta">
         <button
           type="button"
           className="btn btn-primary btn-big"
@@ -797,6 +814,10 @@ export function SeasonEnd() {
               ? `Rester et lancer la saison ${game.season + 1}`
               : `Lancer la saison ${game.season + 1}`}
         </button>
+        <button type="button" className="btn btn-quiet" onClick={() => document.getElementById('partage')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+          Partager ta saison en une image ↓
+        </button>
+        </div>
       </section>
       {/* Sur téléphone, la cérémonie vient juste sous le bandeau (sur grand écran : colonne du milieu). */}
       <div className="only-phone">
@@ -810,7 +831,9 @@ export function SeasonEnd() {
         <AwardsCard game={game} />
       </div>
       <section className="card">
-        <h2>Classement final</h2>
+        <Head title="Classement final">
+          <Tag tone={out.outcome === 'relegue' ? 'bad' : out.outcome === 'maintenu' ? undefined : 'good'}>{ordinal(out.position)}</Tag>
+        </Head>
         <Standings game={game} div={div} />
         <Legend div={div} />
       </section>
@@ -820,23 +843,21 @@ export function SeasonEnd() {
       <DivisionAwardsCard game={game} />
       <NationsCard game={game} />
       {offers.length > 0 && (
-        <section className="card offers">
-          <h2>Propositions d'emploi</h2>
-          <ul className="jobs">
+        <section className="card ds-section offers">
+          <Head title="Propositions d'emploi">
+            <Tag tone="warn">{offers.length}</Tag>
+          </Head>
+          <ul className="ds-list jobs">
             {offers.map((o) => (
               <li key={o.clubId} className="job">
-                <div className="job-head">
-                  <Crest club={game.clubs[o.clubId]} size={28} />
-                  <div>
-                    <p className="kicker">{o.title}</p>
-                    <strong>{game.clubs[o.clubId].name}</strong>
-                    <span className="muted small">
-                      {' '}
-                      · {DIV_NAMES[o.nextDivision]} la saison prochaine · onze de niveau {Math.round(o.level)}
-                    </span>
-                  </div>
-                </div>
-                <p className="muted small">{o.text}</p>
+                <Row
+                  className="career-row"
+                  lead={<Crest club={game.clubs[o.clubId]} size={40} />}
+                  title={game.clubs[o.clubId].name}
+                  wrap
+                  sub={`${o.title} · ${DIV_NAMES[o.nextDivision]} la saison prochaine · onze de niveau ${Math.round(o.level)}`}
+                />
+                <p className="job-text">{o.text}</p>
                 <button type="button" className="btn btn-small" onClick={() => accept(o.clubId)}>
                   Accepter l'offre de {game.clubs[o.clubId].short}
                 </button>

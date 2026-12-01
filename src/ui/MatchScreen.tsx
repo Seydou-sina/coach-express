@@ -14,7 +14,7 @@ import { MatchHype } from './hooksUi';
 import type { Club, Player, Pos, Tactic } from '../core/types';
 import { useStore, type PitchView } from '../store';
 import { Crest, EventIcon, fmtRating, StyleDuel, TacticControls, TeamTag } from './bits';
-import { Duel, Icon, PlayerRow, Ring } from './ds';
+import { Duel, Head, Icon, Note, PlayerRow, Ring, Tag } from './ds';
 import { Portrait } from './Portrait';
 import { hexToRgb } from './kit';
 import { LineupBoard } from './LineupBoard';
@@ -877,10 +877,13 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
           )}
         </section>
       ) : moment ? (
-        <section className="card moment" ref={momentRef} tabIndex={-1} aria-labelledby="moment-title">
-          <p className="kicker">À toi de décider</p>
+        <section className="card ds-hero moment" ref={momentRef} tabIndex={-1} aria-labelledby="moment-title">
+          <p className="ds-hero-kicker">
+            <span>À toi de décider</span>
+            <span>{m.minute}'</span>
+          </p>
           <h2 id="moment-title">{moment.title}</h2>
-          <p className="lead">{moment.text}</p>
+          <p className="moment-text">{moment.text}</p>
           <div className="choices">
             {moment.choices.map((c) => (
               <button key={c.id} type="button" className="choice" onClick={() => choose(c.id)}>
@@ -901,16 +904,16 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
             </button>
           </div>
           <div className="match-tools">
-            <div className="seg-row" role="group" aria-label="Vitesse du match">
+            <div className="sort-picker" role="group" aria-label="Vitesse du match">
               {[1, 2, 4].map((s) => (
-                <button key={s} type="button" className={s === speed ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={s === speed} onClick={() => setSpeed(s)}>
+                <button key={s} type="button" className={s === speed ? 'is-on' : undefined} aria-pressed={s === speed} onClick={() => setSpeed(s)}>
                   ×{s}
                 </button>
               ))}
             </div>
-            <div className="seg-row" role="group" aria-label="Vue du terrain">
+            <div className="sort-picker" role="group" aria-label="Vue du terrain">
               {PITCH_VIEWS.map((v) => (
-                <button key={v.id} type="button" className={v.id === pitchView ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={v.id === pitchView} title={v.hint} onClick={() => setPitchView(v.id)}>
+                <button key={v.id} type="button" className={v.id === pitchView ? 'is-on' : undefined} aria-pressed={v.id === pitchView} title={v.hint} onClick={() => setPitchView(v.id)}>
                   {v.label}
                 </button>
               ))}
@@ -923,14 +926,18 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
           </div>
           <div className="match-toggles">
             <button type="button" className="btn btn-quiet" aria-pressed={sound} onClick={() => { sfx.unlock(); toggleSound(); }}>
-              {sound ? 'Couper le son' : 'Activer le son'}
+              <Icon name="fans" /> Son
             </button>
             <button type="button" className="btn btn-quiet" aria-pressed={fx} title="Météo à l'écran, ralenti des buts en 3D, caméra qui tremble, vibrations du téléphone" onClick={toggleFx}>
-              {fx ? 'Couper les effets 4D' : 'Activer les effets 4D'}
+              <Icon name="bolt" /> Effets 4D
             </button>
             <button type="button" className="btn btn-quiet" onClick={skipToEnd} disabled={skipping || m.finished} aria-live="polite">
-              {skipping ? `Fin du match en cours de calcul… ${m.minute}'` : 'Aller au coup de sifflet final'}
+              <Icon name="whistle" /> {skipping ? `Fin du match en cours de calcul… ${m.minute}'` : 'Aller au coup de sifflet final'}
             </button>
+          </div>
+          <details className="match-more">
+            <summary>Plus d'options</summary>
+            <div className="match-toggles">
             {m.minute === 0 ? (
               <div className="seg-row" role="group" aria-label="Moteur du match">
                 <button type="button" className={engine === 'classic' ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={engine === 'classic'} title="Le moteur du jeu : le match se joue par temps forts, mis en scène sur le terrain" onClick={() => setEngine('classic')}>
@@ -965,28 +972,33 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
                 {setup.backLabel}
               </button>
             )}
-          </div>
+            </div>
+          </details>
         </section>
       )}
 
         <section className="card">
-          <h2>Statistiques</h2>
+          <Head title="Statistiques" />
           <div className="match-stats">
             <Duel label="Possession" left={poss} right={100 - poss} format={(n) => `${n} %`} colors={sideColors(clubs)} />
             <Duel label="Tirs" left={shots(0)} right={shots(1)} colors={sideColors(clubs)} />
             <Duel label="Tirs cadrés" left={shots(0, true)} right={shots(1, true)} colors={sideColors(clubs)} />
             <Duel label="Buts attendus (xG)" left={xgOf(seen, 0)} right={xgOf(seen, 1)} format={(n) => n.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} colors={sideColors(clubs)} />
           </div>
-          <p className="muted small">
-            {clubs[0].short} : {home.tactic.formation} · {STYLE_LABEL[home.tactic.style]} — {clubs[1].short} : {away.tactic.formation} ·{' '}
-            {STYLE_LABEL[away.tactic.style]}
+          <p className="match-shapes">
+            <span>
+              {clubs[0].short} · {home.tactic.formation} · {STYLE_LABEL[home.tactic.style]}
+            </span>
+            <span>
+              {clubs[1].short} · {away.tactic.formation} · {STYLE_LABEL[away.tactic.style]}
+            </span>
           </p>
         </section>
 
         <section className="card fill">
-          <h2>Le fil du match</h2>
+          <Head title="Le fil du match">{shown.length > 0 && <Tag>{shown.length}</Tag>}</Head>
           {shown.length === 0 ? (
-            <p className="muted">Les temps forts s'afficheront ici dès le coup d'envoi.</p>
+            <Note icon="whistle">Les temps forts s'afficheront ici dès le coup d'envoi.</Note>
           ) : (
             <ol className="feed" reversed>
               {shown.map((e, i) => (

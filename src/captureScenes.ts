@@ -92,6 +92,8 @@ export const BASES = {
   fin: (): Game => smallClub(ROUNDS),
   /** Le début de la saison 2. */
   reprise: nextSeason,
+  /** Un monde neuf, sans club choisi : l'écran du choix du club. */
+  monde: (): Game => createWorld(SEED),
 } satisfies Record<string, () => Game>;
 export type BaseName = keyof typeof BASES;
 
@@ -138,6 +140,7 @@ const sheet = (id: string, title: string): Scene => ({
 
 export const SCENES: Scene[] = [
   { id: 'accueil', group: 'Accueil', title: 'Accueil, sans partie en cours', base: null, state: () => ({}) },
+  { id: 'accueil.clubs', group: 'Accueil', title: 'Choisir son club', base: 'monde', state: () => ({ screen: 'club' }) },
   { id: 'design', group: 'Accueil', title: 'Le système de design : toutes les briques', base: 'petit', state: () => ({ screen: 'club' }), board: 'design', view: 'page' },
 
   on('Club', 'club', 'Club : petit club, mi-saison', 'petit', 'club'),

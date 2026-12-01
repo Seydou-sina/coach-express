@@ -26,14 +26,14 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
 | `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
-| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (46 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
+| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (47 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
 
 ## Captures des écrans
 
 Le filet de sécurité de l'interface : `npm run captures` photographie chaque écran du jeu, toujours dans le même état,
 et dit lesquels ont changé depuis la dernière référence, et où. À lancer avant et après un changement d'interface.
 
-- **Les scènes** (`src/captureScenes.ts`) : 46 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
+- **Les scènes** (`src/captureScenes.ts`) : 47 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
   palmarès, match, fiche d'un joueur, messages, négociations), chacun à partir d'une des quatre parties de départ
   (petit club de Division 4 à mi-saison, club de Division 1 au staff complet, fin de saison, début de la saison 2),
   toujours les mêmes : même graine, mêmes journées jouées. Ajouter un écran au jeu, c'est ajouter sa scène ici.
@@ -144,8 +144,15 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
     propositions restantes en jauge.
   - **Gestion › Identité, Sauvegarde** et **les messages** : en-têtes, bandeaux et explications à la demande ; les
     carrières rangées en lignes ; un pictogramme et une couleur par sujet de message.
-- Ce qui garde son allure : l'accueil sans partie en cours, le tableau du match en direct et le bilan de fin de saison
-  (qui reprend pourtant les nouvelles cartes : objectifs, fins de contrat).
+  - **L'accueil** : trois promesses en pictogrammes, un gros bouton « Commencer une carrière », les crédits des modèles
+    3D à la demande ; le choix du club en cartes à ses couleurs, avec son niveau en grand.
+  - **Le bilan de fin de saison** : le verdict en grand avec le blason, la place, les points, la prime et la confiance
+    de la direction en chiffres clés, un seul gros bouton ; la cérémonie avec le visage de chaque lauréat ; les offres
+    d'emploi en lignes.
+  - **Le match en direct** : les deux gros boutons, la vitesse et la vue en sélecteurs compacts, le son, les effets 4D
+    et la fin du match en interrupteurs, le reste dans un volet « Plus d'options » ; la décision à prendre en carte du
+    moment ; le fil du match et les statistiques avec leurs en-têtes.
+- Tous les écrans du jeu sont refaits avec le système.
 
 ## Sauvegardes
 

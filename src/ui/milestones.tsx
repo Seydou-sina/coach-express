@@ -8,6 +8,29 @@ import type { Game } from '../core/types';
 import { DIV_NAMES } from '../core/world';
 import { useStore } from '../store';
 import { sfx } from './sfx';
+import { Note, PosBadge } from './ds';
+import { Portrait } from './Portrait';
+import type { Player } from '../core/types';
+
+/** Le visage d'un lauréat, s'il est encore dans le jeu ; sinon l'étoile. */
+function Winner({ game, id, size = 44 }: { game: Game; id?: number; size?: number }) {
+  const p: Player | undefined = id === undefined ? undefined : game.players.find((x) => x.id === id);
+  if (!p) {
+    return (
+      <span aria-hidden="true" className="award-cup">
+        ★
+      </span>
+    );
+  }
+  return (
+    <span className={`award-face pos-${p.pos}`}>
+      <Portrait p={p} size={size} />
+      <span aria-hidden="true" className="award-star">
+        ★
+      </span>
+    </span>
+  );
+}
 
 /** Ce qui a déjà été fêté depuis l'ouverture du jeu : une fanfare par étape franchie, une cérémonie par saison. */
 const celebrated = new Set<string>();
@@ -149,7 +172,7 @@ export function AwardsCard({ game }: { game: Game }) {
         <ol className="awards" aria-live="polite">
           {order.slice(0, shown).map((a, i) => (
             <li key={a.id} ref={i === shown - 1 ? latest : undefined} className={`award award-${a.id}`}>
-              <span aria-hidden="true" className="award-cup">★</span>
+              <Winner game={game} id={a.playerId} size={a.id === 'best' ? 56 : 44} />
               <span className="award-body">
                 <span className="award-title">{a.title}</span>
                 <strong className="award-name">{a.name}</strong>
@@ -175,7 +198,7 @@ export function AwardsCard({ game }: { game: Game }) {
           <ul className="eleven">
             {eleven.map((p) => (
               <li key={p.playerId}>
-                <span className={`pos-tag pos-${p.pos}`}>{p.pos}</span> {p.name} <span className="muted small">{rating(p.rating)}</span>
+                <PosBadge pos={p.pos} small /> {p.name} <span className="eleven-rating">{rating(p.rating)}</span>
               </li>
             ))}
           </ul>
@@ -209,15 +232,15 @@ export function DivisionAwardsCard({ game }: { game: Game }) {
     <section className="card">
       <p className="kicker">Tes joueurs face aux autres clubs</p>
       <h2>Les prix de la {DIV_NAMES[division]}</h2>
-      <p className={ours + won > 0 ? 'money-good' : 'muted'}>
+      <Note tone={ours + won > 0 ? 'good' : undefined} icon={ours + won > 0 ? 'star' : 'info'}>
         {ours + won === 0
           ? 'Aucun de tes joueurs n’est récompensé cette saison.'
           : `${won > 0 ? `${won} prix pour ton club` : 'Pas de prix individuel'}, ${ours} de tes joueurs dans le onze type : le vestiaire et les supporters apprécient.`}
-      </p>
+      </Note>
       <ol className="awards">
         {awards.map((a) => (
           <li key={a.id} className={a.mine ? 'award is-mine' : 'award'}>
-            <span aria-hidden="true" className="award-cup">★</span>
+            <Winner game={game} id={a.playerId} />
             <span className="award-body">
               <span className="award-title">{a.title}</span>
               <strong className="award-name">{a.name}</strong>
@@ -233,8 +256,8 @@ export function DivisionAwardsCard({ game }: { game: Game }) {
           <ul className="eleven">
             {eleven.map((p) => (
               <li key={p.playerId} className={p.mine ? 'is-mine' : undefined} title={club(p.clubId)}>
-                <span className={`pos-tag pos-${p.pos}`}>{p.pos}</span> {p.name}{' '}
-                <span className="muted small">
+                <PosBadge pos={p.pos} small /> {p.name}{' '}
+                <span className="eleven-rating">
                   {game.clubs[p.clubId].short} · {rating(p.rating)}
                 </span>
               </li>

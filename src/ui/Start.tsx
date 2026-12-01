@@ -3,13 +3,14 @@ import { autoLineup, levelAt, slotsOf, STYLE_LABEL } from '../core/ratings';
 import type { Game } from '../core/types';
 import { DIVISIONS } from '../core/world';
 import { useStore } from '../store';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useState, type CSSProperties } from 'react';
 import { Crest } from './bits';
 import { DIFFICULTY, DIFFICULTY_LABEL } from '../core/economy';
 import type { Difficulty } from '../core/types';
 import { ImportButton, OpenMatchButton } from './SaveCard';
 import { InstallButton } from './InstallCard';
 import { CareersCard } from './Careers';
+import { Icon, Info, Level, Note, Tag } from './ds';
 
 /** Le fond animé de l'accueil : téléchargé à part, après l'affichage de la page. */
 const StartBackdrop = lazy(() => import('./StartBackdrop'));
@@ -40,24 +41,46 @@ export function Start() {
         <div className="start-hero">
           <p className="kicker">Jeu de manager de football</p>
           <h1>Coach Express</h1>
-          <p className="lead">
-            Prends un petit club de Division 4 et mène-le jusqu'au sommet. Un match dure deux minutes, une saison une
-            petite heure.
-          </p>
-          <div className="actions">
+          <p className="lead">Prends un petit club de Division 4 et mène-le jusqu'au sommet.</p>
+          <ul className="start-points">
+            <li>
+              <Icon name="chart" />
+              <span>
+                <strong>4 divisions</strong> à gravir, une Coupe et la Coupe d'Europe
+              </span>
+            </li>
+            <li>
+              <Icon name="clock" />
+              <span>
+                <strong>2 minutes</strong> par match, une petite heure par saison
+              </span>
+            </li>
+            <li>
+              <Icon name="users" />
+              <span>
+                <strong>Chaque joueur</strong> a son visage, son caractère et sa forme
+              </span>
+            </li>
+          </ul>
+          <div className="ds-cta start-cta">
             <button type="button" className="btn btn-primary btn-big" onClick={startCareer}>
-              Commencer une carrière
+              <Icon name="play" /> Commencer une carrière
             </button>
-            <ImportButton label="Reprendre une sauvegarde" onDone={(text, ok) => setImportMsg(ok ? null : text)} />
-            <OpenMatchButton label="Revoir un match exporté" onError={setImportMsg} />
-            <InstallButton className="btn" />
+            <div className="start-more">
+              <ImportButton label="Reprendre une sauvegarde" onDone={(text, ok) => setImportMsg(ok ? null : text)} />
+              <OpenMatchButton label="Revoir un match exporté" onError={setImportMsg} />
+              <InstallButton className="btn" />
+            </div>
           </div>
           {importMsg && (
-            <p className="save-msg money-bad" role="alert">
-              {importMsg}
-            </p>
+            <div role="alert">
+              <Note tone="bad" icon="alert">
+                {importMsg}
+              </Note>
+            </div>
           )}
-          <p className="muted small">
+          <Info label="Les modèles 3D et leurs licences">
+          <p>
             Joueurs de la vue 3D : « Man Player » par{' '}
             <a href="https://sketchfab.com/3d-models/man-player-4c7133dbb06e4136891d59231372d818" target="_blank" rel="noopener noreferrer">
               RiverofCreative
@@ -76,6 +99,7 @@ export function Start() {
             </a>{' '}
             (CC BY 4.0).
           </p>
+          </Info>
         </div>
         <div className="start-careers">
           <CareersCard title="Reprendre une carrière" hideEmpty />
@@ -89,8 +113,8 @@ export function Start() {
     .map((c) => ({ club: c, level: clubLevel(game, c.id) }))
     .sort((a, b) => b.level - a.level);
 
-  const standing = (rank: number): { label: string; cls: string } =>
-    rank < 3 ? { label: 'Favori', cls: 'tag-good' } : rank < 7 ? { label: 'Milieu de tableau', cls: 'tag-mid' } : { label: 'Outsider', cls: 'tag-bad' };
+  const standing = (rank: number): { label: string; tone: 'good' | 'warn' | 'bad' } =>
+    rank < 3 ? { label: 'favori', tone: 'good' } : rank < 7 ? { label: 'milieu de tableau', tone: 'warn' } : { label: 'outsider', tone: 'bad' };
 
   return (
     <main className="start">
@@ -107,24 +131,23 @@ export function Start() {
               </button>
             ))}
           </div>
-          <p className="muted small">{DIFFICULTY[diff].text} La difficulté ne change plus ensuite.</p>
+          <Note icon="bolt">{DIFFICULTY[diff].text} La difficulté ne change plus ensuite.</Note>
         </fieldset>
       </div>
       <ul className="club-grid">
         {clubs.map(({ club, level }, rank) => {
           const d = standing(rank);
           return (
-            <li key={club.id} className="club-card">
-              <Crest club={club} size={44} />
+            <li key={club.id} className="club-card" style={{ '--club-1': club.colors[0] } as CSSProperties}>
+              <Crest club={club} size={52} />
               <div className="club-card-body">
                 <h2>{club.name}</h2>
-                <p className="muted">
+                <p>
                   {club.tactic.formation} · {STYLE_LABEL[club.tactic.style]}
                 </p>
-                <p>
-                  Niveau <strong>{Math.round(level)}</strong> <span className={`tag ${d.cls}`}>{d.label}</span>
-                </p>
+                <Tag tone={d.tone}>{d.label}</Tag>
               </div>
+              <Level value={Math.round(level)} />
               <button type="button" className="btn btn-primary" onClick={() => chooseClub(club.id, diff)} aria-label={`Diriger ${club.name}`}>
                 Diriger
               </button>

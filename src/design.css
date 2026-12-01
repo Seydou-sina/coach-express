@@ -427,7 +427,8 @@ html.capture .ds-enter, html.capture .ds-enter > * { animation: none; }
   .tunnel-list .tunnel-face { width: 22px !important; height: 22px !important; }
 }
 .match-main { display: grid; gap: var(--sp-4); align-items: stretch; }
-@media (min-width: 560px) { .match-main { grid-template-columns: minmax(0, 1fr) auto; } }
+.controls { container-type: inline-size; }
+@container (min-width: 520px) { .match-main { grid-template-columns: minmax(0, 1fr) auto; } }
 .match-main .btn-big { min-height: 52px; }
 .match-tools, .match-toggles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); margin-top: var(--sp-5); }
 .match-toggles { gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-4); }
@@ -781,3 +782,62 @@ html.capture .ds-screen { animation: none; }
 .inbox-kind.kind-argent { color: var(--c-good); }
 .inbox-filters { justify-content: flex-start; }
 .inbox .ds-head { flex-wrap: wrap; }
+
+/* L'accueil, sans partie en cours : trois promesses en pictogrammes, un gros bouton, le reste dessous. */
+.start-points { display: grid; gap: var(--sp-4); margin: 0; padding: 0; list-style: none; max-width: 560px; }
+.start-points > li { display: flex; align-items: center; gap: var(--sp-5); font-size: var(--fs-md); color: var(--c-text-2); }
+.start-points > li > .ds-icon { flex: none; width: 36px; height: 36px; padding: 8px; border-radius: 50%; color: var(--c-good); background: color-mix(in srgb, var(--c-good) 14%, transparent); }
+.start-points strong { color: var(--c-text); }
+.start-cta { width: min(560px, 100%); }
+.start-cta .btn-big .ds-icon { width: 0.9em; height: 0.9em; fill: currentColor; stroke: none; margin-right: var(--sp-3); vertical-align: -0.08em; }
+.start-more { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.start-more > .btn { flex: 1 1 auto; }
+.start-hero .ds-info { max-width: 720px; }
+
+/* Le choix du club : une carte par club, à ses couleurs, avec son niveau en grand. */
+.club-grid { display: grid; gap: var(--sp-5); grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); margin: 0; padding: 0; list-style: none; }
+.club-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3) var(--sp-5); padding: var(--sp-5); background: var(--c-surface); border: 1px solid var(--c-line); border-top: 3px solid var(--club-1, var(--c-line)); border-radius: var(--r-lg); box-shadow: var(--sh-1); }
+.club-card-body { display: grid; gap: var(--sp-2); justify-items: start; min-width: 0; }
+.club-card-body > h2 { margin: 0; font-size: var(--fs-lg); line-height: var(--lh-tight); }
+.club-card-body > p { margin: 0; font-size: var(--fs-sm); color: var(--c-text-2); }
+.club-card > .btn { grid-column: 1 / -1; }
+.start .difficulty .ds-note { margin-top: var(--sp-3); }
+.start-head h1 { margin: 0; font-size: clamp(var(--fs-3xl), 6vw, 3rem); line-height: var(--lh-tight); }
+
+/* Le bilan de fin de saison : le verdict en grand avec le blason, les chiffres de la saison, un seul gros bouton. */
+.season-hero.is-champion, .season-hero.is-promu { --c-accent: var(--c-good); }
+.season-hero.is-relegue { --c-accent: var(--c-bad); }
+.season-verdict { display: grid; justify-items: center; gap: var(--sp-3); text-align: center; }
+.season-verdict > h1 { margin: 0; font-family: var(--font-display); font-size: var(--fs-4xl); font-weight: 800; line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; color: var(--c-accent); }
+.season-verdict > p { margin: 0; max-width: 46ch; color: var(--c-text-2); }
+.season-hero.is-maintenu .season-verdict > h1 { color: var(--c-text); }
+.season-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.job { display: grid; gap: var(--sp-3); justify-items: start; }
+.job > .ds-row { justify-self: stretch; }
+.job-text { margin: 0; font-size: var(--fs-sm); color: var(--c-text-2); }
+
+/* La cérémonie : le visage de chaque lauréat, l'étoile en coin ; le onze type avec les pastilles de poste. */
+.award-face { position: relative; display: block; line-height: 0; }
+.award-face .portrait { box-shadow: 0 0 0 2px var(--c-warn), 0 2px 6px rgba(0, 0, 0, 0.45); }
+.award-star { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 12px; line-height: 1; color: #1c1400; background: var(--c-warn); box-shadow: 0 0 0 2px var(--c-surface); }
+.eleven > li { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.eleven-rating { font-size: var(--fs-xs); color: var(--c-text-3); }
+
+/* Le match en direct : les deux gros boutons, la vitesse et la vue en sélecteurs compacts, le reste dans un volet. */
+.match-tools .sort-picker > button { min-width: 40px; }
+.match-toggles .btn .ds-icon { width: 1.05em; height: 1.05em; margin-right: 2px; }
+.match-toggles .btn[aria-pressed='false'] { color: var(--c-text-3); }
+.match-more { margin-top: var(--sp-4); }
+.match-more > summary { display: inline-flex; align-items: center; gap: var(--sp-3); min-height: 32px; cursor: pointer; list-style: none; font-size: var(--fs-sm); font-weight: 600; color: var(--c-text-2); }
+.match-more > summary::-webkit-details-marker { display: none; }
+.match-more > summary::after { content: '▾'; color: var(--c-text-3); transition: transform var(--t-fast) ease-out; }
+.match-more[open] > summary::after { transform: rotate(180deg); }
+.match-more > .match-toggles { margin-top: var(--sp-3); }
+.match-shapes { display: flex; justify-content: space-between; gap: var(--sp-4); margin: 0; font-size: var(--fs-xs); color: var(--c-text-3); }
+.match-shapes > span:last-child { text-align: right; }
+.moment.ds-hero { --c-accent: var(--c-warn); gap: var(--sp-4); }
+.moment.ds-hero > h2 { margin: 0; text-align: center; font-size: var(--fs-2xl); }
+.moment-text { margin: 0; text-align: center; color: var(--c-text-2); line-height: var(--lh-text); }
+.moment.ds-hero .choices { margin-top: 0; }
+.moment.ds-hero .choice { border-radius: var(--r-md); }
+.match-toggles .btn[aria-pressed='true'] { color: var(--c-text); border-color: var(--c-line-strong); }

@@ -109,10 +109,6 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   /* Sur téléphone, le texte occupe le haut de l'écran : le voile y est le plus épais, et s'allège vers le bas. */
   .start-backdrop::after { background: linear-gradient(180deg, rgba(7, 18, 12, 0.93) 0%, rgba(7, 18, 12, 0.9) 62%, rgba(7, 18, 12, 0.5) 100%); }
 }
-.club-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
-.club-card { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
-.club-card-body { flex: 1; min-width: 0; }
-.club-card h2 { margin: 0; font-size: 1rem; }
 .tag { display: inline-block; font-size: 0.75rem; font-weight: 700; border-radius: 999px; padding: 2px 8px; margin-left: 6px; border: 1px solid currentColor; }
 .tag-good { color: var(--good); }
 .tag-mid { color: var(--warn); }
@@ -732,11 +728,6 @@ code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-si
 .chip.is-out { opacity: 0.45; border-style: dotted; }
 .chip.is-hurt { border-color: #f97316; box-shadow: 0 0 0 2px #f9731655; }
 .name-td .tag { margin-left: 4px; padding: 0 6px; font-size: 0.7rem; }
-.jobs { display: grid; gap: 10px; }
-.job { display: grid; gap: 6px; justify-items: start; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
-.job-head { display: flex; gap: 10px; align-items: center; }
-.job-head .crest { flex: none; }
-.job .kicker { margin: 0; }
 .offers { border-color: #7cc4ff; }
 
 /* Fil du match : le sigle du club à ses couleurs, et un pictogramme pour les cartons et les blessures. */
