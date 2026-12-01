@@ -5,6 +5,7 @@
 
 import { seasonRating } from './contracts';
 import { grantBadges } from './hooks';
+import { clubValue, valueGain } from './owner';
 import { slotsOf } from './ratings';
 import { DIV_NAMES } from './world';
 import { DEPT_KEYS, DEPT_LABEL, fullName, membersOf, powerOf, ROLE_LABEL, seasonTally, tallyParts } from './staff';
@@ -148,6 +149,9 @@ export function seasonAwards(g: Game): SeasonAwards {
     figures.push({ label: 'Buts attendus (xG)', value: `${fr(t.xgf)} pour, ${fr(t.xga)} contre` });
     figures.push({ label: 'Tirs par match', value: `${fr(t.shots / t.played)} pour, ${fr(t.shotsAgainst / t.played)} contre` });
   }
+  const value = clubValue(g).total;
+  const gain = valueGain(g);
+  figures.push({ label: 'Valeur du club', value: `${value.toLocaleString('fr-FR')} k€${gain !== null ? ` (${gain >= 0 ? '+' : '−'}${Math.abs(gain).toLocaleString('fr-FR')} cette saison)` : ''}` });
   return { awards, eleven, formation, figures };
 }
 

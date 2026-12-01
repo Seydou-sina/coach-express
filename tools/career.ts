@@ -24,6 +24,7 @@ import type { BuildingKey, Difficulty, Game, Player, Pos } from '../src/core/typ
 import { createWorld, DIV_NAMES, DIVISIONS, ROUNDS } from '../src/core/world';
 import { SEAT_MAX, startWorks, worksCost } from '../src/core/stadium';
 import { autoSign } from '../src/core/sponsors';
+import { clubValue } from '../src/core/owner';
 import { aiWageBill } from '../src/core/rivals';
 import { freeBonus, signFree } from '../src/core/mercato';
 import { proposeSwap, swapTerms } from '../src/core/swaps';
@@ -355,7 +356,7 @@ for (const c of CAREERS) {
   }
   const b = g.buildings;
   console.log(
-    `  Fin : caisse ${Math.round(g.cash)} k€, bâtiments ${b.stade}/${b.entrainement}/${b.formation}/${b.medical}, staff ${DEPT_KEYS.map((d) => membersOf(g, d).map((m) => m.skill).join('') || '-').join('/')} (salaires ${staffWages(g)} k€/j), ` +
+    `  Fin : caisse ${Math.round(g.cash)} k€, bâtiments ${b.stade}/${b.entrainement}/${b.formation}/${b.medical}, propriétaire ${g.owner ? `${g.owner.kind} (saison ${g.owner.since})` : 'sociétaires'}, valeur du club ${clubValue(g).total} k€, staff ${DEPT_KEYS.map((d) => membersOf(g, d).map((m) => m.skill).join('') || '-').join('/')} (salaires ${staffWages(g)} k€/j), ` +
       `propositions ${moves.proposed} (${Math.round(moves.proposedCash)} k€), échanges ${moves.swaps} (${moves.swapCash >= 0 ? 'payé' : 'reçu'} ${Math.abs(Math.round(moves.swapCash))} k€), libres ${moves.free} (primes ${Math.round(moves.freeBonus)} k€), revente ${moves.sellOn} (touché ${Math.round(moves.sellOnCash)} k€), ` +
       `seats ${g.seats?.vip ?? 0}/${g.seats?.loges ?? 0}, trophées ${g.badges.length}, nations ${g.national?.wins.length ?? '-'}, coupes ${g.cupWins.length}, Europe ${g.euroWins.length}, valeur de l'effectif ${Math.round(mine(g).reduce((s, p) => s + valueOf(p), 0))} k€ (vente rapide ${Math.round(mine(g).reduce((s, p) => s + quickSalePrice(p), 0))})`,
   );

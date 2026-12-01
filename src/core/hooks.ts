@@ -15,6 +15,7 @@ import { tell } from './inbox';
 import { gateFactor } from './stadium';
 import { featsSince, snapshot } from './milestones';
 import { progressAfterCup } from './progress';
+import { settleTakeover, TAKEOVER_ROUND, takeoverStory } from './owner';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const MAIN_STAT: Record<Pos, StatKey> = { G: 'def', D: 'def', M: 'att', A: 'att' };
@@ -539,6 +540,11 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
         removePlayer(g, p.id);
       } else p.fire = 2;
       break;
+    case 'takeover': {
+      const verdict = settleTakeover(g, choice);
+      if (verdict) tell(g, verdict);
+      break;
+    }
     case 'winter':
       if (choice === 'a') {
         g.cash = round1(g.cash - (s.cost ?? 0));
@@ -704,7 +710,11 @@ export function hooksAfterRound(
   g.nextBoost = null;
   g.rewards = last ? null : makeRewards(g, rng, cup ? cup.qualified : mine > theirs);
   // La trêve hivernale après la 9e journée ; sinon, une histoire environ une journée sur trois.
-  if (!cup) g.story = last ? null : g.round === WINTER_ROUND ? winterStory(g) : rnd(rng) < 0.33 ? makeStory(g, rng) : null;
+  // (Après la 13e journée, un repreneur peut se présenter : l'entraîneur donne son avis.)
+  if (!cup) {
+    const bid = !last && g.round === TAKEOVER_ROUND ? takeoverStory(g) : null;
+    g.story = last ? null : g.round === WINTER_ROUND ? winterStory(g) : (bid ?? (rnd(rng) < 0.33 ? makeStory(g, rng) : null));
+  }
 }
 
 /** Les trophées qui dépendent de l'état du club, pas d'un match. */

@@ -597,6 +597,9 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/perks.ts` — les primes de contrat et les clauses libératoires.
 - `src/core/coach.ts` — la réputation de l'entraîneur et l'équipe nationale.
 - `src/core/scout.ts` — les scouts : les 13 pays, les missions (une par scout), les rapports.
+- `src/core/progress.ts` — la jauge de progression des joueurs du club et l'intensité de l'entraînement.
+- `src/core/sponsors.ts` — les contrats de sponsoring : emplacements, offres, primes, négociation.
+- `src/core/owner.ts` — le propriétaire du club, les offres de rachat et la valeur du club.
 - `src/core/milestones.ts` — les prochaines étapes du club et les étapes franchies.
 - `src/core/awards.ts` — les prix et les chiffres de la cérémonie de fin de saison.
 - `src/core/staff.ts` — le staff : services, métiers, modèles, candidats du mercato, embauche, départ, stages de qualification.
@@ -852,11 +855,40 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   ont des consignes qui suivent leur style.
 - 5 changements par match ; les joueurs se fatiguent.
 - Saison de 18 journées, 2 montées et 2 descentes, vieillissement des joueurs entre deux saisons.
-- Progression après chaque match : les joueurs qui ont une marge gagnent des points, affichés dans le bilan de la journée.
+- Progression par jauge : chaque joueur du club de 28 ans ou moins, encore sous son potentiel, a une jauge de 0 à 100
+  (fiche du joueur, Équipe › Progression). L'entraînement de chaque journée en donne 40 % d'une journée pleine, le match
+  joué les 60 % restants (championnat et coupes), avec la note du match (+3 par point au-dessus de 6,5). Pleine, la jauge
+  donne un point, affiché dans le bilan de la journée, et repart avec le surplus. Une journée pleine vaut 33 points pour
+  un joueur de 23 ans ou moins et 10 ensuite, de moins en moins à mesure qu'il est fort.
+  - Un jeune à potentiel (23 ans ou moins, 3 points de marge au moins) qui enchaîne les matchs progresse plus vite : sa
+    part de match grossit de 10 % par match d'affilée, jusqu'à +50 % au 6e, et de sa marge (jusqu'à +25 %). Un match
+    manqué en championnat remet la série à zéro.
+  - Un joueur ordinaire qui joue progresse en moyenne comme avant ; un remplaçant qui ne joue pas, un peu moins vite.
+    Les joueurs des autres clubs gardent l'ancien tirage au sort, de même vitesse moyenne.
+  - Intensité de l'entraînement (Gestion › Entraînement) : léger (jauges à l'entraînement −25 %, blessures −15 %,
+    fatigue en match −4 %), normal, intense (+30 %, blessures +30 %, fatigue +7 %).
 - Plan de progression (Équipe › Progression) : un axe de travail par joueur (attaque, défense, physique ou mental :
   70 % de ses progrès y vont), et la reconversion à un autre poste en 2 à 10 journées selon l'âge, le centre
   d'entraînement et l'adjoint, avec le niveau qu'il aurait à chaque poste. Un gardien reste gardien.
 - Une caisse : billetterie, sponsors, primes de résultat et de classement ; salaires et entretien.
+- Sponsors (Gestion › Sponsors) : trois emplacements, le maillot (toujours), l'équipementier (à partir de la Division 3)
+  et le nom du stade (stade de niveau 3), ces deux derniers valant chacun un dixième du maillot. Pour un emplacement
+  sans contrat ferme, trois offres concurrentes : sûre (tout en fixe, un peu plus que le sponsor local), équilibrée
+  (moins de fixe, une prime), ambitieuse (petit fixe, deux grosses primes), pour 1 à 3 saisons. Les primes (place,
+  montée, buts, tour de Coupe, supporters) tombent en fin de saison, à chaque saison du contrat, si l'objectif est rempli.
+  Le montant est fixé à la signature, selon la division et les supporters (de −8 % à +8 %) : un contrat long paie 3 % de
+  plus par saison d'engagement, mais ne grandit pas avec le club. On peut demander mieux une fois par offre (+8 %, refus,
+  ou retrait). Une carrière commence avec un sponsor local sans engagement, au montant habituel ; sans contrat de
+  maillot ensuite, il dépanne à 85 %.
+- Valeur du club (Gestion › Finances) : effectif (prix de vente immédiate), installations, renom (division et
+  supporters) et caisse, moins les dettes ; avec le chemin parcouru depuis le début de la saison et le prochain palier.
+- Rachat du club (Gestion › Direction) : le club appartient d'abord à ses sociétaires. À partir de la 2e saison, après
+  la 13e journée, un repreneur se présente environ une saison sur cinq (plus souvent quand la caisse est basse ou après
+  une montée). Tu soutiens, tu t'opposes ou tu te tais ; la direction décide, et ton avis pèse de 15 à 45 points selon sa
+  confiance. Trois profils, dont l'apport grandit avec la division : le mécène local (60 k€ en Division 4, licenciement
+  sous 20 de confiance), le fonds d'investissement (150 k€, une place de mieux visée, +5 ou −8 de confiance en fin de
+  saison selon que la caisse a grossi ou non), le magnat (350 k€, deux places de mieux, licenciement sous 40). Un
+  propriétaire tout juste arrivé ne reçoit pas d'autre offre pendant trois saisons, et reste au club si tu en changes.
 - Contrats (Équipe › Contrats) : chaque joueur du club a un contrat de 1 à 4 saisons et un salaire fixé à la
   signature. Quand il reste 2 saisons ou moins, il dit ce qu'il demande pour prolonger, et pourquoi (pépite, buteur,
   manque de temps de jeu, vétéran…). On accepte, ou on propose 15 % de moins au risque de le vexer. Sans accord, il

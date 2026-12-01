@@ -10,6 +10,8 @@ import {
 import { DeptCard } from './staff';
 import { IntensityCard } from './gauge';
 import { SponsorsPage } from './sponsors';
+import { ValueCard } from './owner';
+import { ultimatumOf } from '../core/owner';
 import { sponsorsWaiting } from '../core/sponsors';
 import { squadOf, standings } from '../core/game';
 import { ovr, POS_LABEL } from '../core/ratings';
@@ -29,7 +31,7 @@ import { capacityOf, crowdOf } from '../core/stadium';
 import { STAT_LABEL, STATS } from '../core/development';
 import type { Player, Pos, StatKey } from '../core/types';
 import { IdentityPage } from './identity';
-import { trustOf, ULTIMATUM } from '../core/board';
+import { trustOf } from '../core/board';
 
 type Tab = 'direction' | 'finances' | 'sponsors' | 'stade' | 'entrainement' | 'medical' | 'formation' | 'identite' | 'sauvegarde';
 
@@ -38,7 +40,7 @@ export function ManageScreen() {
   const tab = (useStore((s) => s.sub.manage) as Tab | undefined) ?? 'finances';
   const goSub = useStore((s) => s.goSub);
   const items: { id: Tab; label: string; dot?: boolean }[] = [
-    { id: 'direction', label: 'Direction', dot: trustOf(game) < ULTIMATUM },
+    { id: 'direction', label: 'Direction', dot: trustOf(game) < ultimatumOf(game) },
     { id: 'finances', label: 'Finances' },
     { id: 'sponsors', label: 'Sponsors', dot: sponsorsWaiting(game) },
     { id: 'stade', label: 'Stade' },
@@ -191,6 +193,7 @@ function Finances({ game }: { game: Game }) {
           </details>
         </section>
         <ReportCard />
+        <ValueCard game={game} />
       </div>
 
       <div className="col">

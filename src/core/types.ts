@@ -118,7 +118,7 @@ export interface Reward {
 export interface Story {
   id:
     | 'star' | 'press' | 'friendly' | 'bonus' | 'patron' | 'tv' | 'charity' | 'dressing'
-    | 'agent' | 'provoc' | 'rush' | 'rumor' | 'winter';
+    | 'agent' | 'provoc' | 'rush' | 'rumor' | 'winter' | 'takeover';
   title: string;
   text: string;
   a: { label: string; detail: string };
@@ -297,6 +297,16 @@ export interface ScoutFind {
   /** Négociation du prix : en cours, ou rompue (le prix affiché tient toujours). */
   haggle?: Haggle | null;
   noDeal?: boolean;
+}
+
+/** Les genres de repreneurs qui peuvent racheter le club (voir owner.ts). */
+export type OwnerKind = 'mecene' | 'fonds' | 'magnat';
+/** Le propriétaire du club, quand ce ne sont plus ses sociétaires. */
+export interface Owner {
+  kind: OwnerKind;
+  name: string;
+  /** La saison de son arrivée. */
+  since: number;
 }
 
 /** Les emplacements de sponsoring du club. */
@@ -643,6 +653,11 @@ export interface Game {
   objectives: Objective[];
   /** Dernières cartes et histoires tirées, pour éviter les répétitions. */
   recent?: string[];
+  /** Le propriétaire du club (absent : ses sociétaires), et l'offre de rachat en cours d'examen. */
+  owner?: Owner;
+  takeover?: { kind: OwnerKind; name: string; cash: number };
+  /** La valeur du club et sa caisse au début de la saison, pour mesurer le chemin parcouru. */
+  valueStart?: { season: number; value: number; cash: number };
   /** Les contrats de sponsoring et les offres en attente (voir sponsors.ts). */
   sponsors?: Sponsors;
   /** L'intensité de l'entraînement (normale si absente) : voir progress.ts. */

@@ -6,6 +6,7 @@ import { CUP_ROUND_NAMES } from './cup';
 import { fmtMoney, round1, scale } from './economy';
 import { EURO_ROUND_NAMES, inEuro } from './euro';
 import { clubLevel, standings } from './game';
+import { ambitionOf } from './owner';
 import { hashSeed, makeRng, pick } from './rng';
 import type { Game, Objective, ObjectiveId } from './types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from './world';
@@ -36,6 +37,8 @@ export function makeObjectives(g: Game): Objective[] {
 
   // 1. Le championnat : un peu au-dessus de ce que promet l'effectif, sans jamais viser moins que le maintien.
   let target = r <= 1 ? 1 : r - 1;
+  // Un propriétaire ambitieux en demande davantage : une ou deux places de mieux.
+  target = Math.max(1, target - ambitionOf(g));
   if (div > 0 && target <= 3) target = Math.min(target, MOVES);
   target = Math.min(target, 10 - MOVES);
   const leagueText =

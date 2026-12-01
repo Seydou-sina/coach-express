@@ -7,12 +7,14 @@ import { tell } from './inbox';
 import { objectiveStatus } from './objectives';
 import type { Game, SeasonSummary } from './types';
 import { startWorks } from './stadium';
+import { accountsDelta, fireBelowOf, resetOwner, ultimatumOf } from './owner';
 
 export const TRUST_START = 60;
-/** Sous ce seuil en fin de saison, l'entraîneur est licencié. */
+/** Sous ce seuil en fin de saison, l'entraîneur est licencié (avec les sociétaires ; un propriétaire a le sien, voir owner.ts). */
 export const FIRE_BELOW = 25;
-/** Sous ce seuil à la trêve, la direction pose un ultimatum. */
+/** Sous ce seuil à la trêve, la direction pose un ultimatum (idem). */
 export const ULTIMATUM = 35;
+export { fireBelowOf, ultimatumOf };
 
 const clamp = (x: number): number => Math.max(0, Math.min(100, Math.round(x)));
 export const trustOf = (g: Game): number => g.board?.trust ?? TRUST_START;
@@ -37,7 +39,7 @@ export function boardAfterMatch(g: Game, result: 'win' | 'draw' | 'loss', derby:
   if (target && g.round >= 6) delta += position <= target ? 0.5 : position > target + 2 ? -1 : 0;
   b.trust = clamp(b.trust + delta);
   const notes: string[] = [];
-  if (before >= ULTIMATUM && b.trust < ULTIMATUM) notes.push(`La direction s'inquiète : sa confiance tombe à ${b.trust}/100.`);
+  if (before >= ultimatumOf(g) && b.trust < ultimatumOf(g)) notes.push(`La direction s'inquiète : sa confiance tombe à ${b.trust}/100.`);
   return notes;
 }
 
@@ -53,13 +55,15 @@ export function seasonTrustDelta(g: Game, outcome: SeasonSummary['outcome']): nu
   const name = g.clubs[g.userClubId].name;
   const justUp = !!last && (last.club ?? name) === name && (last.outcome === 'promu' || (last.outcome === 'champion' && last.division > 0));
   d += outcome === 'champion' ? 12 : outcome === 'promu' ? 8 : outcome === 'relegue' ? (justUp ? -12 : -25) : 0;
+  // Un fonds d'investissement regarde aussi si la caisse a grossi.
+  d += accountsDelta(g);
   return d;
 }
 
 /** Le verdict de fin de saison : la confiance après le bilan, et le licenciement éventuel. */
 export function boardVerdict(g: Game, outcome: SeasonSummary['outcome']): { trust: number; fired: boolean } {
   const trust = clamp(trustOf(g) + seasonTrustDelta(g, outcome));
-  return { trust, fired: trust < FIRE_BELOW };
+  return { trust, fired: trust < fireBelowOf(g) };
 }
 
 /**
@@ -70,7 +74,7 @@ export const nextSeasonTrust = (trust: number): number => clamp(TRUST_START + (t
 
 /** À la trêve : un ultimatum si la confiance est basse. */
 export function winterWarning(g: Game): string | null {
-  return trustOf(g) < ULTIMATUM
+  return trustOf(g) < ultimatumOf(g)
     ? `Ultimatum de la direction : confiance ${trustOf(g)}/100. Sans redressement, tu seras remercié en fin de saison.`
     : null;
 }
@@ -78,6 +82,8 @@ export function winterWarning(g: Game): string | null {
 /** Nouveau club, nouvelle direction : la confiance repart de zéro. */
 export function resetBoard(g: Game): void {
   g.board = { trust: TRUST_START };
+  // Le propriétaire de l'ancien club reste là-bas.
+  resetOwner(g);
 }
 
 // ---------- Les demandes à la direction (une par saison) ----------

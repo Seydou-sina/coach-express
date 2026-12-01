@@ -44,6 +44,10 @@ import {
 } from './sponsors';
 import { sponsorStandard } from './economy';
 import { switchClub } from './jobs';
+import {
+  accountsDelta, ambitionOf, clubValue, fireBelowOf, markValue, OWNER, ownerName, settleTakeover, TAKEOVER_ROUND, takeoverBid, takeoverChance,
+  takeoverOdds, takeoverStory, ultimatumOf, valueGain,
+} from './owner';
 import { trainingBoost } from './economy';
 import { awardsNote, BEST_MORALE, divisionAwards, ELEVEN_MORALE, seasonAwards, settleDivisionAwards } from './awards';
 import { credit } from './staff';
@@ -1269,6 +1273,165 @@ describe('les prochaines étapes et la cérémonie de fin de saison', () => {
     endSeason(g);
     expect(g.history.at(-1)!.best).toBe(best.name);
     expect(g.inbox!.some((m) => m.text.startsWith(`Trophées de la saison 1 : joueur de la saison ${best.name}`))).toBe(true);
+  });
+});
+
+describe('le rachat du club et sa valeur', () => {
+  const fresh = () => {
+    const g = createWorld(4242);
+    startCareer(g, 36);
+    return g;
+  };
+  /** Une partie où un repreneur se présente cette saison (on cherche une saison où le sort le veut). */
+  const withBid = () => {
+    const g = fresh();
+    g.board = { trust: 70 };
+    for (let season = 2; season < 60; season++) {
+      g.season = season;
+      if (takeoverBid(g)) return g;
+    }
+    throw new Error('aucun repreneur en 60 saisons');
+  };
+
+  it('donne au club une valeur faite de son effectif, de ses installations, de son renom et de sa caisse', () => {
+    const g = fresh();
+    const v = clubValue(g);
+    expect(v.total).toBe(v.assets + v.squad + v.cash + v.brand);
+    expect(v.assets).toBe(0);
+    expect(v.squad).toBeGreaterThan(0);
+    expect(v.cash).toBe(Math.round(g.cash));
+    expect(valueGain(g)).toBe(0);
+    // Un bâtiment amélioré, des supporters en plus, de l'argent en caisse : la valeur monte d'autant.
+    g.cash += 100;
+    expect(clubValue(g).total).toBe(v.total + 100);
+    expect(valueGain(g)).toBe(100);
+    g.buildings.stade = 2;
+    expect(clubValue(g).assets).toBe(upgradeCost(1));
+    g.fans += 20;
+    expect(clubValue(g).brand).toBeGreaterThan(v.brand);
+    // Un emprunt pèse sur la valeur.
+    const before = clubValue(g).total;
+    g.loan = { amount: 40, total: 44, perRound: 2, left: 10 };
+    expect(clubValue(g).total).toBe(before - 20);
+    markValue(g);
+    expect(valueGain(g)).toBe(0);
+  });
+
+  it('ne voit pas de repreneur la première saison, et plus souvent quand la caisse est basse ou après une montée', () => {
+    const g = fresh();
+    expect(takeoverChance(g)).toBe(0);
+    g.season = 3;
+    const calm = takeoverChance(g);
+    expect(calm).toBeCloseTo(0.2, 5);
+    g.cash = 0;
+    expect(takeoverChance(g)).toBeGreaterThan(calm);
+    g.cash = 500;
+    g.history.push({ season: 2, division: 3, position: 1, points: 40, outcome: 'champion' });
+    expect(takeoverChance(g)).toBeGreaterThan(calm);
+    // Un propriétaire tout juste arrivé est tranquille trois saisons.
+    g.owner = { kind: 'mecene', name: 'Hélène Vasseur', since: 2 };
+    expect(takeoverChance(g)).toBe(0);
+    g.season = 5;
+    expect(takeoverChance(g)).toBeGreaterThan(0);
+    // Sur beaucoup de saisons, un repreneur se présente à peu près une fois sur cinq.
+    const h = fresh();
+    h.cash = 500;
+    let bids = 0;
+    for (let season = 2; season < 202; season++) {
+      h.season = season;
+      if (takeoverBid(h)) bids++;
+    }
+    expect(bids).toBeGreaterThan(20);
+    expect(bids).toBeLessThan(65);
+  });
+
+  it('présente l’offre après la 13e journée, et la direction écoute d’autant plus l’entraîneur qu’elle lui fait confiance', () => {
+    const g = withBid();
+    const story = takeoverStory(g)!;
+    expect(story).toMatchObject({ id: 'takeover', title: 'Offre de rachat du club', amount: g.takeover!.cash });
+    expect(story.c).toBeDefined();
+    expect(TAKEOVER_ROUND).toBe(12);
+    // L'avis pèse de 15 points sans confiance à 45 points avec une confiance totale.
+    expect(takeoverOdds(0, 'a')).toBeCloseTo(0.65, 5);
+    expect(takeoverOdds(100, 'a')).toBeCloseTo(0.95, 5);
+    expect(takeoverOdds(100, 'b')).toBeCloseTo(0.05, 5);
+    expect(takeoverOdds(80, 'c')).toBe(0.5);
+  });
+
+  it('un rachat apporte de l’argent, un propriétaire et ses exigences', () => {
+    // On rejoue la décision à plusieurs journées jusqu'à voir un rachat accepté et un rachat repoussé.
+    let sold: Game | null = null;
+    let kept: Game | null = null;
+    for (let round = 0; round < 40 && !(sold && kept); round++) {
+      const g = withBid();
+      g.round = round;
+      takeoverStory(g);
+      const bid = g.takeover!;
+      const cash = g.cash;
+      const note = settleTakeover(g, 'a')!;
+      expect(g.takeover).toBeUndefined();
+      if (g.owner) {
+        sold = g;
+        expect(g.owner).toMatchObject({ kind: bid.kind, name: bid.name, since: g.season });
+        expect(g.cash).toBe(cash + bid.cash);
+        expect(g.board!.trust).toBe(75);
+        expect(note).toMatch(/^Rachat du club : .* devient propriétaire et injecte /);
+        expect(ownerName(g)).toBe(bid.name);
+        expect(fireBelowOf(g)).toBe(OWNER[bid.kind].fireBelow);
+        expect(ultimatumOf(g)).toBe(OWNER[bid.kind].ultimatum);
+        expect(ambitionOf(g)).toBe(OWNER[bid.kind].ambition);
+      } else {
+        kept = g;
+        expect(g.cash).toBe(cash);
+        expect(note).toMatch(/^Rachat du club : la direction repousse l'offre de /);
+        expect(ownerName(g)).toBe('Les sociétaires du club');
+        expect(fireBelowOf(g)).toBe(25);
+      }
+    }
+    expect(sold).not.toBeNull();
+    expect(kept).not.toBeNull();
+  });
+
+  it('un magnat licencie vite et vise plus haut ; un fonds juge les comptes ; changer de club remet tout à zéro', () => {
+    const g = fresh();
+    const target = makeObjectives(g).find((o) => o.id === 'league')!.target;
+    g.owner = { kind: 'magnat', name: 'Viktor Arkadine', since: 1 };
+    expect(makeObjectives(g).find((o) => o.id === 'league')!.target).toBeLessThanOrEqual(Math.max(1, target));
+    if (target > 3) expect(makeObjectives(g).find((o) => o.id === 'league')!.target).toBeLessThan(target);
+    // À 35 de confiance : gardé par les sociétaires, remercié par le magnat.
+    g.board = { trust: 35 };
+    g.objectives = [];
+    expect(boardVerdict(g, 'maintenu').fired).toBe(true);
+    delete g.owner;
+    expect(boardVerdict(g, 'maintenu').fired).toBe(false);
+    // Le fonds : la caisse doit avoir grossi depuis le début de la saison.
+    g.owner = { kind: 'fonds', name: 'Altitude Capital', since: 1 };
+    markValue(g);
+    g.cash += 10;
+    expect(accountsDelta(g)).toBe(5);
+    g.cash -= 30;
+    expect(accountsDelta(g)).toBe(-8);
+    expect(boardVerdict(g, 'maintenu').trust).toBe(35 - 8);
+    switchClub(g, 5);
+    expect(g.owner).toBeUndefined();
+    expect(accountsDelta(g)).toBe(0);
+  });
+
+  it('en jeu : l’offre arrive comme une histoire après la 13e journée, et la réponse la règle', () => {
+    const g = withBid();
+    g.round = 0;
+    g.fixtures = g.fixtures.map((div) => div.map((f) => ({ ...f, hg: null, ag: null })));
+    while (g.round <= TAKEOVER_ROUND) {
+      if (g.story && g.story.id !== 'takeover') answerStory(g, 'a');
+      if (g.rewards) applyReward(g, 0);
+      completeRound(g);
+    }
+    expect(g.story).toMatchObject({ id: 'takeover' });
+    expect(g.takeover).toBeDefined();
+    expect(answerStory(g, 'c')).toBe(true);
+    expect(g.story).toBeNull();
+    expect(g.takeover).toBeUndefined();
+    expect(g.inbox!.some((m) => m.text.startsWith('Rachat du club : '))).toBe(true);
   });
 });
 
@@ -3481,6 +3644,7 @@ describe('les règles des messages', () => {
     "Hugo Pradel est blessé : 2 matchs d'absence.",
     'Ultimatum de la direction : confiance 24/100. Sans redressement, tu seras remercié en fin de saison.',
     'La direction te remercie (confiance 18/100). Tu rebondis à FC Lac-Vermeil.',
+    "Rachat du club : Altitude Capital (fonds d'investissement) devient propriétaire et injecte 150 k€. Il vise une place de mieux au classement, et veut voir la caisse grossir à chaque saison.",
     'Caisse dans le rouge : la direction vend Hugo Pradel pour 120 k€.',
     'Avenir Montsérac paie la clause libératoire de Bilal Le Gall (900 k€) : il quitte le club.',
     "Promesse non tenue : Erwan Renard (3 matchs sur 8 promis) t'en veut.",

@@ -32,6 +32,7 @@ export const MESSAGE_RULES: MessageRule[] = [
   { test: / est blessé|rechute à l'entraînement/, important: true, target: 'medical' },
   { test: /^Ultimatum|direction s'inquiète/, important: true, target: 'direction' },
   { test: /^La direction te remercie/, important: true },
+  { test: /^Rachat du club : /, important: true, target: 'direction' },
   { test: /^Caisse dans le rouge/, important: true, target: 'finances' },
   { test: /clause libératoire/, important: true, target: 'compo' },
   { test: /^Promesse non tenue/, important: true, target: 'compo' },

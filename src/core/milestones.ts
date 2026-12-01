@@ -1,7 +1,8 @@
 // Les prochaines étapes : ce qui est à portée de main (un record à battre, le 50e but d'un joueur, le retour du scout…),
 // pour qu'il reste toujours quelque chose à aller chercher au prochain match. Et les étapes franchies, que l'on fête.
 
-import { REVEAL_APPS } from './economy';
+import { fmtMoney, REVEAL_APPS } from './economy';
+import { clubValue, VALUE_STEPS } from './owner';
 import { standings } from './game';
 import { BADGES } from './hooks';
 import { GAUGE, nextPointIn } from './progress';
@@ -169,6 +170,12 @@ function clubSteps(g: Game): Step[] {
   if (wins && wins - rec.wins <= 3) {
     const left = wins - rec.wins;
     out.push({ id: 'wins', group: 'club', near: left * 2, progress: rec.wins / wins, text: `Encore ${plural(left, 'victoire')} pour ta ${nth(wins)} avec le club.` });
+  }
+  // La valeur du club, quand un chiffre rond est tout proche (à 6 % près).
+  const value = clubValue(g).total;
+  const round = VALUE_STEPS.find((v) => v > value);
+  if (round && round - value <= round * 0.06) {
+    out.push({ id: 'value', group: 'club', near: 2.2, progress: value / round, text: `Encore ${Math.ceil(round - value)} k€ pour que le club vaille ${fmtMoney(round)}.` });
   }
   // Une prime de sponsor à portée : encore quelques buts, encore quelques supporters.
   for (const slot of SLOTS) {
