@@ -383,6 +383,13 @@ body:has(.stage-cinema) { overflow: hidden; }
 .tag-trait { color: var(--accent); }
 .staff-row.is-legend { border-style: solid; border-color: var(--good); }
 .staff-tally { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+/* Le dévoilement de la première saison : ce qui vient de s'ouvrir, et ce qui s'ouvrira ensuite. */
+.opening.is-new { border-color: var(--accent); background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 22%, var(--panel)), var(--panel) 75%); animation: feat-in 500ms ease-out both; }
+.opening-list { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
+.opening-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.opening-list li > span { flex: 1 1 14rem; min-width: 0; }
+.opening-next { margin: 10px 0 0; }
+.opening:not(.is-new) .opening-next { margin: 0; }
 /* Ce qui ne s'affiche que sur téléphone, ou que sur grand écran (une même carte placée à deux endroits). */
 .only-phone { display: none; }
 .only-phone:empty, .only-wide:empty { display: none; }

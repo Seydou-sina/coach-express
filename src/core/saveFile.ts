@@ -16,7 +16,7 @@ import { initStatures } from './rivals';
 import { hashSeed, makeRng, rint } from './rng';
 
 /** Version actuelle de la sauvegarde. À augmenter, avec une étape dans migrate(), dès que Game change. */
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 export const SAVE_APP = 'coach-express';
 
 export interface SaveState {
@@ -141,8 +141,13 @@ export function migrate(state: unknown, version: number): unknown {
     // Sauvegarde d'avant les contrats de sponsoring : le sponsor de toujours devient un contrat sans engagement, au même
     // montant, et les premières offres arrivent.
     const g = s.game;
-    g.version = 15;
     if (g.userClubId >= 0 && !g.sponsors) refreshSponsors(g);
+  }
+  if (version < 16 && s?.game) {
+    // Sauvegarde d'avant le dévoilement progressif : une partie déjà commencée garde tous ses écrans ouverts.
+    const g = s.game;
+    g.version = 16;
+    if (g.userClubId >= 0) g.unlockAll = true;
   }
   return s;
 }

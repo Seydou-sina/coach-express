@@ -6,6 +6,7 @@ import { squadOf, validBench, validLineup } from '../core/game';
 import { levelAt, ovr, POS_LABEL, slotsOf, stars } from '../core/ratings';
 import type { Game, Player, Pos, StatKey } from '../core/types';
 import { useStore } from '../store';
+import { subOpen } from '../core/unlocks';
 import { StatBars, Stars, SubTabs } from './bits';
 import { ScoutPage } from './scout';
 import { FreeAgentsPage, MercatoPage } from './mercato';
@@ -288,7 +289,7 @@ export function MarketScreen() {
   return (
     <div className="subpage">
       <SubTabs
-        items={items}
+        items={items.filter((x) => subOpen(game, 'market', x.id) || x.id === tab)}
         value={shown}
         onChange={(id) => goSub('market', id)}
         label="Marché des transferts"

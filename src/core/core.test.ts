@@ -44,6 +44,7 @@ import {
 } from './sponsors';
 import { sponsorStandard } from './economy';
 import { switchClub } from './jobs';
+import { ALL_OPEN, allOpen, FEATURES, isOpen, justOpened, nextOpening, openAll, openingNote, screenOpen, subOpen } from './unlocks';
 import {
   accountsDelta, ambitionOf, clubValue, fireBelowOf, markValue, OWNER, ownerName, settleTakeover, TAKEOVER_ROUND, takeoverBid, takeoverChance,
   takeoverOdds, takeoverStory, ultimatumOf, valueGain,
@@ -1273,6 +1274,68 @@ describe('les prochaines étapes et la cérémonie de fin de saison', () => {
     endSeason(g);
     expect(g.history.at(-1)!.best).toBe(best.name);
     expect(g.inbox!.some((m) => m.text.startsWith(`Trophées de la saison 1 : joueur de la saison ${best.name}`))).toBe(true);
+  });
+});
+
+describe('le dévoilement de la première saison', () => {
+  const fresh = () => {
+    const g = createWorld(4242);
+    startCareer(g, 36);
+    return g;
+  };
+
+  it('ouvre d’abord le match, l’équipe, le classement et le calendrier, puis une partie à chaque match', () => {
+    const g = fresh();
+    expect(allOpen(g)).toBe(false);
+    for (const s of ['club', 'squad', 'table', 'fixtures']) expect(screenOpen(g, s)).toBe(true);
+    for (const s of ['market', 'manage', 'trophy']) expect(screenOpen(g, s)).toBe(false);
+    expect(subOpen(g, 'squad', 'compo')).toBe(true);
+    expect(subOpen(g, 'squad', 'progression')).toBe(false);
+    expect(subOpen(g, 'market', 'offre')).toBe(true);
+    expect(justOpened(g)).toEqual([]);
+    expect(nextOpening(g)).toMatchObject({ in: 1 });
+    expect(nextOpening(g)!.features.map((f) => f.key)).toEqual(['market', 'manage']);
+    // Chaque partie s'ouvre au match prévu, jamais avant.
+    for (let played = 1; played <= ALL_OPEN; played++) {
+      g.records.played = played;
+      for (const f of FEATURES) expect(isOpen(g, f.key)).toBe(played >= f.at);
+      expect(justOpened(g).map((f) => f.key)).toEqual(FEATURES.filter((f) => f.at === played).map((f) => f.key));
+    }
+    expect(allOpen(g)).toBe(true);
+    expect(nextOpening(g)).toBeNull();
+    expect(subOpen(g, 'manage', 'sponsors')).toBe(true);
+  });
+
+  it('annonce chaque ouverture après le match, dans la boîte de réception', () => {
+    const g = fresh();
+    completeRound(g);
+    expect(g.records.played).toBe(1);
+    expect(openingNote(g)).toBe('Nouveau dans ton club : le marché, la gestion du club.');
+    expect(g.inbox!.some((m) => m.text === 'Nouveau dans ton club : le marché, la gestion du club.')).toBe(true);
+    if (g.rewards) applyReward(g, 0);
+    if (g.story) answerStory(g, 'a');
+    completeRound(g);
+    expect(g.inbox!.some((m) => m.text === 'Nouveau dans ton club : la progression des joueurs, le staff et les bâtiments.')).toBe(true);
+  });
+
+  it('s’ouvre en entier d’un coup, dès la deuxième saison, et pour une partie déjà commencée', () => {
+    const g = fresh();
+    openAll(g);
+    expect(allOpen(g)).toBe(true);
+    expect(justOpened(g)).toEqual([]);
+    expect(screenOpen(g, 'market')).toBe(true);
+    const h = fresh();
+    h.season = 2;
+    expect(allOpen(h)).toBe(true);
+    expect(openingNote(h)).toBeNull();
+    // Une sauvegarde d'avant le dévoilement garde tous ses écrans, même en début de première saison.
+    const old = structuredClone(fresh()) as unknown as Record<string, unknown>;
+    delete old.unlockAll;
+    const back = readSaveFile(JSON.stringify({ state: { game: old }, version: 15 })).game;
+    expect(back.unlockAll).toBe(true);
+    expect(screenOpen(back, 'manage')).toBe(true);
+    // Une carrière neuve, elle, se dévoile.
+    expect(fresh().unlockAll).toBeUndefined();
   });
 });
 

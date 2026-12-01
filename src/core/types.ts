@@ -542,7 +542,7 @@ export interface Objective {
 }
 
 export interface Game {
-  version: 15;
+  version: 16;
   seed: number;
   season: number;
   /** Prochaine journée à jouer (0 à 17). 18 = saison terminée. */
@@ -653,6 +653,8 @@ export interface Game {
   objectives: Objective[];
   /** Dernières cartes et histoires tirées, pour éviter les répétitions. */
   recent?: string[];
+  /** Tout le jeu est ouvert d'emblée (sinon il se dévoile pendant la première saison : voir unlocks.ts). */
+  unlockAll?: boolean;
   /** Le propriétaire du club (absent : ses sociétaires), et l'offre de rachat en cours d'examen. */
   owner?: Owner;
   takeover?: { kind: OwnerKind; name: string; cash: number };

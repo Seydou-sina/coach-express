@@ -11,6 +11,7 @@ import { DeptCard } from './staff';
 import { IntensityCard } from './gauge';
 import { SponsorsPage } from './sponsors';
 import { ValueCard } from './owner';
+import { subOpen } from '../core/unlocks';
 import { ultimatumOf } from '../core/owner';
 import { sponsorsWaiting } from '../core/sponsors';
 import { squadOf, standings } from '../core/game';
@@ -52,7 +53,7 @@ export function ManageScreen() {
   ];
   return (
     <div className="subpage">
-      <SubTabs items={items} value={tab} onChange={(id) => goSub('manage', id)} label="Gestion du club" />
+      <SubTabs items={items.filter((x) => subOpen(game, 'manage', x.id) || x.id === tab)} value={tab} onChange={(id) => goSub('manage', id)} label="Gestion du club" />
       {tab === 'direction' && <BoardPage game={game} />}
       {tab === 'finances' && <Finances game={game} />}
       {tab === 'sponsors' && <SponsorsPage game={game} />}

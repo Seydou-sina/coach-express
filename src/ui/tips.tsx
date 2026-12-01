@@ -42,9 +42,9 @@ const injured = (g: Game): boolean => g.players.some((p) => p.clubId === g.userC
 export const TIPS: Tip[] = [
   {
     id: 'welcome',
-    when: (c) => c.first && c.where === 'club' && c.g.round === 0 && !c.g.rewards && !c.g.story,
+    when: (c) => c.first && c.where === 'club' && c.g.records.played <= 1 && !c.g.rewards && !c.g.story,
     title: 'Bienvenue, coach !',
-    text: "Ton premier match t'attend dans la colonne de gauche. Avant de jouer, va voir ton équipe : la composition et la tactique comptent autant que le niveau des joueurs.",
+    text: "Ton club se dévoile match après match : chaque partie qui s'ouvre (marché, staff, sponsors, scout…) est annoncée ici. Avant le prochain match, va voir ton équipe : la composition et la tactique comptent autant que le niveau des joueurs.",
     go: { label: "Voir l'équipe", screen: 'squad', sub: 'compo' },
   },
   {
@@ -56,8 +56,8 @@ export const TIPS: Tip[] = [
   {
     id: 'match',
     when: (c) => c.first && c.where === 'match',
-    title: 'Le match',
-    text: "Donne le coup d'envoi et accélère si tu veux (×2, ×4). Le match s'arrête tout seul quand une décision t'attend. « Tactique et changements » le met en pause pour faire tes changements.",
+    title: 'Ton premier match',
+    text: "On joue d'abord, la gestion viendra après. Donne le coup d'envoi et accélère si tu veux (×2, ×4) : le match s'arrête tout seul quand une décision t'attend, et « Tactique et changements » le met en pause pour faire tes changements.",
   },
   {
     id: 'reward',

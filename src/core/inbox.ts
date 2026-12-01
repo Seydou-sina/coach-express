@@ -139,6 +139,7 @@ export function kindOf(m: InboxItem): InboxKind {
   if (m.summary) return 'competitions';
   // La vie du staff (stages, candidats) concerne l'équipe, même quand le message parle d'un scout ou de mercato.
   if (/^Staff : /.test(t)) return 'equipe';
+  if (/^Nouveau dans ton club/.test(t)) return 'equipe';
   if (/Coupe|champion|Trophée|trophée|qualifié|élimin|rival|objectif|Objectifs/i.test(t) && !/signe|rejoint|recrut/i.test(t)) return 'competitions';
   if (/signe|rejoint|vend|offre|transfert|recrut|souffle|scout|quitte le club|libre|prête|Mercato/i.test(t)) return 'transferts';
   if (/Actualité/i.test(t)) return 'competitions';

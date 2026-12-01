@@ -4,6 +4,7 @@ import { answerOffer, buyListing, fmtMoney, sellNow, signYouth, treatPlayer, upg
 import { dismiss, hire, startCourse } from './core/staff';
 import { setIntensity, type Intensity } from './core/progress';
 import { negotiateSponsor, signSponsor, type SponsorHaggle } from './core/sponsors';
+import { openAll } from './core/unlocks';
 import { completeCupRound, completeEuroRound, completeRound, endSeason, squadOf, startCareer, validLineup, type UserFixture , playerMap } from './core/game';
 import { answerStory, applyReward, refreshBadges } from './core/hooks';
 import type { MatchResult } from './core/match';
@@ -105,6 +106,8 @@ interface Store {
   hireStaff: (candidateId: number, replaceId?: number) => void;
   /** Se sépare d'un membre du staff (il touche son indemnité de départ). */
   dismissStaff: (memberId: number) => void;
+  /** Ouvre tout le jeu d'un coup (sans attendre le dévoilement de la première saison). */
+  openAll: () => void;
   /** Signe une offre de sponsoring. */
   signSponsor: (offerId: number) => void;
   /** Demande mieux à un sponsor (une fois par offre) ; renvoie sa réponse. */
@@ -246,10 +249,14 @@ export const useStore = create<Store>()(
         startCareer: () => set({ game: createWorld(Date.now() & 0x7fffffff), screen: 'club' }),
         chooseClub: (clubId, difficulty = 'normal') => {
           set({ careerId: newCareerId() });
-          update((g) => {
-            startCareer(g, clubId, difficulty);
-            g.clubs[clubId].lineup = validLineup(g, g.clubs[clubId]);
-          });
+          // Le premier match se joue tout de suite : la gestion viendra après, une partie à la fois.
+          update(
+            (g) => {
+              startCareer(g, clubId, difficulty);
+              g.clubs[clubId].lineup = validLineup(g, g.clubs[clubId]);
+            },
+            () => 'match',
+          );
         },
         setTactic: (t) =>
           update((g) => {
@@ -376,6 +383,7 @@ export const useStore = create<Store>()(
             hire(g, candidateId, replaceId);
             refreshBadges(g);
           }),
+        openAll: () => update((g) => openAll(g)),
         signSponsor: (offerId) => update((g) => void signSponsor(g, offerId)),
         negotiateSponsor: (offerId) => {
           let res = null as SponsorHaggle;

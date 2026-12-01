@@ -26,6 +26,8 @@ import { WINTER_ROUND } from '../core/hooks';
 import { OfferCard, Potential } from './manage';
 import { scoutsOf } from '../core/staff';
 import { AwardsCard, DivisionAwardsCard, StepsCard } from './milestones';
+import { OpeningCard } from './unlocks';
+import { subOpen } from '../core/unlocks';
 
 // ---------- Classement ----------
 
@@ -442,6 +444,7 @@ export function ClubScreen() {
             </div>
           </section>
         )}
+        <OpeningCard game={game} />
         {/* Sur téléphone, les prochaines étapes viennent juste après le prochain match (sur grand écran : colonne de droite). */}
         <div className="only-phone">
           <StepsCard game={game} />
@@ -501,12 +504,14 @@ export function SquadScreen() {
   return (
     <div className="subpage">
       <SubTabs
-        items={[
-          { id: 'compo', label: 'Composition' },
-          { id: 'consignes', label: 'Consignes' },
-          { id: 'contrats', label: ending ? `Contrats (${ending} en fin)` : 'Contrats', dot: ending > 0 && game.round >= WINTER_ROUND },
-          { id: 'progression', label: 'Progression' },
-        ]}
+        items={(
+          [
+            { id: 'compo', label: 'Composition' },
+            { id: 'consignes', label: 'Consignes' },
+            { id: 'contrats', label: ending ? `Contrats (${ending} en fin)` : 'Contrats', dot: ending > 0 && game.round >= WINTER_ROUND },
+            { id: 'progression', label: 'Progression' },
+          ] as { id: typeof tab; label: string; dot?: boolean }[]
+        ).filter((x) => subOpen(game, 'squad', x.id) || x.id === tab)}
         value={tab}
         onChange={(id) => goSub('squad', id)}
         label="Équipe"

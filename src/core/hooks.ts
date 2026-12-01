@@ -15,6 +15,7 @@ import { tell } from './inbox';
 import { gateFactor } from './stadium';
 import { featsSince, snapshot } from './milestones';
 import { progressAfterCup } from './progress';
+import { openingNote } from './unlocks';
 import { settleTakeover, TAKEOVER_ROUND, takeoverStory } from './owner';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
@@ -641,6 +642,9 @@ export function hooksAfterRound(
     g.fans = clampFans(g.fans + Math.min(2, feats.length));
     tell(g, ...feats.map((x) => `Étape franchie : ${x}`));
   }
+  // Une nouvelle partie du club s'ouvre (pendant la première saison) : annoncée dans la boîte de réception.
+  const opening = openingNote(g);
+  if (opening) tell(g, opening);
 
   // Joueurs en feu : un match de moins.
   for (const p of squad(g)) {

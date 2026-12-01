@@ -20,6 +20,7 @@ import { SwapDialog } from './ui/swaps';
 import { SaleDialog } from './ui/proposals';
 import { BuyHaggleDialog } from './ui/haggle';
 import { clubTheme } from './core/identity';
+import { screenOpen } from './core/unlocks';
 
 // Le match (son écran, le noyau spatial, le terrain) et la relecture ne sont téléchargés qu'à leur première ouverture :
 // le jeu démarre plus vite. Une fois l'application installée, ils sont déjà dans le cache (voir public/sw.js).
@@ -165,7 +166,7 @@ export default function App() {
           </p>
         </div>
         <nav className="nav" aria-label="Sections du jeu">
-          {TABS.map((t) => (
+          {TABS.filter((t) => screenOpen(game, t.id) || t.id === current).map((t) => (
             <button
               key={t.id}
               type="button"

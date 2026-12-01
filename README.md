@@ -597,6 +597,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/perks.ts` — les primes de contrat et les clauses libératoires.
 - `src/core/coach.ts` — la réputation de l'entraîneur et l'équipe nationale.
 - `src/core/scout.ts` — les scouts : les 13 pays, les missions (une par scout), les rapports.
+- `src/core/unlocks.ts` — le dévoilement du club pendant la première saison.
 - `src/core/progress.ts` — la jauge de progression des joueurs du club et l'intensité de l'entraînement.
 - `src/core/sponsors.ts` — les contrats de sponsoring : emplacements, offres, primes, négociation.
 - `src/core/owner.ts` — le propriétaire du club, les offres de rachat et la valeur du club.
@@ -1035,6 +1036,15 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
     raccourcies, points de progression, argent économisé à l'achat et sur les soins, joueurs ramenés et signés).
   - L'équipe médicale agit dans les deux moteurs de match : dans le noyau spatial aussi, le centre médical et le kiné
     réduisent le risque de blessure, et l'ostéopathe la fatigue.
+- Premiers pas : une carrière commence par son premier match, tout de suite après le choix du club ; la gestion vient
+  après. Pendant la première saison, le club se dévoile match après match : au départ le match, l'équipe (composition
+  et consignes), le classement et le calendrier ; après 1 match le marché et la gestion (finances, direction) ; après 2
+  la progression des joueurs et le staff (entraînement, centre médical, centre de formation) ; après 3 les sponsors, le
+  stade et le palmarès ; après 4 le scout et les contrats ; après 5 les échanges, les prêts et le journal du mercato.
+  Chaque ouverture est annoncée sur l'écran du club (« Nouveau dans ton club », avec un bouton « Découvrir ») et dans la
+  boîte de réception, avec ce qui s'ouvrira ensuite. Un lien « Tout ouvrir maintenant » ouvre tout d'un coup ; tout est
+  ouvert dès la deuxième saison, et dans les parties commencées avant cette version. Un écran fermé reste joignable
+  depuis la boîte de réception.
 - Prochaines étapes (écran Club) : ce qui est à portée de main, quatre lignes au plus, les plus proches d'abord et pas
   plus de deux du même genre. Un record à battre (série de victoires, invincibilité), un trophée tout proche, le
   nombre rond d'un joueur (10e, 25e, 50e but… 50e, 100e match sous tes couleurs), le record de buts du club, un
