@@ -18,6 +18,9 @@ import { canTalk, moraleOf, moraleWord } from '../core/morale';
 import { isWindowOpen } from '../core/transfers';
 import { DIVISIONS } from '../core/world';
 import { ProgressGauge } from './gauge';
+import { FORM_LABEL, formBonus, formState } from '../core/form';
+import { fmtRating } from './bits';
+import { formTitle } from './formMark';
 
 type Found = { p: Player; where: 'mine' | 'market' | 'youth' | 'scout' | 'free' | 'other'; price?: number };
 
@@ -192,6 +195,15 @@ export function PlayerSheet() {
                 <dd>
                   {found.p.shots ?? 0} · {(found.p.xg ?? 0).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} · {found.p.assists ?? 0}
                   {found.p.pos === 'G' ? ` · ${found.p.saves ?? 0}` : ''}
+                </dd>
+              </div>
+            )}
+            {found.p.recent && found.p.recent.length > 0 && (
+              <div>
+                <dt>Forme du moment</dt>
+                <dd className={`wrap form-${formState(formBonus(found.p))}`} title={formTitle(found.p)}>
+                  {FORM_LABEL[formState(formBonus(found.p))]}
+                  <span className="muted small"> · dernières notes {found.p.recent.map(fmtRating).join(' · ')}</span>
                 </dd>
               </div>
             )}

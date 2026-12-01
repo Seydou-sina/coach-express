@@ -214,6 +214,13 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .fresh-frais { color: var(--good); }
 .fresh-entame { color: var(--warn); }
 .fresh-fatigue, .fresh-epuise { color: var(--bad); }
+/* La forme du moment : une petite flèche à côté du niveau ou du nom. */
+.form-mark { display: inline-block; margin: 0 3px; font-size: 0.7em; letter-spacing: -0.08em; vertical-align: 0.15em; font-weight: 800; }
+.form-sommet, .form-confiance { color: var(--good); }
+.form-doute, .form-crise { color: var(--bad); }
+dd.form-normal { color: inherit; }
+.tunnel-lvl { display: inline-flex; align-items: center; gap: 2px; }
+.tunnel-tired { margin-right: 4px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-weight: 700; font-size: 0.72rem; color: var(--bad); }
 .fatigue-alert { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--warn); background: #ffc85714; border-radius: 4px; }
 .fatigue-alert .btn { margin-top: 6px; }
 .bench-title { color: var(--muted); margin: 14px 0 8px; }

@@ -5,6 +5,7 @@
 
 import { expiring } from '../core/contracts';
 import { fatigueNote, nextUserMatch } from '../core/game';
+import { formBonus } from '../core/form';
 import type { Game } from '../core/types';
 import { useStore, type Screen } from '../store';
 
@@ -97,6 +98,12 @@ export const TIPS: Tip[] = [
     title: 'Des titulaires fatigués',
     text: "Chaque match entame la fraîcheur d'un joueur, une semaine de repos en rend la moitié. Un titulaire fatigué commence le match avec moins d'énergie et se blesse plus. Fais-le souffler un match : c'est la barre sous chaque joueur de la composition.",
     go: { label: 'Composition', screen: 'squad', sub: 'compo' },
+  },
+  {
+    id: 'form',
+    when: (c) => c.where === 'squad' && c.g.round >= 4 && c.g.players.some((p) => p.clubId === c.g.userClubId && Math.abs(formBonus(p)) >= 0.6),
+    title: 'La forme du moment',
+    text: "La flèche à côté d'un joueur, c'est sa forme : ▲ en confiance, ▼ en doute, d'après ses cinq derniers matchs. Elle vaut jusqu'à 2 points de niveau en plus ou en moins. À niveau proche, aligne celui qui est en forme.",
   },
   {
     id: 'contracts',

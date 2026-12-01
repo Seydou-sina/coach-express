@@ -102,6 +102,9 @@ export interface Player {
   streak?: number;
   /** Fraîcheur physique, de 0 à 100 (absente : 100). Un match l'entame, le repos la rend : voir fresh.ts. */
   fresh?: number;
+  /** La forme du moment (voir form.ts) : l'écart de note avec son équipe, et la note, des 5 derniers matchs joués, du plus récent au plus ancien. */
+  form?: number[];
+  recent?: number[];
 }
 
 /** Une carte de récompense proposée après un match. Tout ce qu'elle donne est déjà tiré au sort. */

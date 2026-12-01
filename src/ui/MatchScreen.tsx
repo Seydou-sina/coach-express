@@ -15,6 +15,8 @@ import type { Club, Player, Pos, Tactic } from '../core/types';
 import { useStore, type PitchView } from '../store';
 import { Crest, EventIcon, fmtRating, ratingClass, StyleDuel, TacticControls, TeamTag } from './bits';
 import { LineupBoard } from './LineupBoard';
+import { FormMark } from './formMark';
+import { TIRED } from '../core/fresh';
 import { Pitch } from './Pitch';
 import { OrdersControls } from './orders';
 import { xgOf } from '../core/stats';
@@ -38,7 +40,8 @@ const PITCH_VIEWS: { id: PitchView; label: string; hint: string }[] = [
 ];
 
 /**
- * Avant le coup d'envoi, la sortie du tunnel : les deux onze face à face (numéro, poste, niveau), l'affluence et l'enjeu.
+ * Avant le coup d'envoi, la sortie du tunnel : les deux onze face à face (numéro, poste, niveau, forme du moment et
+ * fraîcheur quand il y a lieu), l'affluence et l'enjeu.
  * « Entrer sur le terrain » laisse place au terrain et au coup d'envoi.
  */
 function Tunnel({ m, pm, clubs, me, info, onEnter }: { m: MatchState; pm: PlayerMap; clubs: readonly [Club, Club]; me: 0 | 1; info: ReactNode; onEnter: () => void }) {
@@ -81,7 +84,15 @@ function Tunnel({ m, pm, clubs, me, info, onEnter }: { m: MatchState; pm: Player
                     <span className="tunnel-name">
                       {p.first[0]}. {p.last}
                     </span>
-                    <span className="tunnel-lvl">{Math.round(levelAt(p, slot))}</span>
+                    <span className="tunnel-lvl">
+                      {(team.energy[p.id] ?? 100) < TIRED && (
+                        <span className="tunnel-tired" title="Fraîcheur au coup d'envoi : il est fatigué">
+                          {Math.round(team.energy[p.id])} %
+                        </span>
+                      )}
+                      <FormMark p={p} />
+                      {Math.round(levelAt(p, slot))}
+                    </span>
                   </li>
                 ))}
               </ol>

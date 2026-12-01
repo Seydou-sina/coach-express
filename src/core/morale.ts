@@ -2,6 +2,7 @@
 // reste en tribune ou qu'une promesse n'est pas tenue. En match, un moral au top vaut jusqu'à 2 points de niveau,
 // un moral au plus bas en coûte jusqu'à 3. Un entretien individuel peut le relever.
 
+import { formBonus } from './form';
 import type { Game, Player } from './types';
 import { ROUNDS } from './world';
 
@@ -14,6 +15,9 @@ export const moraleOf = (p: Player): number => p.morale ?? MORALE_START;
 
 /** Points de niveau en plus (ou en moins) en match. Les joueurs de l'ordinateur n'ont pas de moral : effet nul. */
 export const moraleBonus = (p: Player): number => (p.morale === undefined ? 0 : Math.max(-3, Math.min(2, (p.morale - MORALE_START) / 12)));
+
+/** Tout ce qui fait qu'un joueur vaut, ce jour-là, plus ou moins que ses notes : son moral et sa forme (voir form.ts). */
+export const dayBonus = (p: Player): number => moraleBonus(p) + formBonus(p);
 
 export function moraleWord(m: number): { word: string; cls: string } {
   if (m >= 80) return { word: 'au top', cls: 'money-good' };

@@ -8,7 +8,7 @@ import { autoLineup, BEATS, FORMATIONS, levelAt, slotsOf, STYLE_LABEL, STYLES } 
 import type { Mentality, Player, Pos, Style, Tactic } from './types';
 import { FAST_GAP, orderMods, ordersOf, pressDrain, pressFouls, speedGap } from './orders';
 import { matchLoad } from './fresh';
-import { moraleBonus } from './morale';
+import { dayBonus } from './morale';
 import { playerLines, xgOf, type PlayerLine } from './stats';
 
 export type PlayerMap = Map<number, Player>;
@@ -316,7 +316,7 @@ export function powers(m: MatchState, side: 0 | 1, pm: PlayerMap): Powers {
     const p = pm.get(t.on[i]);
     if (!p || t.sentOff.includes(p.id)) continue;
     const s = slots[i];
-    let level = levelAt(p, s) - tired(t.energy[p.id] ?? 100) + moraleBonus(p);
+    let level = levelAt(p, s) - tired(t.energy[p.id] ?? 100) + dayBonus(p);
     // Un joueur blessé reste sur le terrain mais ne vaut plus grand-chose.
     if (t.hurt.includes(p.id)) level *= 0.65;
     sum[s] += level;

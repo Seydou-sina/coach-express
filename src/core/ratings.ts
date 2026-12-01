@@ -1,4 +1,5 @@
 import { restNeed } from './fresh';
+import { formBonus } from './form';
 import type { FormationId, Mentality, Player, Pos, Style } from './types';
 
 export interface FormationDef {
@@ -151,7 +152,8 @@ export function repairLineup(squad: Player[], formation: FormationId, lineup: nu
  */
 export function autoLineup(squad: Player[], formation: FormationId, exclude?: Iterable<number>, rotate = false): number[] {
   const slots = slotsOf(formation);
-  // Avec rotation, la fatigue du jour compte : un titulaire entamé passe derrière un remplaçant frais de niveau proche.
+  // Avec rotation, la fatigue et la forme du jour comptent : un titulaire entamé ou en doute passe derrière un
+  // remplaçant frais ou en confiance de niveau proche.
   const fitLevel = rotate ? restedLevel : levelAt;
   const used = new Set<number>(exclude);
   const out: number[] = new Array(slots.length).fill(-1);
@@ -186,7 +188,7 @@ export function autoLineup(squad: Player[], formation: FormationId, exclude?: It
   return out;
 }
 
-/** Le niveau d'un joueur à un poste, fatigue du jour comprise. */
+/** Le niveau d'un joueur à un poste ce jour-là : fatigue et forme du moment comprises. */
 export function restedLevel(p: Player, pos: Pos): number {
-  return levelAt(p, pos) - restNeed(p);
+  return levelAt(p, pos) - restNeed(p) + formBonus(p);
 }

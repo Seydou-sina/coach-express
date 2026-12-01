@@ -4,6 +4,7 @@ import { CUP_ROUND_NAMES } from '../core/cup';
 import { availableSquad, form, nextUserMatch, playerMap, seasonOutcome, squadOf, standings, topScorers, validBench, validLineup, type Row } from '../core/game';
 import { autoLineup, BENCH_SIZE, levelAt, ovr, POS_LABEL, slotsOf, STYLE_LABEL } from '../core/ratings';
 import { FRESH_LABEL, freshOf, freshState, tiredOnes, TIRED } from '../core/fresh';
+import { FormMark } from './formMark';
 import type { Game, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
@@ -623,7 +624,8 @@ function LineupPage() {
         )}
         <p className="muted small">
           La barre sous chaque joueur est sa <strong>fraîcheur</strong> : un match l'entame (environ 20 points pour 90 minutes), une semaine de repos en
-          rend la moitié. Les joueurs de plus de 28 ans récupèrent moins vite.
+          rend la moitié. Les joueurs de plus de 28 ans récupèrent moins vite. La flèche à côté du niveau est sa <strong>forme du moment</strong>, tirée de
+          ses cinq derniers matchs : ▲ en confiance, ▼ en doute, jusqu'à 2 points de niveau en plus ou en moins.
         </p>
         <LineupBoard
           formation={club.tactic.formation}
@@ -678,6 +680,7 @@ function LineupPage() {
                     <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
                       {shortName(p)}
                     </button>
+                    <FormMark p={p} />
                     {p.fire ? <span className="tag tag-fire">en feu</span> : null}
                     {(p.out ?? 0) > 0 && <span className="tag tag-bad">blessé · {p.out} m.</span>}
                     {(p.banned ?? 0) > 0 && <span className="tag tag-bad">suspendu</span>}

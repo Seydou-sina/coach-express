@@ -603,6 +603,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/ui/highlights.ts` — le choix des temps forts du résumé d'un match.
 - `src/core/progress.ts` — la jauge de progression des joueurs du club et l'intensité de l'entraînement.
 - `src/core/fresh.ts` — la fraîcheur physique entre les matchs : ce qu'un match coûte, ce que le repos rend.
+- `src/core/form.ts`, `src/ui/formMark.tsx` — la forme du moment, tirée des dernières notes, et sa flèche à l'écran.
 - `src/core/sponsors.ts` — les contrats de sponsoring : emplacements, offres, primes, négociation.
 - `src/core/owner.ts` — le propriétaire du club, les offres de rachat et la valeur du club.
 - `src/core/milestones.ts` — les prochaines étapes du club et les étapes franchies.
@@ -1124,6 +1125,16 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - Moral des joueurs (0 à 100) : victoires, temps de jeu et homme du match le font monter, la tribune pour un bon joueur
   le fait baisser. En match, il vaut jusqu'à +2 ou −3 points de niveau. Entretien individuel depuis la fiche joueur
   (toutes les 3 journées) ; promesse de temps de jeu lors d'une prolongation (−10 % sur la demande), à tenir.
+  Le moral et la carte « Joueur en feu » comptent dans les deux moteurs de match (le noyau spatial les ignorait).
+- Forme du moment, pour tous les joueurs de tous les clubs : elle suit les notes des 5 derniers matchs joués, les plus
+  récents comptant le plus, et deux ou trois matchs pèsent moins qu'une vraie série. Chaque note est comparée pour 70 % à
+  la note moyenne de l'équipe ce jour-là (briller dans une équipe qui perd compte plus), avec une petite correction par
+  poste. En match, elle vaut de −2 à +2 points de niveau, dans les deux moteurs. Cinq états : au sommet (▲▲), en
+  confiance (▲), normale, en doute (▼), en plein doute (▼▼) ; sur une saison, environ 18 % des joueurs sont au-dessus,
+  18 % en dessous. L'ordinateur, l'adjoint qui compose l'équipe et le bouton « Faire tourner » préfèrent, à niveau
+  proche, le joueur en forme. La flèche s'affiche à côté du niveau dans la composition, du nom dans l'effectif, dans le
+  tunnel d'avant-match (pour les deux équipes, avec la fraîcheur d'un joueur fatigué) ; la fiche du joueur montre son
+  état et ses dernières notes. L'intersaison remet la forme à zéro.
 - Objectifs de la direction : 3 ou 4 par saison (place visée, parcours en coupe, défi du club), chacun récompensé.
 - Riposte des grands clubs : dès que tu es au niveau du meilleur rival de Division 1, les 3 meilleurs clubs recrutent
   des stars de ton niveau (3, 2 et 2), payées par de nouveaux investisseurs ; à la trêve, si tu mènes, les deux premiers

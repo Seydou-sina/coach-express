@@ -9,7 +9,8 @@
 // Même graine, mêmes équipes : même match, au bit près. Aucun accès au navigateur ni à l'horloge.
 
 import type { PlayerMap } from '../match';
-import { slotsOf } from '../ratings';
+import { levelAt, slotsOf, trueLevel } from '../ratings';
+import { dayBonus } from '../morale';
 import { hashSeed, makeRng, type Rng } from '../rng';
 import type { FormationId, Pos, Tactic } from '../types';
 import { DT, newBall, type Ball } from './ball';
@@ -319,6 +320,18 @@ export function centresOf(teams: [SpatialTeam, SpatialTeam], pm: PlayerMap): Cen
 const MIDDLE: Centres = { quick: 0.5, tech: 0.5, tackle: 0.5, calm: 0.5, keep: 0.5 };
 
 /**
+ * Ce qu'un joueur vaut ce jour-là de plus (ou de moins) que ses notes : « en feu », son moral, sa forme. Comme dans le
+ * moteur par temps forts, ces points de niveau s'ajoutent à toutes ses notes.
+ */
+function dayNotes(n: Centres, pm: PlayerMap, id: number, slot: Pos): Centres {
+  const p = pm.get(id);
+  if (!p) return n;
+  const k = (levelAt(p, slot) - trueLevel(p, slot) + dayBonus(p)) / 99;
+  if (k === 0) return n;
+  return { quick: n.quick + k, tech: n.tech + k, tackle: n.tackle + k, calm: n.calm + k, keep: n.keep + k };
+}
+
+/**
  * Un joueur prêt à jouer au rang `i` de la formation : ses qualités sont tirées de ses notes comparées à celles des
  * titulaires du match (`centres`), l'écart amplifié selon le poids du niveau (`TUNE.skill`), avec l'avantage du
  * terrain pour l'équipe à domicile.
@@ -326,7 +339,7 @@ const MIDDLE: Centres = { quick: 0.5, tech: 0.5, tackle: 0.5, calm: 0.5, keep: 0
 export function makeBody(s: 0 | 1, slots: readonly Pos[], i: number, id: number, pm: PlayerMap, centres: Centres = MIDDLE): Body {
   const bonus = s === 0 ? TUNE.home : 0;
   const a = anchorOf(s, slots, i);
-  const n = notesOf(pm, id);
+  const n = dayNotes(notesOf(pm, id), pm, id, slots[i]);
   const c = centres;
   // D'un joueur lent (6 m/s) à un sprinteur (8,6 m/s) ; l'accélération suit.
   const quick = ability(n.quick, c.quick, bonus);

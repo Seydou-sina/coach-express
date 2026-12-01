@@ -4,6 +4,7 @@ import type { PlayerMap } from '../core/match';
 import { levelAt, ovr, POS_LABEL, slotsOf } from '../core/ratings';
 import type { FormationId, Player, Pos } from '../core/types';
 import { shortName } from './bits';
+import { FormMark } from './formMark';
 
 interface Props {
   formation: FormationId;
@@ -136,7 +137,10 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
         onClick={() => choose(p.id)}
         title={off ? `${POS_LABEL[p.pos]} aligné hors de son poste` : POS_LABEL[p.pos]}
       >
-        <span className="chip-lvl">{level}</span>
+        <span className="chip-lvl">
+          {level}
+          <FormMark p={p} />
+        </span>
         <span className="chip-name">{shortName(p)}</span>
         <span className="chip-meta">
           {p.pos}

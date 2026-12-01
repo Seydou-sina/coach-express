@@ -12,13 +12,13 @@ import {
   candidatesFor, courseCostOf, courseRefusal, DEPT_KEYS, hire, hireCost, hireRefusal, holders, membersOf, scoutsOf, startCourse, staffReview, staffWages,
 } from '../src/core/staff';
 import {
-  clubLevel, completeCupRound, completeEuroRound, completeRound, createUserMatch, endSeason, playerMap, squadOf, standings, startCareer, validLineup,
+  availableSquad, clubLevel, completeCupRound, completeEuroRound, completeRound, createUserMatch, endSeason, playerMap, squadOf, standings, startCareer, validLineup,
 } from '../src/core/game';
 import { answerStory, applyReward } from '../src/core/hooks';
 import { trustOf } from '../src/core/board';
 import { simulate } from '../src/core/match';
 import { objectiveStatus } from '../src/core/objectives';
-import { levelAt, ovr, slotsOf } from '../src/core/ratings';
+import { autoLineup, levelAt, ovr, slotsOf } from '../src/core/ratings';
 import { COUNTRIES, knowledgeOf, missionCost, missionRefusal, signFind, startMission } from '../src/core/scout';
 import type { BuildingKey, Difficulty, Game, Player, Pos } from '../src/core/types';
 import { createWorld, DIV_NAMES, DIVISIONS, ROUNDS } from '../src/core/world';
@@ -270,6 +270,10 @@ function manage(g: Game): void {
 
 /** Joue le prochain match du joueur, l'ordinateur faisant les changements à sa place. */
 function playNext(g: Game): void {
+  // Comme un joueur attentif : avant chaque match, le onze le plus en forme (fatigue et forme du moment comprises).
+  const club = g.clubs[g.userClubId];
+  club.lineup = autoLineup(availableSquad(g, club.id), club.tactic.formation, undefined, true);
+  club.subs = [];
   const um = createUserMatch(g);
   if (!um) {
     completeRound(g);

@@ -4,6 +4,7 @@ import { advanceCup, CUP_ROUND_NAMES, cupDue, drawCup, tieWinner, userCupTie } f
 import { adjointBoost, afterRound, careInMatch, DIFFICULTY, difficultyOf, fmtMoney, valueOf, initCareer, kineDrain, medicalInMatch, recoveryBoost, seasonIntake, seasonMoney } from './economy';
 import { credit, holders, legendCandidate, staffAfterRound, staffReview } from './staff';
 import { freshOf, MIDWEEK_REST, rest, tire, tiredOnes, WEEK_REST } from './fresh';
+import { recordForm, resetForm } from './form';
 import { awardsNote, playerOfSeason, settleDivisionAwards } from './awards';
 import { refreshSponsors, settleSponsors } from './sponsors';
 import { markValue } from './owner';
@@ -472,6 +473,7 @@ function recordRatings(r: MatchResult, pm: PlayerMap): void {
   }
   const best = r.motm != null ? pm.get(r.motm) : undefined;
   if (best) best.motm = (best.motm ?? 0) + 1;
+  recordForm(r, pm);
 }
 
 /**
@@ -770,8 +772,11 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   });
 
   const retired = agePlayers(g, makeRng(hashSeed(g.seed, g.season, 991)));
-  // L'intersaison remet tout le monde sur pied.
-  for (const p of g.players) delete p.fresh;
+  // L'intersaison remet tout le monde sur pied, et la forme repart de zéro.
+  for (const p of g.players) {
+    delete p.fresh;
+    resetForm(p);
+  }
   if (accepted) {
     tell(g, switchClub(g, accepted.clubId));
     qualified = euroClubs.has(g.userClubId);

@@ -60,7 +60,9 @@ export function rest(p: Player, share: number, boost = 1): void {
 }
 
 export type FreshState = 'frais' | 'entame' | 'fatigue' | 'epuise';
-export function freshState(f: number): FreshState {
+export function freshState(raw: number): FreshState {
+  // Sur le chiffre affiché : « 80/100 » doit dire « frais », pas « entamé ».
+  const f = Math.round(raw);
   return f >= 80 ? 'frais' : f >= TIRED ? 'entame' : f >= SPENT ? 'fatigue' : 'epuise';
 }
 export const FRESH_LABEL: Record<FreshState, string> = { frais: 'frais', entame: 'entamé', fatigue: 'fatigué', epuise: 'épuisé' };
