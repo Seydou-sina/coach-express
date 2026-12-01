@@ -1,7 +1,7 @@
 // Trois cartes : « Prochaines étapes » sur l'écran du club (ce qui est à portée de main, et ce qui vient d'être franchi),
 // et, sur l'écran de fin de saison, « Les trophées de la saison » (la cérémonie du club) et les prix de la division.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DIVISION_FORMATION, divisionAwards, seasonAwards } from '../core/awards';
 import { latestFeats, nextSteps, STEP_GROUP_LABEL } from '../core/milestones';
 import type { Game } from '../core/types';
@@ -81,7 +81,8 @@ const LAST_AWARD_MS = 1300;
 /**
  * La cérémonie de fin de saison : les prix arrivent un par un, chacun avec sa clochette, et le joueur de la saison en
  * dernier, avec la fanfare. Elle ne se joue qu'une fois par saison (ensuite, tout est affiché d'emblée), on peut la
- * passer, et elle s'affiche d'un coup pour qui préfère moins d'animations.
+ * passer, et elle s'affiche d'un coup pour qui préfère moins d'animations. Elle attend d'être à l'écran pour commencer :
+ * sur téléphone, où elle est sous le bandeau de fin de saison, elle ne se joue pas dans le dos du joueur.
  */
 export function AwardsCard({ game }: { game: Game }) {
   const sound = useStore((s) => s.sound);
@@ -93,11 +94,28 @@ export function AwardsCard({ game }: { game: Game }) {
   const total = order.length;
   const done = shown >= total;
   const endsWithBest = order[total - 1]?.id === 'best';
+  // La carte est-elle à l'écran ? (Une carte cachée, ou plus bas dans la page, attend.)
+  const card = useRef<HTMLElement>(null);
+  const [onScreen, setOnScreen] = useState(false);
+  useEffect(() => {
+    const el = card.current;
+    if (!el || onScreen) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setOnScreen(true);
+      return;
+    }
+    const watch = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setOnScreen(true);
+    }, { threshold: 0.15 });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [onScreen]);
   useEffect(() => {
     if (done) {
       celebrated.add(key);
       return;
     }
+    if (!onScreen) return;
     const last = shown === total - 1;
     const timer = window.setTimeout(
       () => {
@@ -113,16 +131,24 @@ export function AwardsCard({ game }: { game: Game }) {
       shown === 0 ? 500 : last ? LAST_AWARD_MS : AWARD_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [shown, done, key, sound, total, endsWithBest]);
+  }, [shown, done, key, sound, total, endsWithBest, onScreen]);
+  // Pendant la remise, chaque nouveau prix est amené à l'écran s'il arrive sous le bas de la page (sur téléphone surtout).
+  const latest = useRef<HTMLLIElement>(null);
+  const playing = useRef(false);
+  useEffect(() => {
+    if (shown === 0) playing.current = true;
+    if (playing.current && shown > 0) latest.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (done) playing.current = false;
+  }, [shown, done]);
   if (awards.length === 0 && figures.length === 0) return null;
   return (
-    <section className="card awards-card">
+    <section className="card awards-card" ref={card}>
       <p className="kicker">Cérémonie de fin de saison</p>
       <h2>Les trophées de la saison {game.season}</h2>
       {order.length > 0 && (
         <ol className="awards" aria-live="polite">
-          {order.slice(0, shown).map((a) => (
-            <li key={a.id} className={`award award-${a.id}`}>
+          {order.slice(0, shown).map((a, i) => (
+            <li key={a.id} ref={i === shown - 1 ? latest : undefined} className={`award award-${a.id}`}>
               <span aria-hidden="true" className="award-cup">★</span>
               <span className="award-body">
                 <span className="award-title">{a.title}</span>

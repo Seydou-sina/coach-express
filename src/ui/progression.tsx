@@ -35,11 +35,11 @@ export function DevelopmentPage({ game }: { game: Game }) {
                 <tr>
                   <th scope="col">Poste</th>
                   <th scope="col">Joueur</th>
-                  <th scope="col" className="num">Âge</th>
+                  <th scope="col" className="num hide-phone">Âge</th>
                   <th scope="col" className="num">Niv.</th>
                   <th scope="col">Potentiel</th>
                   <th scope="col" title="Sa jauge de progression : pleine, il gagne un point">Jauge</th>
-                  <th scope="col">Plan</th>
+                  <th scope="col" className="hide-phone">Plan</th>
                 </tr>
               </thead>
               <tbody>
@@ -56,7 +56,7 @@ export function DevelopmentPage({ game }: { game: Game }) {
                           {p.first[0]}. {p.last}
                         </button>
                       </td>
-                      <td className="num">{p.age}</td>
+                      <td className="num hide-phone">{p.age}</td>
                       <td className="num pts">{ovr(p)}</td>
                       <td>
                         <Potential p={p} />
@@ -64,7 +64,7 @@ export function DevelopmentPage({ game }: { game: Game }) {
                       <td className="gauge-td">
                         <GaugeBar game={game} p={p} />
                       </td>
-                      <td className="small">
+                      <td className="small hide-phone">
                         {p.retrain ? (
                           <span className="tag tag-mid">→ {POS_LABEL[p.retrain.to].toLowerCase()}</span>
                         ) : p.focus ? (

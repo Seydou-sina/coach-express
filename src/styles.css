@@ -383,6 +383,20 @@ body:has(.stage-cinema) { overflow: hidden; }
 .tag-trait { color: var(--accent); }
 .staff-row.is-legend { border-style: solid; border-color: var(--good); }
 .staff-tally { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+/* Ce qui ne s'affiche que sur téléphone, ou que sur grand écran (une même carte placée à deux endroits). */
+.only-phone { display: none; }
+.only-phone:empty, .only-wide:empty { display: none; }
+@media (max-width: 700px) {
+  .only-phone { display: block; }
+  .only-wide { display: none; }
+  .hide-phone { display: none; }
+  /* Prochaines étapes : le genre au-dessus du texte, pour laisser toute la largeur à la phrase. */
+  .steps-card .steps li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .steps-card .step-tag { padding-top: 0; }
+  /* Plan de progression : la jauge reste visible sans faire défiler le tableau. */
+  .table .gauge { min-width: 44px; }
+  .table td.gauge-td { min-width: 52px; }
+}
 /* Sponsors : le contrat en cours, ses primes, et les offres concurrentes. */
 .deal, .offer-sponsor { display: grid; gap: 4px; }
 .deal p, .offer-sponsor p { margin: 0; }

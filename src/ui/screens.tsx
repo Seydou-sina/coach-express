@@ -442,6 +442,10 @@ export function ClubScreen() {
             </div>
           </section>
         )}
+        {/* Sur téléphone, les prochaines étapes viennent juste après le prochain match (sur grand écran : colonne de droite). */}
+        <div className="only-phone">
+          <StepsCard game={game} />
+        </div>
         <StartingEleven game={game} clubId={me.id} title="Ton onze" toLineup />
       </div>
 
@@ -474,7 +478,9 @@ export function ClubScreen() {
       <div className="col">
         <OfferCard short />
         <ObjectivesCard trust />
-        <StepsCard game={game} />
+        <div className="only-wide">
+          <StepsCard game={game} />
+        </div>
         <ClubPulse game={game} />
       </div>
     </div>
@@ -861,10 +867,16 @@ export function SeasonEnd() {
               : `Lancer la saison ${game.season + 1}`}
         </button>
       </section>
+      {/* Sur téléphone, la cérémonie vient juste sous le bandeau (sur grand écran : colonne du milieu). */}
+      <div className="only-phone">
+        <AwardsCard game={game} />
+      </div>
       <LastCallCard game={game} />
       </div>
       <div className="col">
-      <AwardsCard game={game} />
+      <div className="only-wide">
+        <AwardsCard game={game} />
+      </div>
       <section className="card">
         <h2>Classement final</h2>
         <Standings game={game} div={div} />

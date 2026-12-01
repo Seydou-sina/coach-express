@@ -109,7 +109,7 @@ function MemberRow({ game, m }: { game: Game; m: StaffMember }) {
       </p>
       <p className="small staff-effect">
         {memberEffect(game, m)}
-        {m.course ? ' (à mi-temps pendant son stage)' : ''}
+        {m.course ? ' Il travaille à mi-temps pendant son stage.' : ''}
       </p>
       {m.knowledge && <p className="muted small">Connaît bien : {knownCountries(m)}.</p>}
       <Trait m={m} />
