@@ -1,5 +1,6 @@
 // Ce que l'on confie à l'adjoint : la carte complète (Gestion › Entraînement), et l'interrupteur placé près de chaque réglage.
 
+import { Info } from './ds';
 import { canDelegate, DELEGATE_HELP, DELEGATE_KEYS, DELEGATE_LABEL, delegated } from '../core/assistant';
 import { nextUserMatch } from '../core/game';
 import { MENTALITY_LABEL, STYLE_LABEL } from '../core/ratings';
@@ -9,9 +10,8 @@ import { useStore } from '../store';
 /** Une case à cocher pour confier une tâche à l'adjoint, là où on la règle d'habitude. Sans adjoint : un mot pour dire comment faire. */
 export function DelegateToggle({ game, task, label }: { game: Game; task: DelegateKey; label: string }) {
   const setDelegate = useStore((s) => s.setDelegate);
-  if (!canDelegate(game)) {
-    return <p className="muted small delegate-hint">Avec un entraîneur adjoint (Gestion › Entraînement), tu pourrais lui confier ce réglage.</p>;
-  }
+  // Sans adjoint, rien à confier : la case n'apparaît pas (Gestion › Entraînement dit à quoi il sert).
+  if (!canDelegate(game)) return null;
   return (
     <label className="check delegate">
       <input type="checkbox" checked={delegated(game, task)} onChange={(e) => setDelegate(task, e.target.checked)} />
@@ -44,7 +44,6 @@ export function DelegateCard({ game }: { game: Game }) {
         </p>
       ) : (
         <>
-          <p className="muted small">Coche ce que ton adjoint prend en charge. Tu reprends la main quand tu veux, en décochant.</p>
           <ul className="delegate-list">
             {DELEGATE_KEYS.map((k) => (
               <li key={k}>
@@ -52,10 +51,17 @@ export function DelegateCard({ game }: { game: Game }) {
                   <input type="checkbox" checked={delegated(game, k)} onChange={(e) => setDelegate(k, e.target.checked)} />
                   {DELEGATE_LABEL[k]}
                 </label>
-                <p className="muted small">{DELEGATE_HELP[k]}</p>
               </li>
             ))}
           </ul>
+          <Info label="Ce que fait l'adjoint">
+            {DELEGATE_KEYS.map((k) => (
+              <p key={k}>
+                <strong>{DELEGATE_LABEL[k]}</strong> : {DELEGATE_HELP[k]}
+              </p>
+            ))}
+            <p>Tu reprends la main quand tu veux, en décochant.</p>
+          </Info>
           {brief && opp && (
             <p className="small">
               Son plan contre <strong>{opp.name}</strong> : {brief}. Le détail est dans Équipe › Consignes.

@@ -13,7 +13,10 @@ import { crowdOf, matchStadium, type MatchStadium } from '../core/stadium';
 import { MatchHype } from './hooksUi';
 import type { Club, Player, Pos, Tactic } from '../core/types';
 import { useStore, type PitchView } from '../store';
-import { Crest, EventIcon, fmtRating, ratingClass, StyleDuel, TacticControls, TeamTag } from './bits';
+import { Crest, EventIcon, fmtRating, StyleDuel, TacticControls, TeamTag } from './bits';
+import { Duel, Icon, PlayerRow, Ring } from './ds';
+import { Portrait } from './Portrait';
+import { hexToRgb } from './kit';
 import { LineupBoard } from './LineupBoard';
 import { FormMark } from './formMark';
 import { TIRED } from '../core/fresh';
@@ -78,8 +81,8 @@ function Tunnel({ m, pm, clubs, me, info, onEnter }: { m: MatchState; pm: Player
               </header>
               <ol className="tunnel-list">
                 {list.map(({ p, slot }, i) => (
-                  <li key={p.id}>
-                    <span className="tunnel-num">{i + 1}</span>
+                  <li key={p.id} title={`${i + 1}. ${p.first} ${p.last}`}>
+                    <Portrait p={p} size={26} className={`tunnel-face pos-${slot}`} />
                     <span className={`pos-tag pos-${slot}`}>{slot}</span>
                     <span className="tunnel-name">
                       {p.first[0]}. {p.last}
@@ -804,48 +807,74 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
 
       <div className="col">
       {over ? (
-        <section className={`card banner ${outcome > 0 ? 'banner-good' : outcome < 0 ? 'banner-bad' : ''}`}>
+        <section className={`card ds-hero report${outcome > 0 ? ' is-win' : outcome < 0 ? ' is-loss' : ''}`} aria-label="Rapport d'après-match">
           <h2 className="verdict">{verdict}</h2>
-          <p className="lead">
+          <p className="report-line">
             {clubs[0].name} {score[0]} – {score[1]} {clubs[1].name}
             {m.aet ? ' après prolongation' : ''}
             {pens ? ` · tirs au but ${pens[0]} à ${pens[1]}` : ''}
           </p>
-          {rated?.motm != null && pm.get(rated.motm) && (
-            <p className="motm">
-              <span className="motm-star" aria-hidden="true">★</span> Homme du match : <strong>{pm.get(rated.motm)!.first} {pm.get(rated.motm)!.last}</strong>{' '}
-              <span className="muted">
-                ({m.teams[0].on.includes(rated.motm) || m.teams[0].off.includes(rated.motm) ? clubs[0].short : clubs[1].short},{' '}
-                {fmtRating(rated.ratings.find((x) => x.playerId === rated.motm)!.rating)})
-              </span>
-            </p>
-          )}
+          {rated?.motm != null && pm.get(rated.motm) && (() => {
+            const star = pm.get(rated.motm)!;
+            const r = rated.ratings.find((x) => x.playerId === rated.motm)!.rating;
+            const club = m.teams[0].on.includes(rated.motm) || m.teams[0].off.includes(rated.motm) ? clubs[0] : clubs[1];
+            return (
+              <div className="report-motm">
+                <PlayerRow
+                  p={star}
+                  full
+                  size={52}
+                  sub={
+                    <span>
+                      <Icon name="star" /> Homme du match · {club.short}
+                    </span>
+                  }
+                  end={
+                    <Ring value={r} max={10} size={52} tone="accent" label={`Note ${fmtRating(r)} sur 10`}>
+                      {fmtRating(r)}
+                    </Ring>
+                  }
+                />
+              </div>
+            );
+          })()}
+          <div className="ds-cta">
+            <button type="button" className="btn btn-primary btn-big" onClick={() => setup.onDone(resultOf(m, pm))}>
+              {setup.doneLabel}
+            </button>
+            <div className="report-more">
+              <button type="button" className="btn" onClick={() => setReplay({ file: matchFile(), reel: true })}>
+                Voir le résumé
+              </button>
+              <button type="button" className="btn" onClick={() => setReplay({ file: matchFile(), reel: false })}>
+                Revoir le match
+              </button>
+            </div>
+            <button type="button" className="btn btn-quiet" title="Positions des joueurs et du ballon, événements et compositions, dans un fichier .json" onClick={exportMatch}>
+              Exporter le match rejouable
+            </button>
+          </div>
           {rated && (
-            <ul className="match-ratings" aria-label="Notes de ton équipe">
-              {[...mine.on, ...mine.off]
-                .map((id) => ({ p: pm.get(id), r: rated.ratings.find((x) => x.playerId === id)?.rating }))
-                .filter((x): x is { p: NonNullable<typeof x.p>; r: number } => !!x.p && x.r !== undefined)
-                .sort((a, b) => b.r - a.r)
-                .map(({ p, r }) => (
-                  <li key={p.id} className={ratingClass(r)}>
-                    <span className="rating-name">{p.last}</span>
-                    <strong>{fmtRating(r)}</strong>
-                  </li>
-                ))}
-            </ul>
+            <div className="report-ratings">
+              <h3>Les notes de ton équipe</h3>
+              <ul className="ds-list" aria-label="Notes de ton équipe">
+                {[...mine.on, ...mine.off]
+                  .map((id) => ({ p: pm.get(id), r: rated.ratings.find((x) => x.playerId === id)?.rating }))
+                  .filter((x): x is { p: NonNullable<typeof x.p>; r: number } => !!x.p && x.r !== undefined)
+                  .sort((a, b) => b.r - a.r)
+                  .map(({ p, r }) => (
+                    <li key={p.id}>
+                      <PlayerRow
+                        p={p}
+                        size={30}
+                        sub={<span>{goals.filter((g) => g.playerId === p.id).length > 0 ? `${goals.filter((g) => g.playerId === p.id).length} but${goals.filter((g) => g.playerId === p.id).length > 1 ? 's' : ''}` : POS_NAME[p.pos]}</span>}
+                        end={<span className={`report-rating${r >= 7 ? ' is-good' : r < 5.5 ? ' is-bad' : ''}`}>{fmtRating(r)}</span>}
+                      />
+                    </li>
+                  ))}
+              </ul>
+            </div>
           )}
-          <button type="button" className="btn btn-primary btn-big" onClick={() => setup.onDone(resultOf(m, pm))}>
-            {setup.doneLabel}
-          </button>
-          <button type="button" className="btn" onClick={() => setReplay({ file: matchFile(), reel: true })}>
-            Voir le résumé
-          </button>
-          <button type="button" className="btn" onClick={() => setReplay({ file: matchFile(), reel: false })}>
-            Revoir le match
-          </button>
-          <button type="button" className="btn btn-quiet" title="Positions des joueurs et du ballon, événements et compositions, dans un fichier .json" onClick={exportMatch}>
-            Exporter le match rejouable
-          </button>
         </section>
       ) : moment ? (
         <section className="card moment" ref={momentRef} tabIndex={-1} aria-labelledby="moment-title">
@@ -863,7 +892,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
         </section>
       ) : (
         <section className="card controls">
-          <div className="actions">
+          <div className="match-main">
             <button type="button" className="btn btn-primary btn-big" onClick={toggleRun}>
               {mainLabel}
             </button>
@@ -871,7 +900,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
               {panel ? 'Fermer la tactique' : 'Tactique et changements'}
             </button>
           </div>
-          <div className="actions">
+          <div className="match-tools">
             <div className="seg-row" role="group" aria-label="Vitesse du match">
               {[1, 2, 4].map((s) => (
                 <button key={s} type="button" className={s === speed ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={s === speed} onClick={() => setSpeed(s)}>
@@ -891,6 +920,8 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
                 Plein écran
               </button>
             )}
+          </div>
+          <div className="match-toggles">
             <button type="button" className="btn btn-quiet" aria-pressed={sound} onClick={() => { sfx.unlock(); toggleSound(); }}>
               {sound ? 'Couper le son' : 'Activer le son'}
             </button>
@@ -940,15 +971,12 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
 
         <section className="card">
           <h2>Statistiques</h2>
-          <Stat label="Possession" a={`${poss} %`} b={`${100 - poss} %`} ratio={poss / 100} />
-          <Stat label="Tirs" a={shots(0)} b={shots(1)} ratio={shots(0) / Math.max(1, shots(0) + shots(1))} />
-          <Stat label="Tirs cadrés" a={shots(0, true)} b={shots(1, true)} ratio={shots(0, true) / Math.max(1, shots(0, true) + shots(1, true))} />
-          <Stat
-            label="Buts attendus (xG)"
-            a={xgOf(seen, 0).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-            b={xgOf(seen, 1).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-            ratio={xgOf(seen, 0) / Math.max(0.01, xgOf(seen, 0) + xgOf(seen, 1))}
-          />
+          <div className="match-stats">
+            <Duel label="Possession" left={poss} right={100 - poss} format={(n) => `${n} %`} colors={sideColors(clubs)} />
+            <Duel label="Tirs" left={shots(0)} right={shots(1)} colors={sideColors(clubs)} />
+            <Duel label="Tirs cadrés" left={shots(0, true)} right={shots(1, true)} colors={sideColors(clubs)} />
+            <Duel label="Buts attendus (xG)" left={xgOf(seen, 0)} right={xgOf(seen, 1)} format={(n) => n.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} colors={sideColors(clubs)} />
+          </div>
           <p className="muted small">
             {clubs[0].short} : {home.tactic.formation} · {STYLE_LABEL[home.tactic.style]} — {clubs[1].short} : {away.tactic.formation} ·{' '}
             {STYLE_LABEL[away.tactic.style]}
@@ -982,17 +1010,22 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   );
 }
 
-function Stat({ label, a, b, ratio }: { label: string; a: number | string; b: number | string; ratio: number }) {
-  return (
-    <div className="stat">
-      <div className="stat-row">
-        <strong>{a}</strong>
-        <span className="muted">{label}</span>
-        <strong>{b}</strong>
-      </div>
-      <div className="stat-bar" aria-hidden="true">
-        <span style={{ width: `${Math.round(ratio * 100)}%` }} />
-      </div>
-    </div>
-  );
+/** Le poste d'un joueur, en toutes lettres, sous son nom dans les notes du match. */
+const POS_NAME: Record<Pos, string> = { G: 'Gardien', D: 'Défenseur', M: 'Milieu', A: 'Attaquant' };
+
+/**
+ * Les couleurs des deux camps pour les duels de statistiques : la couleur principale de chaque club, ou la seconde
+ * de l'équipe qui se déplace si les deux se confondent (deux maillots blancs), et l'orange s'ils se confondent encore.
+ */
+function sideColors(clubs: readonly [Club, Club]): [string, string] {
+  const far = (a: string, b: string): number => {
+    const x = hexToRgb(a);
+    const y = hexToRgb(b);
+    return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+  };
+  const home = clubs[0].colors[0];
+  let away = clubs[1].colors[0];
+  if (far(home, away) < 90) away = clubs[1].colors[1];
+  if (far(home, away) < 90) away = '#ff9b4a';
+  return [home, away];
 }

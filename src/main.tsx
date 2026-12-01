@@ -5,6 +5,7 @@ import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import '@fontsource/barlow-condensed/latin-800.css';
 import './styles.css';
+import './design.css';
 import { setupInstall } from './ui/install';
 import { CAPTURE } from './captureMode';
 

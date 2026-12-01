@@ -20,6 +20,7 @@ export function CareersCard({ title = 'Mes carrières', hideEmpty = false }: { t
   const game = useStore((s) => s.game);
   const switchCareer = useStore((s) => s.switchCareer);
   const deleteCareer = useStore((s) => s.deleteCareer);
+  const newCareer = useStore((s) => s.newCareer);
   const [error, setError] = useState<string | null>(null);
   if (hideEmpty && careers.length === 0) return null;
   const current = game && game.userClubId >= 0 ? game.clubs[game.userClubId].name : null;
@@ -29,8 +30,8 @@ export function CareersCard({ title = 'Mes carrières', hideEmpty = false }: { t
       <h2>{title}</h2>
       {careers.length === 0 ? (
         <p className="muted small">
-          Aucune autre carrière. « Nouvelle carrière », dans l'en-tête, range celle-ci ici avant d'en commencer une autre : tu pourras la
-          reprendre quand tu veux.
+          Aucune autre carrière. « Nouvelle carrière », ci-dessous, range celle-ci ici avant d'en commencer une autre : tu pourras la reprendre quand
+          tu veux.
         </p>
       ) : (
         <>
@@ -71,6 +72,20 @@ export function CareersCard({ title = 'Mes carrières', hideEmpty = false }: { t
         <p className="save-msg money-bad" role="alert">
           {error}
         </p>
+      )}
+      {current && (
+        <div className="actions">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              if (!window.confirm(`Commencer une nouvelle carrière ? Celle avec ${current} est rangée dans « Mes carrières » : tu pourras la reprendre.`)) return;
+              setError(newCareer());
+            }}
+          >
+            Nouvelle carrière
+          </button>
+        </div>
       )}
     </section>
   );

@@ -1,20 +1,17 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { fmtMoney, seasonPrize } from '../core/economy';
-import { CUP_ROUND_NAMES } from '../core/cup';
 import { availableSquad, form, nextUserMatch, playerMap, seasonOutcome, squadOf, standings, topScorers, validBench, validLineup, type Row } from '../core/game';
 import { autoLineup, BENCH_SIZE, levelAt, ovr, POS_LABEL, slotsOf, STYLE_LABEL } from '../core/ratings';
 import { FRESH_LABEL, freshOf, freshState, tiredOnes, TIRED } from '../core/fresh';
-import { FormMark } from './formMark';
-import { Portrait } from './Portrait';
-import { traitOf, TRAITS } from '../core/character';
-import { reportNet } from '../core/finances';
-import type { Game, Pos } from '../core/types';
+import type { Game, Player, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
 import { Crest, FormDots, ordinal, SeasonRating, shortName, StyleDuel, SubTabs, TacticControls } from './bits';
-import { EURO_ROUND_NAMES, EURO_SPOTS, inEuro } from '../core/euro';
+import { Icon, Info, Level, Meter, Note, PlayerChip, PlayerRow, Tag } from './ds';
+import { ClubNumbers, NextMatchHero, TodoCard } from './today';
+import { EURO_SPOTS, inEuro } from '../core/euro';
 import { jobOffers } from '../core/jobs';
-import { CupCard, EuroCard, MatchHype, ObjectivesCard, RewardCard, StoryCard } from './hooksUi';
+import { CupCard, EuroCard, ObjectivesCard, RewardCard, StoryCard } from './hooksUi';
 import { LineupBoard } from './LineupBoard';
 import { ContractsPage, LastCallCard } from './contracts';
 import { boardMood, boardVerdict } from '../core/board';
@@ -25,11 +22,10 @@ import { OrdersPage } from './orders';
 import { StatsPage } from './stats';
 import { NationsCard } from './coach';
 import { delegated } from '../core/assistant';
-import { assistantBrief, DelegateToggle } from './assistant';
+import { DelegateToggle } from './assistant';
 import { expiring } from '../core/contracts';
 import { WINTER_ROUND } from '../core/hooks';
-import { OfferCard, Potential } from './manage';
-import { scoutsOf } from '../core/staff';
+import { Potential } from './manage';
 import { AwardsCard, DivisionAwardsCard, StepsCard } from './milestones';
 import { OpeningCard } from './unlocks';
 import { SeasonShareCard } from './seasonCard';
@@ -240,86 +236,6 @@ function SheetLink({ id, text }: { id: number; text: string }) {
   );
 }
 
-/** Le point sur le club : une ligne par sujet, et un bouton qui mène à la bonne page. */
-function ClubPulse({ game }: { game: Game }) {
-  const goSub = useStore((s) => s.goSub);
-  const mine = squadOf(game, game.userClubId);
-  const absent = mine.filter((p) => (p.out ?? 0) > 0 || (p.banned ?? 0) > 0).length;
-  const r = game.report && game.report.season === game.season ? game.report : null;
-  const net = r ? reportNet(r) : null;
-  const mood = game.fans >= 70 ? 'en feu' : game.fans >= 45 ? 'confiants' : game.fans >= 25 ? 'inquiets' : 'en colère';
-  const squadMorale = Math.round(mine.reduce((s, p) => s + moraleOf(p), 0) / Math.max(1, mine.length));
-  const rows: { label: string; value: string; cls?: string; go: () => void; to: string }[] = [
-    {
-      label: 'Vestiaire',
-      value: `moral ${squadMorale}/100, ${moraleWord(squadMorale).word}`,
-      cls: moraleWord(squadMorale).cls,
-      go: () => goSub('squad', 'compo'),
-      to: 'Équipe',
-    },
-    {
-      label: 'Caisse',
-      value: `${fmtMoney(game.cash)}${net !== null ? ` (${net >= 0 ? '+' : ''}${fmtMoney(net)})` : ''}`,
-      cls: game.cash < 0 ? 'money-bad' : '',
-      go: () => goSub('manage', 'finances'),
-      to: 'Finances',
-    },
-    { label: 'Supporters', value: `${game.fans}/100, ${mood}`, go: () => goSub('manage', 'stade'), to: 'Stade' },
-    {
-      label: 'Infirmerie',
-      value: absent === 0 ? 'personne' : `${absent} absent${absent > 1 ? 's' : ''}`,
-      cls: absent > 0 ? 'money-bad' : '',
-      go: () => goSub('manage', 'medical'),
-      to: 'Centre médical',
-    },
-
-  ];
-  const sc = game.scouting;
-  if (scoutsOf(game).length > 0 || sc.finds.length > 0) {
-    const back = sc.missions.length ? Math.min(...sc.missions.map((m) => m.left)) : 0;
-    rows.push({
-      label: 'Scout',
-      value: sc.finds.length
-        ? `${sc.finds.length} joueur${sc.finds.length > 1 ? 's' : ''} à voir`
-        : back
-          ? `retour dans ${back} j.`
-          : 'au club',
-      cls: sc.finds.length ? 'money-good' : '',
-      go: () => goSub('market', 'scout'),
-      to: 'Scout',
-    });
-  }
-  const ending = expiring(game).length;
-  if (ending > 0) {
-    rows.push({
-      label: 'Contrats',
-      value: `${ending} en fin de contrat`,
-      cls: game.round >= WINTER_ROUND ? 'money-bad' : '',
-      go: () => goSub('squad', 'contrats'),
-      to: 'Contrats',
-    });
-  }
-  if (game.youth.length > 0) {
-    rows.push({ label: 'Jeunes à signer', value: `${game.youth.length}`, go: () => goSub('manage', 'formation'), to: 'Formation' });
-  }
-  return (
-    <section className="card">
-      <h2>Le point sur le club</h2>
-      <ul className="pulse">
-        {rows.map((x) => (
-          <li key={x.label}>
-            <span className="muted">{x.label}</span>
-            <strong className={x.cls}>{x.value}</strong>
-            <button type="button" className="btn btn-small" onClick={x.go} aria-label={`Ouvrir ${x.to}`}>
-              {x.to} →
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 /**
  * Un onze de départ, sur un terrain : le tien (écran Club), ou celui du prochain adversaire (écran Composition).
  * Un clic sur un joueur ouvre sa fiche.
@@ -355,10 +271,7 @@ function StartingEleven({ game, clubId, title, toLineup, compact }: { game: Game
               const p = pm.get(on[i]);
               if (!p) return null;
               return (
-                <button key={p.id} type="button" className={`chip chip-view pos-${p.pos}${p.fire ? ' is-fire' : ''}`} onClick={() => openSheet(p.id)} title={`${p.first} ${p.last} : voir sa fiche`}>
-                  <span className="chip-lvl">{Math.round(levelAt(p, s))}</span>
-                  <span className="chip-name">{shortName(p)}</span>
-                </button>
+                <PlayerChip key={p.id} p={p} level={Math.round(levelAt(p, s))} onClick={() => openSheet(p.id)} title={`${p.first} ${p.last} : voir sa fiche`} />
               );
             })}
           </div>
@@ -372,94 +285,22 @@ function StartingEleven({ game, clubId, title, toLineup, compact }: { game: Game
 
 export function ClubScreen() {
   const game = useStore((s) => s.game)!;
-  const go = useStore((s) => s.go);
   const me = game.clubs[game.userClubId];
   const div = me.division;
-  const uf = nextUserMatch(game);
-  const cup = uf?.kind === 'cup';
-  const euro = uf?.kind === 'euro';
-  const table = standings(game, div);
-  const rank = (id: number): number => table.findIndex((r) => r.clubId === id) + 1;
-  // En coupe, l'adversaire peut venir d'une autre division (ou d'un autre pays) : on l'indique plutôt que son rang.
-  const place = (id: number): string => {
-    const c = game.clubs[id];
-    if (c.country) return c.country;
-    return cup || euro ? DIV_NAMES[c.division] : ordinal(rank(id));
-  };
   const last = game.fixtures[div].filter((f) => f.round === game.round - 1);
 
-  const oppId = uf ? (uf.side === 0 ? uf.fixture.away : uf.fixture.home) : -1;
-  const opp = oppId >= 0 ? game.clubs[oppId] : null;
-
   return (
-    <div className="screen screen-club">
+    <div className="screen screen-club ds-enter">
       {/* Colonne 1 : ce qu'il faut faire maintenant */}
       <div className="col">
-        {game.rewards ? <RewardCard /> : game.story ? <StoryCard /> : null}
-        {!game.rewards && !game.story && uf && opp && (
-          <section className="card next">
-            <p className="kicker">
-              {euro
-                ? `Coupe d'Europe · ${EURO_ROUND_NAMES[game.euro.round]}`
-                : cup
-                  ? `Coupe · ${CUP_ROUND_NAMES[game.cup.round]}`
-                  : `Journée ${game.round + 1} sur ${ROUNDS}`}{' '}
-              ·{' '}
-              {uf.side === 0 ? 'À domicile' : "À l'extérieur"}
-            </p>
-            <MatchHype game={game} oppId={opp.id} kind={uf.kind} />
-            <div className="versus">
-              <div className="versus-team">
-                <Crest club={game.clubs[uf.fixture.home]} size={44} />
-                <strong>{game.clubs[uf.fixture.home].name}</strong>
-                <span className="muted">{place(uf.fixture.home)}</span>
-              </div>
-              <span className="versus-vs">contre</span>
-              <div className="versus-team">
-                <Crest club={game.clubs[uf.fixture.away]} size={44} />
-                <strong>{game.clubs[uf.fixture.away].name}</strong>
-                <span className="muted">{place(uf.fixture.away)}</span>
-              </div>
-            </div>
-            <dl className="facts">
-              <div>
-                <dt>{opp.country ? "Pays de l'adversaire" : "Forme de l'adversaire"}</dt>
-                <dd>{opp.country ?? <FormDots letters={form(game, opp.id)} />}</dd>
-              </div>
-              <div>
-                <dt>Sa tactique habituelle</dt>
-                <dd>
-                  {opp.tactic.formation} · {STYLE_LABEL[opp.tactic.style]}
-                </dd>
-              </div>
-            </dl>
-            <StyleDuel mine={me.tactic.style} theirs={opp.tactic.style} />
-            {assistantBrief(game) && (
-              <p className="muted small">
-                Ton adjoint a préparé ce match : {assistantBrief(game)}
-                {delegated(game, 'lineup') ? ', et il a composé l’équipe' : ''}.
-              </p>
-            )}
-            <div className="actions">
-              <button type="button" className="btn btn-primary btn-big" onClick={() => go('match')}>
-                Jouer le match
-              </button>
-              <button type="button" className="btn" onClick={() => go('squad')}>
-                Préparer l'équipe
-              </button>
-            </div>
-          </section>
-        )}
+        {game.rewards ? <RewardCard /> : game.story ? <StoryCard /> : <NextMatchHero game={game} />}
         <OpeningCard game={game} />
-        {/* Sur téléphone, les prochaines étapes viennent juste après le prochain match (sur grand écran : colonne de droite). */}
-        <div className="only-phone">
-          <StepsCard game={game} />
-        </div>
-        <StartingEleven game={game} clubId={me.id} title="Ton onze" toLineup />
+        <TodoCard game={game} />
       </div>
 
-      {/* Colonne 2 : la division */}
+      {/* Colonne 2 : les chiffres du club, et sa division */}
       <div className="col">
+        <ClubNumbers game={game} />
         <section className="card">
           <h2>{DIV_NAMES[div]}</h2>
           <Standings game={game} div={div} compact />
@@ -483,14 +324,11 @@ export function ClubScreen() {
         )}
       </div>
 
-      {/* Colonne 3 : la vie du club, en bref ; le détail est dans Gestion */}
+      {/* Colonne 3 : l'équipe, ce que la direction attend, et les étapes à portée de main */}
       <div className="col">
-        <OfferCard short />
+        <StartingEleven game={game} clubId={me.id} title="Ton onze" toLineup />
         <ObjectivesCard trust />
-        <div className="only-wide">
-          <StepsCard game={game} />
-        </div>
-        <ClubPulse game={game} />
+        <StepsCard game={game} />
       </div>
     </div>
   );
@@ -498,9 +336,68 @@ export function ClubScreen() {
 
 // ---------- Effectif et composition ----------
 
-const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
+/** Ce qu'il faut savoir d'un joueur de l'effectif d'un coup d'œil : la mention la plus importante, ou rien. */
+function squadAlert(p: Player): { text: string; tone: 'bad' | 'warn' | 'info' | 'fire'; title?: string } | null {
+  if ((p.out ?? 0) > 0) return { text: `blessé · ${p.out} m.`, tone: 'bad' };
+  if ((p.banned ?? 0) > 0) return { text: 'suspendu', tone: 'bad' };
+  if (p.wantsOut) return { text: 'veut partir', tone: 'bad', title: 'Il demande son transfert : fais-le jouer ou promets-lui du temps de jeu (fiche)' };
+  if (freshOf(p) < TIRED) return { text: `${FRESH_LABEL[freshState(freshOf(p))]} · ${Math.round(freshOf(p))} %`, tone: 'warn' };
+  if (p.wantsTime) return { text: 'veut jouer', tone: 'warn', title: 'Il réclame du temps de jeu : fais-le jouer ou promets-lui du temps de jeu (fiche)' };
+  if ((p.yellows ?? 0) === 2 && !p.banned) return { text: '2 jaunes', tone: 'warn', title: 'Au prochain carton jaune, un match de suspension' };
+  if (p.contract === 1) return { text: 'fin de contrat', tone: 'warn', title: 'Dernière année de contrat : à prolonger dans Équipe › Contrats' };
+  if (p.retrain) return { text: `→ ${POS_LABEL[p.retrain.to]}`, tone: 'info', title: `Reconversion : encore ${p.retrain.left} journée(s)` };
+  if (p.fire) return { text: 'en feu', tone: 'fire' };
+  return null;
+}
 
-type SquadView = 'match' | 'reserve' | 'all';
+/**
+ * Un joueur de l'effectif : son visage, son nom et sa forme ; dessous, la mention qui compte (ou son âge), son
+ * potentiel, sa note de la saison ; à droite, sa fraîcheur et son moral en jauges, et son niveau.
+ */
+function SquadRow({ p, dim, onOpen }: { p: Player; dim?: boolean; onOpen: () => void }) {
+  const alert = squadAlert(p);
+  const fresh = freshOf(p);
+  const morale = moraleOf(p);
+  return (
+    <PlayerRow
+      p={p}
+      dim={dim}
+      onOpen={onOpen}
+      sub={
+        <>
+          {alert ? (
+            <Tag tone={alert.tone} title={alert.title}>
+              {alert.text}
+            </Tag>
+          ) : (
+            <>
+              <span>{p.age} ans</span>
+              <Potential p={p} />
+            </>
+          )}
+          <SeasonRating p={p} />
+        </>
+      }
+      end={
+        <>
+          <span className="sq-vitals">
+            <span title={`Fraîcheur ${Math.round(fresh)}/100 : ${FRESH_LABEL[freshState(fresh)]}`}>
+              <Icon name="bolt" />
+              <Meter value={fresh} size="thin" tone={freshState(fresh) === 'frais' ? undefined : freshState(fresh) === 'entame' ? 'warn' : 'bad'} label={`Fraîcheur ${Math.round(fresh)} sur 100`} />
+            </span>
+            <span title={`Moral ${morale}/100 : ${moraleWord(morale).word}`}>
+              <Icon name="heart" />
+              <Meter value={morale} size="thin" tone={morale >= 60 ? undefined : morale >= 40 ? 'warn' : 'bad'} label={`Moral ${morale} sur 100`} />
+            </span>
+          </span>
+          <Level value={ovr(p)} small />
+        </>
+      }
+    />
+  );
+}
+
+const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 
 export function SquadScreen() {
   const game = useStore((s) => s.game)!;
@@ -535,7 +432,6 @@ function LineupPage() {
   const setTactic = useStore((s) => s.setTactic);
   const setMatchSquad = useStore((s) => s.setMatchSquad);
   const openSheet = useStore((s) => s.openSheet);
-  const [view, setView] = useState<SquadView>('match');
   const club = game.clubs[game.userClubId];
   const pm = useMemo(() => playerMap(game), [game]);
   const squad = squadOf(game, club.id);
@@ -572,15 +468,7 @@ function LineupPage() {
   const worn = tiredOnes(on.map((id) => pm.get(id)).filter((p): p is NonNullable<typeof p> => !!p));
   const rotate = (): void => setMatchSquad(autoLineup(availableSquad(game, club.id), club.tactic.formation, undefined, true), []);
 
-  const ROLE_LABEL = { on: 'Titulaire', bench: 'Remplaçant', reserve: 'Réserve' } as const;
-  const shown = squad
-    .filter((p) => (view === 'all' ? true : view === 'match' ? role(p.id) !== 'reserve' : role(p.id) === 'reserve'))
-    .sort((a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a));
-  const views: [SquadView, string][] = [
-    ['match', `Feuille de match (${on.length + bench.length})`],
-    ['reserve', `Réserve (${reserve.length})`],
-    ['all', `Tous (${squad.length})`],
-  ];
+  const ROLE_TITLE = { on: 'Titulaires', bench: 'Remplaçants', reserve: 'Réserve' } as const;
 
   return (
     <div className="screen screen-squad">
@@ -590,13 +478,10 @@ function LineupPage() {
         <TacticControls value={club.tactic} onChange={setTactic} assistant={delegated(game, 'tactic')} />
         {opp && <StyleDuel mine={club.tactic.style} theirs={opp.tactic.style} />}
         <DelegateToggle game={game} task="tactic" label="Laisser l'adjoint régler la tactique avant chaque match" />
-        <p className="muted small">
-          Pressing, défense, largeur, jeu de passes, capitaine et tireur : onglet <strong>Consignes</strong>.
-        </p>
-        <details className="more">
-          <summary>Le duel des styles</summary>
+        <Info label="Le duel des styles">
           <p>Le pressing étouffe la possession, la possession use la contre-attaque, la contre-attaque punit le pressing.</p>
-        </details>
+          <p>Pressing, défense, largeur, jeu de passes, capitaine et tireur : onglet Consignes.</p>
+        </Info>
       </section>
       {opp && <StartingEleven game={game} clubId={opp.id} title="Leur onze probable" compact />}
       </div>
@@ -613,23 +498,26 @@ function LineupPage() {
         </div>
         <DelegateToggle game={game} task="lineup" label="Laisser l'adjoint composer l'équipe avant chaque match" />
         {worn.length > 0 && !delegated(game, 'lineup') && (
-          <div className="fatigue-alert" role="status">
-            <strong>
-              {worn.length > 1 ? `${worn.length} titulaires fatigués` : 'Un titulaire fatigué'} :
-            </strong>{' '}
-            {worn.map((p) => `${shortName(p)} (${Math.round(freshOf(p))} %)`).join(', ')}. Ils commenceront le match avec moins d'énergie, le finiront à bout
-            de forces et se blesseront plus facilement.
-            <br />
+          <div className="sq-alert" role="status">
+            <Note tone="warn" icon="bolt">
+              <strong>{worn.length > 1 ? `${worn.length} titulaires fatigués` : 'Un titulaire fatigué'}</strong> :{' '}
+              {worn.map((p) => `${shortName(p)} (${Math.round(freshOf(p))} %)`).join(', ')}. Moins d'énergie, plus de risque de blessure.
+            </Note>
             <button type="button" className="btn btn-small" onClick={rotate}>
               Faire tourner : le onze le plus en forme
             </button>
           </div>
         )}
-        <p className="muted small">
-          La barre sous chaque joueur est sa <strong>fraîcheur</strong> : un match l'entame (environ 20 points pour 90 minutes), une semaine de repos en
-          rend la moitié. Les joueurs de plus de 28 ans récupèrent moins vite. La flèche à côté du niveau est sa <strong>forme du moment</strong>, tirée de
-          ses cinq derniers matchs : ▲ en confiance, ▼ en doute, jusqu'à 2 points de niveau en plus ou en moins.
-        </p>
+        <Info label="La barre, la flèche">
+          <p>
+            La barre sous chaque joueur est sa <strong>fraîcheur</strong> : un match l'entame (environ 20 points pour 90 minutes), une semaine de repos en
+            rend la moitié. Les joueurs de plus de 28 ans récupèrent moins vite.
+          </p>
+          <p>
+            La flèche à côté du niveau est sa <strong>forme du moment</strong>, tirée de ses cinq derniers matchs : ▲ en confiance, ▼ en doute, jusqu'à 2
+            points de niveau en plus ou en moins.
+          </p>
+        </Info>
         <LineupBoard
           formation={club.tactic.formation}
           on={on}
@@ -648,86 +536,24 @@ function LineupPage() {
         <div className="card-head">
           <h2>Effectif ({squad.length} joueurs)</h2>
         </div>
-        <div className="tabs" role="group" aria-label="Joueurs affichés">
-          {views.map(([id, label]) => (
-            <button key={id} type="button" className={id === view ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={id === view} onClick={() => setView(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <p className="muted small">Clique sur un nom pour voir la fiche complète du joueur.</p>
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">Poste</th>
-                <th scope="col">Joueur</th>
-                <th scope="col" className="num">Âge</th>
-                <th scope="col" className="num" title="Niveau général">Niv.</th>
-                <th scope="col">Potentiel</th>
-                <th scope="col" className="num" title="Note moyenne de la saison (★ : homme du match)">Note</th>
-                <th scope="col" className="num" title="Moral, de 0 à 100 : il pèse jusqu'à 2 points de niveau en plus ou 3 en moins">Moral</th>
-                <th scope="col" className="num hide-phone" title="Fraîcheur physique, de 0 à 100 : c'est l'énergie du joueur au coup d'envoi">Fraîch.</th>
-                <th scope="col" className="role-col">Rôle</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((p) => (
-                <tr key={p.id} className={role(p.id) === 'on' ? '' : 'is-sub'}>
-                  <td>
-                    <span className={`pos-tag pos-${p.pos}`} title={POS_LABEL[p.pos]}>
-                      {p.pos}
-                    </span>
-                  </td>
-                  <td className="name-td">
-                    <Portrait p={p} size={26} />
-                    <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
-                      {shortName(p)}
-                    </button>
-                    <FormMark p={p} />
-                    {traitOf(p) && (
-                      <span className="tag tag-trait" title={TRAITS[traitOf(p)!].text}>
-                        {TRAITS[traitOf(p)!].label}
-                      </span>
-                    )}
-                    {p.wantsOut ? (
-                      <span className="tag tag-bad" title="Il demande son transfert : fais-le jouer ou promets-lui du temps de jeu (fiche)">veut partir</span>
-                    ) : p.wantsTime ? (
-                      <span className="tag tag-mid" title="Il réclame du temps de jeu : fais-le jouer ou promets-lui du temps de jeu (fiche)">veut jouer</span>
-                    ) : null}
-                    {p.fire ? <span className="tag tag-fire">en feu</span> : null}
-                    {(p.out ?? 0) > 0 && <span className="tag tag-bad">blessé · {p.out} m.</span>}
-                    {(p.banned ?? 0) > 0 && <span className="tag tag-bad">suspendu</span>}
-                    {freshOf(p) < TIRED && !(p.out ?? 0) && (
-                      <span className="tag tag-mid" title="Fraîcheur physique : il commencera le match avec moins d'énergie">
-                        {FRESH_LABEL[freshState(freshOf(p))]} · {Math.round(freshOf(p))} %
-                      </span>
-                    )}
-                    {(p.yellows ?? 0) === 2 && !p.banned && <span className="tag tag-mid" title="Au prochain carton jaune, un match de suspension">2 jaunes</span>}
-                    {p.contract === 1 && <span className="tag tag-mid" title="Dernière année de contrat : à prolonger dans Équipe › Contrats">fin de contrat</span>}
-                    {p.retrain && <span className="tag tag-mid" title={`Reconversion : encore ${p.retrain.left} journée(s)`}>→ {p.retrain.to}</span>}
-                  </td>
-                  <td className="num">{p.age}</td>
-                  <td className="num pts">{ovr(p)}</td>
-                  <td>
-                    <Potential p={p} />
-                  </td>
-                  <td className="num">
-                    <SeasonRating p={p} />
-                  </td>
-                  <td className={`num ${moraleWord(moraleOf(p)).cls}`} title={moraleWord(moraleOf(p)).word}>
-                    {moraleOf(p)}
-                  </td>
-                  <td className={`num hide-phone fresh-${freshState(freshOf(p))}`} title={FRESH_LABEL[freshState(freshOf(p))]}>
-                    {Math.round(freshOf(p))}
-                  </td>
-                  <td className="muted role-col">{ROLE_LABEL[role(p.id)]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {shown.length === 0 && <p className="muted small">Aucun joueur en réserve : toute ton équipe est sur la feuille de match.</p>}
-        </div>
+        {(['on', 'bench', 'reserve'] as const).map((r) => {
+          const list = squad.filter((p) => role(p.id) === r).sort((a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a));
+          if (list.length === 0) return null;
+          return (
+            <div key={r} className="sq-group">
+              <h3>
+                {ROLE_TITLE[r]} <span>{list.length}</span>
+              </h3>
+              <ul className="ds-list">
+                {list.map((p) => (
+                  <li key={p.id}>
+                    <SquadRow p={p} dim={r === 'reserve'} onOpen={() => openSheet(p.id)} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
       </section>
       </div>
     </div>

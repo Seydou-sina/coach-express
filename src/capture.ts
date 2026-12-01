@@ -121,6 +121,14 @@ export async function startCapture(id: string): Promise<void> {
       const wall = document.body.appendChild(document.createElement('div'));
       createRoot(wall).render(createElement(PortraitWall, { game, clubIds: scene.wall(game) }));
     }
+    if (scene.board && game) {
+      // La planche du système de design remplace l'écran du jeu.
+      const [{ createRoot }, { createElement }, { DesignBoard }] = await Promise.all([import('react-dom/client'), import('react'), import('./ui/dsBoard')]);
+      const root = document.getElementById('root');
+      if (root) root.style.display = 'none';
+      const board = document.body.appendChild(document.createElement('div'));
+      createRoot(board).render(createElement(DesignBoard, { game }));
+    }
     if (scene.sheet) {
       // Une planche du banc d'essai des mouvements remplace l'écran du jeu.
       const { drawSheet } = await import('./ui/moveBench');

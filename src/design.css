@@ -1,0 +1,488 @@
+/* ======================================================================
+   Le système de design de Coach Express.
+
+   1. Les jetons : toutes les valeurs de l'interface (couleurs, tailles de texte, espaces, arrondis, ombres,
+      durées). Une valeur qui n'est pas un jeton n'a rien à faire dans un écran.
+   2. Les briques : une douzaine de pièces communes (carte de joueur, ligne de liste, chiffre clé, jauge,
+      graphiques, étiquette, décision à prendre, affiche de match, aide à la demande…), bâties sur ces jetons.
+      Leurs classes commencent toutes par « ds- » ; leurs composants sont dans src/ui/ds.tsx.
+
+   La planche « ?capture=design » montre chaque brique dans tous ses états : c'est leur documentation, et les
+   captures disent si l'une d'elles a changé (npm run captures -- --seulement=design).
+
+   L'ambiance (le stade la nuit, la police des tableaux d'affichage, les couleurs du club) vient de
+   styles.css : le système la reprend, il ne la remplace pas.
+   ====================================================================== */
+
+:root {
+  /* --- Couleurs : les surfaces, du fond vers le premier plan --- */
+  --c-bg: var(--bg);
+  --c-well: #06100b; /* un creux : la piste d'une jauge, une case de score */
+  --c-surface: var(--panel);
+  --c-raised: var(--panel-2);
+  --c-hover: #1f3a2c;
+  --c-line: var(--line);
+  --c-line-strong: #3a5d4b;
+  /* Le texte : principal, secondaire, discret (tous lisibles sur une carte : contraste d'au moins 4,5). */
+  --c-text: var(--text);
+  --c-text-2: var(--muted);
+  --c-text-3: #819a8d;
+  /* Les rôles : l'accent est la couleur du club ; le reste dit bon, attention, mauvais, information. */
+  --c-accent: var(--club);
+  --c-on-accent: var(--club-ink);
+  --c-good: var(--good);
+  --c-warn: var(--warn);
+  --c-bad: var(--bad);
+  --c-info: #7cc4ff;
+  --c-fire: #ff9b4a;
+  /* Les postes : gardien, défenseur, milieu, attaquant. */
+  --c-pos-g: #ffc857;
+  --c-pos-d: #7cc4ff;
+  --c-pos-m: #8ee6a8;
+  --c-pos-a: #ff9b9b;
+
+  /* --- Le texte : deux polices, neuf tailles (aucune sous 11 points) --- */
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: var(--display);
+  --fs-2xs: 0.6875rem; /* 11 : une mention sur un joueur du terrain */
+  --fs-xs: 0.75rem; /* 12 : une étiquette, une légende */
+  --fs-sm: 0.875rem; /* 14 : le texte secondaire */
+  --fs-md: 1rem; /* 16 : le texte courant */
+  --fs-lg: 1.125rem; /* 18 : un nom, un titre de ligne */
+  --fs-xl: 1.25rem; /* 20 : le titre d'une carte */
+  --fs-2xl: 1.5rem; /* 24 : un chiffre clé */
+  --fs-3xl: 1.875rem; /* 30 : un grand chiffre */
+  --fs-4xl: 2.375rem; /* 38 : un score */
+  --lh-tight: 1.15;
+  --lh-text: 1.45;
+
+  /* --- Les espaces : une grille de 4 points, avec deux demi-pas pour les pièces serrées --- */
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 6px;
+  --sp-4: 8px;
+  --sp-5: 12px;
+  --sp-6: 16px;
+  --sp-7: 20px;
+  --sp-8: 24px;
+  --sp-9: 32px;
+  --sp-10: 40px;
+
+  /* --- Les arrondis --- */
+  --r-xs: 3px; /* une jauge */
+  --r-sm: 6px; /* une pastille de poste, une case */
+  --r-md: 10px; /* un bouton, une ligne, un joueur */
+  --r-lg: 14px; /* une carte */
+  --r-pill: 999px;
+
+  /* --- Les ombres : posé, soulevé, par-dessus tout --- */
+  --sh-1: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 28px rgba(0, 0, 0, 0.35);
+  --sh-2: 0 6px 16px rgba(0, 0, 0, 0.45);
+  --sh-3: 0 20px 60px rgba(0, 0, 0, 0.8);
+
+  /* --- Le mouvement : trois durées, une courbe (rien ne bouge si le système demande de réduire les animations) --- */
+  --t-fast: 120ms;
+  --t-med: 220ms;
+  --t-slow: 420ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* --- Les mesures --- */
+  --tap: 44px; /* la plus petite cible pour un doigt */
+  --gutter: var(--sp-6); /* la marge intérieure d'une carte */
+}
+@media (max-width: 700px) {
+  :root { --gutter: 14px; }
+}
+
+/* ---------- Pictogrammes : tracés au trait, à la taille du texte ---------- */
+.ds-icon { display: inline-block; width: 1.25em; height: 1.25em; flex: none; vertical-align: -0.22em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Étiquette : un état en un mot ---------- */
+.ds-tag {
+  display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 22px; padding: 0 var(--sp-4);
+  font-size: var(--fs-xs); font-weight: 700; line-height: 1; white-space: nowrap;
+  color: var(--c-text-2); border: 1px solid currentColor; border-radius: var(--r-pill);
+}
+.ds-tag.is-good { color: var(--c-good); }
+.ds-tag.is-warn { color: var(--c-warn); }
+.ds-tag.is-bad { color: var(--c-bad); }
+.ds-tag.is-info { color: var(--c-info); }
+.ds-tag.is-fire { color: var(--c-fire); }
+.ds-tag.is-solid { color: var(--c-on-accent); background: var(--c-accent); border-color: var(--c-accent); }
+.ds-tags { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
+
+/* La pastille de poste : G, D, M ou A, à sa couleur. */
+.ds-pos {
+  display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: var(--r-sm);
+  font-family: var(--font-display); font-size: var(--fs-sm); font-weight: 800; line-height: 1; color: #08130d; background: var(--pos, var(--c-text-2));
+}
+.ds-pos.is-small { width: 18px; height: 18px; font-size: var(--fs-xs); border-radius: 5px; }
+
+/* Le niveau d'un joueur : un chiffre dans sa case. */
+.ds-lvl {
+  display: inline-grid; place-items: center; flex: none; min-width: 2.1em; padding: 0 var(--sp-2);
+  font-family: var(--font-display); font-size: var(--fs-2xl); font-weight: 800; line-height: 1.25; font-variant-numeric: tabular-nums;
+  color: var(--c-text); background: var(--c-well); border: 1px solid var(--c-line); border-radius: var(--r-sm);
+}
+.ds-lvl.is-top { color: var(--c-warn); }
+.ds-lvl.is-small { font-size: var(--fs-lg); }
+
+/* ---------- Jauge : une part d'un tout ---------- */
+.ds-meter { display: block; height: 6px; border-radius: var(--r-xs); background: var(--c-well); overflow: hidden; }
+.ds-meter > span { display: block; height: 100%; border-radius: var(--r-xs); background: var(--c-good); transition: width var(--t-slow) var(--ease); }
+.ds-meter.is-thin { height: 4px; }
+.ds-meter.is-thick { height: 10px; border-radius: 5px; }
+.ds-meter.is-warn > span { background: var(--c-warn); }
+.ds-meter.is-bad > span { background: var(--c-bad); }
+.ds-meter.is-accent > span { background: var(--c-accent); }
+.ds-meter.is-muted > span { background: var(--c-text-3); }
+.ds-meter.is-on-photo { background: rgba(255, 255, 255, 0.18); }
+/* Une jauge avec son nom et sa valeur, sur une ligne au-dessus. */
+.ds-gauge { display: grid; gap: var(--sp-2); min-width: 0; }
+.ds-gauge-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-4); font-size: var(--fs-sm); }
+.ds-gauge-head > span { color: var(--c-text-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-gauge-head > strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Le duel : la même mesure pour les deux équipes, face à face. */
+.ds-duel { display: grid; gap: var(--sp-2); }
+.ds-duel-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: var(--sp-4); }
+.ds-duel-head > span { color: var(--c-text-2); font-size: var(--fs-sm); text-align: center; }
+.ds-duel-head > strong { font-family: var(--font-display); font-size: var(--fs-xl); font-variant-numeric: tabular-nums; line-height: 1; }
+.ds-duel-head > strong:last-child { text-align: right; }
+.ds-duel-head > strong.is-best { color: var(--c-warn); }
+.ds-duel-bar { display: flex; gap: 3px; height: 6px; }
+.ds-duel-bar > span { display: block; height: 100%; border-radius: var(--r-xs); background: var(--side, var(--c-text-3)); min-width: 3px; transition: flex-grow var(--t-slow) var(--ease); }
+
+/* ---------- Chiffre clé : une valeur, son nom, sa tendance ---------- */
+.ds-stat { display: grid; gap: var(--sp-1); align-content: start; min-width: 0; padding: var(--sp-5); background: var(--c-raised); border: 1px solid var(--c-line); border-radius: var(--r-md); text-align: left; color: inherit; font: inherit; }
+button.ds-stat { cursor: pointer; min-height: var(--tap); transition: border-color var(--t-fast) ease-out, background-color var(--t-fast) ease-out; }
+button.ds-stat:hover { border-color: var(--c-accent); background: var(--c-hover); }
+.ds-stat-label { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-stat-value { font-family: var(--font-display); font-size: var(--fs-2xl); font-weight: 800; line-height: var(--lh-tight); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ds-stat-note { font-size: var(--fs-xs); color: var(--c-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-stat .is-good, .ds-stat.is-good .ds-stat-value { color: var(--c-good); }
+.ds-stat .is-warn, .ds-stat.is-warn .ds-stat-value { color: var(--c-warn); }
+.ds-stat .is-bad, .ds-stat.is-bad .ds-stat-value { color: var(--c-bad); }
+/* Autant de colonnes que la carte en loge (deux sur téléphone, quatre dans une carte large). */
+.ds-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); gap: var(--sp-4); }
+
+/* ---------- Graphiques : une courbe, des barres, un anneau ---------- */
+.ds-spark { display: block; width: 100%; height: 36px; overflow: visible; }
+.ds-spark-line { fill: none; stroke: var(--c-good); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.ds-spark-area { fill: var(--c-good); opacity: 0.14; stroke: none; }
+.ds-spark.is-bad .ds-spark-line { stroke: var(--c-bad); }
+.ds-spark.is-bad .ds-spark-area { fill: var(--c-bad); }
+.ds-spark.is-warn .ds-spark-line { stroke: var(--c-warn); }
+.ds-spark.is-warn .ds-spark-area { fill: var(--c-warn); }
+.ds-spark-dot { fill: var(--c-text); }
+.ds-spark-zero { stroke: var(--c-line-strong); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+
+.ds-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: end; gap: var(--sp-2); height: 96px; }
+.ds-bars-col { display: grid; grid-template-rows: 1fr auto; gap: var(--sp-2); height: 100%; min-width: 0; text-align: center; }
+.ds-bars-fill { align-self: end; border-radius: var(--r-xs) var(--r-xs) 0 0; background: var(--c-good); min-height: 2px; }
+.ds-bars-col.is-bad .ds-bars-fill { background: var(--c-bad); }
+.ds-bars-col.is-muted .ds-bars-fill { background: var(--c-text-3); }
+.ds-bars-col.is-now .ds-bars-fill { background: var(--c-warn); }
+.ds-bars-col > small { font-size: var(--fs-2xs); color: var(--c-text-2); white-space: nowrap; overflow: hidden; text-overflow: clip; }
+
+.ds-ring { position: relative; display: inline-grid; place-items: center; flex: none; }
+.ds-ring svg { display: block; transform: rotate(-90deg); }
+.ds-ring-track { fill: none; stroke: var(--c-well); }
+.ds-ring-fill { fill: none; stroke: var(--c-good); stroke-linecap: round; transition: stroke-dashoffset var(--t-slow) var(--ease); }
+.ds-ring.is-warn .ds-ring-fill { stroke: var(--c-warn); }
+.ds-ring.is-bad .ds-ring-fill { stroke: var(--c-bad); }
+.ds-ring.is-accent .ds-ring-fill { stroke: var(--c-accent); }
+.ds-ring > span { position: absolute; font-family: var(--font-display); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+
+/* ---------- Ligne de liste : un visuel, un titre, une valeur ---------- */
+.ds-list { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.ds-list.is-flush { gap: 0; }
+.ds-list.is-flush > li + li { border-top: 1px solid var(--c-line); }
+.ds-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-5);
+  width: 100%; min-height: var(--tap); padding: var(--sp-4) var(--sp-5); text-align: left; color: inherit; font: inherit;
+  background: var(--c-raised); border: 1px solid var(--c-line); border-radius: var(--r-md);
+}
+.ds-list.is-flush .ds-row { background: none; border: 0; border-radius: 0; padding-left: 0; padding-right: 0; }
+button.ds-row, a.ds-row { cursor: pointer; text-decoration: none; transition: border-color var(--t-fast) ease-out, background-color var(--t-fast) ease-out; }
+button.ds-row:hover, a.ds-row:hover { border-color: var(--c-accent); background: var(--c-hover); }
+.ds-list.is-flush button.ds-row:hover { background: rgba(255, 255, 255, 0.04); }
+.ds-row-lead { display: grid; place-items: center; }
+.ds-row-body { display: grid; gap: 1px; min-width: 0; }
+.ds-row-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-row-sub { font-size: var(--fs-sm); color: var(--c-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-row-sub.is-wrap { white-space: normal; }
+.ds-row-end { display: flex; align-items: center; gap: var(--sp-4); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ds-row-end > strong { font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 800; }
+.ds-chevron { color: var(--c-text-3); }
+
+/* ---------- Décision à prendre : ce qui attend l'entraîneur ---------- */
+.ds-todo { --tone: var(--c-info); }
+.ds-todo.is-urgent { --tone: var(--c-bad); }
+.ds-todo.is-warn { --tone: var(--c-warn); }
+.ds-todo.is-good { --tone: var(--c-good); }
+.ds-todo .ds-row-lead { width: 36px; height: 36px; border-radius: 50%; color: var(--tone); background: color-mix(in srgb, var(--tone) 16%, transparent); }
+.ds-todo.is-urgent { border-color: color-mix(in srgb, var(--c-bad) 55%, var(--c-line)); }
+.ds-count { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 var(--sp-3); border-radius: var(--r-pill); font-size: var(--fs-sm); font-weight: 800; color: #08130d; background: var(--tone, var(--c-warn)); }
+
+/* ---------- Aide à la demande : l'explication ne s'affiche que si on la demande ---------- */
+.ds-info { font-size: var(--fs-sm); color: var(--c-text-2); }
+.ds-info > summary { display: inline-flex; align-items: center; gap: var(--sp-3); min-height: 32px; cursor: pointer; color: var(--c-text-2); font-weight: 600; list-style: none; border-radius: var(--r-sm); }
+.ds-info > summary::-webkit-details-marker { display: none; }
+.ds-info > summary::before {
+  content: '?'; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; flex: none;
+  font-size: var(--fs-xs); font-weight: 800; color: var(--c-text-2); border: 1px solid var(--c-line-strong);
+}
+.ds-info[open] > summary { color: var(--c-text); }
+.ds-info[open] > summary::before { content: '×'; color: var(--c-text); border-color: var(--c-text-2); }
+.ds-info > summary:hover { color: var(--c-text); }
+.ds-info-body { display: grid; gap: var(--sp-3); margin-top: var(--sp-3); padding: var(--sp-5); line-height: var(--lh-text); background: var(--c-well); border-radius: var(--r-md); }
+
+/* ---------- Carte de joueur : son visage, son nom, son niveau — partout la même ---------- */
+.ds-pc { --pos: var(--c-text-2); color: inherit; font: inherit; text-align: left; min-width: 0; }
+.ds-pc.pos-G { --pos: var(--c-pos-g); }
+.ds-pc.pos-D { --pos: var(--c-pos-d); }
+.ds-pc.pos-M { --pos: var(--c-pos-m); }
+.ds-pc.pos-A { --pos: var(--c-pos-a); }
+/* Le visage, cerclé de la couleur de son poste ; la pastille de poste mord sur le bas du portrait. */
+.ds-pc-face { position: relative; display: block; flex: none; line-height: 0; }
+.ds-pc-face .portrait { box-shadow: 0 0 0 2px var(--pos), 0 2px 6px rgba(0, 0, 0, 0.45); }
+.ds-pc-face .ds-pos { position: absolute; left: -4px; bottom: -3px; box-shadow: 0 0 0 2px var(--c-surface); }
+.ds-pc-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-pc-sub { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; font-size: var(--fs-sm); color: var(--c-text-2); white-space: nowrap; overflow: hidden; }
+.ds-pc-sub > * { flex: none; }
+.ds-pc-form { font-size: 0.8em; margin-left: 1px; }
+.ds-pc-form.is-up { color: var(--c-good); }
+.ds-pc-form.is-down { color: var(--c-bad); }
+
+/* En ligne : pour une liste (effectif, banc, notes d'un match). */
+.ds-pc-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-5);
+  width: 100%; min-height: 56px; padding: var(--sp-3) var(--sp-5) var(--sp-3) var(--sp-4);
+  background: var(--c-raised); border: 1px solid var(--c-line); border-radius: var(--r-md);
+}
+button.ds-pc-row { cursor: pointer; transition: border-color var(--t-fast) ease-out, background-color var(--t-fast) ease-out; }
+button.ds-pc-row:hover { border-color: var(--pos); background: var(--c-hover); }
+.ds-pc-row .ds-pc-body { display: grid; gap: 2px; min-width: 0; }
+.ds-pc-row .ds-pc-end { display: flex; align-items: center; gap: var(--sp-4); }
+.ds-pc-row.is-dim { opacity: 0.62; }
+.ds-pc-row.is-flat { background: none; border: 0; border-radius: 0; padding-left: 0; padding-right: 0; }
+.ds-list.is-flush .ds-pc-row { background: none; border: 0; border-radius: 0; padding-left: 0; padding-right: 0; }
+
+/* Sur le terrain : le visage, le niveau en coin, le nom, la fraîcheur. */
+.ds-pc-chip {
+  position: relative; display: grid; justify-items: center; align-content: start; gap: 2px;
+  width: 100%; max-width: 92px; min-height: 76px; padding: var(--sp-3) var(--sp-2) var(--sp-3);
+  background: rgba(7, 18, 13, 0.82); border: 1.5px solid var(--pos); border-radius: var(--r-md);
+  box-shadow: var(--sh-2); cursor: pointer; touch-action: manipulation;
+  transition: transform var(--t-fast) ease-out, background-color var(--t-fast) ease-out, box-shadow var(--t-fast) ease-out;
+}
+.ds-pc-chip:hover { background: rgba(18, 36, 28, 0.92); }
+.ds-pc-chip .ds-pc-face .portrait { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45); }
+.ds-pc-chip .ds-pc-lvl {
+  position: absolute; top: 3px; right: 3px; min-width: 1.7em; padding: 0 3px; border-radius: 5px;
+  font-family: var(--font-display); font-size: var(--fs-md); font-weight: 800; line-height: 1.2; text-align: center; font-variant-numeric: tabular-nums;
+  color: var(--c-text); background: rgba(3, 9, 6, 0.86);
+}
+.ds-pc-chip .ds-pc-mark { position: absolute; top: 4px; left: 4px; font-size: var(--fs-2xs); line-height: 1; }
+.ds-pc-chip .ds-pc-name { max-width: 100%; font-size: var(--fs-xs); font-weight: 700; line-height: 1.2; }
+.ds-pc-chip .ds-pc-note { font-size: var(--fs-2xs); line-height: 1.1; color: var(--c-text-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-pc-chip .ds-pc-note.is-bad { color: var(--c-bad); font-weight: 700; }
+.ds-pc-chip .ds-pc-note.is-warn { color: var(--c-warn); font-weight: 700; }
+.ds-pc-chip .ds-meter { width: 78%; margin-top: 1px; }
+.ds-pc-chip.is-sel { background: var(--c-warn); border-color: var(--c-warn); color: #1c1400; transform: scale(1.06); z-index: 2; }
+.ds-pc-chip.is-sel .ds-pc-note { color: #1c1400; }
+.ds-pc-chip.is-off { border-style: dashed; }
+.ds-pc-chip.is-fire { border-color: var(--c-fire); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c-fire) 35%, transparent), var(--sh-2); }
+.ds-pc-chip.is-out { opacity: 0.5; }
+.ds-pc-chip.is-hurt { border-color: var(--c-bad); }
+.ds-pc-chip:disabled { cursor: not-allowed; }
+.ds-pc-chip.is-target { box-shadow: 0 0 0 3px var(--c-warn), var(--sh-2); }
+.ds-pc-chip.is-drag { z-index: 5; pointer-events: none; opacity: 0.92; transition: none; }
+.ds-pc-chip.is-still { cursor: default; }
+
+/* Sur le terrain de composition et sur le banc : autant de place pour chacun, le visage à la taille voulue. */
+.pitch-row > .ds-pc-chip { flex: 1 1 0; min-width: 0; }
+.bench > .ds-pc-chip { max-width: none; }
+.ds-pc-chip { --face: 38px; }
+.ds-pc-chip .ds-pc-face .portrait { width: var(--face) !important; height: var(--face) !important; }
+.board.is-readonly .ds-pc-chip { cursor: default; }
+/* Sur ordinateur, dans une fenêtre basse, les visages rapetissent pour que tout le terrain tienne. */
+@media (min-width: 1100px) and (max-height: 860px) {
+  .ds-pc-chip { --face: 28px; min-height: 0; padding-top: 4px; padding-bottom: 4px; gap: 1px; }
+  .ds-pc-chip .ds-pc-lvl { font-size: var(--fs-sm); }
+}
+
+/* En grand : pour un joueur qu'on étudie (marché, scout, joueurs libres, centre de formation). */
+.ds-pc-full { display: grid; gap: var(--sp-4); align-content: start; padding: var(--sp-5); background: var(--c-raised); border: 1px solid var(--c-line); border-radius: var(--r-lg); border-top: 3px solid var(--pos); }
+.ds-pc-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-5); }
+.ds-pc-full .ds-pc-name { font-size: var(--fs-lg); background: none; border: 0; padding: 0; color: inherit; font-family: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--c-line-strong); text-underline-offset: 3px; }
+.ds-pc-full .ds-pc-name:hover { text-decoration-color: var(--c-accent); }
+.ds-pc-top .ds-pc-body { display: grid; gap: 2px; min-width: 0; }
+.ds-pc-actions { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.ds-pc-actions > .btn-primary { flex: 1 1 100%; }
+.ds-pc-actions > :not(.btn-primary) { flex: 1 1 0; min-width: max-content; }
+.ds-pc-why { font-size: var(--fs-sm); color: var(--c-text-2); }
+.ds-pcs { display: grid; gap: var(--sp-5); grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); margin: 0; padding: 0; list-style: none; }
+
+/* Les quatre notes, en deux colonnes serrées. */
+.ds-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-6); margin: 0; }
+.ds-notes > div { display: grid; grid-template-columns: 2.4em minmax(0, 1fr) 1.6em; align-items: center; gap: var(--sp-3); }
+.ds-notes dt { font-family: var(--font-display); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.06em; color: var(--c-text-2); }
+.ds-notes dd { margin: 0; display: contents; }
+.ds-notes strong { font-family: var(--font-display); font-size: var(--fs-md); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---------- Affiche de match : deux blasons face à face ---------- */
+.ds-versus { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--sp-4); text-align: center; }
+.ds-versus-team { display: grid; justify-items: center; gap: var(--sp-2); min-width: 0; }
+.ds-versus-team > strong { max-width: 100%; font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 800; letter-spacing: 0.02em; text-transform: uppercase; line-height: var(--lh-tight); overflow-wrap: anywhere; }
+.ds-versus-team > span { font-size: var(--fs-sm); color: var(--c-text-2); }
+.ds-versus-mid { display: grid; justify-items: center; gap: var(--sp-1); }
+.ds-versus-score { font-family: var(--font-display); font-size: var(--fs-4xl); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ds-versus-vs { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 700; letter-spacing: 0.14em; color: var(--c-text-3); text-transform: uppercase; }
+
+/* ---------- Carte : ses variantes ---------- */
+/* La carte du moment : ce qu'il y a à faire maintenant, aux couleurs du club. */
+.card.ds-hero {
+  position: relative; overflow: hidden; display: grid; gap: var(--sp-6);
+  border-color: color-mix(in srgb, var(--c-accent) 45%, var(--c-line));
+  background:
+    radial-gradient(ellipse 80% 70% at 50% -10%, color-mix(in srgb, var(--c-accent) 22%, transparent), transparent 70%),
+    linear-gradient(180deg, #13261d, #0b1712);
+}
+.ds-hero-kicker { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--sp-2) var(--sp-4); margin: 0; font-family: var(--font-display); font-size: var(--fs-md); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--c-accent); }
+.ds-hero-kicker > span + span::before { content: '·'; margin-right: var(--sp-4); color: var(--c-text-3); }
+.ds-cta { display: grid; gap: var(--sp-4); }
+.ds-cta .btn-big { width: 100%; min-height: 56px; font-family: var(--font-display); font-size: clamp(var(--fs-lg), 5.6vw, var(--fs-2xl)); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.ds-cta-note { margin: 0; text-align: center; font-size: var(--fs-sm); color: var(--c-text-2); }
+
+/* L'en-tête d'une carte : son titre à gauche, une action ou une valeur à droite. */
+.ds-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-5); margin-bottom: var(--sp-5); min-width: 0; }
+.ds-head > h2, .ds-head > h3 { margin: 0; min-width: 0; }
+.ds-head > .linklike, .ds-head > a { flex: none; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.ds-section { display: grid; gap: var(--sp-5); }
+.ds-section > * { min-width: 0; }
+
+/* Un bandeau d'état : une phrase, une couleur. */
+.ds-note { display: flex; align-items: flex-start; gap: var(--sp-4); margin: 0; padding: var(--sp-4) var(--sp-5); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: var(--lh-text); color: var(--c-text); background: color-mix(in srgb, var(--tone, var(--c-info)) 12%, transparent); border: 1px solid color-mix(in srgb, var(--tone, var(--c-info)) 40%, transparent); }
+.ds-note > .ds-icon { color: var(--tone, var(--c-info)); margin-top: 1px; }
+.ds-note.is-good { --tone: var(--c-good); }
+.ds-note.is-warn { --tone: var(--c-warn); }
+.ds-note.is-bad { --tone: var(--c-bad); }
+
+/* ---------- Mouvement : un écran arrive, une carte se pose ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .ds-enter { animation: ds-enter var(--t-med) var(--ease) both; }
+  .ds-enter > * { animation: ds-rise var(--t-slow) var(--ease) both; }
+  .ds-enter > *:nth-child(2) { animation-delay: 40ms; }
+  .ds-enter > *:nth-child(3) { animation-delay: 80ms; }
+  .ds-enter > *:nth-child(n + 4) { animation-delay: 120ms; }
+}
+@keyframes ds-enter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ds-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+html.capture .ds-enter, html.capture .ds-enter > * { animation: none; }
+
+/* ---------- La planche du système (mode capture) ---------- */
+.ds-board { display: grid; gap: var(--sp-6); max-width: 1100px; margin: 0 auto; padding: var(--sp-6); }
+.ds-board h1 { font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.03em; }
+.ds-board-grid { display: grid; gap: var(--sp-6); grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); align-items: start; }
+.ds-board-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: var(--sp-4); }
+.ds-swatch { display: grid; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--c-text-2); }
+.ds-swatch > span { display: block; height: 40px; border-radius: var(--r-sm); border: 1px solid var(--c-line); }
+.ds-board-type > p { margin: 0 0 var(--sp-3); display: flex; align-items: baseline; gap: var(--sp-5); }
+.ds-board-type small { flex: none; width: 5.5em; font-size: var(--fs-xs); color: var(--c-text-2); }
+.ds-board-pitch { display: flex; justify-content: space-around; gap: var(--sp-3); padding: var(--sp-5) var(--sp-3); }
+
+/* ======================================================================
+   Les écrans refaits avec le système
+   ====================================================================== */
+
+/* Équipe › Composition : l'effectif en lignes groupées par rôle ; la fraîcheur et le moral en petites jauges. */
+.sq-group { display: grid; gap: var(--sp-3); }
+.sq-group + .sq-group { margin-top: var(--sp-6); }
+.sq-group > h3 { display: flex; align-items: center; gap: var(--sp-3); margin: 0; font-family: var(--font-display); font-size: var(--fs-md); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c-text-2); }
+.sq-group > h3 > span { font-size: var(--fs-sm); color: var(--c-text-3); }
+.sq-vitals { display: grid; gap: 6px; width: 62px; }
+.sq-vitals > span { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px; color: var(--c-text-3); }
+.sq-vitals .ds-icon { width: 12px; height: 12px; }
+.sq-alert { display: grid; gap: var(--sp-3); justify-items: start; margin: var(--sp-3) 0; }
+
+/* Club › Aujourd'hui : le prochain match en grand, ce qui attend, les chiffres du club. */
+.ds-versus-team > span { display: grid; justify-items: center; gap: var(--sp-2); }
+.ds-versus-team .form { justify-content: center; }
+.today-plan { display: grid; gap: var(--sp-3); font-size: var(--fs-sm); color: var(--c-text-2); }
+.today-plan > p { display: flex; align-items: flex-start; gap: var(--sp-3); margin: 0; line-height: var(--lh-text); }
+.today-plan > p > .ds-icon { margin-top: 1px; color: var(--c-text-3); }
+.today-plan .duel { margin: 0; font-size: var(--fs-sm); }
+.ds-hero .hype { margin: 0; }
+.ds-hero .ds-cta .btn-big .ds-icon { width: 0.9em; height: 0.9em; fill: currentColor; stroke: none; margin-right: var(--sp-3); vertical-align: -0.08em; }
+
+/* Match : le visage de chaque joueur dans le tunnel ; les commandes rangées ; les statistiques en duels. */
+.tunnel-face { box-shadow: 0 0 0 2px var(--pos, var(--c-line)) !important; flex: none; }
+/* La ligne d'un joueur du tunnel : son visage, son poste, son nom, son niveau. Sur téléphone, le poste se lit à la couleur du visage. */
+.tunnel-list li { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+@media (max-width: 700px) {
+  .tunnel-list li { grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3); }
+  .tunnel-list li .pos-tag { display: none; }
+  .tunnel-list .tunnel-face { width: 22px !important; height: 22px !important; }
+}
+.match-main { display: grid; gap: var(--sp-4); align-items: stretch; }
+@media (min-width: 560px) { .match-main { grid-template-columns: minmax(0, 1fr) auto; } }
+.match-main .btn-big { min-height: 52px; }
+.match-tools, .match-toggles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); margin-top: var(--sp-5); }
+.match-toggles { gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-4); }
+.match-toggles .btn { min-height: 36px; padding: 6px 10px; font-size: var(--fs-sm); }
+.match-stats { display: grid; gap: var(--sp-5); margin-bottom: var(--sp-5); }
+
+/* Le rapport d'après-match : le verdict, l'homme du match, les notes de chacun, la suite. */
+.card.report { text-align: center; }
+.report.is-win { --c-accent: var(--c-good); }
+.report.is-loss { --c-accent: var(--c-bad); }
+.report .verdict { margin: 0; font-family: var(--font-display); font-size: var(--fs-4xl); font-weight: 800; line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; color: var(--c-accent); }
+.report-line { margin: 0; color: var(--c-text-2); }
+.report-motm { text-align: left; }
+.report-motm .ds-pc-row { border-color: color-mix(in srgb, var(--c-warn) 55%, var(--c-line)); background: linear-gradient(90deg, color-mix(in srgb, var(--c-warn) 12%, var(--c-raised)), var(--c-raised)); }
+.report-motm .ds-pc-sub { color: var(--c-warn); font-weight: 700; }
+.report-ratings { display: grid; gap: var(--sp-4); text-align: left; }
+.report-ratings > h3 { margin: 0; font-family: var(--font-display); font-size: var(--fs-md); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c-text-2); }
+.report-ratings .ds-list { gap: var(--sp-2); }
+.report-ratings .ds-pc-row { min-height: 44px; padding-top: var(--sp-2); padding-bottom: var(--sp-2); gap: var(--sp-4); }
+/* Deux colonnes de notes quand la carte est assez large (et non l'écran : sur tablette, la carte est étroite). */
+.report-ratings { container-type: inline-size; }
+@container (min-width: 520px) { .report-ratings .ds-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.report-rating { display: inline-grid; place-items: center; min-width: 2.6em; height: 28px; padding: 0 var(--sp-3); border-radius: var(--r-sm); font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--c-text); background: var(--c-well); border: 1px solid var(--c-line); }
+.report-rating.is-good { color: #06120c; background: var(--c-good); border-color: var(--c-good); }
+.report-rating.is-bad { color: var(--c-bad); border-color: color-mix(in srgb, var(--c-bad) 50%, var(--c-line)); }
+.report-more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
+
+/* Gestion › Finances */
+.fin-stats .ds-stat:first-child { grid-column: 1 / -1; }
+.fin-stats .ds-stat:first-child .ds-stat-value { font-size: var(--fs-3xl); }
+.fin-room { margin: 0; font-size: var(--fs-sm); font-weight: 700; }
+.fin-total { font-family: var(--font-display); font-size: var(--fs-xl); color: var(--c-bad); }
+.fin-wage-bar { width: 100%; max-width: 160px; }
+.fin-wage { font-family: var(--font-display); font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+
+/* Gestion › Entraînement : chaque joueur d'un atelier avec son visage ; le point gagné en vert. */
+.trainee { display: inline-flex; align-items: center; gap: var(--sp-3); padding: 2px 10px 2px 2px; min-height: 32px; }
+.trainee .portrait { box-shadow: none; }
+.gain-plus { font-family: var(--font-display); font-size: var(--fs-xl); color: var(--c-good); }
+
+/* L'arrivée d'un écran : un fondu court, quand on change d'onglet. */
+@media (prefers-reduced-motion: no-preference) {
+  .ds-screen { animation: ds-enter var(--t-med) var(--ease) both; }
+}
+html.capture .ds-screen { animation: none; }
+
+/* Le marché : la caisse, l'effectif et la marge, toujours sur une ligne. */
+.market-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: var(--sp-4) 0; }
+.market-facts .ds-stat { padding: var(--sp-4) var(--sp-5); }
+.market-facts .ds-stat-value { font-size: var(--fs-xl); }
+
+/* Tablette : l'accueil en deux colonnes, l'équipe sous ce qu'il y a à faire, la division à côté sur toute la hauteur. */
+@media (min-width: 701px) and (max-width: 1099px) {
+  .screen-club { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .screen-club > .col:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .screen-club > .col:nth-child(2) { grid-column: 2; grid-row: 1 / span 2; }
+  .screen-club > .col:nth-child(3) { grid-column: 1; grid-row: 2; }
+}

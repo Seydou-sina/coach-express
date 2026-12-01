@@ -113,6 +113,8 @@ export interface Scene {
   wall?: (g: Game) => number[];
   /** À la place de l'écran du jeu : une planche du banc d'essai des mouvements (voir ui/moveBench.ts). */
   sheet?: string;
+  /** À la place de l'écran du jeu : la planche du système de design (voir ui/dsBoard.tsx). */
+  board?: 'design';
   /** La seule taille d'écran où la scène se photographie (une planche se regarde en grand). */
   only?: 'telephone' | 'tablette' | 'ordinateur';
 }
@@ -136,8 +138,18 @@ const sheet = (id: string, title: string): Scene => ({
 
 export const SCENES: Scene[] = [
   { id: 'accueil', group: 'Accueil', title: 'Accueil, sans partie en cours', base: null, state: () => ({}) },
+  { id: 'design', group: 'Accueil', title: 'Le système de design : toutes les briques', base: 'petit', state: () => ({ screen: 'club' }), board: 'design', view: 'page' },
 
   on('Club', 'club', 'Club : petit club, mi-saison', 'petit', 'club'),
+  {
+    // La récompense d'après-match choisie : l'accueil montre le prochain match.
+    id: 'club.aujourdhui', group: 'Club', title: "Club : aujourd'hui, le prochain match", base: 'petit',
+    state: (g) => {
+      g.rewards = null;
+      g.story = null;
+      return { screen: 'club' };
+    },
+  },
   on('Club', 'club.grand', 'Club : club de Division 1', 'grand', 'club'),
   on('Club', 'club.reprise', 'Club : début de la saison 2', 'reprise', 'club'),
   on('Club', 'fin-de-saison', 'Bilan de fin de saison', 'fin', 'club'),

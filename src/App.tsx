@@ -93,7 +93,6 @@ export default function App() {
   const game = useStore((s) => s.game);
   const screen = useStore((s) => s.screen);
   const go = useStore((s) => s.go);
-  const newCareer = useStore((s) => s.newCareer);
   const replay = useStore((s) => s.replay);
   const openReplay = useStore((s) => s.openReplay);
   const round = game?.round;
@@ -149,12 +148,6 @@ export default function App() {
   const club = game.clubs[game.userClubId];
   const position = standings(game, club.division).findIndex((r) => r.clubId === club.id) + 1;
 
-  const confirmNew = (): void => {
-    if (!window.confirm(`Commencer une nouvelle carrière ? Celle avec ${club.name} est rangée dans « Mes carrières » (Gestion › Sauvegarde) : tu pourras la reprendre.`)) return;
-    const err = newCareer();
-    if (err) window.alert(err);
-  };
-
   return (
     <div className="shell">
       <header className="top">
@@ -196,11 +189,9 @@ export default function App() {
         </p>
         <InboxButton />
         <InstallButton />
-        <button type="button" className="btn btn-quiet btn-small" onClick={confirmNew}>
-          Nouvelle carrière
-        </button>
       </header>
-      <main className="main" ref={mainRef}>
+      {/* Chaque écran arrive en fondu (rien si le système demande de réduire les animations). */}
+      <main key={current} className="main ds-screen" ref={mainRef}>
         {current === 'club' && <ClubScreen />}
         {current === 'squad' && <SquadScreen />}
         {current === 'market' && <MarketScreen />}

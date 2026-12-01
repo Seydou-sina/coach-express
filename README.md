@@ -26,14 +26,14 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
 | `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
-| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (43 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
+| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (45 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
 
 ## Captures des écrans
 
 Le filet de sécurité de l'interface : `npm run captures` photographie chaque écran du jeu, toujours dans le même état,
 et dit lesquels ont changé depuis la dernière référence, et où. À lancer avant et après un changement d'interface.
 
-- **Les scènes** (`src/captureScenes.ts`) : 43 écrans (accueil, club, équipe, marché, gestion, classements, calendrier,
+- **Les scènes** (`src/captureScenes.ts`) : 45 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
   palmarès, match, fiche d'un joueur, messages, négociations), chacun à partir d'une des quatre parties de départ
   (petit club de Division 4 à mi-saison, club de Division 1 au staff complet, fin de saison, début de la saison 2),
   toujours les mêmes : même graine, mêmes journées jouées. Ajouter un écran au jeu, c'est ajouter sa scène ici.
@@ -42,14 +42,15 @@ et dit lesquels ont changé depuis la dernière référence, et où. À lancer a
 - **Le mode capture** (`src/captureMode.ts`, `src/capture.ts`) : l'adresse `?capture=<scène>` affiche une scène
   (`?capture=` en donne la liste). Dans ce mode, le jeu ne lit ni n'écrit la vraie sauvegarde, n'installe pas le service
   hors connexion, coupe toutes ses animations, arrête l'horloge du terrain 2D et cache ce qui dépend du moment ou de la
-  machine (conseils du guide, bouton d'installation, météo). Son code n'est chargé que dans ce mode. On peut s'en
+  machine (conseils du guide, bouton d'installation, météo). Le terrain 2D y tire son hasard d'une graine fixe, et le
+  ballon y attend au centre au coup de sifflet final. Son code n'est chargé que dans ce mode. On peut s'en
   servir à la main pour retrouver un écran dans un état précis, y compris sur le jeu publié.
 - **L'outil** (`tools/captures.ts`) : il construit le jeu comme pour le publier (dans `captures/site`), prépare les
   quatre parties une fois, lance Edge ou Chrome sans fenêtre (ceux de la machine : rien à télécharger, aucune
   bibliothèque de plus) et le pilote par son protocole de mise au point. Deux tailles par défaut : téléphone
   (390 × 844, la page entière) et ordinateur (1366 × 768, ce que montre l'écran) ; `--tailles=tablette` en ajoute une.
 - **La comparaison** (`tools/pixels.ts`) : point par point, avec une tolérance pour le grain de l'anticrénelage. Deux
-  passes de suite sans rien changer donnent 95 images identiques sur 95 (une poignée de points à peine changés, au bord
+  passes de suite sans rien changer donnent 99 images identiques sur 99 (une poignée de points à peine changés, au bord
   d'un portrait dessiné en 3D, est tenue pour du bruit de dessin). Une scène changée a son image des écarts (les
   points changés en rose) ; une scène sans référence la reçoit d'office.
 - **Le résultat**, dans `captures/` (hors du dépôt, refait à la demande) : `planche-telephone.png` et
@@ -64,6 +65,52 @@ et dit lesquels ont changé depuis la dernière référence, et où. À lancer a
 Dès sa première passe, l'outil a montré deux défauts de la fiche d'un joueur sur téléphone, corrigés depuis : une ligne
 trop longue (« récupère moins vite à 29 ans ») poussait tout le contenu hors de la fenêtre, et une fiche plus haute que
 l'écran s'ouvrait défilée jusqu'à ses boutons du bas (`src/ui/dialog.ts` : toute fenêtre s'ouvre désormais en haut).
+
+## Système de design
+
+Toute l'interface se compose avec les mêmes briques, bâties sur les mêmes valeurs. Une valeur qui n'est pas un jeton n'a
+rien à faire dans un écran, et un écran nouveau se fait avec les briques existantes.
+
+- **Les jetons** (`src/design.css`, en tête) : les couleurs (surfaces, texte en trois niveaux, rôles — l'accent est la
+  couleur du club —, les quatre postes), neuf tailles de texte (aucune sous 11 points), une grille d'espaces de 4 points,
+  cinq arrondis, trois ombres, trois durées et une courbe de mouvement, la taille minimale d'une cible au doigt (44 points).
+- **Les briques** (`src/ui/ds.tsx`, classes `ds-…`) :
+  - la **carte de joueur**, partout la même, en trois tailles : sur le terrain (son visage, son niveau en coin, son nom,
+    sa jauge de fraîcheur ou d'énergie, la mention qui compte : hors poste, fatigué, blessé), en ligne (effectif, notes
+    d'un match, salaires, progrès) et en grand (marché, joueurs libres, scout, centre de formation : ses quatre notes, ses
+    étiquettes, ses boutons) ; le visage est cerclé de la couleur de son poste ;
+  - la **ligne de liste** et la **décision à prendre** (un pictogramme, ce qu'il y a à faire, combien, et la porte vers
+    l'écran où le faire) ;
+  - le **chiffre clé** (une valeur, son nom, sa tendance, et un petit graphique), la **jauge**, le **duel** (la même
+    mesure pour les deux équipes, à leurs couleurs) ;
+  - les **graphiques** : une courbe, des barres, un anneau ;
+  - l'**étiquette**, la pastille de poste, la case de niveau, le **bandeau** d'état, l'**aide à la demande** (l'explication
+    derrière un « ? », au lieu d'un paragraphe), l'**affiche de match** (deux blasons face à face), les pictogrammes.
+- **La planche** (`src/ui/dsBoard.tsx`) : chaque brique dans tous ses états, sur une page. C'est leur documentation, et
+  la scène de capture « design » la photographie à chaque passe : une brique qui change se voit.
+- **Les écrans refaits avec le système** :
+  - **Club › Aujourd'hui** (`src/ui/today.tsx`) : le prochain match en grand (les deux blasons, la place et la forme de
+    chacun, l'enjeu, le plan de l'adversaire) et un seul gros bouton, « Jouer le match » ; « À décider » : les décisions
+    qui attendent (une offre, un joueur qui veut partir, des contrats, des titulaires fatigués, des absents, le rapport du
+    scout, des jeunes à signer), chacune menant au bon écran ; les chiffres du club (classement avec la courbe des points,
+    caisse, vestiaire, supporters), chacun menant à son écran ; puis la division, ton onze, la direction.
+  - **Équipe › Composition** : les joueurs du terrain et du banc avec leur visage ; l'effectif en lignes groupées
+    (titulaires, remplaçants, réserve), avec la fraîcheur et le moral en petites jauges et la mention qui compte ; les
+    explications derrière un « ? ».
+  - **Marché** : chaque joueur à vendre (et chaque joueur libre, chaque rapport du scout, chaque jeune du centre) en carte
+    de joueur en grand ; la caisse, l'effectif et la marge de salaires en tête.
+  - **Match** : le visage de chaque joueur à la sortie du tunnel ; les commandes rangées (jouer et la tactique en grand,
+    la vitesse et la vue dessous, le reste en petit) ; les statistiques en duels aux couleurs des deux clubs ; et un
+    rapport d'après-match : le verdict, l'homme du match (son visage, sa note dans un anneau), la suite en un bouton,
+    puis la note de chaque joueur (en vert à partir de 7, en rouge sous 5,5).
+  - **Gestion › Finances** : la caisse, le solde par journée et la part télé de fin de saison en chiffres clés ; le
+    budget de salaires en jauge ; les salaires avec les visages.
+  - **Gestion › Entraînement** : les visages sur le terrain d'entraînement, les progrès en lignes, les explications à la
+    demande ; et l'adjoint, dont les tâches tiennent en trois cases à cocher.
+  - Partout : chaque écran arrive en fondu ; « Nouvelle carrière » a quitté l'en-tête pour Gestion › Sauvegarde.
+- Ce qui n'est pas encore refait : les classements, le calendrier, le palmarès, les contrats, le scout (hors ses cartes de
+  joueur), le stade, les sponsors, la direction, la fiche d'un joueur. Ils gardent leur allure, avec les nouvelles
+  briques là où elles sont communes (étiquettes, cartes de joueur).
 
 ## Sauvegardes
 
@@ -645,6 +692,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/character.ts` — le caractère des joueurs : les traits, leurs effets, la patience en tribune.
 - `src/core/finances.ts` — droits télé, maillots des vedettes, budget de salaires de la direction.
 - `src/core/looks.ts` — l'apparence de chaque joueur (teint, cheveux, barbe, visage, taille, carrure), tirée de son identifiant.
+- `src/design.css`, `src/ui/ds.tsx`, `src/ui/dsBoard.tsx` — le système de design : ses jetons, ses briques, et leur planche.
+- `src/ui/today.tsx` — l'accueil « Aujourd'hui » : le prochain match, les décisions qui attendent, les chiffres du club.
 - `src/ui/gait.ts`, `src/ui/locomotion.ts`, `src/ui/dribble.ts`, `src/ui/rig.ts` — le mouvement des joueurs en 3D : le choix de l'allure, l'orientation du corps et ses appuis, la conduite de balle, et le joueur du terrain (avec le geste du gardien face à un tir et le duel à l'épaule).
 - `src/ui/moveBench.ts`, `src/ui/paths.ts` — le banc d'essai des mouvements (les planches du mode capture) et ses trajets.
 - `tools/allures.ts`, `tools/squelette.ts` — le nettoyage et le calcul des allures, sur le squelette du joueur hors du navigateur.

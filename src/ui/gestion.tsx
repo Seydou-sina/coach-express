@@ -22,7 +22,9 @@ import { DelegateCard } from './assistant';
 import { useStore } from '../store';
 import { ordinal, SubTabs } from './bits';
 import { FansMeter } from './hooksUi';
-import { PlayerLine, Potential, ReportCard } from './manage';
+import { Potential, ReportCard } from './manage';
+import { Gauge, Info, Meter, PlayerFull, PlayerRow, Stat, Tag } from './ds';
+import { Portrait } from './Portrait';
 import { SaveCard } from './SaveCard';
 import { InstallCard } from './InstallCard';
 import { CareersCard } from './Careers';
@@ -177,29 +179,19 @@ function Finances({ game }: { game: Game }) {
   return (
     <div className="screen screen-fin">
       <div className="col">
-        <section className="card">
+        <section className="card ds-section">
           <h2>Caisse</h2>
-          <p className={`cash-big ${game.cash < 0 ? 'money-bad' : ''}`}>{fmtMoney(game.cash)}</p>
-          <dl className="ledger">
-            <div>
-              <dt>Solde moyen par journée</dt>
-              <dd className={perRound >= 0 ? 'money-good' : 'money-bad'}>
-                ≈ {perRound >= 0 ? '+' : ''}
-                {fmtMoney(perRound)}
-              </dd>
-            </div>
-            <div>
-              <dt>Droits télé, part au classement (fin de saison, à ta place actuelle : {ordinal(position)})</dt>
-              <dd>+{fmtMoney(seasonPrize(game, position))}</dd>
-            </div>
-          </dl>
-          <details className="more">
-            <summary>Comment la caisse évolue</summary>
+          <div className="ds-stats fin-stats">
+            <Stat label="En caisse" icon="euro" value={fmtMoney(game.cash)} tone={game.cash < 0 ? 'bad' : 'warn'} />
+            <Stat label="Par journée" icon="calendar" value={`${perRound >= 0 ? '+' : ''}${fmtMoney(perRound)}`} tone={perRound >= 0 ? 'good' : 'bad'} note="solde moyen" />
+            <Stat label="Fin de saison" icon="trophy" value={`+${fmtMoney(seasonPrize(game, position))}`} note={`télé, à la ${ordinal(position)} place`} />
+          </div>
+          <Info label="Comment la caisse évolue">
             <p>
-              Le solde moyen suppose un match sur deux à domicile et une victoire sur deux. Si la caisse est dans le rouge à la fin de la saison, la
-              direction vend ton joueur le plus cher.
+              Le solde moyen suppose un match sur deux à domicile et une victoire sur deux. Les droits télé de fin de saison dépendent de ta place au
+              classement. Si la caisse est dans le rouge à la fin de la saison, la direction vend ton joueur le plus cher.
             </p>
-          </details>
+          </Info>
         </section>
         <ReportCard />
         <ValueCard game={game} />
@@ -225,44 +217,43 @@ function Finances({ game }: { game: Game }) {
           </ul>
         </section>
         <LoanCard game={game} />
-        <section className="card">
+        <section className="card ds-section">
           <h2>Budget de salaires</h2>
-          <dl className="ledger">
-            <div>
-              <dt>Fixé par la direction pour la saison</dt>
-              <dd>{fmtMoney(budget)} par journée</dd>
-            </div>
-            <div>
-              <dt>Masse salariale des joueurs</dt>
-              <dd>{fmtMoney(wages)} par journée</dd>
-            </div>
-            <div>
-              <dt>Marge pour une recrue</dt>
-              <dd className={room > 0.05 ? 'money-good' : 'money-bad'}>{room > 0.05 ? `${fmtMoney(room)} de salaire par journée` : 'aucune'}</dd>
-            </div>
-          </dl>
-          <p className="muted small">
-            {frozen
-              ? 'La masse salariale dépassait ce que la direction peut payer : elle l’a gelée à ce niveau. Pas de nouvelle recrue sans départ.'
-              : 'La direction refuse toute arrivée (achat, joueur libre, prêt, échange) qui ferait dépasser ce budget. Il est fixé à chaque reprise d’après les recettes attendues, et monte quand tu signes un meilleur sponsor ; un propriétaire l’élargit.'}
+          <Gauge
+            label="Salaires / budget"
+            text={`${fmtMoney(wages)} sur ${fmtMoney(budget)} par j.`}
+            value={wages}
+            max={Math.max(budget, wages)}
+            tone={room > 0.05 ? (wages / Math.max(0.1, budget) > 0.9 ? 'warn' : undefined) : 'bad'}
+            size="thick"
+          />
+          <p className={room > 0.05 ? 'fin-room money-good' : 'fin-room money-bad'}>
+            {room > 0.05 ? `${fmtMoney(room)} de salaire par journée pour une recrue` : 'Aucune marge pour une recrue'}
           </p>
+          <Info label={frozen ? 'Pourquoi la masse salariale est gelée' : 'Ce que fait ce budget'}>
+            <p>
+              {frozen
+                ? 'La masse salariale dépassait ce que la direction peut payer : elle l’a gelée à ce niveau. Pas de nouvelle recrue sans départ.'
+                : 'La direction refuse toute arrivée (achat, joueur libre, prêt, échange) qui ferait dépasser ce budget. Il est fixé à chaque reprise d’après les recettes attendues, et monte quand tu signes un meilleur sponsor ; un propriétaire l’élargit.'}
+            </p>
+          </Info>
           {stars.length > 0 && (
             <>
               <h3 className="sub">Les maillots les plus vendus</h3>
-              <ol className="scorers">
+              <ul className="ds-list">
                 {stars.map(({ p, amount }) => (
                   <li key={p.id}>
-                    <span className="scorer-name">
-                      <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
-                        {p.first[0]}. {p.last}
-                      </button>{' '}
-                      <span className="muted">· niveau {ovr(p)}, {p.goals} but{p.goals > 1 ? 's' : ''}</span>
-                    </span>
-                    <strong className="money-good">+{fmtMoney(amount)}/j.</strong>
+                    <PlayerRow
+                      p={p}
+                      size={34}
+                      onOpen={() => openSheet(p.id)}
+                      sub={<span>{p.goals} but{p.goals > 1 ? 's' : ''} cette saison</span>}
+                      end={<strong className="money-good">+{fmtMoney(amount)}/j.</strong>}
+                    />
                   </li>
                 ))}
-              </ol>
-              <p className="muted small">Ce sont tes vedettes qui font vendre les maillots : vendre la star, c’est aussi perdre ces ventes.</p>
+              </ul>
+              <p className="muted small">Vendre la star, c’est aussi perdre ces ventes.</p>
             </>
           )}
         </section>
@@ -270,21 +261,27 @@ function Finances({ game }: { game: Game }) {
 
       <div className="col">
         <section className="card fill">
-          <h2>Masse salariale</h2>
-          <p className="muted small">Les salaires de l'effectif ({topWages.length} joueurs), du plus gros au plus petit : {fmtMoney(Math.round(topWages.reduce((s, p) => s + wageOf(p), 0) * 10) / 10)} par journée.</p>
-          <ol className="scorers">
+          <div className="card-head">
+            <h2>Masse salariale</h2>
+            <strong className="fin-total">{fmtMoney(Math.round(topWages.reduce((s, p) => s + wageOf(p), 0) * 10) / 10)}/j.</strong>
+          </div>
+          <ul className="ds-list is-flush">
             {topWages.map((p) => (
               <li key={p.id}>
-                <span className="scorer-name">
-                  <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
-                    {p.first[0]}. {p.last}
-                  </button>{' '}
-                  <span className="muted">· {POS_LABEL[p.pos]}, niveau {ovr(p)}</span>
-                </span>
-                <strong>{fmtMoney(wageOf(p))}</strong>
+                <PlayerRow
+                  p={p}
+                  size={32}
+                  onOpen={() => openSheet(p.id)}
+                  sub={<Meter value={wageOf(p)} max={wageOf(topWages[0]) || 1} tone="muted" className="fin-wage-bar" />}
+                  end={
+                    <>
+                      <strong className="fin-wage">{fmtMoney(wageOf(p))}</strong>
+                    </>
+                  }
+                />
               </li>
             ))}
-          </ol>
+          </ul>
         </section>
       </div>
     </div>
@@ -435,7 +432,6 @@ function Workshops({ game }: { game: Game }) {
           Choisir les ateliers →
         </button>
       </div>
-      <p className="muted small">Chaque joueur travaille la note choisie dans Équipe › Progression ; sans choix, il suit le collectif.</p>
       <div className="training">
         {groups.map((g) => (
           <div key={g.key} className={`workshop workshop-${g.key}`}>
@@ -446,6 +442,7 @@ function Workshops({ game }: { game: Game }) {
               {g.players.map((p) => (
                 <li key={p.id}>
                   <button type="button" className={`trainee pos-${p.pos}`} onClick={() => openSheet(p.id)} title={`${p.first} ${p.last}, niveau ${ovr(p)}`}>
+                    <Portrait p={p} size={26} />
                     {p.first[0]}. {p.last}
                   </button>
                 </li>
@@ -478,28 +475,36 @@ function Training({ game }: { game: Game }) {
           {!r || r.gains.length === 0 ? (
             <p className="muted">Aucun joueur n'a progressé lors de la dernière journée.</p>
           ) : (
-            <ul className="gains">
-              {r.gains.map((x) => (
-                <li key={x.playerId}>
-                  <span aria-hidden="true" className="gain-star">★</span>{' '}
-                  <button type="button" className="linklike" onClick={() => openSheet(x.playerId)}>
-                    {name(x.playerId)}
-                  </button>{' '}
-                  <strong>+1</strong>
-                  {x.coach && <span className="tag tag-good">grâce au préparateur</span>}
-                </li>
-              ))}
+            <ul className="ds-list">
+              {r.gains.map((x) => {
+                const p = game.players.find((y) => y.id === x.playerId);
+                return (
+                  <li key={x.playerId}>
+                    {p ? (
+                      <PlayerRow
+                        p={p}
+                        size={34}
+                        onOpen={() => openSheet(x.playerId)}
+                        sub={x.coach ? <Tag tone="good">grâce au préparateur</Tag> : <span>niveau {ovr(p)}</span>}
+                        end={<strong className="gain-plus">+1</strong>}
+                      />
+                    ) : (
+                      <span className="muted">{name(x.playerId)} : +1</span>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
-          <details className="more">
-            <summary>Comment les joueurs progressent</summary>
+          <Info label="Comment les joueurs progressent">
             <p>
               Chaque joueur de 28 ans ou moins encore sous son potentiel a une jauge : l'entraînement de chaque journée et chaque match joué la
               remplissent, et pleine, il gagne un point. Jusqu'à 23 ans, elle se remplit trois fois plus vite ; un jeune à potentiel qui enchaîne
               les matchs va plus vite encore, un remplaçant qui ne joue pas avance lentement. Plus un joueur est fort, plus chaque point est long à
               venir. Le centre d'entraînement et l'intensité accélèrent le tout, et chaque préparateur fait progresser sa note plus vite.
             </p>
-          </details>
+            <p>Chaque joueur travaille la note choisie dans Équipe › Progression ; sans choix, il suit le collectif.</p>
+          </Info>
         </section>
       </div>
       <div className="col">
@@ -694,14 +699,14 @@ function Academy({ game }: { game: Game }) {
           {game.youth.length === 0 ? (
             <p className="muted">Plus aucun jeune à signer cette saison. Les prochains arrivent à la saison suivante.</p>
           ) : (
-            <ul className="pcards">
+            <ul className="ds-pcs">
               {game.youth.map((p, i) => (
-                <li key={p.id} className="pcard">
-                  <PlayerLine p={p} />
-                  <button type="button" className="btn btn-primary" disabled={full} onClick={() => sign(i)} aria-label={`Signer ${p.first} ${p.last}`}>
-                    Signer ce jeune
-                  </button>
-                  {full && <p className="muted small">Effectif complet : vends un joueur avant.</p>}
+                <li key={p.id}>
+                  <PlayerFull p={p} onOpen={() => openSheet(p.id)} why={full && 'Effectif complet : vends un joueur avant.'}>
+                    <button type="button" className="btn btn-primary" disabled={full} onClick={() => sign(i)} aria-label={`Signer ${p.first} ${p.last}`}>
+                      Signer ce jeune
+                    </button>
+                  </PlayerFull>
                 </li>
               ))}
             </ul>
@@ -722,34 +727,25 @@ function Academy({ game }: { game: Game }) {
           {kids.length === 0 ? (
             <p className="muted">Aucun joueur de 21 ans ou moins dans l'effectif.</p>
           ) : (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th scope="col">Joueur</th>
-                  <th scope="col" className="num">Âge</th>
-                  <th scope="col" className="num">Niv.</th>
-                  <th scope="col">Potentiel</th>
-                  <th scope="col" className="num" title="Matchs joués cette saison">MJ</th>
-                </tr>
-              </thead>
-              <tbody>
-                {kids.map((p) => (
-                  <tr key={p.id}>
-                    <td className="name-td">
-                      <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
-                        {p.first[0]}. {p.last}
-                      </button>
-                    </td>
-                    <td className="num">{p.age}</td>
-                    <td className="num pts">{ovr(p)}</td>
-                    <td>
-                      <Potential p={p} />
-                    </td>
-                    <td className="num">{p.apps}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ul className="ds-list">
+              {kids.map((p) => (
+                <li key={p.id}>
+                  <PlayerRow
+                    p={p}
+                    onOpen={() => openSheet(p.id)}
+                    sub={
+                      <>
+                        <span>{p.age} ans</span>
+                        <Potential p={p} />
+                        <span>
+                          {p.apps} match{p.apps > 1 ? 's' : ''}
+                        </span>
+                      </>
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
           )}
         </section>
       </div>

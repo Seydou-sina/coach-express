@@ -1,15 +1,15 @@
 // Marché des transferts (acheter, vendre), offres reçues, bilan de la journée, et petites pièces partagées.
 
-import { fmtMoney, marketWage, quickSalePrice, quickSaleBuyer, quickSalesDone, REVEAL_APPS, sellOnAmount, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/economy';
+import { fmtMoney, marketWage, quickSalePrice, quickSaleBuyer, quickSalesDone, sellOnAmount, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/economy';
 import { budgetRefusal, reportNet, wageBudget, wageRoom } from '../core/finances';
-import { Portrait } from './Portrait';
 import { useState } from 'react';
 import { squadOf, validBench, validLineup } from '../core/game';
 import { levelAt, ovr, POS_LABEL, slotsOf, stars } from '../core/ratings';
 import type { Game, Player, Pos, StatKey } from '../core/types';
 import { useStore } from '../store';
 import { subOpen } from '../core/unlocks';
-import { StatBars, Stars, SubTabs } from './bits';
+import { Stars, SubTabs } from './bits';
+import { PlayerFull, PlayerRow, Stat, Tag } from './ds';
 import { ScoutPage } from './scout';
 import { FreeAgentsPage, MercatoPage } from './mercato';
 import { LoansPage } from './loans';
@@ -24,23 +24,29 @@ const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 type SellView = 'reserve' | 'bench' | 'on' | 'all';
 type MarketTab = 'acheter' | 'libres' | 'vendre' | 'echanges' | 'prets' | 'scout' | 'mercato' | 'offre';
 
-/** Potentiel d'un joueur : des étoiles sûres, ou une fourchette tant qu'il n'a pas assez joué. */
-export function Potential({ p }: { p: Player }) {
-  if (p.hidden === undefined) return <Stars n={stars(p.pot)} />;
-  const lo = stars(p.pot + p.hidden - 6);
-  const hi = stars(p.pot + p.hidden + 6);
+/** Le potentiel d'un joueur : voir ds.tsx (il est aussi emprunté ici par les écrans qui le prenaient dans ce fichier). */
+export { Potential } from './ds';
+import { Potential } from './ds';
+
+/** L'essentiel d'un joueur ; le détail (notes, valeur, salaire) est dans sa fiche, au clic sur son nom. */
+/** En tête des pages du marché : la caisse, la place dans l'effectif, la marge sous le budget de salaires. */
+export function MarketFacts({ game }: { game: Game }) {
+  const squad = squadOf(game, game.userClubId).length;
+  const room = wageRoom(game);
   return (
-    <span className="stars" role="img" aria-label={`Potentiel estimé : entre ${lo} et ${hi} étoiles sur 5`} title={`Potentiel précis après ${REVEAL_APPS} matchs joués`}>
-      <span aria-hidden="true">
-        {'★'.repeat(lo)}
-        <span className="stars-maybe">{'★'.repeat(hi - lo)}</span>
-        <span className="stars-off">{'★'.repeat(5 - hi)}</span> ?
-      </span>
-    </span>
+    <div className="ds-stats market-facts">
+      <Stat label="Caisse" value={fmtMoney(game.cash)} tone={game.cash < 0 ? 'bad' : 'warn'} />
+      <Stat label="Effectif" value={`${squad}/${SQUAD_MAX}`} tone={squad >= SQUAD_MAX ? 'bad' : undefined} />
+      <Stat
+        label="Marge"
+        value={room > 0.05 ? fmtMoney(room) : 'aucune'}
+        tone={room > 0.05 ? 'good' : 'bad'}
+        title={`Budget de salaires fixé par la direction : ${fmtMoney(wageBudget(game))} par journée`}
+      />
+    </div>
   );
 }
 
-/** L'essentiel d'un joueur ; le détail (notes, valeur, salaire) est dans sa fiche, au clic sur son nom. */
 /** La marge sous le budget de salaires, en une ligne : à côté de la caisse sur les écrans du marché. */
 export function BudgetRoom({ game }: { game: Game }) {
   const room = wageRoom(game);
@@ -51,30 +57,21 @@ export function BudgetRoom({ game }: { game: Game }) {
   );
 }
 
-export function PlayerLine({ p, stats }: { p: Player; stats?: boolean }) {
+/** Un joueur en une ligne (son visage, son nom, son âge et son potentiel, son niveau) : toute la ligne ouvre sa fiche. */
+export function PlayerLine({ p }: { p: Player }) {
   const openSheet = useStore((s) => s.openSheet);
   return (
-    <>
-      <div className="pcard-head">
-        <Portrait p={p} size={44} />
-        <span className={`pos-tag pos-${p.pos}`} title={POS_LABEL[p.pos]}>
-          {p.pos}
-        </span>
-        <button type="button" className="linklike pcard-name" onClick={() => openSheet(p.id)}>
-          {p.first} {p.last}
-        </button>
-        <span className="muted">{p.age} ans</span>
-      </div>
-      <p className="pcard-sum">
-        <span className="pcard-level" title="Niveau général">
-          {ovr(p)}
-        </span>
-        <span>
-          Potentiel <Potential p={p} />
-        </span>
-      </p>
-      {stats && <StatBars p={p} />}
-    </>
+    <PlayerRow
+      p={p}
+      full
+      onOpen={() => openSheet(p.id)}
+      sub={
+        <>
+          <span>{p.age} ans</span>
+          <Potential p={p} />
+        </>
+      }
+    />
   );
 }
 
@@ -325,37 +322,36 @@ export function MarketScreen() {
       {shown === 'acheter' && (
       <div className="screen screen-buy">
       <section className="card">
-        <div className="card-head">
-          <h2>Joueurs à vendre</h2>
-          <p className="muted">
-            Caisse : <strong className="cash">{fmtMoney(game.cash)}</strong> · Effectif : {squad.length}/{SQUAD_MAX} · <BudgetRoom game={game} />
-          </p>
-        </div>
+        <h2>Joueurs à vendre</h2>
+        <MarketFacts game={game} />
         <p className="muted small">
-          {open
-            ? 'Le marché change après chaque match : un joueur qui te plaît ne sera plus là à la prochaine journée.'
-            : `${CLOSED} Tu peux déjà repérer les joueurs qui te plaisent.`}
+          {open ? 'Le marché change après chaque match.' : `${CLOSED} Tu peux déjà repérer les joueurs qui te plaisent.`}
         </p>
         {game.market.length === 0 ? (
           <p className="muted">Tu as acheté tous les joueurs proposés. De nouveaux arrivent après le prochain match.</p>
         ) : (
-          <ul className="pcards pcards-wide">
+          <ul className="ds-pcs">
             {game.market.map((l, i) => {
               const tooDear = game.cash < l.price;
               const overBudget = budgetRefusal(game, marketWage(l.player));
               const boost = ovr(l.player) > weakest[l.player.pos];
               return (
-                <li key={l.player.id} className="pcard">
-                  <PlayerLine p={l.player} stats />
-                  {boost && (
-                    <p className="tag tag-good pcard-tag" title="Meilleur que ton titulaire le plus faible à ce poste">
-                      Renfort pour ton onze
-                    </p>
-                  )}
+                <li key={l.player.id}>
+                  <PlayerFull
+                    p={l.player}
+                    onOpen={() => openSheet(l.player.id)}
+                    tags={
+                      boost && (
+                        <Tag tone="good" title="Meilleur que ton titulaire le plus faible à ce poste">
+                          renfort pour ton onze
+                        </Tag>
+                      )
+                    }
+                    why={(tooDear || full || overBudget) && (full ? 'Effectif complet : vends un joueur avant.' : overBudget ?? `Il te manque ${fmtMoney(Math.round((l.price - game.cash) * 10) / 10)}.`)}
+                  >
                   <button type="button" className="btn btn-primary" disabled={tooDear || full || !open || !!overBudget} onClick={() => buy(i)} aria-label={`Acheter ${l.player.first} ${l.player.last} pour ${fmtMoney(l.price)}`}>
                     Acheter · {fmtMoney(l.price)}
                   </button>
-                  <div className="buy-more">
                     <button
                       type="button"
                       className="btn btn-small"
@@ -385,12 +381,7 @@ export function MarketScreen() {
                         Prêt · {fmtMoney(l.loan.fee)}
                       </button>
                     )}
-                  </div>
-                  {(tooDear || full || overBudget) && (
-                    <p className="muted small">
-                      {full ? 'Effectif complet : vends un joueur avant.' : overBudget ?? `Il te manque ${fmtMoney(Math.round((l.price - game.cash) * 10) / 10)}.`}
-                    </p>
-                  )}
+                  </PlayerFull>
                 </li>
               );
             })}

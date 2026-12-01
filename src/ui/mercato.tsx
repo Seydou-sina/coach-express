@@ -10,10 +10,12 @@ import type { Game, MercatoMove } from '../core/types';
 import { DIV_NAMES } from '../core/world';
 import { useStore } from '../store';
 import { Crest } from './bits';
-import { BudgetRoom, PlayerLine } from './manage';
+import { MarketFacts } from './manage';
+import { PlayerFull, Tag } from './ds';
 
 export function FreeAgentsPage({ game }: { game: Game }) {
   const sign = useStore((s) => s.signFree);
+  const openSheet = useStore((s) => s.openSheet);
   const mine = squadOf(game, game.userClubId).length;
   const full = mine >= SQUAD_MAX;
   const list = game.free.map((a, i) => ({ a, i })).sort((x, y) => ovr(y.a.player) - ovr(x.a.player));
@@ -22,31 +24,34 @@ export function FreeAgentsPage({ game }: { game: Game }) {
       <section className="card">
         <div className="card-head">
           <h2>Joueurs libres</h2>
-          <p className="muted">
-            Caisse : <strong className="cash">{fmtMoney(game.cash)}</strong> · Effectif : {mine}/{SQUAD_MAX} · <BudgetRoom game={game} />
-          </p>
+
         </div>
-        <p className="muted small">
-          Pas d'indemnité de transfert : une prime à la signature, et un contrat court. Les autres clubs signent aussi ces joueurs, à chaque journée.
-        </p>
+        <MarketFacts game={game} />
+        <p className="muted small">Pas d'indemnité : une prime à la signature, et un contrat court. Les autres clubs signent aussi ces joueurs.</p>
         {list.length === 0 ? (
           <p className="muted">Aucun joueur libre pour l'instant. Il en arrive à chaque fin de contrat.</p>
         ) : (
-          <ul className="pcards pcards-wide">
+          <ul className="ds-pcs">
             {list.map(({ a, i }) => {
               const bonus = freeBonus(a.player);
               const from = a.from >= 0 ? game.clubs[a.from] : null;
               const exMine = a.from === game.userClubId;
               return (
-                <li key={a.player.id} className="pcard">
-                  <PlayerLine p={a.player} stats />
-                  <p className="find-meta">
-                    {exMine ? <span className="tag tag-mid">ton ancien joueur</span> : null}
-                    <span className="muted small">
-                      {from ? `ex-${from.name}` : 'sans club'} · demande {fmtMoney(freeWage(a.player))} par journée, {freeYears(a.player)} saison
-                      {freeYears(a.player) > 1 ? 's' : ''}
-                    </span>
-                  </p>
+                <li key={a.player.id}>
+                  <PlayerFull
+                    p={a.player}
+                    onOpen={() => openSheet(a.player.id)}
+                    tags={
+                      <>
+                        {exMine && <Tag tone="warn">ton ancien joueur</Tag>}
+                        <Tag>{from ? `ex-${from.name}` : 'sans club'}</Tag>
+                        <Tag>
+                          {fmtMoney(freeWage(a.player))}/j. · {freeYears(a.player)} saison{freeYears(a.player) > 1 ? 's' : ''}
+                        </Tag>
+                      </>
+                    }
+                    why={budgetRefusal(game, freeWage(a.player))}
+                  >
                   <button
                     type="button"
                     className="btn btn-primary"
@@ -56,7 +61,7 @@ export function FreeAgentsPage({ game }: { game: Game }) {
                   >
                     Signer · prime {fmtMoney(bonus)}
                   </button>
-                  {budgetRefusal(game, freeWage(a.player)) && <p className="muted small">{budgetRefusal(game, freeWage(a.player))}</p>}
+                  </PlayerFull>
                 </li>
               );
             })}

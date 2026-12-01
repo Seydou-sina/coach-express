@@ -14,7 +14,8 @@ import type { Game, Pos, ScoutBand, ScoutCriteria, StatKey } from '../core/types
 import { useStore } from '../store';
 import { DeptCard } from './staff';
 import { isWindowOpen } from '../core/transfers';
-import { BudgetRoom, PlayerLine } from './manage';
+import { BudgetRoom } from './manage';
+import { PlayerFull, Tag } from './ds';
 
 const POS_CHOICES: (Pos | null)[] = [null, 'G', 'D', 'M', 'A'];
 const BANDS: ScoutBand[] = ['pepites', 'espoirs', 'confirmes'];
@@ -113,6 +114,7 @@ export function ScoutPage({ game }: { game: Game }) {
   const sign = useStore((s) => s.signFind);
   const openBuyHaggle = useStore((s) => s.openBuyHaggle);
   const drop = useStore((s) => s.dropFind);
+  const openSheet = useStore((s) => s.openSheet);
   const sc = game.scouting;
   // Le scout qui partira : celui qu'on a choisi, sinon le premier prêt à partir.
   const scouts = scoutsOf(game);
@@ -331,20 +333,23 @@ export function ScoutPage({ game }: { game: Game }) {
           {sc.finds.length === 0 ? (
             <p className="muted">Aucun joueur en vue. Envoie ton scout en mission : il reviendra avec 2 à 4 noms, ou seulement ceux qui remplissent tes critères.</p>
           ) : (
-            <ul className="pcards">
+            <ul className="ds-pcs">
               {sc.finds.map((f, i) => (
-                <li key={f.player.id} className="pcard">
-                  <PlayerLine p={f.player} />
-                  <div className="find-row">
-                  <p className="find-meta">
-                    <span className={f.kind === 'pepite' ? 'tag tag-good' : 'tag tag-mid'}>{f.kind === 'pepite' ? 'Pépite à signer' : 'Joueur à recruter'}</span>
-                    {f.fit === 'match' && <span className="tag tag-good">Remplit tes critères</span>}
-                    {f.fit === 'close' && <span className="tag tag-mid" title="Personne ne remplissait tous tes critères">Le plus proche de ta demande</span>}
-                    <span className="muted small">
-                      {countryOf(f.country).name} · {f.left} j.
-                    </span>
-                  </p>
-                  <div className="find-actions">
+                <li key={f.player.id}>
+                  <PlayerFull
+                    p={f.player}
+                    onOpen={() => openSheet(f.player.id)}
+                    tags={
+                      <>
+                        <Tag tone={f.kind === 'pepite' ? 'good' : 'warn'}>{f.kind === 'pepite' ? 'pépite à signer' : 'joueur à recruter'}</Tag>
+                        {f.fit === 'match' && <Tag tone="good">remplit tes critères</Tag>}
+                        {f.fit === 'close' && <Tag tone="warn" title="Personne ne remplissait tous tes critères">le plus proche de ta demande</Tag>}
+                        <Tag>
+                          {countryOf(f.country).name} · encore {f.left} j.
+                        </Tag>
+                      </>
+                    }
+                  >
                     <button
                       type="button"
                       className="btn btn-primary btn-small"
@@ -367,8 +372,7 @@ export function ScoutPage({ game }: { game: Game }) {
                     <button type="button" className="btn btn-quiet btn-small" onClick={() => drop(i)} aria-label={`Laisser filer ${f.player.first} ${f.player.last}`}>
                       Laisser filer
                     </button>
-                  </div>
-                  </div>
+                  </PlayerFull>
                 </li>
               ))}
             </ul>

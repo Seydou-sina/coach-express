@@ -1,5 +1,6 @@
 // La jauge de progression d'un joueur du club, et le réglage de l'intensité de l'entraînement.
 
+import { Info } from './ds';
 import { GAUGE, INTENSITIES, INTENSITY, intensityOf, nextPointIn, STREAK_FULL, stuck, YOUNG, youthBoost } from '../core/progress';
 import type { Game, Player } from '../core/types';
 import { useStore } from '../store';
@@ -74,10 +75,12 @@ export function IntensityCard({ game }: { game: Game }) {
         </div>
       </fieldset>
       <p className="big-line">{INTENSITY[now].text}</p>
-      <p className="muted small">
-        L'entraînement remplit la jauge de chaque joueur à chaque journée ; le match joué la remplit davantage. Tu peux changer d'intensité à tout
-        moment : léger avant un gros match, intense quand le calendrier est calme.
-      </p>
+      <Info label="Quand changer d'intensité">
+        <p>
+          L'entraînement remplit la jauge de chaque joueur à chaque journée ; le match joué la remplit davantage. Tu peux changer d'intensité à tout
+          moment : léger avant un gros match, intense quand le calendrier est calme.
+        </p>
+      </Info>
     </section>
   );
 }

@@ -12,6 +12,7 @@ import { anchorOf as basePos, FOLLOW, H, MID, W } from '../core/spatial/pitch';
 import type { GestureMark } from '../core/spatialMatch';
 import type { FormationId } from '../core/types';
 import { CAPTURE } from '../captureMode';
+import { makeRng, rnd as draw01 } from '../core/rng';
 import { hexToRgb } from './kit';
 
 export { hexToRgb, keeperKits, patternOf } from './kit';
@@ -983,8 +984,9 @@ export function stepSim(sim: Sim, L: PitchProps, now: number, calm: boolean): { 
         }
       }
     }
-  } else if (L.m.minute === 0 || sim.reset > 0) {
-    // Avant le coup d'envoi ou un engagement : le ballon attend au centre.
+  } else if (L.m.minute === 0 || sim.reset > 0 || (CAPTURE !== null && L.m.finished)) {
+    // Avant le coup d'envoi ou un engagement : le ballon attend au centre. (En mode capture, aussi au coup de sifflet
+    // final : l'image ne dépend pas de l'instant exact où le match s'est arrêté.)
     // L'engagement partira du rond central, vers le joueur qui le donne.
     sim.ball = centre();
     sim.z = 0;
@@ -1183,7 +1185,9 @@ export function runPitch(
   draw: (sim: Sim, L: PitchProps, u: number, time: number, dt: number, step: number) => void,
 ): () => void {
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const sim = (simRef.current ??= createSim(live.current));
+  // En mode capture, le terrain tire son hasard d'une graine fixe : la même image d'une prise à l'autre.
+  const seeded = makeRng(2024);
+  const sim = (simRef.current ??= createSim(live.current, CAPTURE !== null ? () => draw01(seeded) : Math.random));
   sim.last = performance.now();
   let raf = 0;
   const frame = (now: number): void => {

@@ -4,7 +4,7 @@ import type { PlayerMap } from '../core/match';
 import { levelAt, ovr, POS_LABEL, slotsOf } from '../core/ratings';
 import type { FormationId, Player, Pos } from '../core/types';
 import { shortName } from './bits';
-import { FormMark } from './formMark';
+import { PlayerChip } from './ds';
 
 interface Props {
   formation: FormationId;
@@ -123,37 +123,32 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
     // Hors match : un blessé ou un suspendu ne peut pas être aligné.
     const absent = !energy && ((p.out ?? 0) > 0 ? `blessé ${p.out} m.` : (p.banned ?? 0) > 0 ? 'suspendu' : null);
     const locked = (slot === null && benchLocked && sel === null) || red || !!absent;
+    // La mention la plus importante : il ne peut pas jouer, il joue hors de son poste, ou il est fatigué.
+    const note = red ? 'expulsé' : hurtNow ? 'blessé' : absent || (off ? 'hors poste' : worn && state ? FRESH_LABEL[state] : undefined);
+    const noteTone = red || hurtNow || absent || off ? 'bad' : 'warn';
     return (
-      <button
+      <PlayerChip
         key={p.id}
-        type="button"
-        className={`chip pos-${p.pos}${sel === p.id ? ' is-sel' : ''}${off ? ' is-off' : ''}${p.fire ? ' is-fire' : ''}${red || absent ? ' is-out' : ''}${hurtNow ? ' is-hurt' : ''}${drag?.id === p.id ? ' is-drag' : ''}${drag?.over === p.id ? ' is-target' : ''}`}
+        p={p}
+        level={level}
+        bar={red || absent ? undefined : bar}
+        barTone={e !== undefined ? (e < 55 ? 'bad' : undefined) : worn ? 'bad' : state === 'entame' ? 'warn' : undefined}
+        barLabel={`${e !== undefined ? 'Énergie' : 'Fraîcheur'} ${Math.round(bar)} %`}
+        note={note}
+        noteTone={noteTone}
+        selected={sel === p.id}
+        off={off}
+        still={readOnly}
+        className={`${red || absent ? 'is-out' : ''}${hurtNow ? ' is-hurt' : ''}${drag?.id === p.id ? ' is-drag' : ''}${drag?.over === p.id ? ' is-target' : ''}`}
         aria-pressed={sel === p.id}
         aria-disabled={readOnly || undefined}
         disabled={locked}
         data-pid={p.id}
         style={drag?.id === p.id ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` } : undefined}
-        onPointerDown={(e) => grab(e, p.id)}
+        onPointerDown={(ev) => grab(ev, p.id)}
         onClick={() => choose(p.id)}
         title={off ? `${POS_LABEL[p.pos]} aligné hors de son poste` : POS_LABEL[p.pos]}
-      >
-        <span className="chip-lvl">
-          {level}
-          <FormMark p={p} />
-        </span>
-        <span className="chip-name">{shortName(p)}</span>
-        <span className="chip-meta">
-          {p.pos}
-          {off ? ' · hors poste' : ''}
-          {p.fire ? ' · en feu' : ''}
-          {red ? ' · expulsé' : hurtNow ? ' · blessé' : absent ? ` · ${absent}` : worn && state ? ` · ${FRESH_LABEL[state]}` : ''}
-        </span>
-        {!red && !absent && (
-          <span className="energy" role="img" aria-label={`${e !== undefined ? 'Énergie' : 'Fraîcheur'} ${Math.round(bar)} %`}>
-            <span style={{ width: `${bar}%` }} className={e !== undefined ? (e < 55 ? 'energy-low' : '') : worn ? 'energy-low' : state === 'entame' ? 'energy-mid' : ''} />
-          </span>
-        )}
-      </button>
+      />
     );
   };
 
@@ -169,10 +164,10 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
     <div className={readOnly ? 'board is-readonly' : 'board'}>
       <p className="hint" aria-live="polite">
         {readOnly
-          ? 'Ton adjoint compose l’équipe avant chaque match : le meilleur onze disponible et le meilleur banc.'
+          ? 'Ton adjoint compose l’équipe avant chaque match.'
           : sel === null
-          ? 'Touche un joueur, puis un autre, pour les échanger (ou glisse-le sur l’autre à la souris).'
-          : `${pm.get(sel) ? shortName(pm.get(sel)!) : ''} sélectionné : touche le joueur à échanger avec lui.`}
+          ? 'Touche deux joueurs pour les échanger.'
+          : `${pm.get(sel) ? shortName(pm.get(sel)!) : ''} : touche le joueur à échanger avec lui.`}
       </p>
       <div className="pitch">
         {ROWS.map((row) => (

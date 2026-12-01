@@ -25,17 +25,24 @@ export function Pitch2D({ simRef, ...props }: Props) {
     const g = canvas.getContext('2d');
     if (!g) return;
 
+    // La dernière image dessinée : un changement de taille vide le canevas, on la redessine aussitôt (sinon, match
+    // fini ou en pause, le terrain resterait vide jusqu'à la prochaine image).
+    let redraw: (() => void) | null = null;
     const fit = (): void => {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = Math.round(canvas.clientWidth * dpr);
       canvas.height = Math.round(canvas.clientHeight * dpr);
+      redraw?.();
     };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(canvas);
 
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const stop = runPitch(sims, live, (sim, L, u, time) => draw(g, canvas, sim, L, u, time, calm));
+    const stop = runPitch(sims, live, (sim, L, u, time) => {
+      redraw = () => draw(g, canvas, sim, L, u, time, calm);
+      redraw();
+    });
     return () => {
       stop();
       ro.disconnect();
