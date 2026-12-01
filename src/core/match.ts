@@ -7,6 +7,7 @@ import { hashSeed, makeRng, rint, rnd, weighted, type Rng } from './rng';
 import { autoLineup, BEATS, FORMATIONS, levelAt, slotsOf, STYLE_LABEL, STYLES } from './ratings';
 import type { Mentality, Player, Pos, Style, Tactic } from './types';
 import { FAST_GAP, orderMods, ordersOf, pressDrain, pressFouls, speedGap } from './orders';
+import { matchLoad } from './fresh';
 import { moraleBonus } from './morale';
 import { playerLines, xgOf, type PlayerLine } from './stats';
 
@@ -68,6 +69,8 @@ export interface TeamInit {
   bench: number[];
   /** Vitesse de fatigue (1 = normale). Un ostéopathe la fait baisser. */
   drain?: number;
+  /** Fraîcheur de chaque joueur de la feuille de match, de 0 à 100 : c'est son énergie en entrant en jeu (absente : 100). */
+  fresh?: Record<number, number>;
   /** Équipe médicale : risque de blessure (1 = normal, moins avec un kiné), chance de raccourcir une absence d'un match (médecin chef). */
   medical?: { risk: number; shorter: number };
   /** Centre médical : risque de blessure (1 = normal) et matchs d'absence en moins. */
@@ -82,6 +85,9 @@ export interface MatchTeam extends TeamInit {
   off: number[];
   /** Énergie de chaque joueur, de 100 (frais) à 0. */
   energy: Record<number, number>;
+  /** Minute d'entrée des remplaçants, minute de sortie des joueurs remplacés ou expulsés : pour compter le temps de jeu. */
+  entered?: Record<number, number>;
+  left?: Record<number, number>;
   boosts: Boost[];
   subs: number;
   goals: number;
@@ -214,11 +220,21 @@ export interface MatchResult {
   injuries?: { playerId: number; out: number; cut?: boolean }[];
   /** Les joueurs à qui le kiné a évité une blessure. */
   spared?: number[];
+  /** La charge du match pour chaque joueur entré en jeu (1 = 90 minutes d'un joueur de champ) : elle entame sa fraîcheur. */
+  load?: { playerId: number; load: number }[];
+}
+
+/** L'énergie d'un joueur à son entrée en jeu : sa fraîcheur du jour. */
+const entryEnergy = (t: TeamInit, id: number): number => Math.max(0, Math.min(100, t.fresh?.[id] ?? 100));
+
+/** Un joueur quitte le terrain (remplacé ou expulsé) : on retient la minute. */
+export function markLeft(t: MatchTeam, id: number, minute: number): void {
+  t.left = { ...t.left, [id]: minute };
 }
 
 function toMatchTeam(t: TeamInit): MatchTeam {
   const energy: Record<number, number> = {};
-  for (const id of t.on) energy[id] = 100;
+  for (const id of t.on) energy[id] = entryEnergy(t, id);
   return {
     ...t,
     tactic: { ...t.tactic },
@@ -608,7 +624,9 @@ export function substitute(m: MatchState, side: 0 | 1, outId: number, inId: numb
   t.on[slot] = inId;
   t.bench.splice(b, 1);
   t.off.push(outId);
-  t.energy[inId] = 100;
+  t.energy[inId] = entryEnergy(t, inId);
+  t.entered = { ...t.entered, [inId]: m.minute };
+  markLeft(t, outId, m.minute);
   t.subs++;
   m.events.push({
     minute: Math.max(1, m.minute), side, type: 'sub', weight: 1, playerId: inId,
@@ -629,7 +647,7 @@ export function swapBeforeKickoff(m: MatchState, side: 0 | 1, outId: number, inI
   t.on[slot] = inId;
   t.bench[b] = outId;
   delete t.energy[outId];
-  t.energy[inId] = 100;
+  t.energy[inId] = entryEnergy(t, inId);
   return true;
 }
 
@@ -680,13 +698,15 @@ export function autoSub(m: MatchState, side: 0 | 1, pm: PlayerMap): void {
     if (worst < 0) return;
     const cur = pm.get(t.on[worst])!;
     const curLevel = levelAt(cur, slots[worst]) - tired(t.energy[cur.id]);
+    // Un remplaçant entre avec sa fraîcheur du jour : entamé, il vaut moins que sa note.
+    const entering = (p: Player): number => levelAt(p, slots[worst]) - tired(entryEnergy(t, p.id));
     let best: Player | undefined;
     for (const id of t.bench) {
       const p = pm.get(id);
       if (!p || p.pos === 'G') continue;
-      if (!best || levelAt(p, slots[worst]) > levelAt(best, slots[worst])) best = p;
+      if (!best || entering(p) > entering(best)) best = p;
     }
-    if (best && levelAt(best, slots[worst]) > curLevel + 1) substitute(m, side, cur.id, best.id, pm);
+    if (best && entering(best) > curLevel + 1) substitute(m, side, cur.id, best.id, pm);
   }
 }
 
@@ -751,6 +771,7 @@ export function replacementFor(m: MatchState, side: 0 | 1, outId: number, pm: Pl
 function sendOff(m: MatchState, side: 0 | 1, id: number, straight: boolean, pm: PlayerMap): void {
   const t = m.teams[side];
   t.sentOff.push(id);
+  markLeft(t, id, m.minute);
   t.hurt = t.hurt.filter((x) => x !== id);
   m.reds.push({ playerId: id, straight });
   m.events.push({
@@ -964,6 +985,21 @@ export function rateMatch(m: MatchState, pm: PlayerMap): { ratings: { playerId: 
   return { ratings: ratings.map(({ playerId, rating }) => ({ playerId, rating })), motm: best?.playerId ?? null };
 }
 
+/** La charge du match pour chacun : son temps de jeu, son physique, son poste, le pressing demandé et l'ostéopathe. */
+function loadsOf(m: MatchState, pm?: PlayerMap): { playerId: number; load: number }[] {
+  const out: { playerId: number; load: number }[] = [];
+  for (const t of m.teams) {
+    const drain = (t.drain ?? 1) * pressDrain(ordersOf(t.tactic));
+    for (const id of [...t.on, ...t.off]) {
+      const minutes = Math.max(0, (t.left?.[id] ?? m.minute) - (t.entered?.[id] ?? 0));
+      const p = pm?.get(id);
+      const load = matchLoad(minutes, p?.phy ?? 70, p ? p.pos === 'G' : id === t.on[0], drain);
+      out.push({ playerId: id, load: Math.round(load * 1000) / 1000 });
+    }
+  }
+  return out;
+}
+
 export function resultOf(m: MatchState, pm?: PlayerMap): MatchResult {
   const [h, a] = m.teams;
   const rated = pm ? rateMatch(m, pm) : null;
@@ -974,6 +1010,7 @@ export function resultOf(m: MatchState, pm?: PlayerMap): MatchResult {
       .filter((e) => e.type === 'goal' && e.playerId !== undefined && e.side !== -1)
       .map((e) => ({ playerId: e.playerId!, minute: e.minute, side: e.side as 0 | 1 })),
     played: [...h.on, ...h.off, ...a.on, ...a.off],
+    load: loadsOf(m, pm),
     shots: [h.shots, a.shots],
     onTarget: [h.onTarget, a.onTarget],
     possession: m.minute > 0 ? m.poss / m.minute : 0.5,

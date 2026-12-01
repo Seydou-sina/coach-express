@@ -4,7 +4,7 @@
 // Chaque conseil n'apparaît qu'une fois ; on peut les couper, ou les revoir depuis le début.
 
 import { expiring } from '../core/contracts';
-import { nextUserMatch } from '../core/game';
+import { fatigueNote, nextUserMatch } from '../core/game';
 import type { Game } from '../core/types';
 import { useStore, type Screen } from '../store';
 
@@ -90,6 +90,13 @@ export const TIPS: Tip[] = [
     title: 'Un joueur blessé',
     text: "Un blessé ne peut pas jouer. Au centre médical, tu vois quand il reviendra, et tu peux le soigner pour qu'il revienne plus vite (dès le niveau 2).",
     go: { label: 'Centre médical', screen: 'manage', sub: 'medical' },
+  },
+  {
+    id: 'fatigue',
+    when: (c) => (c.where === 'club' || c.where === 'squad') && fatigueNote(c.g) !== null,
+    title: 'Des titulaires fatigués',
+    text: "Chaque match entame la fraîcheur d'un joueur, une semaine de repos en rend la moitié. Un titulaire fatigué commence le match avec moins d'énergie et se blesse plus. Fais-le souffler un match : c'est la barre sous chaque joueur de la composition.",
+    go: { label: 'Composition', screen: 'squad', sub: 'compo' },
   },
   {
     id: 'contracts',

@@ -1,8 +1,9 @@
 // La saison : préparer les équipes, jouer une journée, tenir le classement, passer à la saison suivante.
 
 import { advanceCup, CUP_ROUND_NAMES, cupDue, drawCup, tieWinner, userCupTie } from './cup';
-import { adjointBoost, afterRound, careInMatch, DIFFICULTY, difficultyOf, fmtMoney, valueOf, initCareer, kineDrain, medicalInMatch, seasonIntake, seasonMoney } from './economy';
+import { adjointBoost, afterRound, careInMatch, DIFFICULTY, difficultyOf, fmtMoney, valueOf, initCareer, kineDrain, medicalInMatch, recoveryBoost, seasonIntake, seasonMoney } from './economy';
 import { credit, holders, legendCandidate, staffAfterRound, staffReview } from './staff';
+import { freshOf, MIDWEEK_REST, rest, tire, tiredOnes, WEEK_REST } from './fresh';
 import { awardsNote, playerOfSeason, settleDivisionAwards } from './awards';
 import { refreshSponsors, settleSponsors } from './sponsors';
 import { markValue } from './owner';
@@ -78,20 +79,52 @@ export function teamInit(g: Game, clubId: number, ai: boolean, rng?: Rng): TeamI
     tactic.mentality = 'equilibre';
     // Un club joue son style habituel trois fois sur quatre : il peut surprendre.
     if (rng && rnd(rng) < 0.25) tactic.style = pick(rng, STYLES);
-    on = autoLineup(availableSquad(g, clubId), tactic.formation);
+    // L'ordinateur fait tourner : il aligne le onze le plus fort du jour, fatigue comprise.
+    on = autoLineup(availableSquad(g, clubId), tactic.formation, undefined, true);
   } else {
     on = validLineup(g, club);
   }
   const onSet = new Set(on);
-  return {
-    clubId,
-    name: club.name,
-    ai,
-    tactic,
-    on,
-    // 7 remplaçants au plus, jamais blessés ni suspendus ; les autres restent en réserve.
-    bench: ai ? autoBench(squad.filter((p) => available(p) && !onSet.has(p.id)), on) : validBench(g, club, on),
-  };
+  // 7 remplaçants au plus, jamais blessés ni suspendus ; les autres restent en réserve.
+  const bench = ai ? autoBench(squad.filter((p) => available(p) && !onSet.has(p.id)), on) : validBench(g, club, on);
+  // La fraîcheur du jour de ceux qui sont sur la feuille de match : leur énergie en entrant en jeu.
+  const sheet = new Set([...on, ...bench]);
+  const fresh: Record<number, number> = {};
+  for (const p of squad) if (sheet.has(p.id) && freshOf(p) < 100) fresh[p.id] = freshOf(p);
+  return { clubId, name: club.name, ai, tactic, on, bench, ...(Object.keys(fresh).length > 0 ? { fresh } : {}) };
+}
+
+/** Le match a entamé la fraîcheur de ceux qui l'ont joué. */
+function applyLoads(r: MatchResult, pm: PlayerMap): void {
+  for (const l of r.load ?? []) {
+    const p = pm.get(l.playerId);
+    if (p) tire(p, l.load);
+  }
+}
+
+/**
+ * Le repos qui suit un match. Après une journée de championnat, une semaine pour tout le monde ; après un match de
+ * coupe en semaine, quelques jours pour ceux qui l'ont joué (only). Dans le club du joueur, l'ostéopathe et
+ * l'intensité de l'entraînement comptent.
+ */
+/** Ce que le joueur doit savoir avant son prochain match : ses titulaires fatigués (rien si l'adjoint compose l'équipe). */
+export function fatigueNote(g: Game): string | null {
+  if (g.userClubId < 0 || g.delegate?.lineup) return null;
+  const club = g.clubs[g.userClubId];
+  const pm = playerMap(g);
+  const tired = tiredOnes(validLineup(g, club).map((id) => pm.get(id)).filter((p): p is Player => !!p));
+  if (tired.length === 0) return null;
+  const names = tired.slice(0, 3).map((p) => `${p.last} (${Math.round(freshOf(p))} %)`).join(', ');
+  const more = tired.length > 3 ? ` et ${tired.length - 3} autre${tired.length > 4 ? 's' : ''}` : '';
+  return `Fatigue : ${tired.length > 1 ? `${tired.length} titulaires sont fatigués` : 'un titulaire est fatigué'} — ${names}${more}. Fais-les souffler (Équipe › Composition).`;
+}
+
+function recover(g: Game, share: number, only?: Set<number>): void {
+  const boost = g.userClubId >= 0 ? recoveryBoost(g) : 1;
+  for (const p of g.players) {
+    if (p.fresh === undefined || (only && !only.has(p.id))) continue;
+    rest(p, share, p.clubId === g.userClubId ? boost : 1);
+  }
 }
 
 /** Lance la carrière du joueur à la tête d'un club : caisse, marché, jeunes, rival. */
@@ -351,6 +384,8 @@ export function completeCupRound(g: Game, user?: { idx: number; result: MatchRes
   });
   serveAbsences(g, clubs);
   const notes = results.flatMap((r) => applyIncidents(g, r, pm));
+  for (const r of results) applyLoads(r, pm);
+  recover(g, MIDWEEK_REST, new Set(results.flatMap((r) => r.played)));
   advanceCup(g);
   if (mine) {
     const { tie, result } = mine as { tie: Game['cup']['rounds'][number][number]; result: MatchResult };
@@ -397,6 +432,8 @@ export function completeEuroRound(g: Game, user?: { idx: number; result: MatchRe
   });
   serveAbsences(g, clubs);
   const notes = results.flatMap((r) => applyIncidents(g, r, pm));
+  for (const r of results) applyLoads(r, pm);
+  recover(g, MIDWEEK_REST, new Set(results.flatMap((r) => r.played)));
   advanceEuro(g);
   if (mine) {
     const { tie, result } = mine as { tie: Game['euro']['rounds'][number][number]; result: MatchResult };
@@ -465,6 +502,9 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   // Les absences en cours raccourcissent, puis les cartons et blessures du jour sont enregistrés.
   serveAbsences(g, new Set(g.clubs.filter((c) => c.division < DIVISIONS).map((c) => c.id)));
   const notes = results.flatMap((r) => applyIncidents(g, r, pm));
+  // Le match entame la fraîcheur de ceux qui l'ont joué, puis une semaine de repos passe pour tout le monde.
+  for (const r of results) applyLoads(r, pm);
+  recover(g, WEEK_REST);
   afterRound(g, played, mine, (mineResult as MatchResult | null)?.ratings);
   notes.push(...scoutAfterRound(g));
   notes.push(...staffAfterRound(g));
@@ -499,6 +539,11 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
     summarize(g, `Journée ${g.round + 1} : ${resultWord(gf, ga)} ${gf}-${ga} ${home ? 'contre' : 'chez'} ${opp.name} · ${position}${position === 1 ? 'er' : 'e'} du classement${roundMoney(g)}.`);
   }
   g.round++;
+  // Avant le prochain match : les titulaires qui ont besoin de souffler.
+  if (g.round < ROUNDS) {
+    const fatigue = fatigueNote(g);
+    if (fatigue) addNotes(g, [fatigue]);
+  }
   if (g.round === WINTER_ROUND && g.userClubId >= 0) addNotes(g, [winterWarning(g), contractsReminder(g)].filter((x): x is string => !!x));
   if (g.round === WINTER_ROUND && g.userClubId >= 0 && g.clubs[g.userClubId].division === 0 && standings(g, 0)[0].clubId === g.userClubId) {
     const winter = topClubsRecruit(g, true);
@@ -725,6 +770,8 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   });
 
   const retired = agePlayers(g, makeRng(hashSeed(g.seed, g.season, 991)));
+  // L'intersaison remet tout le monde sur pied.
+  for (const p of g.players) delete p.fresh;
   if (accepted) {
     tell(g, switchClub(g, accepted.clubId));
     qualified = euroClubs.has(g.userClubId);

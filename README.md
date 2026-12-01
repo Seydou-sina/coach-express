@@ -602,6 +602,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/ui/demoMatch.ts`, `src/ui/StartBackdrop.tsx` — le match de démonstration de l'accueil et son affichage en fond.
 - `src/ui/highlights.ts` — le choix des temps forts du résumé d'un match.
 - `src/core/progress.ts` — la jauge de progression des joueurs du club et l'intensité de l'entraînement.
+- `src/core/fresh.ts` — la fraîcheur physique entre les matchs : ce qu'un match coûte, ce que le repos rend.
 - `src/core/sponsors.ts` — les contrats de sponsoring : emplacements, offres, primes, négociation.
 - `src/core/owner.ts` — le propriétaire du club, les offres de rachat et la valeur du club.
 - `src/core/milestones.ts` — les prochaines étapes du club et les étapes franchies.
@@ -870,7 +871,23 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   - Un joueur ordinaire qui joue progresse en moyenne comme avant ; un remplaçant qui ne joue pas, un peu moins vite.
     Les joueurs des autres clubs gardent l'ancien tirage au sort, de même vitesse moyenne.
   - Intensité de l'entraînement (Gestion › Entraînement) : léger (jauges à l'entraînement −25 %, blessures −15 %,
-    fatigue en match −4 %), normal, intense (+30 %, blessures +30 %, fatigue +7 %).
+    fatigue en match −4 %, récupération entre les matchs +12 %), normal, intense (+30 %, blessures +30 %, fatigue +7 %,
+    récupération −12 %).
+- Fraîcheur physique entre les matchs : chaque joueur a une fraîcheur de 0 à 100, qui sert d'énergie au coup d'envoi
+  (dans les deux moteurs de match, et pour un remplaçant qui entre). Elle vaut pour tous les clubs.
+  - Un match la fait baisser selon le temps joué : 21 points pour 90 minutes d'un joueur de champ au physique moyen,
+    moins avec un bon physique ou un ostéopathe, plus avec un pressing haut ; un gardien quatre fois moins.
+  - Après chaque journée de championnat, une semaine de repos rend 55 % de ce qui manque ; après un match de coupe en
+    semaine, ceux qui l'ont joué ne récupèrent que 25 %. Passé 28 ans, on récupère 4 % moins vite par année (jusqu'à
+    −30 %). L'ostéopathe (+5 % par point) et l'intensité de l'entraînement jouent aussi. L'intersaison remet tout le
+    monde à 100.
+  - Un titulaire de 25 ans qui joue tout se stabilise vers 83 ; avec un match de coupe en plus, ou à 33 ans, il passe
+    sous 70 : il commence le match entamé, le finit à bout de forces, et c'est lui que les blessures visent d'abord.
+  - L'ordinateur fait tourner : il aligne le onze le plus fort du jour, fatigue comprise (un point de fraîcheur
+    manquant vaut 0,22 point de niveau). L'adjoint fait de même quand on lui confie la composition. Le joueur, lui,
+    garde sa composition : une alerte (écran Équipe et message avant le match) nomme ses titulaires fatigués, et le
+    bouton « Faire tourner » propose le onze le plus en forme. La fraîcheur s'affiche sous chaque joueur de la
+    composition, dans le tableau de l'effectif et sur la fiche du joueur.
 - Plan de progression (Équipe › Progression) : un axe de travail par joueur (attaque, défense, physique ou mental :
   70 % de ses progrès y vont), et la reconversion à un autre poste en 2 à 10 journées selon l'âge, le centre
   d'entraînement et l'adjoint, avec le niveau qu'il aurait à chaque poste. Un gardien reste gardien.
@@ -1003,7 +1020,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   confirmé, expert) et une seule spécialité notée de 1 à 5 : un poste vide ne donne rien. Le prix d'embauche et le salaire
   montent avec la note.
   - Équipe médicale (Gestion › Centre médical) : médecin chef (absences plus courtes, soins moins chers, un soin de plus
-    quand il est très bon), kiné (moins de blessures), ostéopathe (moins de fatigue en match).
+    quand il est très bon), kiné (moins de blessures), ostéopathe (moins de fatigue en match, récupération plus
+    rapide entre les matchs).
   - Staff d'entraînement (Gestion › Entraînement) : adjoint (contrôle du jeu, tâches déléguées, reconversions plus
     courtes) et quatre préparateurs, un par note : attaque, défense, physique, mental. Chacun fait progresser sa note
     plus vite (jusqu'à +20 % environ).

@@ -80,8 +80,9 @@ export function assistantPrepare(g: Game): void {
     if (t) club.tactic = t;
   }
   if (g.delegate?.lineup) {
-    // Le meilleur onze disponible, à chaque poste de la formation ; le banc se complète tout seul avec les meilleurs.
-    club.lineup = autoLineup(availableSquad(g, club.id), club.tactic.formation);
+    // Le meilleur onze disponible du jour, à chaque poste de la formation : l'adjoint fait souffler les joueurs
+    // fatigués quand un remplaçant frais les vaut. Le banc se complète tout seul avec les meilleurs.
+    club.lineup = autoLineup(availableSquad(g, club.id), club.tactic.formation, undefined, true);
     club.subs = [];
   }
 }

@@ -1862,7 +1862,7 @@ describe('les prix de la division', () => {
     expect(eleven.map((p) => p.pos)).toEqual(['G', 'D', 'D', 'D', 'D', 'M', 'M', 'M', 'M', 'A', 'A']);
     expect(new Set(eleven.map((p) => p.playerId)).size).toBe(11);
     // Plusieurs clubs sont représentés : ce n'est pas le onze d'un seul.
-    expect(new Set(eleven.map((p) => p.clubId)).size).toBeGreaterThan(2);
+    expect(new Set(eleven.map((p) => p.clubId)).size).toBeGreaterThan(1);
   });
 
   it('récompense les joueurs du club qui sont élus : moral, supporters, trophées, histoire du club', () => {

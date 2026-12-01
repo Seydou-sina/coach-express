@@ -10,7 +10,7 @@
 // Les autres matchs de la journée restent sur le moteur par temps forts : le noyau est des centaines de fois plus lent.
 
 import {
-  aiThink, autoSub, EXTRA_END, FULL_TIME, info, injuryLength, maxSubs, name, replacementFor, shootout, substitute,
+  aiThink, autoSub, EXTRA_END, FULL_TIME, info, injuryLength, markLeft, maxSubs, name, replacementFor, shootout, substitute,
   type MatchEvent, type MatchState, type Play, type PlayerMap,
 } from './match';
 import { applyChoice, freeKick, type MomentId } from './moments';
@@ -123,6 +123,8 @@ export function attachSpatial(m: MatchState, pm: PlayerMap): SpatialLive {
     };
   };
   const w = createSpatial(m.seed, [team(0), team(1)], pm);
+  // Chacun commence avec sa fraîcheur du jour, pas forcément à 100.
+  for (const s of [0, 1] as const) for (const p of w.teams[s]) p.energy = Math.min(1, (m.teams[s].energy[p.id] ?? 100) / 100);
   // C'est ce pont qui siffle la fin, prolongation comprise.
   w.end = Infinity;
   const frames = new Float32Array(STRIDE * RATE * 60 * (EXTRA_END + 5));
@@ -174,7 +176,8 @@ function syncIn(m: MatchState, live: SpatialLive): void {
       if (onPitch.has(id) || out.length === 0) return;
       const k = Math.max(0, out.findIndex((x) => x.i === i));
       const [leaving] = out.splice(k, 1);
-      substituteOnPitch(w, s, leaving.i, id);
+      // L'entrant arrive avec sa fraîcheur du jour.
+      if (substituteOnPitch(w, s, leaving.i, id)) w.teams[s][leaving.i].energy = Math.min(1, (mt.energy[id] ?? 100) / 100);
     });
     // Les postes et la formation.
     const order = w.teams[s].map((p) => p.id);
@@ -473,6 +476,7 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
     }
     case 'red':
       mt.sentOff.push(e.id);
+      markLeft(mt, e.id, m.minute);
       mt.hurt = mt.hurt.filter((x) => x !== e.id);
       mt.hot = mt.hot.filter((x) => x !== e.id);
       m.reds.push({ playerId: e.id, straight: !!e.straight });
@@ -499,7 +503,10 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
     case 'sub':
       // Un changement décidé hors du noyau est déjà sur la feuille de match ; celui du noyau (un blessé) y est reporté.
       if (mt.on.includes(e.id) || e.out === undefined) return;
-      substitute(m, s, e.out, e.id, pm);
+      if (substitute(m, s, e.out, e.id, pm)) {
+        const body = w.teams[s].find((p) => p.id === e.id);
+        if (body) body.energy = Math.min(1, (mt.energy[e.id] ?? 100) / 100);
+      }
       if (m.events.length > 0) m.events[m.events.length - 1].t = t;
       return;
     default:

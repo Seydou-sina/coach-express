@@ -209,6 +209,13 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .energy { display: block; width: 80%; height: 4px; background: #ffffff26; border-radius: 2px; overflow: hidden; margin-top: 2px; }
 .energy > span { display: block; height: 100%; background: var(--good); }
 .energy > .energy-low { background: var(--bad); }
+.energy > .energy-mid { background: var(--warn); }
+/* La fraîcheur d'un joueur, en chiffres : verte, orange quand il est entamé, rouge quand il est fatigué. */
+.fresh-frais { color: var(--good); }
+.fresh-entame { color: var(--warn); }
+.fresh-fatigue, .fresh-epuise { color: var(--bad); }
+.fatigue-alert { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--warn); background: #ffc85714; border-radius: 4px; }
+.fatigue-alert .btn { margin-top: 6px; }
 .bench-title { color: var(--muted); margin: 14px 0 8px; }
 .bench { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
 .bench .chip { max-width: none; }

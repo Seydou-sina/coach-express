@@ -1,8 +1,9 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { fmtMoney, seasonPrize } from '../core/economy';
 import { CUP_ROUND_NAMES } from '../core/cup';
-import { form, nextUserMatch, playerMap, seasonOutcome, squadOf, standings, topScorers, validBench, validLineup, type Row } from '../core/game';
-import { BENCH_SIZE, levelAt, ovr, POS_LABEL, slotsOf, STYLE_LABEL } from '../core/ratings';
+import { availableSquad, form, nextUserMatch, playerMap, seasonOutcome, squadOf, standings, topScorers, validBench, validLineup, type Row } from '../core/game';
+import { autoLineup, BENCH_SIZE, levelAt, ovr, POS_LABEL, slotsOf, STYLE_LABEL } from '../core/ratings';
+import { FRESH_LABEL, freshOf, freshState, tiredOnes, TIRED } from '../core/fresh';
 import type { Game, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
@@ -563,6 +564,10 @@ function LineupPage() {
     setMatchSquad(nextOn, nextBench);
   };
 
+  // Les titulaires fatigués, et le onze qui les ferait souffler (un clic).
+  const worn = tiredOnes(on.map((id) => pm.get(id)).filter((p): p is NonNullable<typeof p> => !!p));
+  const rotate = (): void => setMatchSquad(autoLineup(availableSquad(game, club.id), club.tactic.formation, undefined, true), []);
+
   const ROLE_LABEL = { on: 'Titulaire', bench: 'Remplaçant', reserve: 'Réserve' } as const;
   const shown = squad
     .filter((p) => (view === 'all' ? true : view === 'match' ? role(p.id) !== 'reserve' : role(p.id) === 'reserve'))
@@ -603,6 +608,23 @@ function LineupPage() {
           )}
         </div>
         <DelegateToggle game={game} task="lineup" label="Laisser l'adjoint composer l'équipe avant chaque match" />
+        {worn.length > 0 && !delegated(game, 'lineup') && (
+          <div className="fatigue-alert" role="status">
+            <strong>
+              {worn.length > 1 ? `${worn.length} titulaires fatigués` : 'Un titulaire fatigué'} :
+            </strong>{' '}
+            {worn.map((p) => `${shortName(p)} (${Math.round(freshOf(p))} %)`).join(', ')}. Ils commenceront le match avec moins d'énergie, le finiront à bout
+            de forces et se blesseront plus facilement.
+            <br />
+            <button type="button" className="btn btn-small" onClick={rotate}>
+              Faire tourner : le onze le plus en forme
+            </button>
+          </div>
+        )}
+        <p className="muted small">
+          La barre sous chaque joueur est sa <strong>fraîcheur</strong> : un match l'entame (environ 20 points pour 90 minutes), une semaine de repos en
+          rend la moitié. Les joueurs de plus de 28 ans récupèrent moins vite.
+        </p>
         <LineupBoard
           formation={club.tactic.formation}
           on={on}
@@ -640,6 +662,7 @@ function LineupPage() {
                 <th scope="col">Potentiel</th>
                 <th scope="col" className="num" title="Note moyenne de la saison (★ : homme du match)">Note</th>
                 <th scope="col" className="num" title="Moral, de 0 à 100 : il pèse jusqu'à 2 points de niveau en plus ou 3 en moins">Moral</th>
+                <th scope="col" className="num hide-phone" title="Fraîcheur physique, de 0 à 100 : c'est l'énergie du joueur au coup d'envoi">Fraîch.</th>
                 <th scope="col">Rôle</th>
               </tr>
             </thead>
@@ -658,6 +681,11 @@ function LineupPage() {
                     {p.fire ? <span className="tag tag-fire">en feu</span> : null}
                     {(p.out ?? 0) > 0 && <span className="tag tag-bad">blessé · {p.out} m.</span>}
                     {(p.banned ?? 0) > 0 && <span className="tag tag-bad">suspendu</span>}
+                    {freshOf(p) < TIRED && !(p.out ?? 0) && (
+                      <span className="tag tag-mid" title="Fraîcheur physique : il commencera le match avec moins d'énergie">
+                        {FRESH_LABEL[freshState(freshOf(p))]} · {Math.round(freshOf(p))} %
+                      </span>
+                    )}
                     {(p.yellows ?? 0) === 2 && !p.banned && <span className="tag tag-mid" title="Au prochain carton jaune, un match de suspension">2 jaunes</span>}
                     {p.contract === 1 && <span className="tag tag-mid" title="Dernière année de contrat : à prolonger dans Équipe › Contrats">fin de contrat</span>}
                     {p.retrain && <span className="tag tag-mid" title={`Reconversion : encore ${p.retrain.left} journée(s)`}>→ {p.retrain.to}</span>}
@@ -672,6 +700,9 @@ function LineupPage() {
                   </td>
                   <td className={`num ${moraleWord(moraleOf(p)).cls}`} title={moraleWord(moraleOf(p)).word}>
                     {moraleOf(p)}
+                  </td>
+                  <td className={`num hide-phone fresh-${freshState(freshOf(p))}`} title={FRESH_LABEL[freshState(freshOf(p))]}>
+                    {Math.round(freshOf(p))}
                   </td>
                   <td className="muted">{ROLE_LABEL[role(p.id)]}</td>
                 </tr>

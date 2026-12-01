@@ -31,11 +31,14 @@ export const LAST_AGE = 28;
 
 export type Intensity = 'leger' | 'normal' | 'intense';
 export const INTENSITIES: Intensity[] = ['leger', 'normal', 'intense'];
-/** Ce que change chaque intensité : la part d'entraînement de la jauge, le risque de blessure et la fatigue en match. */
-export const INTENSITY: Record<Intensity, { label: string; gauge: number; risk: number; drain: number; text: string }> = {
-  leger: { label: 'Léger', gauge: 0.75, risk: 0.85, drain: 0.96, text: 'Jauges à l’entraînement −25 %, blessures −15 %, fatigue en match −4 %.' },
-  normal: { label: 'Normal', gauge: 1, risk: 1, drain: 1, text: 'Le rythme habituel.' },
-  intense: { label: 'Intense', gauge: 1.3, risk: 1.3, drain: 1.07, text: 'Jauges à l’entraînement +30 %, mais blessures +30 % et fatigue en match +7 %.' },
+/**
+ * Ce que change chaque intensité : la part d'entraînement de la jauge, le risque de blessure, la fatigue en match et
+ * la récupération entre deux matchs (rest).
+ */
+export const INTENSITY: Record<Intensity, { label: string; gauge: number; risk: number; drain: number; rest: number; text: string }> = {
+  leger: { label: 'Léger', gauge: 0.75, risk: 0.85, drain: 0.96, rest: 1.12, text: 'Jauges à l’entraînement −25 %, blessures −15 %, fatigue en match −4 %, récupération entre les matchs +12 %.' },
+  normal: { label: 'Normal', gauge: 1, risk: 1, drain: 1, rest: 1, text: 'Le rythme habituel.' },
+  intense: { label: 'Intense', gauge: 1.3, risk: 1.3, drain: 1.07, rest: 0.88, text: 'Jauges à l’entraînement +30 %, mais blessures +30 %, fatigue en match +7 % et récupération entre les matchs −12 %.' },
 };
 export const intensityOf = (g: Game): Intensity => g.intensity ?? 'normal';
 export function setIntensity(g: Game, i: Intensity): boolean {

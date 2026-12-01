@@ -182,7 +182,7 @@ export function roleEffect(role: RoleKey, level: number): string {
     case 'kine':
       return `Blessures en match −${pct(12 * level)}.`;
     case 'osteo':
-      return `Fatigue en match −${pct(8 * level)}.`;
+      return `Fatigue en match −${pct(8 * level)}, récupération entre les matchs +${pct(5 * level)}.`;
     case 'adjoint':
       return `Contrôle du jeu +${(1.5 * level).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} % à chaque match, tâches à lui confier${level >= SOLID ? ', reconversions plus courtes d’une journée' : ''}.`;
     case 'offensif':

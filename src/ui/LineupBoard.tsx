@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { FRESH_LABEL, freshOf, freshState } from '../core/fresh';
 import type { PlayerMap } from '../core/match';
 import { levelAt, ovr, POS_LABEL, slotsOf } from '../core/ratings';
 import type { FormationId, Player, Pos } from '../core/types';
@@ -111,6 +112,11 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
     const level = Math.round(levelAt(p, slot ?? p.pos));
     const off = slot !== null && slot !== p.pos;
     const e = energy?.[p.id];
+    // Hors du terrain (composition, banc) : la barre montre la fraîcheur du joueur, son énergie s'il entrait en jeu.
+    const fresh = freshOf(p);
+    const state = e === undefined ? freshState(fresh) : null;
+    const worn = state === 'fatigue' || state === 'epuise';
+    const bar = e ?? fresh;
     const red = sentOff?.includes(p.id) ?? false;
     const hurtNow = hurt?.includes(p.id) ?? false;
     // Hors match : un blessé ou un suspendu ne peut pas être aligné.
@@ -136,11 +142,11 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
           {p.pos}
           {off ? ' · hors poste' : ''}
           {p.fire ? ' · en feu' : ''}
-          {red ? ' · expulsé' : hurtNow ? ' · blessé' : absent ? ` · ${absent}` : ''}
+          {red ? ' · expulsé' : hurtNow ? ' · blessé' : absent ? ` · ${absent}` : worn && state ? ` · ${FRESH_LABEL[state]}` : ''}
         </span>
-        {e !== undefined && (
-          <span className="energy" role="img" aria-label={`Énergie ${Math.round(e)} %`}>
-            <span style={{ width: `${e}%` }} className={e < 55 ? 'energy-low' : ''} />
+        {!red && !absent && (
+          <span className="energy" role="img" aria-label={`${e !== undefined ? 'Énergie' : 'Fraîcheur'} ${Math.round(bar)} %`}>
+            <span style={{ width: `${bar}%` }} className={e !== undefined ? (e < 55 ? 'energy-low' : '') : worn ? 'energy-low' : state === 'entame' ? 'energy-mid' : ''} />
           </span>
         )}
       </button>

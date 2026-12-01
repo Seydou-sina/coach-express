@@ -100,6 +100,8 @@ export interface Player {
   progCoach?: number;
   /** Joueur du club : matchs joués d'affilée (un jeune qui enchaîne progresse plus vite). */
   streak?: number;
+  /** Fraîcheur physique, de 0 à 100 (absente : 100). Un match l'entame, le repos la rend : voir fresh.ts. */
+  fresh?: number;
 }
 
 /** Une carte de récompense proposée après un match. Tout ce qu'elle donne est déjà tiré au sort. */

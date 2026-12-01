@@ -112,6 +112,8 @@ export function buildingEffect(g: Game, key: BuildingKey, level: number): string
 export const adjointBoost = (g: Game): number => 1 + 0.015 * staffLevel(g, 'adjoint');
 /** L'ostéopathe ralentit la fatigue en match ; l'intensité de l'entraînement la fait monter ou baisser. */
 export const kineDrain = (g: Game): number => (1 - 0.08 * staffLevel(g, 'osteo')) * INTENSITY[intensityOf(g)].drain;
+/** La récupération entre deux matchs dans le club du joueur : l'ostéopathe l'accélère, l'intensité de l'entraînement la règle. */
+export const recoveryBoost = (g: Game): number => (1 + 0.05 * staffLevel(g, 'osteo')) * INTENSITY[intensityOf(g)].rest;
 /** Le négociateur fait baisser les prix du marché. */
 const marketDiscount = (g: Game): number => 1 - 0.05 * staffLevel(g, 'negociateur');
 /**

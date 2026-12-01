@@ -1,3 +1,4 @@
+import { restNeed } from './fresh';
 import type { FormationId, Mentality, Player, Pos, Style } from './types';
 
 export interface FormationDef {
@@ -148,15 +149,17 @@ export function repairLineup(squad: Player[], formation: FormationId, lineup: nu
  * Choisit le meilleur onze pour une formation.
  * On place d'abord les joueurs à leur poste naturel, puis on complète avec les meilleurs restants.
  */
-export function autoLineup(squad: Player[], formation: FormationId, exclude?: Iterable<number>): number[] {
+export function autoLineup(squad: Player[], formation: FormationId, exclude?: Iterable<number>, rotate = false): number[] {
   const slots = slotsOf(formation);
+  // Avec rotation, la fatigue du jour compte : un titulaire entamé passe derrière un remplaçant frais de niveau proche.
+  const fitLevel = rotate ? restedLevel : levelAt;
   const used = new Set<number>(exclude);
   const out: number[] = new Array(slots.length).fill(-1);
 
   for (const pos of ['G', 'D', 'M', 'A'] as Pos[]) {
     const cands = squad
       .filter((p) => p.pos === pos && !used.has(p.id))
-      .sort((a, b) => levelAt(b, pos) - levelAt(a, pos));
+      .sort((a, b) => fitLevel(b, pos) - fitLevel(a, pos));
     let k = 0;
     slots.forEach((s, i) => {
       if (s === pos && k < cands.length) {
@@ -172,7 +175,7 @@ export function autoLineup(squad: Player[], formation: FormationId, exclude?: It
     let best: Player | undefined;
     for (const p of squad) {
       if (used.has(p.id)) continue;
-      if (!best || levelAt(p, s) > levelAt(best, s)) best = p;
+      if (!best || fitLevel(p, s) > fitLevel(best, s)) best = p;
     }
     if (best) {
       out[i] = best.id;
@@ -181,4 +184,9 @@ export function autoLineup(squad: Player[], formation: FormationId, exclude?: It
   });
 
   return out;
+}
+
+/** Le niveau d'un joueur à un poste, fatigue du jour comprise. */
+export function restedLevel(p: Player, pos: Pos): number {
+  return levelAt(p, pos) - restNeed(p);
 }

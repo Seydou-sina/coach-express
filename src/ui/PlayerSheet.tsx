@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import { fmtMoney, REVEAL_APPS, valueOf, wageOf } from '../core/economy';
 import { validBench, validLineup } from '../core/game';
 import { ovr, POS_LABEL } from '../core/ratings';
+import { FRESH_LABEL, freshOf, freshState, PRIME_AGE } from '../core/fresh';
 import type { Game, Player } from '../core/types';
 import { useStore } from '../store';
 import { Potential } from './manage';
@@ -136,6 +137,15 @@ export function PlayerSheet() {
                   {[found.p.focus ? `travaille ${STAT_LABEL[found.p.focus].toLowerCase()}` : '', found.p.retrain ? `devient ${POS_LABEL[found.p.retrain.to].toLowerCase()} dans ${found.p.retrain.left} j.` : '']
                     .filter(Boolean)
                     .join(', ')}
+                </dd>
+              </div>
+            )}
+            {found.where === 'mine' && (
+              <div>
+                <dt>Fraîcheur</dt>
+                <dd className={`fresh-${freshState(freshOf(found.p))}`}>
+                  {Math.round(freshOf(found.p))}/100 · {FRESH_LABEL[freshState(freshOf(found.p))]}
+                  {found.p.age > PRIME_AGE && <span className="muted small"> · récupère moins vite à {found.p.age} ans</span>}
                 </dd>
               </div>
             )}
