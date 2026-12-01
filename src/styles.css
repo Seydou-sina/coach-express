@@ -383,6 +383,9 @@ body:has(.stage-cinema) { overflow: hidden; }
 .tag-trait { color: var(--accent); }
 .staff-row.is-legend { border-style: solid; border-color: var(--good); }
 .staff-tally { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+/* La carte de la saison à partager : l'aperçu de l'image, à la largeur de la carte. */
+.share-canvas { display: block; width: 100%; max-width: 420px; height: auto; margin: 4px auto 0; border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); background: #08120d; }
+.share-card .actions { justify-content: center; }
 /* Le dévoilement de la première saison : ce qui vient de s'ouvrir, et ce qui s'ouvrira ensuite. */
 .opening.is-new { border-color: var(--accent); background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 22%, var(--panel)), var(--panel) 75%); animation: feat-in 500ms ease-out both; }
 .opening-list { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }

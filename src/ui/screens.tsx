@@ -27,6 +27,7 @@ import { OfferCard, Potential } from './manage';
 import { scoutsOf } from '../core/staff';
 import { AwardsCard, DivisionAwardsCard, StepsCard } from './milestones';
 import { OpeningCard } from './unlocks';
+import { SeasonShareCard } from './seasonCard';
 import { subOpen } from '../core/unlocks';
 
 // ---------- Classement ----------
@@ -840,6 +841,9 @@ export function SeasonEnd() {
         <p>
           Prime de classement : <strong>+{fmtMoney(seasonPrize(game, out.position))}</strong>
         </p>
+        <button type="button" className="linklike small" onClick={() => document.getElementById('partage')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+          Partager ta saison en une image ↓
+        </button>
         {out.division === 0 && out.position <= EURO_SPOTS && (
           <p className="hype-line">Qualifié pour la Coupe d'Europe la saison prochaine !</p>
         )}
@@ -877,6 +881,7 @@ export function SeasonEnd() {
         <AwardsCard game={game} />
       </div>
       <LastCallCard game={game} />
+      <SeasonShareCard game={game} />
       </div>
       <div className="col">
       <div className="only-wide">

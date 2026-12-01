@@ -44,6 +44,7 @@ import {
 } from './sponsors';
 import { sponsorStandard } from './economy';
 import { switchClub } from './jobs';
+import { seasonCard, seasonCardFile, seasonCardText } from './seasonCard';
 import { ALL_OPEN, allOpen, FEATURES, isOpen, justOpened, nextOpening, openAll, openingNote, screenOpen, subOpen } from './unlocks';
 import {
   accountsDelta, ambitionOf, clubValue, fireBelowOf, markValue, OWNER, ownerName, settleTakeover, TAKEOVER_ROUND, takeoverBid, takeoverChance,
@@ -1274,6 +1275,45 @@ describe('les prochaines étapes et la cérémonie de fin de saison', () => {
     endSeason(g);
     expect(g.history.at(-1)!.best).toBe(best.name);
     expect(g.inbox!.some((m) => m.text.startsWith(`Trophées de la saison 1 : joueur de la saison ${best.name}`))).toBe(true);
+  });
+});
+
+describe('la carte de la saison à partager', () => {
+  it('dit le club, le verdict, la place, les chiffres et les héros de la saison', () => {
+    const g = createWorld(4242);
+    startCareer(g, 36);
+    g.board = { trust: 90 };
+    while (g.round < ROUNDS) completeRound(g);
+    const card = seasonCard(g);
+    const club = g.clubs[36];
+    const row = standings(g, 3).find((r) => r.clubId === 36)!;
+    const pos = standings(g, 3).findIndex((r) => r.clubId === 36) + 1;
+    expect(card.club).toMatchObject({ name: club.name, short: club.short, colors: club.colors });
+    expect(card).toMatchObject({ season: 1, division: 'Division 4' });
+    expect(['Champion !', 'Montée !', 'Maintien']).toContain(card.title);
+    expect(card.place).toBe(`${pos === 1 ? '1er' : `${pos}e`} sur 10 · ${row.pts} point${row.pts > 1 ? 's' : ''}`);
+    expect(card.figures.map((f) => f.label)).toEqual(['Bilan', 'Buts', 'Supporters', 'Valeur du club']);
+    expect(card.figures[0].value).toBe(`${row.w} V · ${row.d} N · ${row.l} D`);
+    expect(card.figures[1].value).toBe(`${row.gf} pour · ${row.ga} contre`);
+    expect(card.heroes[0]).toMatchObject({ label: 'Joueur de la saison', name: seasonAwards(g).awards.find((a) => a.id === 'best')!.name });
+    expect(new Set(card.heroes.map((h) => h.name)).size).toBe(card.heroes.length);
+    expect(card.heroes.length).toBeLessThanOrEqual(3);
+    if (card.outcome === 'champion') expect(card.honours[0]).toBe('Champion de Division 4');
+    expect(seasonCardFile({ ...card, club: { ...card.club, name: 'Étoile Lac-Vermeil' } })).toBe('coach-express-etoile-lac-vermeil-saison-1.png');
+    expect(seasonCardText(card)).toMatch(new RegExp(`^${club.name}, saison 1 : (champion|montée|maintien) en Division 4 \\(`));
+  });
+
+  it('compte une Coupe gagnée et un joueur élu dans la division parmi les trophées', () => {
+    const g = createWorld(4242);
+    startCareer(g, 36);
+    g.board = { trust: 90 };
+    while (g.round < ROUNDS) completeRound(g);
+    g.cupWins.push(1);
+    const hero = squadOf(g, 36).find((p) => p.pos === 'M')!;
+    Object.assign(hero, { rn: 18, rsum: 18 * 9.6 });
+    const card = seasonCard(g);
+    expect(card.honours).toContain('Vainqueur de la Coupe');
+    expect(card.honours).toContain(`${hero.first} ${hero.last}, joueur de la saison de la division`);
   });
 });
 

@@ -35,7 +35,8 @@ const full = (p: Player): string => `${p.first} ${p.last}`;
 const short = (p: Player): string => `${p.first[0]}. ${p.last}`;
 const fr = (x: number, digits = 1): string => x.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n > 1 ? many : one}`;
-const ratingOf = (p: Player): number => seasonRating(p) ?? 0;
+/** La note moyenne exacte (pour départager) ; l'affichage, lui, l'arrondit au dixième. */
+const ratingOf = (p: Player): number => (p.rn ? (p.rsum ?? 0) / p.rn : 0);
 
 /** Les matchs de championnat du club cette saison, vus de son côté. */
 function leagueGames(g: Game): { round: number; opp: number; gf: number; ga: number; home: boolean }[] {
@@ -67,7 +68,8 @@ export function seasonAwards(g: Game): SeasonAwards {
   // Il faut avoir assez joué pour prétendre à un prix : 40 % des matchs du joueur le plus utilisé, 3 au moins.
   const enough = Math.max(3, Math.round(most * 0.4));
   const regular = squad.filter((p) => (p.rn ?? 0) >= enough);
-  const byRating = (a: Player, b: Player): number => ratingOf(b) - ratingOf(a) || (b.motm ?? 0) - (a.motm ?? 0) || a.id - b.id;
+  // Le même ordre que pour les prix de la division : le joueur de la saison du club est le même dans les deux.
+  const byRating = (a: Player, b: Player): number => ratingOf(b) - ratingOf(a) || (b.motm ?? 0) - (a.motm ?? 0) || b.goals - a.goals || a.id - b.id;
   const awards: Award[] = [];
 
   const best = [...regular].sort(byRating)[0];

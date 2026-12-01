@@ -72,7 +72,7 @@ export function CountUp({ id, value, format }: { id: string; value: number; form
   return <span className={dir ? `count count-${dir}` : 'count'}>{format(shown)}</span>;
 }
 
-const SHIELD = 'M4 3h32v20c0 10-7 15-16 19C11 38 4 33 4 23z';
+export const SHIELD = 'M4 3h32v20c0 10-7 15-16 19C11 38 4 33 4 23z';
 
 /** Le motif du blason, dessiné dans la seconde couleur et découpé à la forme de l'écusson. */
 function crestPattern(pattern: Club['pattern'], color: string) {

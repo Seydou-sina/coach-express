@@ -597,6 +597,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/perks.ts` — les primes de contrat et les clauses libératoires.
 - `src/core/coach.ts` — la réputation de l'entraîneur et l'équipe nationale.
 - `src/core/scout.ts` — les scouts : les 13 pays, les missions (une par scout), les rapports.
+- `src/core/seasonCard.ts` — ce que dit la carte de fin de saison à partager (le dessin : `src/ui/seasonCard.tsx`).
 - `src/core/unlocks.ts` — le dévoilement du club pendant la première saison.
 - `src/core/progress.ts` — la jauge de progression des joueurs du club et l'intensité de l'entraînement.
 - `src/core/sponsors.ts` — les contrats de sponsoring : emplacements, offres, primes, négociation.
@@ -1045,6 +1046,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   boîte de réception, avec ce qui s'ouvrira ensuite. Un lien « Tout ouvrir maintenant » ouvre tout d'un coup ; tout est
   ouvert dès la deuxième saison, et dans les parties commencées avant cette version. Un écran fermé reste joignable
   depuis la boîte de réception.
+- Ta saison en une image (écran de fin de saison) : une carte de 1080 × 1350 aux couleurs du club, avec son blason,
+  le verdict (champion, montée, maintien, descente), la place et les points, les trophées de la saison (titre, Coupe,
+  Coupe d'Europe, joueur élu dans la division, joueurs dans le onze type), le bilan, les buts, les supporters, la valeur
+  du club, et les trois héros de la saison. On l'enregistre en PNG, ou on la partage directement depuis un téléphone
+  (le bouton « Partager » n'apparaît que là où le navigateur sait partager une image).
 - Prochaines étapes (écran Club) : ce qui est à portée de main, quatre lignes au plus, les plus proches d'abord et pas
   plus de deux du même genre. Un record à battre (série de victoires, invincibilité), un trophée tout proche, le
   nombre rond d'un joueur (10e, 25e, 50e but… 50e, 100e match sous tes couleurs), le record de buts du club, un
