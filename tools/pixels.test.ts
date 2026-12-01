@@ -1,7 +1,7 @@
 // La comparaison de deux images : ce qui compte comme un changement, et ce que montre l'image des écarts.
 
 import { describe, expect, it } from 'vitest';
-import { diffImages, TOLERANCE, type Raw } from './pixels';
+import { diffImages, NOISE, same, TOLERANCE, type Raw } from './pixels';
 
 /** Une image unie. */
 const flat = (width: number, height: number, [r, g, b]: [number, number, number]): Raw => {
@@ -33,6 +33,25 @@ describe('la comparaison de deux captures', () => {
     expect(r).toBe(g);
     expect(g).toBe(b);
     expect(r).toBeLessThan(120);
+  });
+
+  it('une poignée de points à peine changés est du bruit de dessin ; un vrai changement ne l’est pas', () => {
+    const before = flat(40, 40, [100, 100, 100]);
+    const noisy = flat(40, 40, [100, 100, 100]);
+    for (let x = 0; x < 5; x++) paint(noisy, x, 3, [100 + NOISE.delta - 10, 100, 100]);
+    expect(diffImages(before, noisy).changed).toBe(5);
+    expect(same(diffImages(before, noisy))).toBe(true);
+    // Les mêmes cinq points, mais franchement changés (un caractère blanc sur fond sombre) : ce n'est plus du bruit.
+    const text = flat(40, 40, [100, 100, 100]);
+    for (let x = 0; x < 5; x++) paint(text, x, 3, [255, 255, 255]);
+    expect(same(diffImages(before, text))).toBe(false);
+    // Beaucoup de points, même peu changés : ce n'est plus du bruit non plus.
+    const many = flat(40, 40, [100, 100, 100]);
+    for (let x = 0; x < 40; x++) paint(many, x, 3, [140, 100, 100]);
+    expect(same(diffImages(before, many))).toBe(false);
+    expect(same(diffImages(before, before))).toBe(true);
+    // Une image qui change de taille n'est jamais « identique ».
+    expect(same(diffImages(flat(8, 6, [0, 0, 0]), flat(8, 7, [0, 0, 0])))).toBe(false);
   });
 
   it('une page qui s’allonge : tout ce qui dépasse est compté comme changé', () => {

@@ -16,8 +16,8 @@
 // La frappe, les bras écartés (fête d'un but, plongeon du gardien) s'ajoutent par-dessus le mouvement capté.
 
 import {
-  AnimationClip, AnimationMixer, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  PlaneGeometry, Quaternion, SkinnedMesh, SRGBColorSpace, Vector3, type AnimationAction, type Material, type Object3D,
+  AnimationClip, AnimationMixer, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute, Matrix3, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  PlaneGeometry, Quaternion, SkinnedMesh, SRGBColorSpace, Vector2, Vector3, type AnimationAction, type Material, type Object3D,
   type Texture,
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -42,10 +42,20 @@ export interface Look {
   cut?: number;
   /** La barbe (voir `BEARDS`) : barbu si rien n'est dit. */
   beard?: number;
+  /** Les traits du visage, chacun de −1 à 1 : étroit ou large, court ou long, menton fin ou mâchoire carrée. */
+  face?: { wide: number; long: number; jaw: number };
+  /** La musculature, de −1 (sec) à 1 (massif). */
+  bulk?: number;
+  /** Un bandeau dans les cheveux : sa couleur. */
+  band?: string | null;
+  /** Des manches longues sous le maillot (un joueur de champ). */
+  sleeves?: boolean;
+  /** Le brassard de capitaine, au bras gauche : sa couleur. */
+  armband?: string | null;
 }
 
-/** Les coupes de cheveux : pleine, courte, crâne rasé. */
-export const CUTS = 3;
+/** Les coupes de cheveux : pleine, courte, crâne rasé, en volume, en brosse, en crête. */
+export const CUTS = 6;
 /** Les barbes : barbu, barbe de trois jours, rasé de près. */
 export const BEARDS = 3;
 
@@ -76,7 +86,12 @@ export interface Body {
    * l'horizontale (0 à 1). `reach` : les bras se tendent au-dessus de la tête (0 à 1). `look` : la tête se tourne
    * (radians, positif vers la gauche du joueur).
    */
-  animate: (step: number, speed: number, pose: { kick: number; spread: number; reach: number; back?: boolean; look?: number; act?: Act; keeper?: boolean }) => void;
+  animate: (step: number, speed: number, pose: { kick: number; spread: number; reach: number; back?: boolean; look?: number; act?: Act; keeper?: boolean; plain?: boolean }) => void;
+  /**
+   * Ramène tous ses mouvements à leur première image : la pose est alors toujours la même (pour un portrait). Avec
+   * `plain` dans `animate`, il se tient droit, les bras le long du corps, au lieu d'être sur ses appuis.
+   */
+  freeze: () => void;
 }
 
 /**
@@ -243,6 +258,9 @@ const ZONES = [
   `else if ( zoneKind > 12.5 ) zcol = mix( zoneA, zoneB, zoneY * ( 1.0 - smoothstep( 0.06, 0.07, abs( zx ) ) * ( 1.0 - smoothstep( 1.7, 1.715, zy ) ) ) * smoothstep( -0.012, 0.018, zy - clamp( ${HAIRLINE.at} + ${HAIRLINE.slope} * vRest.z, ${HAIRLINE.low}, ${HAIRLINE.high} ) ) );`,
   'vec3 zone = mix( zcol, zoneB, zf );',
 ].join('\n');
+
+/** Le bandeau : sa hauteur sur la tête au repos (mètres, joueur de 1,80 m). */
+const BAND = { low: '1.722', high: '1.75' };
 
 /**
  * Les parties du joueur (le nom de leur matière dans le fichier), dans l'ordre de leur numéro : tête, cou, bras et mains,
@@ -422,6 +440,12 @@ const KIT_HEAD = [
   'uniform vec3 kitShorts;',
   'uniform float kitHem;',
   'uniform float kitShave;',
+  'uniform float kitBandOn;',
+  'uniform vec3 kitBand;',
+  'uniform float kitArmOn;',
+  'uniform vec3 kitArm;',
+  'uniform float kitLeft;',
+  'uniform vec2 kitArmAt;',
   // Un tissu peint sur la peau (chaussettes, manches et gants du gardien) : ni grain de peau, ni relief.
   'float kitCloth = 0.0;',
 ].join('\n');
@@ -431,13 +455,18 @@ const KIT_MAP = [
   // Les cheveux sont des mèches découpées dans leur image ; de loin, où l'image se brouille, on les découpe de moins en
   // moins : ils ne se clairsèment pas, ils deviennent une chevelure pleine.
   'float kitFar = max( fwidth( vMapUv.x ), fwidth( vMapUv.y ) );',
-  `if ( fp == ${PART.hair} && texel.a < mix( 0.4, 0.06, smoothstep( 0.004, 0.02, kitFar ) ) ) discard;`,
+  // Sous le bandeau, les mèches ne sont pas découpées : il fait le tour de la tête d'un seul tenant.
+  `bool kitBanded = kitBandOn > 0.5 && ( fp == ${PART.head} || fp == ${PART.hair} ) && vRest.y > ${BAND.low} && vRest.y < ${BAND.high};`,
+  `if ( fp == ${PART.hair} && !kitBanded && texel.a < mix( 0.4, 0.06, smoothstep( 0.004, 0.02, kitFar ) ) ) discard;`,
   'vec3 zoneA = partA[ fp ];',
   'vec3 zoneB = partB[ fp ];',
   'vec3 zoneC = partC[ fp ];',
   'float zoneKind = partKind[ fp ];',
   'float zoneY = partY[ fp ];',
   ZONES,
+  // Le bandeau, sur le front et dans les cheveux ; le brassard de capitaine, sur la manche gauche.
+  'if ( kitBanded ) { zone = kitBand; kitCloth = 1.0; }',
+  `if ( kitArmOn > 0.5 && fp == ${PART.shirt} && zx * kitLeft > kitArmAt.x && zx * kitLeft < kitArmAt.y ) zone = kitArm;`,
   'float kitShade = partLum[ fp ] > 0.0 ? clamp( dot( texel.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / partLum[ fp ], 0.35, 1.5 ) : 1.0;',
   'if ( kitCloth > 0.5 ) kitShade = clamp( 0.5 + 0.5 * kitShade, 0.6, 1.15 );',
   // La barbe est le sombre de l'image sous le nez : la raser, c'est y relever la clarté (`kitShave` : jusqu'où).
@@ -451,8 +480,22 @@ const KIT_VERTEX = [
   'vRest = rest;',
   // Les chaussettes ont une épaisseur : la jambe s'y élargit un peu.
   `if ( part > ${PART.leg - 0.5} && part < ${PART.leg + 0.5} && rest.y < sockTop ) transformed += normalize( normal ) * sockPuff;`,
-  // Les cheveux courts se resserrent vers le crâne ; rasés, ils y disparaissent tout entiers.
-  `if ( part > ${PART.hair - 0.5} ) transformed = mix( hairCenter, transformed, hairSize );`,
+  // Les cheveux courts se resserrent vers le crâne ; rasés, ils y disparaissent tout entiers. Leur forme (en volume, en
+  // brosse, en crête) s'étire autour du centre du crâne, dans le repère du joueur au repos.
+  `if ( part > ${PART.hair - 0.5} ) {`,
+  '  transformed = mix( hairCenter, transformed, hairSize );',
+  '  transformed += restFrame * ( ( rest - skullRest ) * ( hairShape - 1.0 ) );',
+  '}',
+  // Les traits du visage, propres à chaque joueur : la tête plus ou moins large, le bas du visage plus ou moins long, la
+  // mâchoire plus ou moins carrée. Tout ce qui est sur la tête (peau, yeux, cheveux) bouge ensemble ; le cou raccorde.
+  'float faceOn = smoothstep( 1.52, 1.585, rest.y ) * ( 1.0 - smoothstep( 0.1, 0.13, abs( rest.x ) ) );',
+  'if ( faceOn > 0.0 ) {',
+  '  vec3 fd = rest - faceCenter;',
+  '  float faceLow = 1.0 - smoothstep( 1.6, 1.69, rest.y );',
+  '  transformed += restFrame * ( vec3( fd.x * ( faceShape.x + faceShape.z * faceLow ), fd.y * faceShape.y * faceLow, 0.0 ) * faceOn );',
+  '}',
+  // La musculature : le torse, les bras et les cuisses s'étoffent ou s'affinent.
+  'if ( rest.y > 0.55 && rest.y < 1.52 ) transformed += normalize( normal ) * bulk;',
 ].join('\n');
 
 /** La part de l'image de la peau gardée sous la couleur de peau du joueur (les sourcils, la barbe, les lèvres). */
@@ -464,7 +507,25 @@ const HAIR_GAIN = 1.1;
  * part de leur couleur que prend le cuir chevelu. Et les barbes : jusqu'où la clarté du bas du visage est relevée (0 :
  * la barbe de l'image, entière).
  */
-const CUT = [{ size: 1, scalp: 0 }, { size: 0.93, scalp: 0.6 }, { size: 0, scalp: 0.55 }];
+const CUT: { size: number; scalp: number; shape: [number, number, number] }[] = [
+  { size: 1, scalp: 0, shape: [1, 1, 1] },
+  { size: 0.93, scalp: 0.6, shape: [1, 1, 1] },
+  { size: 0, scalp: 0.55, shape: [1, 1, 1] },
+  // En volume : des cheveux épais, plus larges et plus hauts que la tête.
+  { size: 1, scalp: 0, shape: [1.13, 1.18, 1.13] },
+  // En brosse : dressés sur le dessus, courts sur les côtés.
+  { size: 0.97, scalp: 0.35, shape: [0.99, 1.2, 1] },
+  // En crête : une bande de cheveux au milieu du crâne, les côtés rasés.
+  { size: 1, scalp: 0.55, shape: [0.6, 1.2, 1] },
+];
+/** Ce que valent, sur le visage, les traits tirés de −1 à 1 : la largeur, la longueur du bas du visage, la mâchoire. */
+const FACE = { wide: 0.1, long: 0.13, jaw: 0.14 };
+/** La hauteur des yeux sur la tête au repos (mètres, joueur de 1,80 m) : les traits du visage s'étirent autour d'elle. */
+const EYES = 1.69;
+/** L'épaisseur de muscle gagnée par un joueur massif, et perdue par un joueur sec (mètres). */
+const BULK = { more: 0.011, less: 0.006 };
+/** Le brassard de capitaine : où il commence et finit sur la manche, en deçà de son bout (mètres). */
+const ARMBAND = { from: 0.1, to: 0.045 };
 const BEARD = [0, 0.62, 0.9];
 /** Les chaussures, si rien n'est dit. */
 const BOOTS = '#14181c';
@@ -492,6 +553,11 @@ interface Prepared {
   unit: number;
   /** Le centre du crâne, dans l'unité du corps : les cheveux courts s'y resserrent. */
   skull: Vector3;
+  /** Le même, dans le repère du joueur au repos (mètres), et ce qui ramène un déplacement de ce repère à l'unité du corps. */
+  skullRest: Vector3;
+  frame: Matrix3;
+  /** De quel côté est le bras gauche du joueur au repos (+1 ou −1 sur l'axe des épaules). */
+  left: number;
   /** Le corps fondu, en entier, allégé, et celui de l'ombre (voir `lighten`). */
   high: BufferGeometry | null;
   low: BufferGeometry | null;
@@ -513,7 +579,10 @@ function prepare(gltf: GLTF, athlete: boolean, skinned: (root: Object3D) => Skin
 }
 
 async function read(gltf: GLTF, athlete: boolean, skinned: (root: Object3D) => SkinnedMesh[]): Promise<Prepared> {
-  const out: Prepared = { originals: new Map(), back: null, front: null, sockTop: 0, wrist: 0, hem: 0, sleeve: 0, unit: 1, skull: new Vector3(), high: null, low: null, shadow: null };
+  const out: Prepared = {
+    originals: new Map(), back: null, front: null, sockTop: 0, wrist: 0, hem: 0, sleeve: 0, unit: 1, skull: new Vector3(), skullRest: new Vector3(), frame: new Matrix3(), left: 1,
+    high: null, low: null, shadow: null,
+  };
   for (const m of skinned(gltf.scene)) {
     const mat = m.material as MeshStandardMaterial;
     if (!Array.isArray(m.material) && mat.name) out.originals.set(mat.name, mat);
@@ -574,13 +643,16 @@ async function read(gltf: GLTF, athlete: boolean, skinned: (root: Object3D) => S
   const at = (name: string): Vector3 => gltf.scene.getObjectByName(name)?.getWorldPosition(new Vector3()) ?? new Vector3();
   out.sockTop = at(ATHLETE.bones.knee).y - 0.06;
   out.wrist = Math.abs(at('Hand_L').x) - 0.03;
+  out.left = Math.sign(at('Hand_L').x) || 1;
   // Le tissu cache la peau à deux centimètres de son bord.
   out.hem = hem + 0.02;
   out.sleeve = sleeve - 0.02;
   out.unit = gltf.scene.getObjectByName(ATHLETE.bones.chest)?.getWorldScale(new Vector3()).x ?? 1;
   // Du monde au repère des points du corps : l'inverse de ce qui pose un point au repos (son os, puis le maillage).
   const pose = new Matrix4().multiplyMatrices(body.skeleton.bones[0].matrixWorld, body.skeleton.boneInverses[0]).multiply(body.bindMatrix);
+  out.skullRest.copy(out.skull);
   out.skull.applyMatrix4(pose.invert());
+  out.frame.setFromMatrix4(pose);
   out.high = geo;
   const hair = (geo.userData.ranges as PartRange[]).find((r) => r.part === PART.hair);
   const loose = (ratio: number) => (hair ? { start: hair.start, count: hair.count, ratio } : undefined);
@@ -617,7 +689,7 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     });
     return out;
   };
-  const { originals, back, front, sockTop, wrist, hem, sleeve, unit, skull, high, low, shadow: dark } = await prepare(gltf, kind.dress === 'materials', skinned);
+  const { originals, back, front, sockTop, wrist, hem, sleeve, unit, skull, skullRest, frame, left, high, low, shadow: dark } = await prepare(gltf, kind.dress === 'materials', skinned);
   const bases = skinned(gltf.scene).map((m) => m.geometry);
   if (bases.length === 0) throw new Error('Modèle sans corps');
 
@@ -660,8 +732,9 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
       const kinds = PARTS.map(() => 0);
       const levels = PARTS.map(() => 0);
       const keep = PARTS.map(() => 0);
-      // Les yeux : leur image est sombre sans la cornée du modèle d'origine ; on en garde le dessin sur un blanc d'œil clair.
-      A[PART.eye] = new Color(0.74, 0.74, 0.72);
+      // Les yeux : on garde le dessin de leur image (l'iris, la pupille) sur un blanc d'œil assombri, comme au fond d'une
+      // orbite : trop clair, il donnait à tous un regard fixe.
+      A[PART.eye] = new Color(0.34, 0.29, 0.26);
       keep[PART.eye] = 0.5;
       // La peau, à la couleur du joueur.
       for (const p of [PART.head, PART.body, PART.arm, PART.leg, PART.nails]) {
@@ -682,6 +755,12 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
         levels[PART.arm] = wrist;
         A[PART.nails] = gloves;
         keep[PART.nails] = 0;
+      } else if (colors.sleeves) {
+        // Des manches longues sous le maillot : le bras est couvert jusqu'au poignet, la main reste nue.
+        B[PART.arm] = skin;
+        C[PART.arm] = pattern === 5 ? trim : shirt;
+        kinds[PART.arm] = 10;
+        levels[PART.arm] = wrist;
       }
       const hair = new Color(colors.hair);
       A[PART.hair] = hair.clone().multiplyScalar(HAIR_GAIN);
@@ -701,6 +780,13 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
       levels[PART.leg] = sockTop;
       A[PART.boots] = new Color(colors.boots ?? BOOTS);
       keep[PART.boots] = 0.1;
+      // Les traits du visage, la musculature, le bandeau et le brassard.
+      const f = colors.face ?? { wide: 0, long: 0, jaw: 0 };
+      const face = new Vector3(f.wide * FACE.wide, f.long * FACE.long, f.jaw * FACE.jaw);
+      const muscle = colors.bulk ?? 0;
+      const bulk = (muscle > 0 ? muscle * BULK.more : muscle * BULK.less) / unit;
+      const band = new Color(colors.band ?? '#ffffff');
+      const armband = new Color(colors.armband ?? '#ffffff');
       const made = new MeshStandardMaterial({ map: sheet?.map ?? null, normalMap: sheet?.normalMap ?? null, roughness: 1, metalness: 0, side: DoubleSide });
       if (sheet) made.normalScale.copy(sheet.normalScale);
       made.onBeforeCompile = (shader) => {
@@ -709,9 +795,18 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
           partRough: { value: rough }, partLum: { value: lums }, partKeep: { value: keep },
           sockTop: { value: sockTop }, sockPuff: { value: 0.004 / unit }, kitShorts: { value: shorts }, kitHem: { value: hem },
           kitShave: { value: shave }, hairCenter: { value: skull }, hairSize: { value: cut.size },
+          hairShape: { value: new Vector3(...cut.shape) }, skullRest: { value: skullRest }, restFrame: { value: frame },
+          faceCenter: { value: new Vector3(0, EYES, 0) }, faceShape: { value: face }, bulk: { value: bulk },
+          kitBandOn: { value: colors.band ? 1 : 0 }, kitBand: { value: band },
+          kitArmOn: { value: colors.armband ? 1 : 0 }, kitArm: { value: armband }, kitLeft: { value: left },
+          kitArmAt: { value: new Vector2(sleeve - ARMBAND.from, sleeve - ARMBAND.to) },
         });
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nattribute float part;\nattribute vec3 rest;\nvarying float vPart;\nvarying vec3 vRest;\nuniform float sockTop;\nuniform float sockPuff;\nuniform vec3 hairCenter;\nuniform float hairSize;')
+          .replace(
+            '#include <common>',
+            '#include <common>\nattribute float part;\nattribute vec3 rest;\nvarying float vPart;\nvarying vec3 vRest;\nuniform float sockTop;\nuniform float sockPuff;\nuniform vec3 hairCenter;\nuniform float hairSize;' +
+              '\nuniform vec3 hairShape;\nuniform vec3 skullRest;\nuniform mat3 restFrame;\nuniform vec3 faceCenter;\nuniform vec3 faceShape;\nuniform float bulk;',
+          )
           .replace('#include <begin_vertex>', KIT_VERTEX);
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', `#include <common>\n${KIT_HEAD}`)
@@ -930,6 +1025,10 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
         }
         map.needsUpdate = true;
       },
+      freeze: () => {
+        stride = 0;
+        for (const a of [idle, walk, run, restField, restKeeper, sprint]) if (a) a.time = 0;
+      },
       animate: (step, speed, pose) => {
         // À l'arrêt il respire, puis il marche, puis il court : les trois mouvements se fondent selon sa vitesse.
         const still = 1 - smooth(0.15, 0.9, speed);
@@ -971,7 +1070,11 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
         }
         fading?.action.setEffectiveWeight(fw);
         const left = Math.max(0, 1 - aw - fw);
-        if (restField && restKeeper) {
+        if (restField && restKeeper && pose.plain) {
+          idle.setEffectiveWeight(still * left);
+          restField.setEffectiveWeight(0);
+          restKeeper.setEffectiveWeight(0);
+        } else if (restField && restKeeper) {
           idle.setEffectiveWeight(0);
           restField.setEffectiveWeight(pose.keeper ? 0 : still * left);
           restKeeper.setEffectiveWeight(pose.keeper ? still * left : 0);

@@ -12,6 +12,9 @@ import { anchorOf as basePos, FOLLOW, H, MID, W } from '../core/spatial/pitch';
 import type { GestureName } from '../core/spatialMatch';
 import type { FormationId } from '../core/types';
 import { CAPTURE } from '../captureMode';
+import { hexToRgb } from './kit';
+
+export { hexToRgb, keeperKits, patternOf } from './kit';
 
 export interface Scene {
   id: number;
@@ -61,7 +64,7 @@ export function drawWeather(winter: boolean): Weather {
 export interface PitchMatch {
   minute: number;
   finished: boolean;
-  teams: { on: number[]; tactic: { formation: FormationId } }[];
+  teams: { on: number[]; tactic: { formation: FormationId; captain?: number } }[];
 }
 
 const SHOT_TYPES = ['goal', 'save', 'miss', 'post'];
@@ -355,7 +358,7 @@ export interface Sim {
   cards: { id: number; side: 0 | 1; life: number }[];
   hurt: { id: number; side: 0 | 1; life: number }[];
   /** Les joueurs remplacés qui regagnent le banc. */
-  ghosts: { x: number; y: number; side: 0 | 1; keeper: boolean; life: number }[];
+  ghosts: { id: number; x: number; y: number; side: 0 | 1; keeper: boolean; life: number }[];
   /** Retour de chaque équipe dans son camp avant un engagement : secondes restantes. */
   reset: number;
   /** Les filets qui tremblent après un but : le camp du buteur, la hauteur du tir et le temps restant. */
@@ -376,10 +379,6 @@ function liveIdx(on: readonly number[], off: readonly number[], want: number): n
   return live.length > 0 ? live[live.length - 1] : Math.max(0, Math.min(want, on.length - 1));
 }
 
-export function hexToRgb(hex: string): [number, number, number] {
-  const v = parseInt(hex.slice(1), 16);
-  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
-}
 
 /** Si les deux maillots se ressemblent trop, l'équipe visiteuse joue avec sa seconde couleur. */
 export function kits(colors: PitchProps['colors']): [[string, string], [string, string]] {
@@ -388,6 +387,8 @@ export function kits(colors: PitchProps['colors']): [[string, string], [string, 
   const d = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   return d < 110 ? [colors[0], [colors[1][1], colors[1][0]]] : colors;
 }
+
+
 
 /** Où se trouve un joueur à l'instant u, le long de ses points de passage. */
 function along(path: Path, u: number): Pt {
@@ -810,7 +811,7 @@ function readEvents(sim: Sim, L: PitchProps, calm: boolean): void {
       const idx = L.m.teams[s].on.indexOf(id);
       const q = sim.pos[s][idx];
       if (idx >= 0 && q) {
-        sim.ghosts.push({ x: q.x, y: q.y, side: s, keeper: idx === 0, life: 1 });
+        sim.ghosts.push({ id, x: q.x, y: q.y, side: s, keeper: idx === 0, life: 1 });
         sim.pos[s][idx] = { x: W / 2 + (s === 0 ? -9 : 9), y: H + 1.2 };
       }
     }

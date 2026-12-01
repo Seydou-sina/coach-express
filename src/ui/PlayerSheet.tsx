@@ -23,6 +23,8 @@ import { ProgressGauge } from './gauge';
 import { FORM_LABEL, formBonus, formState } from '../core/form';
 import { fmtRating } from './bits';
 import { formTitle } from './formMark';
+import { Portrait } from './Portrait';
+import { appearanceOf, heightText } from '../core/looks';
 
 type Found = { p: Player; where: 'mine' | 'market' | 'youth' | 'scout' | 'free' | 'other'; price?: number };
 
@@ -81,17 +83,24 @@ export function PlayerSheet() {
     <dialog ref={ref} className="sheet" onClose={close} aria-labelledby="sheet-title">
       {found && (
         <div className="sheet-body">
-          <div className="pcard-head">
-            <span className={`pos-tag pos-${found.p.pos}`} title={POS_LABEL[found.p.pos]}>
-              {found.p.pos}
-            </span>
-            <h2 id="sheet-title">
-              {found.p.first} {found.p.last}
-            </h2>
+          <div className="sheet-id">
+            <Portrait p={found.p} size={76} />
+            <div>
+              <div className="pcard-head">
+                <span className={`pos-tag pos-${found.p.pos}`} title={POS_LABEL[found.p.pos]}>
+                  {found.p.pos}
+                </span>
+                <h2 id="sheet-title">
+                  {found.p.first} {found.p.last}
+                </h2>
+              </div>
+              <p className="muted">
+                {POS_LABEL[found.p.pos]} · {found.p.age} ans · {heightText(appearanceOf(found.p).height)}
+                {found.p.nation ? ` · ${countryOf(found.p.nation).name}` : ''}
+                {origin ? ` · ${origin}` : ''}
+              </p>
+            </div>
           </div>
-          <p className="muted">
-            {POS_LABEL[found.p.pos]} · {found.p.age} ans{found.p.nation ? ` · ${countryOf(found.p.nation).name}` : ''}{origin ? ` · ${origin}` : ''}
-          </p>
           {status.length > 0 && <p className="sheet-status">{status.join(' · ')}</p>}
           <dl className="pstats">
             <div className="pstats-main">

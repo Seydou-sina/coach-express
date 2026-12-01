@@ -26,14 +26,14 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
 | `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
-| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (42 scènes, taille téléphone et ordinateur) et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans) |
+| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (43 scènes, taille téléphone et ordinateur) et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans) |
 
 ## Captures des écrans
 
 Le filet de sécurité de l'interface : `npm run captures` photographie chaque écran du jeu, toujours dans le même état,
 et dit lesquels ont changé depuis la dernière référence, et où. À lancer avant et après un changement d'interface.
 
-- **Les scènes** (`src/captureScenes.ts`) : 42 écrans (accueil, club, équipe, marché, gestion, classements, calendrier,
+- **Les scènes** (`src/captureScenes.ts`) : 43 écrans (accueil, club, équipe, marché, gestion, classements, calendrier,
   palmarès, match, fiche d'un joueur, messages, négociations), chacun à partir d'une des quatre parties de départ
   (petit club de Division 4 à mi-saison, club de Division 1 au staff complet, fin de saison, début de la saison 2),
   toujours les mêmes : même graine, mêmes journées jouées. Ajouter un écran au jeu, c'est ajouter sa scène ici.
@@ -47,7 +47,8 @@ et dit lesquels ont changé depuis la dernière référence, et où. À lancer a
   bibliothèque de plus) et le pilote par son protocole de mise au point. Deux tailles par défaut : téléphone
   (390 × 844, la page entière) et ordinateur (1366 × 768, ce que montre l'écran) ; `--tailles=tablette` en ajoute une.
 - **La comparaison** (`tools/pixels.ts`) : point par point, avec une tolérance pour le grain de l'anticrénelage. Deux
-  passes de suite sans rien changer donnent 84 images identiques sur 84. Une scène changée a son image des écarts (les
+  passes de suite sans rien changer donnent 86 images identiques sur 86 (une poignée de points à peine changés, au bord
+  d'un portrait dessiné en 3D, est tenue pour du bruit de dessin). Une scène changée a son image des écarts (les
   points changés en rose) ; une scène sans référence la reçoit d'office.
 - **Le résultat**, dans `captures/` (hors du dépôt, refait à la demande) : `planche-telephone.png` et
   `planche-ordinateur.png` (tous les écrans sur une image), `index.html` (la page qui montre tout, les écrans changés
@@ -639,6 +640,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/form.ts`, `src/ui/formMark.tsx` — la forme du moment, tirée des dernières notes, et sa flèche à l'écran.
 - `src/core/character.ts` — le caractère des joueurs : les traits, leurs effets, la patience en tribune.
 - `src/core/finances.ts` — droits télé, maillots des vedettes, budget de salaires de la direction.
+- `src/core/looks.ts` — l'apparence de chaque joueur (teint, cheveux, barbe, visage, taille, carrure), tirée de son identifiant.
+- `src/ui/portraits.ts`, `src/ui/portraitStudio.ts`, `src/ui/Portrait.tsx`, `src/ui/kit.ts` — les portraits (leur file d'attente et leur garde dans le navigateur), le studio 3D qui les dessine (chargé à part), leur composant, et les tenues (motif, gardien, brassard).
 - `src/core/sponsors.ts` — les contrats de sponsoring : emplacements, offres, primes, négociation.
 - `src/core/owner.ts` — le propriétaire du club, les offres de rachat et la valeur du club.
 - `src/core/milestones.ts` — les prochaines étapes du club et les étapes franchies.
@@ -754,6 +757,30 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   ralenti, l'arrière-plan devient flou, comme avec un téléobjectif (la mise au point suit le ballon ou le buteur ; les
   filets, la pluie et les noms n'entrent pas dans la mesure des distances, et les noms restent nets). Ce flou est le
   premier effet retiré si l'appareil peine. Dans un match joué par le noyau, la trace du tir suit la vraie trajectoire.
+- L'apparence des joueurs (`src/core/looks.ts`) : chaque joueur de chaque club a la sienne, tirée une fois pour toutes
+  de son identifiant, la même sur le terrain en 3D et sur son portrait. Chaque caractéristique a son propre tirage
+  (avant, la couleur des cheveux et la barbe découlaient du teint : il n'y avait que cinq têtes).
+  - Cinq teints ; la couleur naturelle des cheveux selon le teint (noir, brun, châtain, blond, roux), 6 % de cheveux
+    décolorés, et des cheveux qui grisonnent à un âge propre à chacun (entre 30 et 37 ans).
+  - Six coiffures (pleine, courte, crâne rasé, en volume, en brosse, en crête), trois barbes (un jeune est plus souvent
+    rasé de près), trois traits de visage (largeur, longueur, mâchoire), un bandeau pour 7 % des joueurs aux cheveux
+    longs, des manches longues sous le maillot pour 12 %.
+  - La taille suit le poste (gardiens de 1,83 à 1,98 m, défenseurs de 1,74 à 1,95 m, milieux de 1,66 à 1,90 m,
+    attaquants de 1,68 à 1,94 m) et s'affiche sur la fiche ; la largeur d'épaules est de naissance, la musculature suit
+    la note physique (un joueur qui la travaille s'étoffe).
+  - En 3D (`src/ui/playerModel.ts`) : tout cela se règle dans le dessin du même modèle, sans fichier de plus : les
+    traits du visage et la musculature déplacent les points du corps au repos, les coiffures étirent les cheveux autour
+    du crâne, le bandeau et le brassard de capitaine (au bras gauche, d'une couleur qui se voit sur le maillot) sont
+    peints. Un joueur remplacé garde sa tête en regagnant le banc (il en changeait).
+  - Ce que cela ne fait pas : il n'y a toujours qu'un seul visage de base (mêmes yeux, même nez, même bouche) ; de vrais
+    visages différents demandent d'autres modèles de tête.
+- Les portraits (`src/ui/portraits.ts`, `src/ui/Portrait.tsx`) : le visage de chaque joueur, dessiné avec le modèle 3D
+  du match et le maillot de son club, sur sa fiche, sur les cartes du marché, du scout, des joueurs libres et du centre de
+  formation, et dans le tableau de l'effectif. Les portraits demandés sont dessinés ensemble, quand le navigateur est au
+  repos, puis gardés dans le navigateur : à la visite suivante, ils s'affichent sans rien recharger. Le modèle 3D n'est
+  chargé que s'il manque un portrait, jamais si l'appareil demande d'économiser ses données ; en attendant, ou sans 3D,
+  le joueur a une silhouette à ses couleurs. La scène de capture « portraits » montre trois clubs entiers, et six joueurs
+  en pied : c'est le contrôle de la variété.
 - Les tenues en 3D : chaque club a son motif de maillot, tiré de ses deux couleurs (uni une fois sur trois, sinon rayures,
   cerceaux, mi-parti, écharpe, manches de l'autre couleur ou fines rayures) ; les chaussettes ont un revers ; le gardien
   porte des manches longues et des gants ; chacun a ses chaussures (noires, blanches ou de couleur vive). Le modèle n'a

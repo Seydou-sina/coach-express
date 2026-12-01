@@ -5,6 +5,7 @@ import { availableSquad, form, nextUserMatch, playerMap, seasonOutcome, squadOf,
 import { autoLineup, BENCH_SIZE, levelAt, ovr, POS_LABEL, slotsOf, STYLE_LABEL } from '../core/ratings';
 import { FRESH_LABEL, freshOf, freshState, tiredOnes, TIRED } from '../core/fresh';
 import { FormMark } from './formMark';
+import { Portrait } from './Portrait';
 import { traitOf, TRAITS } from '../core/character';
 import { reportNet } from '../core/finances';
 import type { Game, Pos } from '../core/types';
@@ -667,7 +668,7 @@ function LineupPage() {
                 <th scope="col" className="num" title="Note moyenne de la saison (★ : homme du match)">Note</th>
                 <th scope="col" className="num" title="Moral, de 0 à 100 : il pèse jusqu'à 2 points de niveau en plus ou 3 en moins">Moral</th>
                 <th scope="col" className="num hide-phone" title="Fraîcheur physique, de 0 à 100 : c'est l'énergie du joueur au coup d'envoi">Fraîch.</th>
-                <th scope="col">Rôle</th>
+                <th scope="col" className="role-col">Rôle</th>
               </tr>
             </thead>
             <tbody>
@@ -679,6 +680,7 @@ function LineupPage() {
                     </span>
                   </td>
                   <td className="name-td">
+                    <Portrait p={p} size={26} />
                     <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
                       {shortName(p)}
                     </button>
@@ -719,7 +721,7 @@ function LineupPage() {
                   <td className={`num hide-phone fresh-${freshState(freshOf(p))}`} title={FRESH_LABEL[freshState(freshOf(p))]}>
                     {Math.round(freshOf(p))}
                   </td>
-                  <td className="muted">{ROLE_LABEL[role(p.id)]}</td>
+                  <td className="muted role-col">{ROLE_LABEL[role(p.id)]}</td>
                 </tr>
               ))}
             </tbody>

@@ -106,6 +106,8 @@ export interface Scene {
   act?: (t: SceneTools) => Promise<void>;
   /** « ecran » : photographier ce que montre l'écran (une fenêtre ouverte par-dessus), et non toute la page. */
   view?: 'ecran';
+  /** À la place de l'écran du jeu : la planche des portraits de ces clubs (le contrôle de la variété des visages). */
+  wall?: (g: Game) => number[];
 }
 
 const best = (g: Game): number => [...squadOf(g, g.userClubId)].sort((a, b) => ovr(b) - ovr(a) || a.id - b.id)[0].id;
@@ -136,6 +138,13 @@ export const SCENES: Scene[] = [
   {
     id: 'fiche-joueur', group: 'Équipe', title: 'Fiche du meilleur joueur', base: 'petit', view: 'ecran',
     state: (g) => ({ screen: 'squad', sub: { squad: 'compo' }, sheet: best(g) }),
+  },
+
+  {
+    id: 'portraits', group: 'Équipe', title: 'Les portraits de trois clubs', base: 'petit',
+    state: () => ({ screen: 'squad' }),
+    // Le club du joueur, et les deux premiers clubs de la Division 1.
+    wall: (g) => [g.userClubId, ...g.clubs.filter((c) => c.division === 0).slice(0, 2).map((c) => c.id)],
   },
 
   on('Marché', 'marche.acheter', 'Marché › Acheter', 'petit', 'market', 'acheter'),

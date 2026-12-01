@@ -20,8 +20,10 @@ import { loadPlayerModel, SHADOW_LAYER, type Body, type PlayerModel } from './pl
 import { createGoalNet, DEPTH as NET_DEPTH } from './goalNet';
 import { createLedBoards, type GoalShow } from './ledBoards';
 import { crowdExcite, GOAL_S, liveCrowd, stadiumPlan, tierLayout, type CrowdUniforms, type StandPlan } from './stands';
-import { clamp, GESTURE_WINDOW, H, hexToRgb, isHeader, KICK_AFTER, KICK_BEFORE, kits, lerp, MID, MOVE_AFTER, MOVE_BEFORE, RESULT_AT, runPitch, shotLift, SHOT_AT, W, type PitchProps, type Script, type Sim, type Weather } from './pitchSim';
+import { clamp, GESTURE_WINDOW, H, hexToRgb, isHeader, keeperKits, KICK_AFTER, KICK_BEFORE, kits, lerp, MID, MOVE_AFTER, MOVE_BEFORE, patternOf, RESULT_AT, runPitch, shotLift, SHOT_AT, W, type PitchProps, type Script, type Sim, type Weather } from './pitchSim';
 import type { MoveName } from './moves';
+import { appearanceOf, BEARDS, HAIR_STYLES, SKIN_TONES as SKIN, type Looked } from '../core/looks';
+import { armbandOf } from './kit';
 
 interface Props extends PitchProps {
   /** Le terrain partagé avec la vue 2D : on change de vue sans que le jeu reparte de zéro. */
@@ -76,20 +78,8 @@ class FocusPass extends BokehPass {
   }
 }
 const BALL_R = 0.25;
-const SKIN = ['#f1c9a5', '#e0ac69', '#c68642', '#8d5524', '#5c3a21'];
-const HAIR = ['#17120e', '#3a2414', '#6b4423', '#b8862f', '#8d8d8d'];
-/** Les chaussures : la moitié sont noires, les autres blanches ou de couleur vive. */
-const BOOTS = ['#14181c', '#14181c', '#14181c', '#f4f6f5', '#e11d48', '#22d3ee', '#facc15', '#f97316'];
-/**
- * Le motif du maillot d'un club, tiré de ses deux couleurs : le même club porte toujours le même. Un maillot sur trois
- * est uni ; les autres ont des rayures, des cerceaux, deux moitiés, une écharpe, des manches de l'autre couleur ou de
- * fines rayures.
- */
-function patternOf(kit: [string, string]): number {
-  let h = 7;
-  for (const ch of kit[0] + kit[1]) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return [0, 0, 0, 1, 1, 2, 3, 4, 5, 6][h % 10];
-}
+/** Un joueur dont on ne sait rien (un match revu sans ses joueurs) : une apparence tirée de son seul numéro. */
+const anyone = (id: number): Looked => ({ id, pos: 'M', age: 25, phy: 60 });
 /** Combien de fois plus lumineux que le blanc sont les projecteurs. */
 const LAMP_GLOW = 22;
 /**
@@ -581,26 +571,6 @@ function paintCross(): HTMLCanvasElement {
   return c;
 }
 
-/** Deux maillots de gardien qu'on ne confond ni avec les deux équipes, ni avec la pelouse, ni entre eux. */
-function keeperKits(kit: [[string, string], [string, string]]): [string, string] {
-  const taken = [hexToRgb(kit[0][0]), hexToRgb(kit[1][0]), hexToRgb('#1f7a45')];
-  const options = ['#facc15', '#f97316', '#22d3ee', '#e879f9', '#f8fafc', '#111827'];
-  const pick = (): string => {
-    let best = options[0];
-    let bd = -1;
-    for (const o of options) {
-      const c = hexToRgb(o);
-      const d = Math.min(...taken.map((t) => Math.hypot(t[0] - c[0], t[1] - c[1], t[2] - c[2])));
-      if (d > bd) {
-        bd = d;
-        best = o;
-      }
-    }
-    taken.push(hexToRgb(best));
-    return best;
-  };
-  return [pick(), pick()];
-}
 
 function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -1092,7 +1062,15 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   const gloveMat = cloth('#f4f6f5');
   const bootMat = keep(new MeshStandardMaterial({ color: '#14181c', roughness: 0.4 }));
   const skinMat = SKIN.map((c) => keep(new MeshStandardMaterial({ color: c, roughness: 0.62 })));
-  const hairMat = HAIR.map((c) => keep(new MeshStandardMaterial({ color: c, roughness: 0.92 })));
+  const hairMats = new Map<string, MeshStandardMaterial>();
+  const hairMatOf = (hex: string): MeshStandardMaterial => {
+    let m = hairMats.get(hex);
+    if (!m) {
+      m = keep(new MeshStandardMaterial({ color: hex, roughness: 0.92 }));
+      hairMats.set(hex, m);
+    }
+    return m;
+  };
   /** L'encre des numéros : la seconde couleur du maillot, et pour le gardien du noir ou du blanc selon son maillot. */
   const ink: [string, string] = ['#000000', '#000000'];
   const keeperInk: [string, string] = ['#000000', '#000000'];
@@ -1196,37 +1174,38 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     return rig;
   };
 
-  /** Habille un joueur : couleurs de son équipe, gants du gardien, peau et cheveux qui lui sont propres, numéro (0 = aucun). */
-  const dress = (rig: Rig, s: 0 | 1, keeper: boolean, id: number, number: number, name = ''): void => {
-    const tone = Math.abs(id) % SKIN.length;
-    // Chacun ses chaussures : noires le plus souvent, parfois blanches ou de couleur vive.
-    const boot = Math.abs(id * 13 + 5) % BOOTS.length;
+  /**
+   * Habille un joueur : couleurs de son équipe, gants du gardien, numéro (0 = aucun), brassard du capitaine, et tout ce
+   * qui lui est propre (voir core/looks.ts) : teint, cheveux, barbe, traits du visage, taille, carrure, chaussures,
+   * bandeau, manches longues. Le même joueur a la même tête à tous ses matchs.
+   */
+  const dress = (rig: Rig, s: 0 | 1, keeper: boolean, who: Looked, number: number, name = '', captain = false): void => {
+    const a = appearanceOf(who);
     // Le motif du maillot est celui du club : il se déduit de ses deux couleurs.
     const pattern = patternOf(kitHex[s]);
-    // La couleur des cheveux ; leur coupe : pleine pour un joueur sur deux, courte pour un sur trois, le crâne rasé pour
-    // un sur six ; la barbe : deux barbus sur cinq, un en barbe de trois jours, deux rasés de près.
-    const shade = Math.abs(id * 7 + 3) % HAIR.length;
-    const style = [0, 0, 0, 1, 1, 2][Math.abs(id * 11 + 1) % 6];
-    const beard = [0, 0, 1, 2, 2][Math.abs(id * 17 + 2) % 5];
-    const cut = style === 2 ? HAIR.length : shade;
-    // Sa stature : de 1,71 m à 1,91 m (un gardien, au moins 1,84 m), plus ou moins large d'épaules.
-    const tall = keeper ? 1.02 + (Math.abs(id * 5 + 1) % 5) * 0.01 : 0.95 + (Math.abs(id * 29 + 4) % 12) * 0.01;
-    const wide = 0.95 + (Math.abs(id * 23 + 9) % 7) * 0.02;
     const color = keeper ? keeperInk[s] : ink[s];
     if (rig.model) {
-      rig.model.build(tall, wide);
-      rig.model.wear(`${s}${keeper ? 'g' : 'j'}${tone}${shade}c${style}r${beard}b${boot}p${pattern}`, () => ({
+      // Sa stature : sa taille rapportée à celle du modèle (1,80 m), et la largeur de ses épaules.
+      rig.model.build(a.height / 180, a.wide);
+      const sleeves = a.sleeves && !keeper;
+      const key = [s, keeper ? 'g' : 'j', captain ? 'c' : '', pattern, a.tone, a.hair, a.style, a.beard, a.face.wide, a.face.long, a.face.jaw, a.bulk, a.boots, a.band ?? '', sleeves ? 'm' : ''].join('|');
+      rig.model.wear(key, () => ({
         shirt: keeper ? keeperHex[s] : kitHex[s][0],
         trim: keeper ? '#1f2937' : kitHex[s][1],
         shorts: keeper ? '#1f2937' : kitHex[s][1],
         socks: keeper ? keeperHex[s] : kitHex[s][0],
-        skin: SKIN[tone],
-        hair: HAIR[shade],
-        cut: style,
-        beard,
+        skin: a.skin,
+        hair: a.hair,
+        cut: HAIR_STYLES.indexOf(a.style),
+        beard: BEARDS.indexOf(a.beard),
         gloves: keeper ? '#f4f6f5' : null,
         pattern,
-        boots: BOOTS[boot],
+        boots: a.boots,
+        face: a.face,
+        bulk: a.bulk,
+        band: a.band,
+        sleeves,
+        armband: captain ? armbandOf(keeper ? keeperHex[s] : kitHex[s][0]) : null,
       }));
       rig.model.number(number, color, name);
       return;
@@ -1235,14 +1214,14 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     if (!limbs) return;
     const shirt = keeper ? keeperMat[s] : shirtMat[s];
     const socks = keeper ? keeperMat[s] : socksMat[s];
-    const skin = skinMat[tone];
+    const skin = skinMat[a.tone];
     for (const m of limbs.shirt) m.material = shirt;
     for (const m of limbs.socks) m.material = socks;
     for (const m of limbs.skin) m.material = skin;
     for (const m of limbs.hands) m.material = keeper ? gloveMat : skin;
     limbs.shorts.material = keeper ? keeperShorts : shortsMat[s];
-    limbs.hair.visible = cut < hairMat.length;
-    if (limbs.hair.visible) limbs.hair.material = hairMat[cut];
+    limbs.hair.visible = a.style !== 'rasee';
+    if (limbs.hair.visible) limbs.hair.material = hairMatOf(a.hair);
     limbs.back.visible = number > 0;
     const key = `${number}${color}`;
     if (number > 0 && key !== limbs.numberKey) {
@@ -1737,6 +1716,20 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     for (const s of [0, 1] as const) {
       const team = L.m.teams[s];
       const count = Math.min(team.on.length, sim.pos[s].length);
+      // Le capitaine sur le terrain (il porte le brassard) : celui qu'on a choisi, sinon le joueur au meilleur mental.
+      let captain = team.tactic.captain;
+      if (captain !== undefined) {
+        if (!team.on.includes(captain) || L.off[s].includes(captain)) captain = undefined;
+      } else {
+        let top = -1;
+        for (const id of team.on) {
+          const men = L.off[s].includes(id) ? undefined : L.pm.get(id)?.men;
+          if (men !== undefined && men > top) {
+            top = men;
+            captain = id;
+          }
+        }
+      }
       while (rigs[s].length < count) rigs[s].push(makeRig());
       rigs[s].forEach((rig, i) => {
         if (i >= count) {
@@ -1759,7 +1752,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         const hero = !!sc && !sim.replay && sc.side === s && i === sc.shooter;
         const mine = touch && touch.side === s && touch.idx === i ? touch : null;
         const swing = mine && !mine.head ? kickCurve(mine.p ?? 0.375 + 0.625 * (1 - mine.life)) * (mine.long ? 1 : 0.65) : 0;
-        dress(rig, s, i === 0, id, i + 1, L.pm.get(id)?.last ?? '');
+        dress(rig, s, i === 0, L.pm.get(id) ?? anyone(id), i + 1, L.pm.get(id)?.last ?? '', id === captain);
         const down = sim.hurt.some((h) => h.id === id);
         const diving = !!sc && s !== sc.side && i === 0 && u > SHOT_AT + 0.04 && u < 0.99 && sc.play !== 'through';
         // Le geste capté : frappe ou tête calée sur le contact avec le ballon, plongeon ou prise du gardien, blessé au
@@ -1815,7 +1808,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         rig.fresh = true;
         return;
       }
-      dress(rig, q.side, q.keeper, i, 0);
+      dress(rig, q.side, q.keeper, L.pm.get(q.id) ?? anyone(q.id), 0);
       place(rig, wx(q.x), wz(q.y), step, time, ball.position, { scale: scale * clamp(q.life * 2, 0, 1) });
     });
 

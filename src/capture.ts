@@ -5,6 +5,7 @@
 import { BASES, sceneById, SCENES, type BaseName, type SceneTools } from './captureScenes';
 import type { Game } from './core/types';
 import { useStore } from './store';
+import { portraitsBusy } from './ui/portraits';
 
 declare global {
   interface Window {
@@ -34,12 +35,12 @@ const frames = (n: number): Promise<void> =>
     step(n);
   });
 
-async function waitFor<T>(what: string, find: () => T | null | undefined): Promise<T> {
+async function waitFor<T>(what: string, find: () => T | null | undefined | false, limit = WAIT_MS): Promise<T> {
   const t0 = performance.now();
   for (;;) {
     const found = find();
     if (found) return found;
-    if (performance.now() - t0 > WAIT_MS) throw new Error(`${what} n'est jamais apparu`);
+    if (performance.now() - t0 > limit) throw new Error(`${what} n'est jamais apparu`);
     await frames(1);
   }
 }
@@ -112,9 +113,19 @@ export async function startCapture(id: string): Promise<void> {
       tipsOff: true, careers: [], careerId: null, sound: false, fx: false, replay: null,
       game, ...state,
     });
+    if (scene.wall && game) {
+      // La planche des portraits remplace l'écran du jeu.
+      const [{ createRoot }, { createElement }, { PortraitWall }] = await Promise.all([import('react-dom/client'), import('react'), import('./ui/Portrait')]);
+      const root = document.getElementById('root');
+      if (root) root.style.display = 'none';
+      const wall = document.body.appendChild(document.createElement('div'));
+      createRoot(wall).render(createElement(PortraitWall, { game, clubIds: scene.wall(game) }));
+    }
     await frames(2);
     if (scene.act) await scene.act(tools);
     await frames(2);
+    // Les portraits des joueurs se dessinent après coup : on les attend tous (sans 3D, les silhouettes restent).
+    await waitFor('la fin des portraits', () => !portraitsBusy(), 90_000);
     // Les polices : l'écran qui vient de s'afficher peut en demander une graisse de plus, qu'il faut attendre.
     await Promise.all(['600', '700', '800'].map((w) => document.fonts.load(`${w} 16px "Barlow Condensed"`)));
     await document.fonts.ready;

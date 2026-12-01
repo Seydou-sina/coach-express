@@ -25,7 +25,7 @@ import { dirname, join } from 'node:path';
 import sharp, { type OverlayOptions } from 'sharp';
 import { build, preview } from 'vite';
 import { BASES, SCENES, type Scene } from '../src/captureScenes';
-import { diffImages, type Raw } from './pixels';
+import { diffImages, same, type Raw } from './pixels';
 
 const OUT = 'captures';
 const SITE = join(OUT, 'site');
@@ -226,7 +226,7 @@ async function compare(scene: Scene, size: string): Promise<Result> {
   if (!existsSync(ref)) return { scene, size, status: 'nouvelle' };
   const [before, after] = await Promise.all([decode(ref), decode(now)]);
   const d = diffImages(before, after);
-  if (d.changed === 0) return { scene, size, status: 'identique' };
+  if (same(d)) return { scene, size, status: 'identique' };
   mkdirSync(dirname(gap), { recursive: true });
   await sharp(Buffer.from(d.overlay.data), { raw: { width: d.overlay.width, height: d.overlay.height, channels: 4 } }).png().toFile(gap);
   return {

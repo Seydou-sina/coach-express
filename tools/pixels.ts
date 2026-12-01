@@ -12,6 +12,8 @@ export interface Diff {
   changed: number;
   /** Points de l'image qui les contient toutes les deux. */
   total: number;
+  /** Le plus grand écart de couleur parmi les points changés (0 à 255). */
+  worst: number;
   /** Les deux images n'ont pas la même taille. */
   resized: boolean;
   /** L'image des écarts : la nouvelle image, pâlie, et les points changés en rose vif. */
@@ -20,6 +22,14 @@ export interface Diff {
 
 /** L'écart toléré sur une couleur (0 à 255) avant de compter un point comme changé : le grain de l'anticrénelage. */
 export const TOLERANCE = 24;
+/**
+ * Le bruit de dessin : une poignée de points à peine changés (le bord d'un portrait en 3D ne tombe pas toujours au
+ * point près). Un vrai changement, même d'un seul caractère, touche plus de points ou les change bien plus fort.
+ */
+export const NOISE = { points: 24, delta: 80 };
+
+/** Deux images qu'on tient pour identiques : rien n'a changé, ou seulement du bruit de dessin. */
+export const same = (d: Diff): boolean => d.changed === 0 || (!d.resized && d.changed <= NOISE.points && d.worst <= NOISE.delta);
 
 const at = (img: Raw, x: number, y: number): number => (y * img.width + x) * 4;
 
@@ -28,19 +38,23 @@ export function diffImages(before: Raw, after: Raw, tolerance = TOLERANCE): Diff
   const height = Math.max(before.height, after.height);
   const out = new Uint8Array(width * height * 4);
   let changed = 0;
+  let worst = 0;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const o = (y * width + x) * 4;
       const inA = x < before.width && y < before.height;
       const inB = x < after.width && y < after.height;
       let differs = !inA || !inB;
+      let gap = differs ? 255 : 0;
       if (!differs) {
         const a = at(before, x, y);
         const b = at(after, x, y);
-        for (let c = 0; c < 4 && !differs; c++) differs = Math.abs(before.data[a + c] - after.data[b + c]) > tolerance;
+        for (let c = 0; c < 4; c++) gap = Math.max(gap, Math.abs(before.data[a + c] - after.data[b + c]));
+        differs = gap > tolerance;
       }
       if (differs) {
         changed++;
+        worst = Math.max(worst, gap);
         out[o] = 255;
         out[o + 1] = 0;
         out[o + 2] = 170;
@@ -57,5 +71,5 @@ export function diffImages(before: Raw, after: Raw, tolerance = TOLERANCE): Diff
       }
     }
   }
-  return { changed, total: width * height, resized: before.width !== after.width || before.height !== after.height, overlay: { data: out, width, height } };
+  return { changed, total: width * height, worst, resized: before.width !== after.width || before.height !== after.height, overlay: { data: out, width, height } };
 }

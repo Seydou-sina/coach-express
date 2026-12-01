@@ -2,6 +2,7 @@
 
 import { fmtMoney, marketWage, quickSalePrice, quickSaleBuyer, quickSalesDone, REVEAL_APPS, sellOnAmount, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/economy';
 import { budgetRefusal, reportNet, wageBudget, wageRoom } from '../core/finances';
+import { Portrait } from './Portrait';
 import { useState } from 'react';
 import { squadOf, validBench, validLineup } from '../core/game';
 import { levelAt, ovr, POS_LABEL, slotsOf, stars } from '../core/ratings';
@@ -55,6 +56,7 @@ export function PlayerLine({ p, stats }: { p: Player; stats?: boolean }) {
   return (
     <>
       <div className="pcard-head">
+        <Portrait p={p} size={44} />
         <span className={`pos-tag pos-${p.pos}`} title={POS_LABEL[p.pos]}>
           {p.pos}
         </span>
