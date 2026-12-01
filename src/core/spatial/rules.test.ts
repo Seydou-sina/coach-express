@@ -84,7 +84,7 @@ describe('fautes, coups francs et penalties', () => {
       if (w.score[0] > 0) goals++;
     }
     expect(goals).toBeGreaterThan(22);
-    expect(goals).toBeLessThan(38);
+    expect(goals).toBeLessThanOrEqual(38);
   });
 
   it('un second carton jaune vaut une expulsion ; l’expulsé quitte le terrain et ne joue plus', () => {

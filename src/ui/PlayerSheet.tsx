@@ -15,6 +15,7 @@ import { freeBonus } from '../core/mercato';
 import { STAT_LABEL } from '../core/development';
 import { SeasonRating } from './bits';
 import { canTalk, moraleOf, moraleWord } from '../core/morale';
+import { traitOf, TRAITS } from '../core/character';
 import { isWindowOpen } from '../core/transfers';
 import { DIVISIONS } from '../core/world';
 import { ProgressGauge } from './gauge';
@@ -44,6 +45,7 @@ export function PlayerSheet() {
   const id = useStore((s) => s.sheet);
   const close = useStore((s) => s.closeSheet);
   const talk = useStore((s) => s.talk);
+  const promise = useStore((s) => s.promise);
   const openSwap = useStore((s) => s.openSwap);
   const ref = useRef<HTMLDialogElement>(null);
   const found = game && id !== null ? findPlayer(game, id) : null;
@@ -67,6 +69,8 @@ export function PlayerSheet() {
     if (p.fire) status.push(`En feu (${p.fire} match${p.fire > 1 ? 's' : ''})`);
     if ((p.out ?? 0) > 0) status.push(`Blessé : ${p.out} match${(p.out ?? 0) > 1 ? 's' : ''} d'absence`);
     if ((p.banned ?? 0) > 0) status.push(`Suspendu : ${p.banned} match${(p.banned ?? 0) > 1 ? 's' : ''}`);
+    if (p.wantsOut) status.push('Demande son transfert');
+    else if (p.wantsTime) status.push('Réclame du temps de jeu');
     if ((p.yellows ?? 0) > 0) status.push(`${p.yellows} carton${(p.yellows ?? 0) > 1 ? 's' : ''} jaune${(p.yellows ?? 0) > 1 ? 's' : ''}`);
   }
   const origin =
@@ -169,6 +173,15 @@ export function PlayerSheet() {
                 </dd>
               </div>
             )}
+            {traitOf(found.p) && (
+              <div>
+                <dt>Caractère</dt>
+                <dd className="wrap">
+                  <strong>{TRAITS[traitOf(found.p)!].label}</strong>
+                  <span className="muted small"> · {TRAITS[traitOf(found.p)!].text}</span>
+                </dd>
+              </div>
+            )}
             {found.where === 'mine' && found.p.promise && (
               <div>
                 <dt>Promesse</dt>
@@ -237,6 +250,11 @@ export function PlayerSheet() {
             {found.where === 'mine' && game && (
               <button type="button" className="btn" disabled={!canTalk(game, found.p)} onClick={() => talk(found.p.id)} title={canTalk(game, found.p) ? undefined : 'Un entretien toutes les 3 journées au plus'}>
                 Parler avec lui
+              </button>
+            )}
+            {found.where === 'mine' && game && (found.p.wantsTime || found.p.wantsOut) && !found.p.promise && (
+              <button type="button" className="btn btn-primary" onClick={() => promise(found.p.id)} title="Il devra jouer la moitié des matchs restants, sinon son moral chutera">
+                Lui promettre du temps de jeu
               </button>
             )}
             <button type="button" className="btn" onClick={close}>

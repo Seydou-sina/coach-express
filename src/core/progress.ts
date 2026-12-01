@@ -3,6 +3,7 @@
 // Un jeune à fort potentiel qui enchaîne les matchs la remplit bien plus vite ; un remplaçant qui ne joue pas avance
 // lentement. (Les joueurs des autres clubs gardent le tirage au sort d'economy.ts, de même vitesse moyenne.)
 
+import { growthFactor } from './character';
 import { pickStat, STATS } from './development';
 import { trainingBoost } from './economy';
 import { ovr } from './ratings';
@@ -95,7 +96,8 @@ export function coachShare(p: Player, bonus: Record<StatKey, number>): number {
  * et à part ce qui vient des préparateurs. `streak` : ses matchs joués d'affilée, celui-ci compris.
  */
 export function gaugeGain(g: Game, p: Player, played: boolean, streak: number, rating?: number, training = true): { own: number; coach: number } {
-  const rate = baseRate(p) * trainingBoost(g);
+  // Le caractère : un professionnel ou un ambitieux progresse plus vite (voir character.ts).
+  const rate = baseRate(p) * trainingBoost(g) * growthFactor(p);
   if (rate <= 0) return { own: 0, coach: 0 };
   const train = training ? rate * TRAIN_SHARE * INTENSITY[intensityOf(g)].gauge : 0;
   const match = played ? Math.max(0, rate * MATCH_SHARE * youthBoost(p, streak) + ratingBonus(rating)) : 0;

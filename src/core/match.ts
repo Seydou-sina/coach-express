@@ -9,6 +9,7 @@ import type { Mentality, Player, Pos, Style, Tactic } from './types';
 import { FAST_GAP, orderMods, ordersOf, pressDrain, pressFouls, speedGap } from './orders';
 import { matchLoad } from './fresh';
 import { dayBonus } from './morale';
+import { bigNight, cardFactor, leaderLift } from './character';
 import { playerLines, xgOf, type PlayerLine } from './stats';
 
 export type PlayerMap = Map<number, Player>;
@@ -71,6 +72,8 @@ export interface TeamInit {
   drain?: number;
   /** Fraîcheur de chaque joueur de la feuille de match, de 0 à 100 : c'est son énergie en entrant en jeu (absente : 100). */
   fresh?: Record<number, number>;
+  /** Un grand soir (coupe, Coupe d'Europe, rival, un des trois premiers) : les joueurs des grands soirs s'y subliment. */
+  big?: boolean;
   /** Équipe médicale : risque de blessure (1 = normal, moins avec un kiné), chance de raccourcir une absence d'un match (médecin chef). */
   medical?: { risk: number; shorter: number };
   /** Centre médical : risque de blessure (1 = normal) et matchs d'absence en moins. */
@@ -311,12 +314,14 @@ export function powers(m: MatchState, side: 0 | 1, pm: PlayerMap): Powers {
   const slots = slotsOf(t.tactic.formation);
   const sum: Record<Pos, number> = { G: 0, D: 0, M: 0, A: 0 };
   const cnt: Record<Pos, number> = { G: 0, D: 0, M: 0, A: 0 };
+  // Le caractère : un meneur sur le terrain élève toute l'équipe (voir character.ts).
+  const lift = leaderLift(t);
 
   for (let i = 0; i < t.on.length; i++) {
     const p = pm.get(t.on[i]);
     if (!p || t.sentOff.includes(p.id)) continue;
     const s = slots[i];
-    let level = levelAt(p, s) - tired(t.energy[p.id] ?? 100) + dayBonus(p);
+    let level = levelAt(p, s) - tired(t.energy[p.id] ?? 100) + dayBonus(p) + lift + bigNight(p, t);
     // Un joueur blessé reste sur le terrain mais ne vaut plus grand-chose.
     if (t.hurt.includes(p.id)) level *= 0.65;
     sum[s] += level;
@@ -790,11 +795,13 @@ function incidents(m: MatchState, pm: PlayerMap): void {
     if (live.length === 0) continue;
 
     // Cartons : un jaune de temps en temps, un rouge direct plus rarement.
+    // Le caractère des joueurs sur le terrain : une tête brûlée fait monter le nombre de cartons, un professionnel le baisse.
+    const temper = live.reduce((sum, x) => sum + cardFactor({ id: x.id }), 0) / live.length;
     const fouls =
-      STYLE_FOULS[t.tactic.style] * (t.tactic.mentality === 'offensif' ? 1.05 : 1) * pressFouls(ordersOf(t.tactic)) * (captainOf(t, pm) !== undefined ? 0.95 : 1);
+      STYLE_FOULS[t.tactic.style] * (t.tactic.mentality === 'offensif' ? 1.05 : 1) * pressFouls(ordersOf(t.tactic)) * (captainOf(t, pm) !== undefined ? 0.95 : 1) * temper;
     if (rnd(m.rng2) < DISCIPLINE.yellow * fouls) {
       // Un joueur averti se calme et risque moins un second carton… sauf s'il est sur les nerfs.
-      const caution = (id: number): number => (t.hot.includes(id) ? 8 : t.yellowed.includes(id) ? 0.35 : 1);
+      const caution = (id: number): number => (t.hot.includes(id) ? 8 : t.yellowed.includes(id) ? 0.35 : 1) * cardFactor({ id });
       const w = live.map((x) => (slots[x.i] === 'G' ? 0.2 : slots[x.i] === 'D' ? 3 : slots[x.i] === 'M' ? 2.5 : 1) * caution(x.id));
       const { id, i } = live[weighted(m.rng2, w)];
       if (t.yellowed.includes(id)) {

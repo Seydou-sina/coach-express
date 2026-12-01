@@ -214,6 +214,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .fresh-frais { color: var(--good); }
 .fresh-entame { color: var(--warn); }
 .fresh-fatigue, .fresh-epuise { color: var(--bad); }
+/* Le caractère d'un joueur : une étiquette discrète. */
+.tag-trait { color: var(--muted); font-weight: 600; }
 /* La forme du moment : une petite flèche à côté du niveau ou du nom. */
 .form-mark { display: inline-block; margin: 0 3px; font-size: 0.7em; letter-spacing: -0.08em; vertical-align: 0.15em; font-weight: 800; }
 .form-sommet, .form-confiance { color: var(--good); }

@@ -17,6 +17,9 @@ import { featsSince, snapshot } from './milestones';
 import { progressAfterCup } from './progress';
 import { openingNote } from './unlocks';
 import { settleTakeover, TAKEOVER_ROUND, takeoverStory } from './owner';
+import { hasTrait } from './character';
+import { makePromise } from './morale';
+import { DIV_NAMES } from './world';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const MAIN_STAT: Record<Pos, StatKey> = { G: 'def', D: 'def', M: 'att', A: 'att' };
@@ -314,7 +317,15 @@ function winterStory(g: Game): Story {
   };
 }
 
-function makeStory(g: Game, rng: Rng): Story | null {
+/** Un ambitieux parmi les cinq joueurs les plus chers du club, qui n'a encore rien obtenu ; le plus cher d'entre eux. */
+export function ambitiousStar(g: Game): Player | undefined {
+  return [...squad(g)]
+    .sort((a, b) => valueOf(b) - valueOf(a))
+    .slice(0, 5)
+    .find((p) => hasTrait(p, 'ambitieux') && !p.promise && !p.wantsOut);
+}
+
+export function makeStory(g: Game, rng: Rng): Story | null {
   const S = scale(g);
   const mine = squad(g);
   const kinds: Story['id'][] = ['press', 'friendly', 'bonus', 'patron', 'tv', 'charity', 'dressing', 'agent'];
@@ -322,10 +333,33 @@ function makeStory(g: Game, rng: Rng): Story | null {
   if (g.rivalId >= 0) kinds.push('provoc');
   if (mine.some((p) => (p.out ?? 0) >= 2)) kinds.push('rush');
   if (mine.length > SQUAD_MIN && mine.some((p) => p.age <= 21)) kinds.push('rumor');
+  // Un ambitieux parmi les cinq joueurs les plus chers : un club plus huppé l'appelle (deux fois plus souvent que le reste).
+  const ambitious = ambitiousStar(g);
+  if (mine.length > SQUAD_MIN && ambitious) kinds.push('ambition', 'ambition');
   const fresh = kinds.filter((k) => !isRecent(g, `s:${k}`));
   const id = pick(rng, fresh.length > 0 ? fresh : kinds);
   remember(g, `s:${id}`);
   switch (id) {
+    case 'ambition': {
+      const p = ambitious!;
+      const div = g.clubs[g.userClubId].division;
+      const richer = g.clubs.filter((c) => c.id !== g.userClubId && c.division < div && c.division < 4);
+      const clubId = richer.length > 0 ? pick(rng, richer).id : ABROAD;
+      const where = clubId === ABROAD ? 'un grand club étranger' : `${g.clubs[clubId].name} (${DIV_NAMES[g.clubs[clubId].division]})`;
+      const amount = Math.round(valueOf(p) * 1.25);
+      const cost = round1(wageOf(p) * 6);
+      return {
+        id, playerId: p.id, amount, cost, clubId,
+        title: 'Un ambitieux veut partir',
+        text: `${full(p)}, un ambitieux, a reçu un appel de ${where}. Il veut tenter sa chance plus haut, et te le dit en face.`,
+        a: { label: 'Le laisser partir', detail: `Il part tout de suite pour ${fmtMoney(amount)}, un quart de plus que sa valeur.` },
+        b: {
+          label: 'Lui promettre un grand rôle',
+          detail: `Prime de ${fmtMoney(cost)} et promesse de temps de jeu (la moitié des matchs restants). Il reste, moral +10.`,
+        },
+        c: { label: 'Refuser net', detail: 'Il reste, mais il a la tête ailleurs : moral −25, sa forme chute, et il demande son transfert.' },
+      };
+    }
     case 'star': {
       const p = [...mine].sort((a, b) => valueOf(b) - valueOf(a))[0];
       const amount = Math.round(valueOf(p) * 1.15);
@@ -385,7 +419,10 @@ function makeStory(g: Game, rng: Rng): Story | null {
         b: { label: 'Décliner', detail: 'Supporters −3 : la presse locale te reproche ton manque de cœur.' },
       };
     case 'dressing': {
-      const [p, q] = shuffle(rng, mine.filter((x) => x.pos !== 'G')).slice(0, 2);
+      // Une tête brûlée est souvent dans le coup.
+      const field = shuffle(rng, mine.filter((x) => x.pos !== 'G'));
+      const hothead = field.find((x) => hasTrait(x, 'tete'));
+      const [p, q] = hothead ? [hothead, field.find((x) => x.id !== hothead.id)] : field.slice(0, 2);
       return {
         id, playerId: p.id,
         title: 'Clash dans le vestiaire',
@@ -453,6 +490,26 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
   const yes = choice === 'a';
   const p = s.playerId !== undefined ? g.players.find((x) => x.id === s.playerId && x.clubId === g.userClubId) : undefined;
   switch (s.id) {
+    case 'ambition':
+      if (!p) break;
+      if (choice === 'a') {
+        g.cash = round1(g.cash + (s.amount ?? 0));
+        tell(g, `${full(p)} quitte le club pour ${fmtMoney(s.amount ?? 0)}.`);
+        removePlayer(g, p.id);
+        sellToAi(g, p, s.clubId ?? ABROAD, s.amount ?? 0);
+      } else if (choice === 'b') {
+        g.cash = round1(g.cash - (s.cost ?? 0));
+        if (!p.promise) makePromise(g, p);
+        p.morale = Math.min(100, (p.morale ?? 60) + 10);
+        delete p.wantsTime;
+        delete p.wantsOut;
+        delete p.benched;
+      } else {
+        p.morale = Math.max(0, (p.morale ?? 60) - 25);
+        p.form = [-1.5, ...(p.form ?? [])].slice(0, 5);
+        p.wantsOut = true;
+      }
+      break;
     case 'star':
       if (!p) break;
       if (yes) {

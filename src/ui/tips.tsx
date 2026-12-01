@@ -106,6 +106,13 @@ export const TIPS: Tip[] = [
     text: "La flèche à côté d'un joueur, c'est sa forme : ▲ en confiance, ▼ en doute, d'après ses cinq derniers matchs. Elle vaut jusqu'à 2 points de niveau en plus ou en moins. À niveau proche, aligne celui qui est en forme.",
   },
   {
+    id: 'character',
+    when: (c) => (c.where === 'club' || c.where === 'squad') && c.g.players.some((p) => p.clubId === c.g.userClubId && (p.wantsTime || p.wantsOut)),
+    title: 'Un joueur veut jouer',
+    text: "Un de tes meilleurs joueurs reste en tribune depuis trop longtemps. Fais-le jouer, ou ouvre sa fiche pour lui promettre du temps de jeu ; sinon il demandera son transfert. Chacun a son caractère : un fidèle patiente, un ambitieux beaucoup moins.",
+    go: { label: 'Équipe', screen: 'squad', sub: 'compo' },
+  },
+  {
     id: 'contracts',
     when: (c) => (c.where === 'club' || c.where === 'squad') && c.g.round >= 4 && expiring(c.g).length > 0,
     title: 'Des contrats se terminent',

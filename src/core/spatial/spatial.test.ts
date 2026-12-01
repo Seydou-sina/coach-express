@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { playerMap, squadOf } from '../game';
+import { traitLift } from '../character';
 import { autoLineup } from '../ratings';
 import { createWorld } from '../world';
 import { DT, newBall, stepBall } from './ball';
@@ -187,7 +188,10 @@ describe('noyau spatial', () => {
     expect(w.centres.quick).toBeCloseTo(centre, 9);
     for (const p of field) {
       const src = pm.get(p.id)!;
-      const quick = Math.min(0.97, Math.max(0.05, 0.5 + (src.phy / 99 - centre) * TUNE.skill + (w.teams[0].includes(p) ? TUNE.home : 0)));
+      // Ses notes du jour : un meneur sur le terrain élève toute son équipe (voir character.ts).
+      const team = w.teams[0].includes(p) ? w.teams[0] : w.teams[1];
+      const lift = traitLift(src, { on: team.map((b) => b.id) }) / 99;
+      const quick = Math.min(0.97, Math.max(0.05, 0.5 + (src.phy / 99 + lift - centre) * TUNE.skill + (w.teams[0].includes(p) ? TUNE.home : 0)));
       expect(p.top).toBeCloseTo(6 + 2.6 * quick, 9);
       expect(p.acc).toBeGreaterThan(3.2);
       for (const q of [p.tech, p.tackle, p.calm, p.keep]) {

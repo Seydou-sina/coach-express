@@ -604,6 +604,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/progress.ts` — la jauge de progression des joueurs du club et l'intensité de l'entraînement.
 - `src/core/fresh.ts` — la fraîcheur physique entre les matchs : ce qu'un match coûte, ce que le repos rend.
 - `src/core/form.ts`, `src/ui/formMark.tsx` — la forme du moment, tirée des dernières notes, et sa flèche à l'écran.
+- `src/core/character.ts` — le caractère des joueurs : les traits, leurs effets, la patience en tribune.
 - `src/core/sponsors.ts` — les contrats de sponsoring : emplacements, offres, primes, négociation.
 - `src/core/owner.ts` — le propriétaire du club, les offres de rachat et la valeur du club.
 - `src/core/milestones.ts` — les prochaines étapes du club et les étapes franchies.
@@ -1135,6 +1136,27 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   proche, le joueur en forme. La flèche s'affiche à côté du niveau dans la composition, du nom dans l'effectif, dans le
   tunnel d'avant-match (pour les deux équipes, avec la fraîcheur d'un joueur fatigué) ; la fiche du joueur montre son
   état et ses dernières notes. L'intersaison remet la forme à zéro.
+- Caractère des joueurs, pour tous les clubs : un joueur sur deux environ a un trait marqué, tiré une fois pour toutes
+  de son identifiant (les anciennes sauvegardes n'ont rien à convertir).
+  - Meneur (7 %) : sur le terrain, toute son équipe gagne un demi-point de niveau ; quand il joue, une défaite pèse
+    moitié moins sur le moral du groupe.
+  - Professionnel (10 %) : progresse 15 % plus vite, récupère 10 % plus vite, prend 35 % de cartons en moins.
+  - Tête brûlée (8 %) : 80 % de cartons en plus ; c'est souvent lui qu'on retrouve dans les bagarres de vestiaire.
+  - Ambitieux (9 %) : progresse 10 % plus vite, supporte mal la tribune ; s'il est parmi les cinq joueurs les plus
+    chers, un club d'une division supérieure (ou un grand club étranger) l'appelle : le vendre (+25 % sur sa valeur),
+    le retenir par une prime et une promesse de temps de jeu, ou refuser net (moral −25, forme en chute, il demande
+    son transfert).
+  - Joueur des grands soirs (7 %) : +2 de niveau en coupe, en Coupe d'Europe, contre ton rival et contre les trois
+    premiers de la division.
+  - Irrégulier (7 %) : sa forme du moment pèse 60 % de plus, dans un sens comme dans l'autre.
+  - Fidèle (6 %) : ne se plaint jamais de la tribune et ne demande jamais à partir.
+  - Les deux moteurs de match en tiennent compte (cartons, meneur, grands soirs). Le trait s'affiche sur la fiche de
+    chaque joueur (le tien, ceux du marché et des autres clubs) et dans le tableau de l'effectif.
+- Temps de jeu : un des 18 meilleurs joueurs du club, disponible mais laissé en tribune 5 matchs de championnat
+  d'affilée (3 pour un ambitieux, jamais pour un fidèle), réclame du temps de jeu (moral −5, étiquette « veut jouer ») ;
+  4 matchs de plus, il demande son transfert (moral −10, puis −3 par match, étiquette « veut partir »). Le faire jouer
+  arrange tout ; depuis sa fiche, « Lui promettre du temps de jeu » le fait patienter (la moitié des matchs restants,
+  à tenir comme toute promesse).
 - Objectifs de la direction : 3 ou 4 par saison (place visée, parcours en coupe, défi du club), chacun récompensé.
 - Riposte des grands clubs : dès que tu es au niveau du meilleur rival de Division 1, les 3 meilleurs clubs recrutent
   des stars de ton niveau (3, 2 et 2), payées par de nouveaux investisseurs ; à la trêve, si tu mènes, les deux premiers

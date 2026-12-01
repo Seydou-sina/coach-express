@@ -105,6 +105,11 @@ export interface Player {
   /** La forme du moment (voir form.ts) : l'écart de note avec son équipe, et la note, des 5 derniers matchs joués, du plus récent au plus ancien. */
   form?: number[];
   recent?: number[];
+  /** Joueur du club : matchs de championnat d'affilée en tribune alors qu'il est l'un des meilleurs (voir character.ts). */
+  benched?: number;
+  /** Il réclame du temps de jeu ; puis il demande son transfert. */
+  wantsTime?: boolean;
+  wantsOut?: boolean;
 }
 
 /** Une carte de récompense proposée après un match. Tout ce qu'elle donne est déjà tiré au sort. */
@@ -123,7 +128,7 @@ export interface Reward {
 export interface Story {
   id:
     | 'star' | 'press' | 'friendly' | 'bonus' | 'patron' | 'tv' | 'charity' | 'dressing'
-    | 'agent' | 'provoc' | 'rush' | 'rumor' | 'winter' | 'takeover';
+    | 'agent' | 'provoc' | 'rush' | 'rumor' | 'winter' | 'takeover' | 'ambition';
   title: string;
   text: string;
   a: { label: string; detail: string };
@@ -133,6 +138,8 @@ export interface Story {
   playerId?: number;
   amount?: number;
   cost?: number;
+  /** Le club qui appelle (histoire « ambition ») ; ABROAD pour un club étranger. */
+  clubId?: number;
 }
 
 /** Un effet sur ton équipe pour le prochain match seulement. */

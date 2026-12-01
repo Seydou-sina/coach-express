@@ -11,6 +11,7 @@
 import type { PlayerMap } from '../match';
 import { levelAt, slotsOf, trueLevel } from '../ratings';
 import { dayBonus } from '../morale';
+import { cardFactor, traitLift } from '../character';
 import { hashSeed, makeRng, type Rng } from '../rng';
 import type { FormationId, Pos, Tactic } from '../types';
 import { DT, newBall, type Ball } from './ball';
@@ -33,6 +34,8 @@ export interface SpatialTeam {
   injuryBase?: number;
   /** Vitesse de fatigue (1 = normale) : un ostéopathe la fait baisser. */
   drain?: number;
+  /** Un grand soir : les joueurs des grands soirs s'y subliment (voir character.ts). */
+  big?: boolean;
 }
 
 export interface Body {
@@ -52,6 +55,8 @@ export interface Body {
   accBase: number;
   /** Ce qu'il lui reste d'énergie, de 1 (frais) à 0. */
   energy: number;
+  /** Son risque de carton (1 = normal) : son caractère (voir character.ts). */
+  rash: number;
   /** Averti ; expulsé (il ne joue plus) ; blessé (il joue diminué). */
   yellow: boolean;
   off: boolean;
@@ -271,6 +276,8 @@ export interface Spatial {
   injuryRisk: [number, number];
   injuryBase: [number, number];
   drain: [number, number];
+  /** Un grand soir pour chaque équipe (les remplaçants qui entrent en profitent aussi). */
+  big: [boolean, boolean];
   spared: number[];
   /** La mi-temps est passée ; le match est terminé. */
   half: boolean;
@@ -323,10 +330,10 @@ const MIDDLE: Centres = { quick: 0.5, tech: 0.5, tackle: 0.5, calm: 0.5, keep: 0
  * Ce qu'un joueur vaut ce jour-là de plus (ou de moins) que ses notes : « en feu », son moral, sa forme. Comme dans le
  * moteur par temps forts, ces points de niveau s'ajoutent à toutes ses notes.
  */
-function dayNotes(n: Centres, pm: PlayerMap, id: number, slot: Pos): Centres {
+function dayNotes(n: Centres, pm: PlayerMap, id: number, slot: Pos, lift = 0): Centres {
   const p = pm.get(id);
   if (!p) return n;
-  const k = (levelAt(p, slot) - trueLevel(p, slot) + dayBonus(p)) / 99;
+  const k = (levelAt(p, slot) - trueLevel(p, slot) + dayBonus(p) + lift) / 99;
   if (k === 0) return n;
   return { quick: n.quick + k, tech: n.tech + k, tackle: n.tackle + k, calm: n.calm + k, keep: n.keep + k };
 }
@@ -336,10 +343,12 @@ function dayNotes(n: Centres, pm: PlayerMap, id: number, slot: Pos): Centres {
  * titulaires du match (`centres`), l'écart amplifié selon le poids du niveau (`TUNE.skill`), avec l'avantage du
  * terrain pour l'équipe à domicile.
  */
-export function makeBody(s: 0 | 1, slots: readonly Pos[], i: number, id: number, pm: PlayerMap, centres: Centres = MIDDLE): Body {
+export function makeBody(
+  s: 0 | 1, slots: readonly Pos[], i: number, id: number, pm: PlayerMap, centres: Centres = MIDDLE, lift = 0,
+): Body {
   const bonus = s === 0 ? TUNE.home : 0;
   const a = anchorOf(s, slots, i);
-  const n = dayNotes(notesOf(pm, id), pm, id, slots[i]);
+  const n = dayNotes(notesOf(pm, id), pm, id, slots[i], lift);
   const c = centres;
   // D'un joueur lent (6 m/s) à un sprinteur (8,6 m/s) ; l'accélération suit.
   const quick = ability(n.quick, c.quick, bonus);
@@ -349,7 +358,7 @@ export function makeBody(s: 0 | 1, slots: readonly Pos[], i: number, id: number,
   const x = s === 0 ? Math.min(a.x, W / 2 - 1.5) : Math.max(a.x, W / 2 + 1.5);
   return {
     id, slot: slots[i], x, y: a.y, vx: 0, vy: 0, fx: s === 0 ? 1 : -1, fy: 0,
-    top, acc, topBase: top, accBase: acc, energy: 1, yellow: false, off: false, hurt: false,
+    top, acc, topBase: top, accBase: acc, energy: 1, yellow: false, off: false, hurt: false, rash: cardFactor({ id }),
     ax: a.x, ay: a.y, lock: 0, react: 0, gx: a.x, gy: a.y,
     tech: ability(n.tech, c.tech, bonus),
     tackle: ability(n.tackle, c.tackle, bonus),
@@ -363,7 +372,8 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
   const centres = centresOf(teams, pm);
   const side = (s: 0 | 1): Body[] => {
     const slots = slotsOf(teams[s].formation);
-    return teams[s].on.map((id, i) => makeBody(s, slots, i, id, pm, centres));
+    // Le caractère : le meneur sur le terrain et les grands soirs (le meneur compte tant qu'il est là au coup d'envoi).
+    return teams[s].on.map((id, i) => makeBody(s, slots, i, id, pm, centres, traitLift({ id }, teams[s])));
   };
   const home = side(0);
   const away = side(1);
@@ -420,6 +430,7 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
     injuryRisk: [teams[0].injuryRisk ?? 1, teams[1].injuryRisk ?? 1],
     injuryBase: [teams[0].injuryBase ?? 1, teams[1].injuryBase ?? 1],
     drain: [teams[0].drain ?? 1, teams[1].drain ?? 1],
+    big: [!!teams[0].big, !!teams[1].big],
     spared: [],
     half: false,
     finished: false,

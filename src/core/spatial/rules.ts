@@ -1,6 +1,7 @@
 // Les règles du noyau spatial (étape 5) : fautes et cartons, coups francs et penalties, hors-jeu, mi-temps et fin du
 // match, fatigue, blessures et remplacements.
 
+import { traitLift } from '../character';
 import { levelAt, slotsOf } from '../ratings';
 import { rnd } from '../rng';
 import type { FormationId, Pos } from '../types';
@@ -59,7 +60,8 @@ export function foulChance(w: Spatial, fouler: Ref): number {
   // Un défenseur peu adroit, fatigué, ou dans une équipe qui harcèle, accroche plus souvent ; un joueur averti se retient,
   // et dans sa propre surface, où la faute coûte un penalty, chacun fait bien plus attention.
   const base = clamp(0.05 + (1 - q.tackle) * 0.1 + (plan.pressers > 1 ? 0.03 : 0) + (q.energy < 0.6 ? 0.03 : 0), 0.03, 0.25);
-  return base * (q.yellow ? 0.5 : 1) * (inOwnBox(fouler.s, w.ball.x, w.ball.y) ? 0.5 : 1) * (w.hot.includes(q.id) ? 1.8 : 1);
+  // Une tête brûlée accroche plus souvent, un professionnel moins (son caractère, voir character.ts).
+  return base * (q.yellow ? 0.5 : 1) * (inOwnBox(fouler.s, w.ball.x, w.ball.y) ? 0.5 : 1) * (w.hot.includes(q.id) ? 1.8 : 1) * Math.sqrt(q.rash);
 }
 
 /**
@@ -95,7 +97,7 @@ export function foul(w: Spatial, fouler: Ref, victim: Ref): void {
   else if (rnd(w.rng) < 0.001 + (1 - q.calm) * 0.003) sendOff(w, fouler, true);
   // L'arbitre hésite davantage à sortir un second carton.
   // Un joueur sur les nerfs proteste et récidive : l'arbitre l'avertit bien plus volontiers.
-  else if (rnd(w.rng) < clamp(0.12 + (toGoal < 30 ? 0.1 : 0) + (1 - q.calm) * 0.1, 0.05, 0.4) * (q.yellow ? 0.5 : 1) * (w.hot.includes(q.id) ? 3 : 1)) caution(w, fouler);
+  else if (rnd(w.rng) < clamp(0.12 + (toGoal < 30 ? 0.1 : 0) + (1 - q.calm) * 0.1, 0.05, 0.4) * (q.yellow ? 0.5 : 1) * (w.hot.includes(q.id) ? 3 : 1) * q.rash) caution(w, fouler);
 
   // Une faute sur cinquante blesse sa victime ; moins souvent avec un centre médical et un kiné.
   const hurt = rnd(w.rng);
@@ -215,7 +217,7 @@ export function substitute(w: Spatial, s: 0 | 1, i: number, inId: number): boole
   const out = team[i];
   if (!out || out.off || w.subs[s] >= w.maxSubs || !w.bench[s].includes(inId)) return false;
   const slots = slotsOf(w.formations[s]);
-  const fresh = makeBody(s, slots, i, inId, w.pm, w.centres);
+  const fresh = makeBody(s, slots, i, inId, w.pm, w.centres, traitLift({ id: inId }, { on: w.teams[s].map((b) => (b.off ? -1 : b.id)), big: w.big[s] }));
   fresh.x = W / 2 + (s === 0 ? -2 : 2);
   fresh.y = H - 0.3;
   team[i] = fresh;

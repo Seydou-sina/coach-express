@@ -4,6 +4,7 @@
 // 2 points de niveau en plus, ou en moins. Elle vaut pour tous les clubs, et l'intersaison la remet à zéro.
 
 import type { MatchResult, PlayerMap } from './match';
+import { formFactor } from './character';
 import type { Player } from './types';
 
 /** Les matchs retenus. */
@@ -33,8 +34,11 @@ export function formValue(p: Pick<Player, 'form'>): number {
   return w > 0 ? sum / (w + DOUBT) : 0;
 }
 
-/** Points de niveau en plus (ou en moins) en match, dus à la forme. */
-export const formBonus = (p: Pick<Player, 'form'>): number => Math.max(-FORM_CAP, Math.min(FORM_CAP, FORM_GAIN * formValue(p)));
+/** Points de niveau en plus (ou en moins) en match, dus à la forme. Un irrégulier y est plus sensible (plafond relevé d'autant). */
+export function formBonus(p: Pick<Player, 'form'> & { id?: number }): number {
+  const k = p.id === undefined ? 1 : formFactor({ id: p.id });
+  return Math.max(-FORM_CAP * k, Math.min(FORM_CAP * k, FORM_GAIN * k * formValue(p)));
+}
 
 export type FormState = 'sommet' | 'confiance' | 'normal' | 'doute' | 'crise';
 export function formState(b: number): FormState {

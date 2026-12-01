@@ -1038,9 +1038,14 @@ describe('ce que le staff apporte, ses traits de caractère et les anciens du cl
     addMember(g, 'physique', 5);
     for (const p of squadOf(g, 36)) Object.assign(p, { age: 19, pot: 90, focus: 'phy' });
     let coached = 0;
+    const coachedIn = (r: typeof g.report): number => r?.gains.filter((x) => x.coach).length ?? 0;
     for (let i = 0; i < 12; i++) {
+      // Un match de coupe joué en tête de journée ajoute ses points au bilan précédent : on les compte aussi.
+      const prev = g.report;
+      const before = coachedIn(prev);
       completeRound(g);
-      coached += g.report!.gains.filter((x) => x.coach).length;
+      if (prev && prev !== g.report) coached += coachedIn(prev) - before;
+      coached += coachedIn(g.report);
       // Seule la note du préparateur lui est créditée.
       expect(g.report!.gains.filter((x) => x.coach).every((x) => x.stat === 'phy')).toBe(true);
     }

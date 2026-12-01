@@ -5,6 +5,7 @@ import { availableSquad, form, nextUserMatch, playerMap, seasonOutcome, squadOf,
 import { autoLineup, BENCH_SIZE, levelAt, ovr, POS_LABEL, slotsOf, STYLE_LABEL } from '../core/ratings';
 import { FRESH_LABEL, freshOf, freshState, tiredOnes, TIRED } from '../core/fresh';
 import { FormMark } from './formMark';
+import { traitOf, TRAITS } from '../core/character';
 import type { Game, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
@@ -681,6 +682,16 @@ function LineupPage() {
                       {shortName(p)}
                     </button>
                     <FormMark p={p} />
+                    {traitOf(p) && (
+                      <span className="tag tag-trait" title={TRAITS[traitOf(p)!].text}>
+                        {TRAITS[traitOf(p)!].label}
+                      </span>
+                    )}
+                    {p.wantsOut ? (
+                      <span className="tag tag-bad" title="Il demande son transfert : fais-le jouer ou promets-lui du temps de jeu (fiche)">veut partir</span>
+                    ) : p.wantsTime ? (
+                      <span className="tag tag-mid" title="Il réclame du temps de jeu : fais-le jouer ou promets-lui du temps de jeu (fiche)">veut jouer</span>
+                    ) : null}
                     {p.fire ? <span className="tag tag-fire">en feu</span> : null}
                     {(p.out ?? 0) > 0 && <span className="tag tag-bad">blessé · {p.out} m.</span>}
                     {(p.banned ?? 0) > 0 && <span className="tag tag-bad">suspendu</span>}

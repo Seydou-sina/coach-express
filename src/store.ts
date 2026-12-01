@@ -18,7 +18,7 @@ import { signFree } from './core/mercato';
 import { markAllRead, markRead, tell } from './core/inbox';
 import { ordersOf } from './core/orders';
 import { askBoard, type BoardRequest } from './core/board';
-import { talkTo } from './core/morale';
+import { promiseTime, talkTo } from './core/morale';
 import { borrowListing, exerciseOption, lendPlayer } from './core/transfers';
 import { borrow, repayLoan, startWorks, type WorksKind } from './core/stadium';
 import { acceptNational, completeNationsMatch, nationsRunning, playNations, setNationalPicks } from './core/coach';
@@ -122,6 +122,8 @@ interface Store {
   renew: (playerId: number, years: number, mode: 'accept' | 'haggle', options?: RenewOptions) => void;
   /** Entretien individuel avec un joueur. */
   talk: (playerId: number) => void;
+  /** Promet du temps de jeu à un joueur qui en réclame. */
+  promise: (playerId: number) => void;
   /** Accepte de devenir sélectionneur national. */
   acceptNational: (countryId?: string) => void;
   /** Simule la Coupe des nations de fin de saison (ou ce qu'il en reste à jouer). */
@@ -335,6 +337,11 @@ export const useStore = create<Store>()(
           }),
         treat: (playerId) => update((g) => void treatPlayer(g, playerId)),
         talk: (playerId) => update((g) => void tell(g, talkTo(g, playerId))),
+        promise: (playerId) =>
+          update((g) => {
+            const p = g.players.find((x) => x.id === playerId);
+            if (p && promiseTime(g, playerId)) tell(g, `Tu promets du temps de jeu à ${p.first} ${p.last} : il patiente, rassuré.`);
+          }),
         askBoard: (what) => update((g) => void askBoard(g, what)),
         acceptNational: (countryId) => update((g) => void acceptNational(g, countryId)),
         playNations: () => update((g) => void playNations(g, playerMap(g))),

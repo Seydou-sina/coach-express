@@ -5,6 +5,7 @@ import { adjointBoost, afterRound, careInMatch, DIFFICULTY, difficultyOf, fmtMon
 import { credit, holders, legendCandidate, staffAfterRound, staffReview } from './staff';
 import { freshOf, MIDWEEK_REST, rest, tire, tiredOnes, WEEK_REST } from './fresh';
 import { recordForm, resetForm } from './form';
+import { restFactor } from './character';
 import { awardsNote, playerOfSeason, settleDivisionAwards } from './awards';
 import { refreshSponsors, settleSponsors } from './sponsors';
 import { markValue } from './owner';
@@ -23,7 +24,7 @@ import { ABROAD, logMove, mercatoAfterRound, mercatoSeasonEnd } from './mercato'
 import { developmentAfterRound } from './development';
 import { note, tell, summarize } from './inbox';
 import { boardAfterMatch, boardVerdict, nextSeasonTrust, winterWarning } from './board';
-import { checkPromises, moraleAfterMatch } from './morale';
+import { checkPromises, moraleAfterMatch, playingTimeAfterMatch } from './morale';
 import { endLoans } from './transfers';
 import { recordPlayerStats, recordTeamStats } from './stats';
 import { payBonuses } from './perks';
@@ -124,7 +125,7 @@ function recover(g: Game, share: number, only?: Set<number>): void {
   const boost = g.userClubId >= 0 ? recoveryBoost(g) : 1;
   for (const p of g.players) {
     if (p.fresh === undefined || (only && !only.has(p.id))) continue;
-    rest(p, share, p.clubId === g.userClubId ? boost : 1);
+    rest(p, share, (p.clubId === g.userClubId ? boost : 1) * restFactor(p));
   }
 }
 
@@ -154,6 +155,11 @@ function buildMatch(g: Game, div: number, idx: number): MatchState {
     teamInit(g, f.home, f.home !== g.userClubId, rng),
     teamInit(g, f.away, f.away !== g.userClubId, rng),
   );
+  // Un grand soir en championnat : contre son rival, ou contre un des trois premiers.
+  const top3 = new Set(standings(g, div).slice(0, 3).map((r) => r.clubId));
+  const derby = (f.home === g.userClubId && f.away === g.rivalId) || (f.away === g.userClubId && f.home === g.rivalId);
+  m.teams[0].big = derby || top3.has(f.away);
+  m.teams[1].big = derby || top3.has(f.home);
   userMods(g, m, f, true);
   return m;
 }
@@ -290,6 +296,8 @@ function buildCupMatch(g: Game, round: number, idx: number): MatchState {
     teamInit(g, tie.away, tie.away !== g.userClubId, rng),
     { cup: true },
   );
+  // La coupe : un grand soir pour tout le monde.
+  m.teams[0].big = m.teams[1].big = true;
   userMods(g, m, tie);
   return m;
 }
@@ -304,6 +312,7 @@ function buildEuroMatch(g: Game, round: number, idx: number): MatchState {
     teamInit(g, tie.away, tie.away !== g.userClubId, rng),
     { cup: true },
   );
+  m.teams[0].big = m.teams[1].big = true;
   userMods(g, m, tie);
   return m;
 }
@@ -529,6 +538,7 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
     const position = standings(g, div).findIndex((r) => r.clubId === g.userClubId) + 1;
     notes.push(...boardAfterMatch(g, res, mine.home === g.rivalId || mine.away === g.rivalId, position));
     moraleAfterMatch(g, res, new Set(mr.played), mr.motm ?? null);
+    notes.push(...playingTimeAfterMatch(g, new Set(mr.played)));
     const primes = payBonuses(g, mr, mine.home === g.userClubId ? 0 : 1);
     if (primes > 0 && g.report) g.report.primes = primes;
   }
@@ -776,6 +786,10 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   for (const p of g.players) {
     delete p.fresh;
     resetForm(p);
+    // Les demandes de temps de jeu ou de départ ne survivent pas à l'intersaison.
+    delete p.benched;
+    delete p.wantsTime;
+    delete p.wantsOut;
   }
   if (accepted) {
     tell(g, switchClub(g, accepted.clubId));
