@@ -598,6 +598,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/coach.ts` — la réputation de l'entraîneur et l'équipe nationale.
 - `src/core/scout.ts` — les scouts : les 13 pays, les missions (une par scout), les rapports.
 - `src/core/unlocks.ts` — le dévoilement du club pendant la première saison.
+- `src/ui/highlights.ts` — le choix des temps forts du résumé d'un match.
 - `src/core/progress.ts` — la jauge de progression des joueurs du club et l'intensité de l'entraînement.
 - `src/core/sponsors.ts` — les contrats de sponsoring : emplacements, offres, primes, négociation.
 - `src/core/owner.ts` — le propriétaire du club, les offres de rachat et la valeur du club.
@@ -1045,6 +1046,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   boîte de réception, avec ce qui s'ouvrira ensuite. Un lien « Tout ouvrir maintenant » ouvre tout d'un coup ; tout est
   ouvert dès la deuxième saison, et dans les parties commencées avant cette version. Un écran fermé reste joignable
   depuis la boîte de réception.
+- Résumé du match (« Voir le résumé », en fin de match, et dans toute relecture) : les temps forts mis bout à bout,
+  avec un court fondu au noir entre deux extraits. Tous les buts (ceux de ton équipe d'abord s'il y en a plus de 8),
+  les cartons rouges, puis les plus grosses occasions (0,15 xG ou plus) jusqu'à 5 extraits, 8 au plus ; deux actions
+  qui se suivent n'en font qu'une. Une pastille par temps fort (cliquer dessus y saute), « Temps fort suivant »,
+  « Revoir le résumé », et « Voir tout le match » pour passer à la relecture entière.
 - Prochaines étapes (écran Club) : ce qui est à portée de main, quatre lignes au plus, les plus proches d'abord et pas
   plus de deux du même genre. Un record à battre (série de victoires, invincibilité), un trophée tout proche, le
   nombre rond d'un joueur (10e, 25e, 50e but… 50e, 100e match sous tes couleurs), le record de buts du club, un

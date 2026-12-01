@@ -551,7 +551,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   };
 
   /** Le match rejouable : positions des joueurs et du ballon dix fois par seconde, événements et compositions. */
-  const [replay, setReplay] = useState<MatchFile | null>(null);
+  const [replay, setReplay] = useState<{ file: MatchFile; reel: boolean } | null>(null);
   /** Le fichier du match : les vraies positions s'il a été joué par le noyau spatial, sinon le terrain rejoué hors de l'écran. */
   const matchFile = (): MatchFile =>
     spatial.current
@@ -614,7 +614,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
 
   const tacticOpen = panel && !over && !moment;
 
-  if (replay) return <ReplayScreen file={replay} onClose={() => setReplay(null)} closeLabel="Revenir au résultat" />;
+  if (replay) return <ReplayScreen file={replay.file} reelFirst={replay.reel} me={me} onClose={() => setReplay(null)} closeLabel="Revenir au résultat" />;
 
   return (
     <div className="shell shell-match">
@@ -826,7 +826,10 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
           <button type="button" className="btn btn-primary btn-big" onClick={() => setup.onDone(resultOf(m, pm))}>
             {setup.doneLabel}
           </button>
-          <button type="button" className="btn" onClick={() => setReplay(matchFile())}>
+          <button type="button" className="btn" onClick={() => setReplay({ file: matchFile(), reel: true })}>
+            Voir le résumé
+          </button>
+          <button type="button" className="btn" onClick={() => setReplay({ file: matchFile(), reel: false })}>
             Revoir le match
           </button>
           <button type="button" className="btn btn-quiet" title="Positions des joueurs et du ballon, événements et compositions, dans un fichier .json" onClick={exportMatch}>

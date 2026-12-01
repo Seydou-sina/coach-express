@@ -1,5 +1,6 @@
 // Revoir un match : le fichier de match rejouable est relu sur le terrain, en 2D ou en 3D, avec pause, ralenti,
 // curseur dans le temps et saut d'une occasion à l'autre. Tout ce qu'on voit vient du fichier.
+// Ou seulement son résumé : les temps forts mis bout à bout (voir highlights.ts).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PlayerMap } from '../core/match';
@@ -8,6 +9,7 @@ import { EventIcon } from './bits';
 import { Pitch } from './Pitch';
 import type { MatchFile } from './replay';
 import { createReplayPlayer, replayDriver, type ReplayClock } from './replayPlayer';
+import { highlightsOf, reelLength } from './highlights';
 
 const SPEEDS: { value: number; label: string; hint: string }[] = [
   { value: 0.25, label: '×¼', hint: 'Ralenti, quatre fois plus lent' },
@@ -29,20 +31,75 @@ const VIEWS: { id: PitchView; label: string }[] = [
 const NO_PLAYERS: PlayerMap = new Map();
 const NO_EVENTS: never[] = [];
 
-export function ReplayScreen({ file, onClose, closeLabel }: { file: MatchFile; onClose: () => void; closeLabel: string }) {
+export function ReplayScreen({
+  file,
+  onClose,
+  closeLabel,
+  reelFirst = false,
+  me,
+}: {
+  file: MatchFile;
+  onClose: () => void;
+  closeLabel: string;
+  /** Commencer par le résumé (les temps forts bout à bout) plutôt que par le match entier. */
+  reelFirst?: boolean;
+  /** Le camp du joueur : ses buts passent en premier dans le résumé s'il y en a trop. */
+  me?: 0 | 1;
+}) {
   const pitchView = useStore((s) => s.pitchView);
   const setPitchView = useStore((s) => s.setPitchView);
   const fx = useStore((s) => s.fx);
   const player = useMemo(() => createReplayPlayer(file), [file]);
-  const clock = useRef<ReplayClock>({ t: 0, playing: true, speed: 1 }).current;
+  const clips = useMemo(() => highlightsOf(file, me), [file, me]);
+  const clock = useRef<ReplayClock>({ t: reelFirst && clips.length > 0 ? clips[0].start : 0, playing: true, speed: 1 }).current;
   const drive = useMemo(() => replayDriver(player, clock), [player, clock]);
+  // Le résumé : est-il en cours, quel extrait, et est-il fini ? (Des références, que lit l'horloge de l'écran.)
+  const [reel, setReel] = useState(reelFirst && clips.length > 0);
+  const reelOn = useRef(reel);
+  const at = useRef(0);
+  const [reelDone, setReelDone] = useState(false);
   // Le terrain avance à chaque image ; le reste de l'écran (score, curseur, minute) se met à jour dix fois par seconde.
+  // Pendant le résumé, c'est aussi là qu'on passe d'un extrait au suivant.
   const [, setTick] = useState(0);
   const refresh = (): void => setTick((n) => n + 1);
   useEffect(() => {
-    const id = setInterval(refresh, 100);
+    const id = setInterval(() => {
+      if (reelOn.current && clock.playing) {
+        const c = clips[at.current];
+        if (c && clock.t >= c.end) {
+          if (at.current + 1 < clips.length) {
+            at.current++;
+            clock.t = clips[at.current].start;
+          } else {
+            clock.playing = false;
+            setReelDone(true);
+          }
+        }
+      }
+      refresh();
+    }, 100);
     return () => clearInterval(id);
-  }, []);
+  }, [clips, clock]);
+
+  /** Lance le résumé à l'extrait voulu (le premier par défaut). */
+  const playReel = (i = 0): void => {
+    if (clips.length === 0) return;
+    at.current = Math.max(0, Math.min(clips.length - 1, i));
+    reelOn.current = true;
+    setReel(true);
+    setReelDone(false);
+    clock.t = clips[at.current].start;
+    clock.playing = true;
+    refresh();
+  };
+  /** Quitte le résumé : le match entier, là où on en était. */
+  const leaveReel = (): void => {
+    reelOn.current = false;
+    setReel(false);
+    setReelDone(false);
+    clock.playing = true;
+    refresh();
+  };
 
   const t = clock.t;
   const view = player.viewAt(t);
@@ -51,6 +108,8 @@ export function ReplayScreen({ file, onClose, closeLabel }: { file: MatchFile; o
   const shown = file.events.filter((e) => e.weight >= 1);
 
   const seek = (to: number, play = clock.playing): void => {
+    // Se déplacer dans le temps à la main, c'est quitter le résumé.
+    if (reelOn.current) leaveReel();
     clock.t = Math.max(0, Math.min(player.duration, to));
     clock.playing = play;
     refresh();
@@ -71,7 +130,15 @@ export function ReplayScreen({ file, onClose, closeLabel }: { file: MatchFile; o
           <div className="col">
             <section className="card score fill" aria-label="Relecture du match">
               <p className="kicker center">
-                Relecture · {file.match.title} · <span aria-live="off">{ended ? 'Terminé' : `${view.match.minute}'`}</span>
+                {reel ? (
+                  <>
+                    Résumé · {file.match.title} · temps fort {at.current + 1} sur {clips.length}
+                  </>
+                ) : (
+                  <>
+                    Relecture · {file.match.title} · <span aria-live="off">{ended ? 'Terminé' : `${view.match.minute}'`}</span>
+                  </>
+                )}
               </p>
               <div className="score-row">
                 <div className="score-team">
@@ -89,6 +156,8 @@ export function ReplayScreen({ file, onClose, closeLabel }: { file: MatchFile; o
                 </div>
               </div>
               <div className="stage">
+                {/* Entre deux extraits du résumé, un court fondu au noir. */}
+                {reel && <span key={at.current} className="reel-cut" aria-hidden="true" />}
                 <Pitch
                   view={pitchView}
                   m={view.match}
@@ -107,6 +176,25 @@ export function ReplayScreen({ file, onClose, closeLabel }: { file: MatchFile; o
                   drive={drive}
                 />
               </div>
+              {reel ? (
+                <div className="replay-bar reel-bar">
+                  <ol className="reel-dots" aria-label="Les temps forts du résumé">
+                    {clips.map((c, i) => (
+                      <li key={i}>
+                        <button
+                          type="button"
+                          className={i === at.current ? 'reel-dot is-on' : i < at.current ? 'reel-dot is-seen' : 'reel-dot'}
+                          aria-label={`Temps fort ${i + 1} : ${c.minute}e minute, ${c.text}`}
+                          aria-current={i === at.current ? 'step' : undefined}
+                          onClick={() => playReel(i)}
+                        >
+                          {c.type === 'goal' ? '⚽' : c.minute}
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ) : (
               <div className="replay-bar">
                 <button type="button" className="btn btn-primary" onClick={toggle}>
                   {ended ? 'Revoir depuis le début' : clock.playing ? 'Pause' : 'Lecture'}
@@ -123,8 +211,14 @@ export function ReplayScreen({ file, onClose, closeLabel }: { file: MatchFile; o
                 />
                 <span className="replay-time">{view.match.minute}'</span>
               </div>
+              )}
               <p className="live-line">
-                {view.last ? (
+                {reel && clips[at.current] ? (
+                  <>
+                    {clips[at.current].minute}' — <EventIcon type={clips[at.current].type} />
+                    {clips[at.current].text}
+                  </>
+                ) : view.last ? (
                   <>
                     {view.last.minute}' — <EventIcon type={view.last.type} />
                     {view.last.text}
@@ -138,14 +232,47 @@ export function ReplayScreen({ file, onClose, closeLabel }: { file: MatchFile; o
 
           <div className="col">
             <section className="card controls">
-              <div className="actions">
-                <button type="button" className="btn" onClick={() => hop(-1)}>
-                  Occasion précédente
-                </button>
-                <button type="button" className="btn" onClick={() => hop(1)}>
-                  Occasion suivante
-                </button>
-              </div>
+              {reel ? (
+                <>
+                  <p className="big-line">
+                    {reelDone ? 'Fin du résumé' : `Résumé du match : ${clips.length} temps fort${clips.length > 1 ? 's' : ''}`}{' '}
+                    <span className="muted small">· {Math.round(reelLength(clips) / clock.speed)} secondes</span>
+                  </p>
+                  <div className="actions">
+                    {reelDone ? (
+                      <button type="button" className="btn btn-primary" onClick={() => playReel(0)}>
+                        Revoir le résumé
+                      </button>
+                    ) : (
+                      <>
+                        <button type="button" className="btn" disabled={at.current === 0} onClick={() => playReel(at.current - 1)}>
+                          Temps fort précédent
+                        </button>
+                        <button type="button" className="btn" onClick={() => (at.current + 1 < clips.length ? playReel(at.current + 1) : (clock.playing = false, setReelDone(true)))}>
+                          Temps fort suivant
+                        </button>
+                      </>
+                    )}
+                    <button type="button" className="btn" onClick={leaveReel}>
+                      Voir tout le match
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="actions">
+                  {clips.length > 0 && (
+                    <button type="button" className="btn btn-primary" onClick={() => playReel(0)}>
+                      Voir le résumé
+                    </button>
+                  )}
+                  <button type="button" className="btn" onClick={() => hop(-1)}>
+                    Occasion précédente
+                  </button>
+                  <button type="button" className="btn" onClick={() => hop(1)}>
+                    Occasion suivante
+                  </button>
+                </div>
+              )}
               <div className="actions">
                 <div className="seg-row" role="group" aria-label="Vitesse de la relecture">
                   {(player.duration > 600 ? [...SPEEDS, ...FAST] : SPEEDS).map((s) => (

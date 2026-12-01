@@ -383,6 +383,14 @@ body:has(.stage-cinema) { overflow: hidden; }
 .tag-trait { color: var(--accent); }
 .staff-row.is-legend { border-style: solid; border-color: var(--good); }
 .staff-tally { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+/* Le résumé du match : un fondu au noir entre deux extraits, et une pastille par temps fort. */
+.reel-cut { position: absolute; inset: 0; z-index: 3; background: #000; pointer-events: none; animation: reel-cut 450ms ease-out both; }
+@keyframes reel-cut { from { opacity: 0.9; } to { opacity: 0; } }
+.reel-bar { justify-content: center; }
+.reel-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.reel-dot { min-width: 38px; min-height: 32px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+.reel-dot.is-seen { color: var(--text); }
+.reel-dot.is-on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 /* Le dévoilement de la première saison : ce qui vient de s'ouvrir, et ce qui s'ouvrira ensuite. */
 .opening.is-new { border-color: var(--accent); background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 22%, var(--panel)), var(--panel) 75%); animation: feat-in 500ms ease-out both; }
 .opening-list { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
