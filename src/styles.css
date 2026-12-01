@@ -408,6 +408,9 @@ body:has(.stage-cinema) { overflow: hidden; }
 .reel-dot { min-width: 38px; min-height: 32px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
 .reel-dot.is-seen { color: var(--text); }
 .reel-dot.is-on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+/* La carte de la saison à partager : l'aperçu de l'image, à la largeur de la carte. */
+.share-canvas { display: block; width: 100%; max-width: 420px; height: auto; margin: 4px auto 0; border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); background: #08120d; }
+.share-card .actions { justify-content: center; }
 /* Le dévoilement de la première saison : ce qui vient de s'ouvrir, et ce qui s'ouvrira ensuite. */
 .opening.is-new { border-color: var(--accent); background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 22%, var(--panel)), var(--panel) 75%); animation: feat-in 500ms ease-out both; }
 .opening-list { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
