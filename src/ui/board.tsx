@@ -1,11 +1,12 @@
 // Gestion › Direction : la confiance de la direction, ce qui la fait bouger, les objectifs, et les demandes.
 
 import {
-  boardMood, boardVerdict, budgetGift, canAsk, FIRE_BELOW, REQUEST_TRUST, trustOf,
+  boardAnswer, boardMood, boardVerdict, budgetGift, canAsk, FIRE_BELOW, REQUEST_COST, REQUEST_TRUST, trustOf, wageRaise,
 } from '../core/board';
+import { wageBudget } from '../core/finances';
 import { fireBelowOf, ultimatumOf } from '../core/owner';
 import { OwnerCard } from './owner';
-import { MAX_LEVEL, upgradeCost } from '../core/economy';
+import { fmtMoney, MAX_LEVEL, upgradeCost } from '../core/economy';
 import { seasonOutcome } from '../core/game';
 import type { Game } from '../core/types';
 import { useStore } from '../store';
@@ -71,9 +72,22 @@ export function BoardPage({ game }: { game: Game }) {
             <li>
               <span>
                 <strong>Un budget de transferts</strong>
-                <span className="muted small"> · +{budgetGift(game)} k€ · confiance {REQUEST_TRUST.budget} au moins · coûte 5 points</span>
+                <span className="muted small"> · +{budgetGift(game)} k€ · confiance {REQUEST_TRUST.budget} au moins · coûte {REQUEST_COST.budget} points</span>
               </span>
               <button type="button" className="btn btn-small" disabled={!open} onClick={() => ask('budget')}>
+                Demander
+              </button>
+            </li>
+            <li>
+              <span>
+                <strong>Plus de budget de salaires</strong>
+                <span className="muted small">
+                  {' '}
+                  · +{fmtMoney(wageRaise(game))} par journée (sur {fmtMoney(wageBudget(game))}), jusqu'à la fin de la saison · confiance {REQUEST_TRUST.salaires} au
+                  moins · coûte {REQUEST_COST.salaires} points
+                </span>
+              </span>
+              <button type="button" className="btn btn-small" disabled={!open} onClick={() => ask('salaires')}>
                 Demander
               </button>
             </li>
@@ -83,7 +97,7 @@ export function BoardPage({ game }: { game: Game }) {
                 <span className="muted small">
                   {' '}
                   · {stadeMax ? 'déjà au niveau maximum' : `la direction paie le niveau ${game.buildings.stade + 1} (${upgradeCost(game.buildings.stade)} k€)`} · confiance{' '}
-                  {REQUEST_TRUST.stade} au moins · coûte 8 points
+                  {REQUEST_TRUST.stade} au moins · coûte {REQUEST_COST.stade} points
                 </span>
               </span>
               <button type="button" className="btn btn-small" disabled={!open || stadeMax} onClick={() => ask('stade')}>
@@ -91,7 +105,7 @@ export function BoardPage({ game }: { game: Game }) {
               </button>
             </li>
           </ul>
-          {!open && <p className="muted small">Tu as déjà fait ta demande cette saison.</p>}
+          {!open && <p className="muted small">{boardAnswer(game) ?? 'Tu as déjà fait ta demande cette saison.'}</p>}
         </section>
       </div>
     </div>

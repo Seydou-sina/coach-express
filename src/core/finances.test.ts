@@ -1,6 +1,7 @@
 // Les finances d'un vrai club : droits télé, maillots des vedettes, budget de salaires de la direction.
 
 import { describe, expect, it } from 'vitest';
+import { askBoard, canAsk, trustOf, wageRaise } from './board';
 import { buyListing, marketWage, refreshMarket, wageBill } from './economy';
 import {
   budgetFormula, budgetNote, budgetRefusal, expectedIncome, fixWageBudget, jerseyIncome, jerseyStars, onShowcase, raiseWageBudget,
@@ -94,6 +95,35 @@ describe('le budget de salaires', () => {
     expect(wageBudget(g)).toBe(wageBill(g));
     expect(wageRoom(g)).toBe(0);
     expect(note).toMatch(/gèle/);
+  });
+
+  it('on peut demander à la direction de le relever : 10 % de plus jusqu’à la fin de la saison, si elle a confiance', () => {
+    const g = career();
+    // Refusée sous 65 de confiance : la demande de la saison est perdue, et ça agace.
+    fixWageBudget(g);
+    const before = wageBudget(g);
+    g.board = { trust: 60 };
+    expect(askBoard(g, 'salaires')).toBe('refused');
+    expect(wageBudget(g)).toBe(before);
+    expect(trustOf(g)).toBe(57);
+    expect(canAsk(g)).toBe(false);
+    expect(askBoard(g, 'salaires')).toBe('impossible');
+
+    // Acceptée : même gelé, le budget monte de 10 % et laisse de la marge pour une recrue.
+    g.season++;
+    for (const p of squadOf(g, 33)) p.wage = 50;
+    fixWageBudget(g);
+    expect(wageRoom(g)).toBe(0);
+    g.board = { trust: 80 };
+    const raise = wageRaise(g);
+    expect(raise).toBeCloseTo(wageBudget(g) * 0.1, 0);
+    const frozen = wageBudget(g);
+    expect(askBoard(g, 'salaires')).toBe('ok');
+    expect(wageBudget(g)).toBeCloseTo(frozen + raise, 5);
+    expect(g.wageBudget!.frozen).toBe(false);
+    expect(wageRoom(g)).toBeGreaterThan(0);
+    expect(trustOf(g)).toBe(74);
+    expect((g.inbox ?? []).some((m) => /^La direction relève le budget de salaires/.test(m.text))).toBe(true);
   });
 
   it('bloque toute arrivée qui le dépasserait, sur le marché comme ailleurs ; un départ libère de la marge', () => {

@@ -3781,6 +3781,7 @@ describe('les règles des messages', () => {
     'Sponsors : Kervo verse 45 k€ de prime (marquer 26 buts en championnat).',
     'La banque te prête 120 k€ : 7,4 k€ à rembourser à chaque journée pendant 18 journées.',
     'La direction débloque un budget de 90 k€ pour les transferts. Elle attend des résultats en retour.',
+    "La direction relève le budget de salaires de 1,2 k€ par journée (13,4 k€ en tout) jusqu'à la fin de la saison. Elle attend des résultats en retour.",
     'Objectifs de la direction : 2 sur 3 atteints, prime de 108 k€.',
     'Nouveau rival cette saison : Racing Lussange.',
     'Mercato : Pablo Lambert (niveau 81) quitte Stade Haute-Vigne pour Racing Lussange (520 k€).',

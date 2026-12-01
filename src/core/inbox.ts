@@ -59,6 +59,7 @@ export const MESSAGE_RULES: MessageRule[] = [
   { test: /^Sponsors : /, target: 'sponsors' },
   { test: /banque|[Ee]mprunt|échéance|^Prime de fin de saison/, target: 'finances' },
   { test: /^La direction débloque un budget/, target: 'acheter' },
+  { test: /^La direction relève le budget de salaires/, target: 'acheter' },
   { test: /^La direction refuse|^Objectifs de la direction/, target: 'direction' },
   { test: /^Nouveau rival|^Pour te détrôner|recrutent une star|^Actualité :/, target: 'classement' },
   { test: /^Mercato :/, target: 'mercato' },

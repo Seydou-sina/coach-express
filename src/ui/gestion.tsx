@@ -35,7 +35,7 @@ import { capacityOf, crowdOf } from '../core/stadium';
 import { STAT_LABEL, STATS } from '../core/development';
 import type { Player, Pos, StatKey } from '../core/types';
 import { IdentityPage } from './identity';
-import { trustOf } from '../core/board';
+import { boardAnswer, canAsk, REQUEST_COST, REQUEST_TRUST, trustOf, wageRaise } from '../core/board';
 
 type Tab = 'direction' | 'finances' | 'sponsors' | 'stade' | 'entrainement' | 'medical' | 'formation' | 'identite' | 'sauvegarde';
 
@@ -154,6 +154,7 @@ function Flow({ label, note, value, max, sign }: { label: string; note?: string;
 
 function Finances({ game }: { game: Game }) {
   const openSheet = useStore((s) => s.openSheet);
+  const askBoard = useStore((s) => s.askBoard);
   const me = game.userClubId;
   const position = standings(game, game.clubs[me].division).findIndex((r) => r.clubId === me) + 1;
   const sponsor = sponsorIncome(game);
@@ -230,6 +231,24 @@ function Finances({ game }: { game: Game }) {
           <p className={room > 0.05 ? 'fin-room money-good' : 'fin-room money-bad'}>
             {room > 0.05 ? `${fmtMoney(room)} de salaire par journée pour une recrue` : 'Aucune marge pour une recrue'}
           </p>
+          <ul className="requests">
+            <li>
+              <span>
+                <strong>Demander plus à la direction</strong>
+                <span className="muted small">
+                  {' '}
+                  · +{fmtMoney(wageRaise(game))} par journée jusqu'à la fin de la saison · confiance {REQUEST_TRUST.salaires} au moins (elle est à{' '}
+                  {trustOf(game)}) · coûte {REQUEST_COST.salaires} points
+                </span>
+              </span>
+              <button type="button" className="btn btn-small" disabled={!canAsk(game)} onClick={() => askBoard('salaires')}>
+                Demander
+              </button>
+            </li>
+          </ul>
+          {!canAsk(game) && (
+            <p className="muted small">{boardAnswer(game) ?? 'Tu as déjà fait ta demande à la direction cette saison.'}</p>
+          )}
           <Info label={frozen ? 'Pourquoi la masse salariale est gelée' : 'Ce que fait ce budget'}>
             <p>
               {frozen

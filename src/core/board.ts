@@ -1,8 +1,10 @@
 // La direction : sa confiance envers l'entraîneur (0 à 100), qui bouge avec les résultats et les objectifs.
 // Trop basse en fin de saison, l'entraîneur est remercié et doit reprendre un club plus modeste.
-// Une fois par saison, on peut lui demander un coup de pouce (budget de transferts, agrandissement du stade).
+// Une fois par saison, on peut lui demander un coup de pouce (budget de transferts, budget de salaires, agrandissement du
+// stade).
 
 import { MAX_LEVEL, round1, scale, upgradeCost } from './economy';
+import { budgetFixed, fixWageBudget, wageBudget } from './finances';
 import { tell } from './inbox';
 import { objectiveStatus } from './objectives';
 import type { Game, SeasonSummary } from './types';
@@ -88,12 +90,26 @@ export function resetBoard(g: Game): void {
 
 // ---------- Les demandes à la direction (une par saison) ----------
 
-export type BoardRequest = 'budget' | 'stade';
+export type BoardRequest = 'budget' | 'salaires' | 'stade';
 
 export const canAsk = (g: Game): boolean => g.board?.asked !== g.season;
 export const budgetGift = (g: Game): number => Math.round(15 * scale(g));
+/** De combien la direction relève le budget de salaires : 10 % de plus, jusqu'à la fin de la saison. */
+export const WAGE_RAISE = 0.1;
+export const wageRaise = (g: Game): number => round1(Math.max(0.1, WAGE_RAISE * wageBudget(g)));
 /** Confiance minimale pour que la direction accepte. */
-export const REQUEST_TRUST: Record<BoardRequest, number> = { budget: 60, stade: 70 };
+export const REQUEST_TRUST: Record<BoardRequest, number> = { budget: 60, salaires: 65, stade: 70 };
+/** Ce que coûte une demande acceptée, en points de confiance. */
+export const REQUEST_COST: Record<BoardRequest, number> = { budget: 5, salaires: 6, stade: 8 };
+
+/** La réponse de la direction à la demande de la saison, telle qu'elle est rangée dans la boîte de réception. */
+export function boardAnswer(g: Game): string | null {
+  if (canAsk(g)) return null;
+  const answer = [...(g.inbox ?? [])]
+    .reverse()
+    .find((m) => m.season === g.season && /^La direction (refuse :|débloque un budget|relève le budget de salaires|finance l'agrandissement)/.test(m.text));
+  return answer?.text ?? null;
+}
 
 /** Une demande : acceptée si la confiance est assez haute (elle en coûte un peu), sinon refusée (et ça agace). */
 export function askBoard(g: Game, what: BoardRequest): 'ok' | 'refused' | 'impossible' {
@@ -109,12 +125,22 @@ export function askBoard(g: Game, what: BoardRequest): 'ok' | 'refused' | 'impos
   if (what === 'budget') {
     const gift = budgetGift(g);
     g.cash = round1(g.cash + gift);
-    b.trust = clamp(b.trust - 5);
+    b.trust = clamp(b.trust - REQUEST_COST.budget);
     tell(g, `La direction débloque un budget de ${gift} k€ pour les transferts. Elle attend des résultats en retour.`);
+  } else if (what === 'salaires') {
+    // Le budget de la saison doit être fixé avant d'être relevé (une partie chargée en cours de saison ne l'a pas encore).
+    if (!budgetFixed(g)) fixWageBudget(g);
+    const raise = wageRaise(g);
+    const wb = g.wageBudget!;
+    wb.amount = round1(wb.amount + raise);
+    wb.frozen = false;
+    b.trust = clamp(b.trust - REQUEST_COST.salaires);
+    const fmt = (x: number): string => `${x.toLocaleString('fr-FR')} k€`;
+    tell(g, `La direction relève le budget de salaires de ${fmt(raise)} par journée (${fmt(wb.amount)} en tout) jusqu'à la fin de la saison. Elle attend des résultats en retour.`);
   } else {
     const cost = upgradeCost(g.buildings.stade);
     startWorks(g, 'stade', true);
-    b.trust = clamp(b.trust - 8);
+    b.trust = clamp(b.trust - REQUEST_COST.stade);
     tell(g, `La direction finance l'agrandissement du stade (${cost} k€) : les travaux commencent, pour ${g.works?.total ?? 0} journées.`);
   }
   return 'ok';
