@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { fmtMoney, seasonPrize } from '../core/economy';
 import { availableSquad, form, nextUserMatch, playerMap, seasonOutcome, squadOf, standings, topScorers, validBench, validLineup, type Row as TableRow } from '../core/game';
-import { autoLineup, BENCH_SIZE, levelAt, ovr, POS_LABEL, slotsOf, STYLE_LABEL } from '../core/ratings';
+import { autoLineup, BENCH_SIZE, levelIn, ovr, POS_LABEL, slotsOf, STYLE_LABEL } from '../core/ratings';
 import { FRESH_LABEL, freshOf, freshState, tiredOnes, TIRED } from '../core/fresh';
 import type { Game, Player, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
@@ -302,7 +302,7 @@ function StartingEleven({ game, clubId, title, toLineup, compact }: { game: Game
   // Un club étranger n'a pas d'effectif en dehors de ses matchs : rien à montrer.
   if (on.length < 11) return null;
   const slots = slotsOf(club.tactic.formation);
-  const level = Math.round(on.reduce((s, id, i) => s + (pm.get(id) ? levelAt(pm.get(id)!, slots[i]) : 0), 0) / Math.max(1, on.length));
+  const level = Math.round(on.reduce((s, id, i) => s + (pm.get(id) ? levelIn(pm.get(id)!, club.tactic.formation, i) : 0), 0) / Math.max(1, on.length));
   return (
     <section className={compact ? "card eleven eleven-compact" : "card eleven"} aria-label={title} style={{ "--club-1": club.colors[0], "--club-2": club.colors[1] } as CSSProperties}>
       <div className="card-head">
@@ -324,7 +324,7 @@ function StartingEleven({ game, clubId, title, toLineup, compact }: { game: Game
               const p = pm.get(on[i]);
               if (!p) return null;
               return (
-                <PlayerChip key={p.id} p={p} level={Math.round(levelAt(p, s))} onClick={() => openSheet(p.id)} title={`${p.first} ${p.last} : voir sa fiche`} />
+                <PlayerChip key={p.id} p={p} level={Math.round(levelIn(p, club.tactic.formation, i))} onClick={() => openSheet(p.id)} title={`${p.first} ${p.last} : voir sa fiche`} />
               );
             })}
           </div>

@@ -1,3 +1,4 @@
+import { spotFit, type Spot } from './attributes';
 import { restNeed } from './fresh';
 import { formBonus } from './form';
 import type { FormationId, Mentality, Player, Pos, Style } from './types';
@@ -59,7 +60,20 @@ function buildSlots(f: FormationId): Pos[] {
   ];
 }
 
-/** À quel point un joueur est à l'aise loin de son poste. */
+/**
+ * Le poste précis de chaque place d'une formation, dans le même ordre que `slotsOf` : sur chaque ligne, de la gauche vers
+ * la droite.
+ */
+const SPOT_PLAN: Record<FormationId, readonly Spot[]> = {
+  '4-4-2': ['GB', 'DG', 'DC', 'DC', 'DD', 'MG', 'MC', 'MC', 'MD', 'BU', 'BU'],
+  '4-3-3': ['GB', 'DG', 'DC', 'DC', 'DD', 'MC', 'MDC', 'MC', 'AG', 'BU', 'AD'],
+  '3-5-2': ['GB', 'DC', 'DC', 'DC', 'MG', 'MC', 'MDC', 'MC', 'MD', 'BU', 'BU'],
+  '5-3-2': ['GB', 'DG', 'DC', 'DC', 'DC', 'DD', 'MC', 'MDC', 'MC', 'BU', 'BU'],
+  '4-5-1': ['GB', 'DG', 'DC', 'DC', 'DD', 'MG', 'MC', 'MOC', 'MC', 'MD', 'BU'],
+};
+export const spotsOf = (f: FormationId): readonly Spot[] => SPOT_PLAN[f];
+
+/** À quel point un joueur est à l'aise loin de sa ligne. */
 const FIT: Record<Pos, Record<Pos, number>> = {
   G: { G: 1, D: 0.5, M: 0.5, A: 0.5 },
   D: { G: 0.4, D: 1, M: 0.88, A: 0.75 },
@@ -70,11 +84,17 @@ const FIT: Record<Pos, Record<Pos, number>> = {
 /** Bonus de niveau d'un joueur « en feu ». */
 export const FIRE_BONUS = 4;
 
-/** Niveau d'un joueur à un poste donné, tel qu'il compte en match : ses 4 notes, plus sa forme du moment. */
-export const levelAt = (p: Player, pos: Pos): number => trueLevel(p, pos) + (p.fire ? FIRE_BONUS * FIT[p.pos][pos] : 0);
+/**
+ * Niveau d'un joueur à un poste donné, tel qu'il compte en match : ses 4 notes, plus sa forme du moment. `spot` : le
+ * poste précis de la place qu'il occupe ; sans lui, seule la ligne compte (le niveau d'un joueur en général).
+ */
+export const levelAt = (p: Player, pos: Pos, spot?: Spot): number => trueLevel(p, pos, spot) + (p.fire ? FIRE_BONUS * FIT[p.pos][pos] : 0);
+
+/** Le niveau d'un joueur à une place d'une formation (son rang dans `slotsOf`), poste précis compris. */
+export const levelIn = (p: Player, f: FormationId, i: number): number => levelAt(p, slotsOf(f)[i], SPOT_PLAN[f][i]);
 
 /** Niveau d'un joueur à un poste donné, calculé à partir de ses 4 notes seulement. */
-export function trueLevel(p: Player, pos: Pos): number {
+export function trueLevel(p: Player, pos: Pos, spot?: Spot): number {
   let base: number;
   switch (pos) {
     case 'G':
@@ -89,7 +109,7 @@ export function trueLevel(p: Player, pos: Pos): number {
     default:
       base = 0.6 * p.att + 0.25 * p.phy + 0.15 * p.men;
   }
-  return base * FIT[p.pos][pos];
+  return base * FIT[p.pos][pos] * (spot ? spotFit(p, spot) : 1);
 }
 
 /** Niveau général : son niveau à son poste naturel. */
@@ -146,6 +166,59 @@ export function repairLineup(squad: Player[], formation: FormationId, lineup: nu
   return out;
 }
 
+/** Toutes les façons de ranger `n` éléments (n ≤ 5 : 120 au plus), une fois pour toutes. */
+const PERMS: number[][][] = [];
+function permsOf(n: number): number[][] {
+  if (PERMS[n]) return PERMS[n];
+  const out: number[][] = [];
+  const walk = (cur: number[], rest: number[]): void => {
+    if (rest.length === 0) out.push(cur);
+    for (let k = 0; k < rest.length; k++) walk([...cur, rest[k]], [...rest.slice(0, k), ...rest.slice(k + 1)]);
+  };
+  walk([], Array.from({ length: n }, (_, k) => k));
+  return (PERMS[n] = out);
+}
+
+/**
+ * Range chaque ligne d'un onze au mieux de ses postes précis : le latéral gauche à gauche, le milieu défensif devant la
+ * défense. D'abord, un joueur de la ligne laissé de côté prend la place d'un titulaire s'il y vaut mieux que lui (un vrai
+ * latéral plutôt qu'un troisième défenseur central un peu meilleur) ; puis les joueurs de la ligne s'échangent leurs
+ * places pour le meilleur total. `level` : ce que vaut un joueur à une place (son rang dans la formation).
+ */
+function arrangeSpots(squad: Player[], formation: FormationId, lineup: number[], used: Set<number>, level: (p: Player, i: number) => number): void {
+  const slots = slotsOf(formation);
+  const byId = new Map(squad.map((p) => [p.id, p]));
+  for (const pos of ['D', 'M', 'A'] as Pos[]) {
+    const idx = slots.map((s, i) => (s === pos ? i : -1)).filter((i) => i >= 0 && byId.get(lineup[i])?.pos === pos);
+    if (idx.length === 0) continue;
+    const spare = squad.filter((p) => p.pos === pos && !used.has(p.id));
+    for (const i of idx) {
+      let cur = byId.get(lineup[i])!;
+      for (const p of spare) {
+        if (used.has(p.id) || level(p, i) <= level(cur, i)) continue;
+        // Le titulaire ne sort que s'il n'est mieux nulle part ailleurs sur sa ligne : sinon l'échange des places suffit.
+        if (idx.some((j) => j !== i && level(cur, j) > level(byId.get(lineup[j])!, j))) continue;
+        used.delete(cur.id);
+        used.add(p.id);
+        lineup[i] = p.id;
+        cur = p;
+      }
+    }
+    const players = idx.map((i) => byId.get(lineup[i])!);
+    let best = permsOf(idx.length)[0];
+    let top = -Infinity;
+    for (const perm of permsOf(idx.length)) {
+      let sum = 0;
+      for (let k = 0; k < idx.length; k++) sum += level(players[perm[k]], idx[k]);
+      if (sum > top + 1e-9) {
+        top = sum;
+        best = perm;
+      }
+    }
+    idx.forEach((i, k) => (lineup[i] = players[best[k]].id));
+  }
+}
+
 /**
  * Choisit le meilleur onze pour une formation.
  * On place d'abord les joueurs à leur poste naturel, puis on complète avec les meilleurs restants.
@@ -185,10 +258,12 @@ export function autoLineup(squad: Player[], formation: FormationId, exclude?: It
     }
   });
 
+  const spots = SPOT_PLAN[formation];
+  arrangeSpots(squad, formation, out, used, (p, i) => fitLevel(p, slots[i], spots[i]));
   return out;
 }
 
 /** Le niveau d'un joueur à un poste ce jour-là : fatigue et forme du moment comprises. */
-export function restedLevel(p: Player, pos: Pos): number {
-  return levelAt(p, pos) - restNeed(p) + formBonus(p);
+export function restedLevel(p: Player, pos: Pos, spot?: Spot): number {
+  return levelAt(p, pos, spot) - restNeed(p) + formBonus(p);
 }

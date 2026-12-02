@@ -4,7 +4,7 @@
 // Aucun accès au navigateur ni à la sauvegarde : on peut le tester et le rejouer à l'identique.
 
 import { hashSeed, makeRng, rint, rnd, weighted, type Rng } from './rng';
-import { autoLineup, BEATS, FORMATIONS, levelAt, slotsOf, STYLE_LABEL, STYLES } from './ratings';
+import { autoLineup, BEATS, FORMATIONS, levelAt, levelIn, slotsOf, STYLE_LABEL, STYLES } from './ratings';
 import type { Mentality, Player, Pos, Style, Tactic } from './types';
 import { FAST_GAP, orderMods, ordersOf, pressDrain, pressFouls, speedGap } from './orders';
 import { matchLoad } from './fresh';
@@ -321,7 +321,7 @@ export function powers(m: MatchState, side: 0 | 1, pm: PlayerMap): Powers {
     const p = pm.get(t.on[i]);
     if (!p || t.sentOff.includes(p.id)) continue;
     const s = slots[i];
-    let level = levelAt(p, s) - tired(t.energy[p.id] ?? 100) + dayBonus(p) + lift + bigNight(p, t);
+    let level = levelIn(p, t.tactic.formation, i) - tired(t.energy[p.id] ?? 100) + dayBonus(p) + lift + bigNight(p, t);
     // Un joueur blessé reste sur le terrain mais ne vaut plus grand-chose.
     if (t.hurt.includes(p.id)) level *= 0.65;
     sum[s] += level;
@@ -694,7 +694,6 @@ export function autoSub(m: MatchState, side: 0 | 1, pm: PlayerMap): void {
   const t = m.teams[side];
   const min = m.minute;
   if ((min === 60 || min === 68 || min === 76 || min === 95 || min === 106) && t.subs < maxSubs(m)) {
-    const slots = slotsOf(t.tactic.formation);
     let worst = -1;
     for (let i = 1; i < t.on.length; i++) {
       if (t.sentOff.includes(t.on[i])) continue;
@@ -702,9 +701,9 @@ export function autoSub(m: MatchState, side: 0 | 1, pm: PlayerMap): void {
     }
     if (worst < 0) return;
     const cur = pm.get(t.on[worst])!;
-    const curLevel = levelAt(cur, slots[worst]) - tired(t.energy[cur.id]);
+    const curLevel = levelIn(cur, t.tactic.formation, worst) - tired(t.energy[cur.id]);
     // Un remplaçant entre avec sa fraîcheur du jour : entamé, il vaut moins que sa note.
-    const entering = (p: Player): number => levelAt(p, slots[worst]) - tired(entryEnergy(t, p.id));
+    const entering = (p: Player): number => levelIn(p, t.tactic.formation, worst) - tired(entryEnergy(t, p.id));
     let best: Player | undefined;
     for (const id of t.bench) {
       const p = pm.get(id);

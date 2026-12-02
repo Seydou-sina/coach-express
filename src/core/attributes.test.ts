@@ -1,8 +1,9 @@
 // Le joueur en détail : douze postes, quinze notes détaillées qui s'écartent des quatre notes de famille.
 
 import { describe, expect, it } from 'vitest';
-import { DETAILS, detailOf, detailsOf, familiesOf, secondSpotOf, SPOT_LINE, SPOTS, spotOf, strengthsOf, type DetailKey, type Spot } from './attributes';
-import type { Player, Pos } from './types';
+import { DETAILS, detailOf, detailsOf, familiesOf, secondSpotOf, SPOT_FIT, spotFit, SPOT_LINE, SPOTS, spotOf, strengthsOf, type DetailKey, type Spot } from './attributes';
+import { autoLineup, FORMATION_IDS, levelAt, levelIn, slotsOf, spotsOf } from './ratings';
+import type { FormationId, Player, Pos } from './types';
 
 type Who = Pick<Player, 'id' | 'pos' | 'spot' | 'att' | 'def' | 'phy' | 'men'>;
 const who = (id: number, pos: Pos, over: Partial<Who> = {}): Who => ({ id, pos, att: 60, def: 60, phy: 60, men: 60, ...over });
@@ -98,5 +99,56 @@ describe('les notes détaillées', () => {
     expect(detailOf(g, 'ref')).toBeGreaterThan(55);
     expect(detailOf(d, 'ref')).toBeLessThan(50);
     expect(SPOTS).toHaveLength(12);
+  });
+});
+
+describe('les postes précis dans une formation', () => {
+  const lines = (f: FormationId) => spotsOf(f).map((s) => SPOT_LINE[s]);
+
+  it('chaque place a son poste, sur la ligne que le jeu lui connaît', () => {
+    for (const f of FORMATION_IDS) {
+      expect(spotsOf(f)).toHaveLength(11);
+      expect(lines(f)).toEqual([...slotsOf(f)]);
+      expect(spotsOf(f)[0]).toBe('GB');
+    }
+    expect(spotsOf('4-4-2').slice(1, 5)).toEqual(['DG', 'DC', 'DC', 'DD']);
+    expect(spotsOf('4-3-3').slice(8)).toEqual(['AG', 'BU', 'AD']);
+  });
+
+  it('un joueur vaut tout son niveau à son poste, un peu moins à côté, moins encore ailleurs sur sa ligne', () => {
+    const dc = { ...who(1, 'D'), spot: 'DC' as Spot };
+    expect(spotFit(dc, 'DC')).toBe(1);
+    expect(spotFit(dc, 'DG')).toBeLessThan(1);
+    const dg = { ...who(1, 'D'), spot: 'DG' as Spot };
+    expect(spotFit(dg, 'DD')).toBe(SPOT_FIT.near);
+    expect(spotFit({ ...who(9, 'M'), spot: 'MDC' as Spot }, 'MG')).toBe(SPOT_FIT.far);
+    // Hors de sa ligne, c'est l'aisance entre lignes qui joue, pas celle-ci.
+    expect(spotFit(dc, 'BU')).toBe(1);
+    const p = { ...who(5, 'D', { def: 70, phy: 60, men: 60 }), spot: 'DC' as Spot } as Player;
+    expect(levelAt(p, 'D', 'DC')).toBeCloseTo(levelAt(p, 'D'), 9);
+    expect(levelAt(p, 'D', 'DG')).toBeLessThan(levelAt(p, 'D'));
+  });
+
+  it('la composition automatique met chacun à son poste : les latéraux dans leur couloir, les centraux dans l’axe', () => {
+    const mk = (id: number, pos: Pos, spot: Spot, lvl: number): Player =>
+      ({ id, clubId: 0, first: 'A', last: `J${id}`, age: 25, pos, spot, att: lvl, def: lvl, phy: lvl, men: lvl, pot: 80, goals: 0, apps: 0 }) as Player;
+    const squad = [
+      mk(1, 'G', 'GB', 60),
+      mk(2, 'D', 'DD', 62), mk(3, 'D', 'DC', 61), mk(4, 'D', 'DG', 60), mk(5, 'D', 'DC', 59),
+      // Un troisième central un peu meilleur que le latéral gauche : c'est pourtant le latéral qui joue à gauche.
+      mk(6, 'D', 'DC', 58.5), mk(7, 'D', 'DG', 58),
+      mk(8, 'M', 'MD', 60), mk(9, 'M', 'MC', 60), mk(10, 'M', 'MG', 60), mk(11, 'M', 'MC', 60),
+      mk(12, 'A', 'BU', 60), mk(13, 'A', 'BU', 60),
+    ];
+    const on = autoLineup(squad, '4-4-2');
+    const spots = spotsOf('4-4-2');
+    const byId = new Map(squad.map((p) => [p.id, p]));
+    on.forEach((id, i) => expect(byId.get(id)!.spot, `place ${i}`).toBe(spots[i]));
+    expect(new Set(on).size).toBe(11);
+    // Sans latéral gauche de métier, le meilleur défenseur restant prend le couloir, et y perd un peu.
+    const noLeft = squad.filter((p) => p.spot !== 'DG');
+    const on2 = autoLineup(noLeft, '4-4-2');
+    expect(on2).not.toContain(-1);
+    expect(levelIn(byId.get(on2[1])!, '4-4-2', 1)).toBeLessThan(levelAt(byId.get(on2[1])!, 'D'));
   });
 });

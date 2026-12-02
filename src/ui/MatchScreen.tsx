@@ -8,7 +8,7 @@ import {
   type MatchEvent, type MatchResult, type MatchState, type PlayerMap,
 } from '../core/match';
 import { applyChoice, nextMoment } from '../core/moments';
-import { levelAt, STYLE_LABEL, slotsOf } from '../core/ratings';
+import { levelIn, STYLE_LABEL, slotsOf } from '../core/ratings';
 import { crowdOf, matchStadium, type MatchStadium } from '../core/stadium';
 import { MatchHype } from './hooksUi';
 import type { Club, Player, Pos, Tactic } from '../core/types';
@@ -48,11 +48,11 @@ const PITCH_VIEWS: { id: PitchView; label: string; hint: string }[] = [
  * « Entrer sur le terrain » laisse place au terrain et au coup d'envoi.
  */
 function Tunnel({ m, pm, clubs, me, info, onEnter }: { m: MatchState; pm: PlayerMap; clubs: readonly [Club, Club]; me: 0 | 1; info: ReactNode; onEnter: () => void }) {
-  const lineOf = (s: 0 | 1): { p: Player; slot: Pos }[] => {
+  const lineOf = (s: 0 | 1): { p: Player; slot: Pos; level: number }[] => {
     const team = m.teams[s];
     const slots = slotsOf(team.tactic.formation);
     return team.on
-      .map((id, i) => ({ p: pm.get(id)!, slot: slots[i] }))
+      .map((id, i) => ({ p: pm.get(id)!, slot: slots[i], level: pm.get(id) ? levelIn(pm.get(id)!, team.tactic.formation, i) : 0 }))
       .filter((x) => x.p)
       .sort((a, b) => LINE_ORDER.indexOf(a.slot) - LINE_ORDER.indexOf(b.slot));
   };
@@ -61,7 +61,7 @@ function Tunnel({ m, pm, clubs, me, info, onEnter }: { m: MatchState; pm: Player
       <div className="tunnel-teams">
         {([0, 1] as const).map((s) => {
           const list = lineOf(s);
-          const avg = Math.round(list.reduce((t, x) => t + levelAt(x.p, x.slot), 0) / Math.max(1, list.length));
+          const avg = Math.round(list.reduce((t, x) => t + x.level, 0) / Math.max(1, list.length));
           const team = m.teams[s];
           return (
             <section
@@ -80,7 +80,7 @@ function Tunnel({ m, pm, clubs, me, info, onEnter }: { m: MatchState; pm: Player
                 </div>
               </header>
               <ol className="tunnel-list">
-                {list.map(({ p, slot }, i) => (
+                {list.map(({ p, slot, level }, i) => (
                   <li key={p.id} title={`${i + 1}. ${p.first} ${p.last}`}>
                     <Portrait p={p} size={26} className={`tunnel-face pos-${slot}`} />
                     <span className={`pos-tag pos-${slot}`}>{slot}</span>
@@ -94,7 +94,7 @@ function Tunnel({ m, pm, clubs, me, info, onEnter }: { m: MatchState; pm: Player
                         </span>
                       )}
                       <FormMark p={p} />
-                      {Math.round(levelAt(p, slot))}
+                      {Math.round(level)}
                     </span>
                   </li>
                 ))}

@@ -72,6 +72,14 @@ const spotRng = (p: Pick<Player, 'id' | 'pos'>): Rng => makeRng(hashSeed(p.id, '
 
 /** Le poste tiré d'un joueur et son second poste (null s'il n'en a pas), selon sa ligne. */
 function drawSpots(p: Pick<Player, 'id' | 'pos'>): [Spot, Spot | null] {
+  // Demandé des milliers de fois par composition : le tirage est gardé.
+  const key = p.id * 4 + 'GDMA'.indexOf(p.pos);
+  let known = drawnSpots.get(key);
+  if (!known) drawnSpots.set(key, (known = rollSpots(p)));
+  return known;
+}
+const drawnSpots = new Map<number, [Spot, Spot | null]>();
+function rollSpots(p: Pick<Player, 'id' | 'pos'>): [Spot, Spot | null] {
   const r = spotRng(p);
   const table = SPOT_DRAW[p.pos];
   const first = table[weighted(r, table.map(([, w]) => w))][0];
@@ -90,10 +98,24 @@ export function spotOf(p: Pick<Player, 'id' | 'pos' | 'spot'>): Spot {
 /** Son second poste, s'il en a un (jamais le même que le premier). */
 export function secondSpotOf(p: Pick<Player, 'id' | 'pos' | 'spot'>): Spot | null {
   const main = spotOf(p);
+  // Un poste précis donné à la main n'a pas de second poste : celui du tirage allait avec le poste tiré.
   const [first, second] = drawSpots(p);
-  if (second && second !== main) return second;
-  // Un poste précis donné à la main qui n'est pas le tiré : l'ancien poste tiré devient son second, sur la même ligne.
-  return first !== main && SPOT_LINE[first] === p.pos ? first : null;
+  return first === main ? second : null;
+}
+
+/**
+ * À quel point un joueur est à l'aise à un poste précis de sa ligne : chez lui à son poste (1), presque autant à son
+ * second poste, un peu moins à un poste voisin (l'autre couloir, le cran d'à côté dans l'axe), moins encore ailleurs sur
+ * sa ligne (un défenseur central dans un couloir). Hors de sa ligne, c'est l'aisance entre lignes qui compte (ratings.ts) :
+ * ici, 1.
+ */
+export const SPOT_FIT = { second: 0.985, near: 0.96, far: 0.93 } as const;
+export function spotFit(p: Pick<Player, 'id' | 'pos' | 'spot'>, spot: Spot): number {
+  if (SPOT_LINE[spot] !== p.pos) return 1;
+  const main = spotOf(p);
+  if (main === spot) return 1;
+  if (secondSpotOf(p) === spot) return SPOT_FIT.second;
+  return NEIGHBOURS[main].includes(spot) ? SPOT_FIT.near : SPOT_FIT.far;
 }
 
 // -------------------------------------------------------------------------------------------------- les notes détaillées

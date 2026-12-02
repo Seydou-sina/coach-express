@@ -16,7 +16,7 @@ import { firedOffer, jobOffers, switchClub } from './jobs';
 import { makeObjectives, settleObjectives } from './objectives';
 import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMap, type TeamInit } from './match';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, type Rng } from './rng';
-import { autoBench, autoLineup, available, BENCH_SIZE, levelAt, ovr, repairLineup, slotsOf, STYLES } from './ratings';
+import { autoBench, autoLineup, available, BENCH_SIZE, levelIn, ovr, repairLineup, slotsOf, STYLES } from './ratings';
 import type { Club, Difficulty, Fixture, Game, Player, SeasonSummary, Tactic } from './types';
 import { DIV_BASE, DIVISIONS, makeFixtures, makePlayer, MOVES, ROUNDS , DIV_NAMES } from './world';
 import { scoutAfterRound } from './scout';
@@ -38,9 +38,8 @@ export function clubLevel(g: Game, clubId: number): number {
   const club = g.clubs[clubId];
   const squad = squadOf(g, clubId);
   const byId = new Map(squad.map((p) => [p.id, p]));
-  const slots = slotsOf(club.tactic.formation);
   const l = autoLineup(squad, club.tactic.formation);
-  return l.reduce((s, id, i) => s + levelAt(byId.get(id)!, slots[i]), 0) / Math.max(1, l.length);
+  return l.reduce((s, id, i) => s + levelIn(byId.get(id)!, club.tactic.formation, i), 0) / Math.max(1, l.length);
 }
 
 /** Les joueurs qu'un club peut aligner (ni blessés ni suspendus), ou tout l'effectif s'il n'en reste pas 11. */
@@ -718,7 +717,7 @@ export function topClubsRecruit(g: Game, winter = false): string[] {
     const squad = squadOf(g, c.id).filter((p) => !p.loanOut);
     const byId = new Map(squad.map((p) => [p.id, p]));
     const weakest = autoLineup(squad, c.tactic.formation)
-      .map((id, i) => ({ id, pos: slots[i], level: levelAt(byId.get(id)!, slots[i]) }))
+      .map((id, i) => ({ id, pos: slots[i], level: levelIn(byId.get(id)!, c.tactic.formation, i) }))
       .filter((x) => x.pos !== 'G')
       .sort((a, b) => a.level - b.level)
       .slice(0, counts[rank]);

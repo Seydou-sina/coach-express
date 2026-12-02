@@ -4,7 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import { playerMap, squadOf } from '../game';
 import { traitLift } from '../character';
-import { autoLineup } from '../ratings';
+import { spotFit } from '../attributes';
+import { autoLineup, spotsOf, trueLevel } from '../ratings';
 import { createWorld } from '../world';
 import { DT, newBall, stepBall } from './ball';
 import { H, W } from './pitch';
@@ -193,7 +194,9 @@ describe('noyau spatial', () => {
       // Ses notes du jour : un meneur sur le terrain élève toute son équipe (voir character.ts).
       const team = w.teams[0].includes(p) ? w.teams[0] : w.teams[1];
       const lift = traitLift(src, { on: team.map((b) => b.id) }) / 99;
-      const quick = Math.min(0.97, Math.max(0.05, 0.5 + (src.phy / 99 + lift - centre) * TUNE.skill + (w.teams[0].includes(p) ? TUNE.home : 0)));
+      // Loin de son poste précis sur sa ligne, il perd une part de son niveau (voir attributes.ts).
+      const astray = ((spotFit(src, spotsOf('4-4-2')[team.indexOf(p)]) - 1) * trueLevel(src, p.slot)) / 99;
+      const quick = Math.min(0.97, Math.max(0.05, 0.5 + (src.phy / 99 + lift + astray - centre) * TUNE.skill + (w.teams[0].includes(p) ? TUNE.home : 0)));
       expect(p.top).toBeCloseTo(6 + 2.6 * quick, 9);
       expect(p.acc).toBeGreaterThan(3.2);
       for (const q of [p.tech, p.tackle, p.calm, p.keep]) {

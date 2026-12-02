@@ -1,5 +1,5 @@
 import { squadOf } from '../core/game';
-import { autoLineup, levelAt, slotsOf, STYLE_LABEL } from '../core/ratings';
+import { autoLineup, levelIn, STYLE_LABEL } from '../core/ratings';
 import type { Game } from '../core/types';
 import { DIVISIONS } from '../core/world';
 import { useStore } from '../store';
@@ -20,9 +20,8 @@ function clubLevel(g: Game, clubId: number): number {
   const club = g.clubs[clubId];
   const squad = squadOf(g, clubId);
   const byId = new Map(squad.map((p) => [p.id, p]));
-  const slots = slotsOf(club.tactic.formation);
   const l = autoLineup(squad, club.tactic.formation);
-  return l.reduce((s, id, i) => s + levelAt(byId.get(id)!, slots[i]), 0) / l.length;
+  return l.reduce((s, id, i) => s + levelIn(byId.get(id)!, club.tactic.formation, i), 0) / l.length;
 }
 
 export function Start() {

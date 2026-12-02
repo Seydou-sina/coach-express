@@ -400,18 +400,21 @@ export function PlayerRow({ p, level, sub, end, onOpen, dim, full, size = 40 }: 
  * énergie pendant). `note` : la mention à dire de lui (« hors poste », « blessé »…). Les autres propriétés sont
  * celles d'un bouton : la composition s'en sert pour le choisir et le glisser.
  */
-export function PlayerChip({ p, level, bar, barTone, barLabel, note, noteTone, selected, off, still, className, ...rest }: {
+export function PlayerChip({ p, level, bar, barTone, barLabel, note, noteTone, selected, off, still, spot, className, ...rest }: {
   p: Player; level: number; bar?: number; barTone?: Tone; barLabel?: string; note?: string; noteTone?: 'bad' | 'warn';
   selected?: boolean; off?: boolean; still?: boolean; className?: string;
+  /** Le sigle d'un poste précis, devant le nom : celui de la place sur le terrain, ou celui du joueur sur le banc. */
+  spot?: string;
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type'>) {
   return (
     <button
       type="button"
-      className={`ds-pc ds-pc-chip pos-${p.pos}${selected ? ' is-sel' : ''}${off ? ' is-off' : ''}${p.fire ? ' is-fire' : ''}${still ? ' is-still' : ''}${className ? ` ${className}` : ''}`}
+      className={`ds-pc ds-pc-chip pos-${p.pos}${selected ? ' is-sel' : ''}${off ? ' is-off' : ''}${p.fire ? ' is-fire' : ''}${still ? ' is-still' : ''}${spot ? ' has-spot' : ''}${className ? ` ${className}` : ''}`}
       {...rest}
     >
       <Face p={p} size={38} badge={false} />
       <span className="ds-pc-lvl">{level}</span>
+      {spot && <b className="ds-pc-spot">{spot}</b>}
       <span className="ds-pc-mark">
         <FormMark p={p} />
       </span>

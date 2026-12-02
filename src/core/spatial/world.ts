@@ -9,7 +9,8 @@
 // Même graine, mêmes équipes : même match, au bit près. Aucun accès au navigateur ni à l'horloge.
 
 import type { PlayerMap } from '../match';
-import { levelAt, slotsOf, trueLevel } from '../ratings';
+import { levelAt, slotsOf, spotsOf, trueLevel } from '../ratings';
+import { spotFit, type Spot } from '../attributes';
 import { dayBonus } from '../morale';
 import { cardFactor, traitLift } from '../character';
 import { hashSeed, makeRng, type Rng } from '../rng';
@@ -340,10 +341,12 @@ const MIDDLE: Centres = { quick: 0.5, tech: 0.5, tackle: 0.5, calm: 0.5, keep: 0
  * Ce qu'un joueur vaut ce jour-là de plus (ou de moins) que ses notes : « en feu », son moral, sa forme. Comme dans le
  * moteur par temps forts, ces points de niveau s'ajoutent à toutes ses notes.
  */
-function dayNotes(n: Centres, pm: PlayerMap, id: number, slot: Pos, lift = 0): Centres {
+function dayNotes(n: Centres, pm: PlayerMap, id: number, slot: Pos, lift = 0, spot?: Spot): Centres {
   const p = pm.get(id);
   if (!p) return n;
-  const k = (levelAt(p, slot) - trueLevel(p, slot) + dayBonus(p) + lift) / 99;
+  // Loin de son poste précis sur sa ligne (un défenseur central dans un couloir), il perd la même part de son niveau que
+  // dans le moteur par temps forts.
+  const k = (levelAt(p, slot) - trueLevel(p, slot) + (spot ? (spotFit(p, spot) - 1) * trueLevel(p, slot) : 0) + dayBonus(p) + lift) / 99;
   if (k === 0) return n;
   return { quick: n.quick + k, tech: n.tech + k, tackle: n.tackle + k, calm: n.calm + k, keep: n.keep + k };
 }
@@ -354,11 +357,11 @@ function dayNotes(n: Centres, pm: PlayerMap, id: number, slot: Pos, lift = 0): C
  * terrain pour l'équipe à domicile.
  */
 export function makeBody(
-  s: 0 | 1, slots: readonly Pos[], i: number, id: number, pm: PlayerMap, centres: Centres = MIDDLE, lift = 0,
+  s: 0 | 1, slots: readonly Pos[], i: number, id: number, pm: PlayerMap, centres: Centres = MIDDLE, lift = 0, spot?: Spot,
 ): Body {
   const bonus = s === 0 ? TUNE.home : 0;
   const a = anchorOf(s, slots, i);
-  const n = dayNotes(notesOf(pm, id), pm, id, slots[i], lift);
+  const n = dayNotes(notesOf(pm, id), pm, id, slots[i], lift, spot);
   const c = centres;
   // D'un joueur lent (6 m/s) à un sprinteur (8,6 m/s) ; l'accélération suit.
   const quick = ability(n.quick, c.quick, bonus);
@@ -383,7 +386,7 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
   const side = (s: 0 | 1): Body[] => {
     const slots = slotsOf(teams[s].formation);
     // Le caractère : le meneur sur le terrain et les grands soirs (le meneur compte tant qu'il est là au coup d'envoi).
-    return teams[s].on.map((id, i) => makeBody(s, slots, i, id, pm, centres, traitLift({ id }, teams[s])));
+    return teams[s].on.map((id, i) => makeBody(s, slots, i, id, pm, centres, traitLift({ id }, teams[s]), spotsOf(teams[s].formation)[i]));
   };
   const home = side(0);
   const away = side(1);

@@ -1057,8 +1057,17 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   défensif, milieu gauche, central, droit, offensif ; ailier gauche, avant-centre, ailier droit), parfois un second,
   quatre notes de famille (attaque, défense, physique, mental) et quinze notes détaillées qui en découlent (finition,
   passe, dribble, centre, jeu de tête ; tacle, marquage, placement ; vitesse, endurance, force ; sang-froid, vision,
-  activité ; pour le gardien : réflexes, sorties, jeu au pied). Pour l'instant, seules les quatre notes de famille et la
-  ligne (gardien, défenseur, milieu, attaquant) comptent dans les matchs et la composition.
+  activité ; pour le gardien : réflexes, sorties, jeu au pied).
+- Chaque place d'une formation a son poste précis (`spotsOf`, dans `ratings.ts` ; en 4-4-2 : latéral gauche, deux
+  défenseurs centraux, latéral droit, milieu gauche, deux milieux centraux, milieu droit, deux avant-centres ; le 4-3-3
+  a ses ailiers et un milieu défensif, le 3-5-2 et le 5-3-2 leur milieu défensif, le 4-5-1 son milieu offensif). Un
+  joueur vaut tout son niveau à son poste, 98,5 % à son second poste, 96 % à un poste voisin (l'autre couloir, le cran
+  d'à côté dans l'axe), 93 % ailleurs sur sa ligne (`spotFit`, dans `attributes.ts`) ; hors de sa ligne, rien ne change
+  (88 % ou 75 %). Cela compte dans les deux moteurs de match, dans le niveau affiché d'une équipe et dans les
+  changements. L'ordinateur, l'adjoint et la composition automatique rangent chaque ligne au mieux de ses postes : le
+  vrai latéral dans son couloir, quitte à le préférer à un troisième défenseur central un peu meilleur. Sur le terrain
+  de composition, chaque carte porte le sigle de sa place (sur le banc, celui du joueur), et un joueur aligné ailleurs
+  qu'à son poste le dit (« plutôt MDC »). Les notes détaillées, elles, ne comptent pas encore dans les matchs.
 - Feuille de match : 11 titulaires et 7 remplaçants au plus ; les autres joueurs sont en réserve.
 - Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre médical, Centre de formation, Sauvegarde), Marché (Acheter, Libres,
   Vendre, Scout, Mercato, Offre reçue), Classements (Classement, Buteurs), Calendrier (Championnat, Coupe, Coupe d'Europe), Palmarès (Vitrine,

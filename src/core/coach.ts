@@ -4,7 +4,7 @@
 import { note, tell } from './inbox';
 import { moraleOf } from './morale';
 import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMap, type TeamInit } from './match';
-import { autoBench, autoLineup, levelAt, ovr, slotsOf } from './ratings';
+import { autoBench, autoLineup, levelIn, ovr, slotsOf } from './ratings';
 import { gauss, hashSeed, makeRng, rint, rnd, shuffle, type Rng } from './rng';
 import { COUNTRIES } from './scout';
 import type { Game, Player, Pos } from './types';
@@ -234,11 +234,10 @@ export function setNationalPicks(g: Game, ids: number[]): boolean {
 
 /** Le niveau du onze de départ qu'alignerait la sélection avec la formation du club (chaque joueur à son poste). */
 export function lineupLevel(squad: Player[], formation: Game['clubs'][number]['tactic']['formation']): number {
-  const slots = slotsOf(formation);
   const byId = new Map(squad.map((p) => [p.id, p]));
   const on = autoLineup(squad, formation);
   if (on.length === 0) return 0;
-  return Math.round(on.reduce((s, id, i) => s + levelAt(byId.get(id)!, slots[i]), 0) / on.length);
+  return Math.round(on.reduce((s, id, i) => s + levelIn(byId.get(id)!, formation, i), 0) / on.length);
 }
 
 /** Une sélection adverse : les joueurs de ses clubs de Coupe d'Europe, ou une sélection inventée pour l'occasion. */

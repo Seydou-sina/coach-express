@@ -2,7 +2,7 @@
 // match, fatigue, blessures et remplacements.
 
 import { traitLift } from '../character';
-import { levelAt, slotsOf } from '../ratings';
+import { levelAt, slotsOf, spotsOf } from '../ratings';
 import { rnd } from '../rng';
 import type { FormationId, Pos } from '../types';
 import { DT } from './ball';
@@ -223,7 +223,7 @@ export function substitute(w: Spatial, s: 0 | 1, i: number, inId: number): boole
   const out = team[i];
   if (!out || out.off || w.subs[s] >= w.maxSubs || !w.bench[s].includes(inId)) return false;
   const slots = slotsOf(w.formations[s]);
-  const fresh = makeBody(s, slots, i, inId, w.pm, w.centres, traitLift({ id: inId }, { on: w.teams[s].map((b) => (b.off ? -1 : b.id)), big: w.big[s] }));
+  const fresh = makeBody(s, slots, i, inId, w.pm, w.centres, traitLift({ id: inId }, { on: w.teams[s].map((b) => (b.off ? -1 : b.id)), big: w.big[s] }), spotsOf(w.formations[s])[i]);
   fresh.x = W / 2 + (s === 0 ? -2 : 2);
   fresh.y = H - 0.3;
   team[i] = fresh;

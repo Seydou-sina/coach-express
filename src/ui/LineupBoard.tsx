@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { FRESH_LABEL, freshOf, freshState } from '../core/fresh';
 import type { PlayerMap } from '../core/match';
-import { levelAt, ovr, POS_LABEL, slotsOf } from '../core/ratings';
+import { secondSpotOf, SPOT_LABEL, spotFit, spotOf } from '../core/attributes';
+import { levelAt, levelIn, ovr, POS_LABEL, slotsOf, spotsOf } from '../core/ratings';
 import type { FormationId, Player, Pos } from '../core/types';
 import { shortName } from './bits';
 import { PlayerChip } from './ds';
@@ -44,6 +45,7 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
   /** Un glisser vient de se terminer : le clic qui suit ne doit pas sélectionner le joueur. */
   const justDragged = useRef(false);
   const slots = slotsOf(formation);
+  const spots = spotsOf(formation);
 
   const group = (x: number): string => (on.includes(x) ? 'on' : bench.includes(x) ? 'bench' : 'reserve');
   /** Deux remplaçants, ou deux joueurs de la réserve : rien à échanger. */
@@ -109,9 +111,14 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
     start.current = { id, x: e.clientX, y: e.clientY, moved: false };
   };
 
-  const chip = (p: Player, slot: Pos | null) => {
-    const level = Math.round(levelAt(p, slot ?? p.pos));
+  /** `at` : sa place sur le terrain (son rang dans la formation), ou null sur le banc et en réserve. */
+  const chip = (p: Player, slot: Pos | null, at: number | null = null) => {
+    const level = Math.round(at !== null ? levelIn(p, formation, at) : levelAt(p, p.pos));
     const off = slot !== null && slot !== p.pos;
+    // Sur sa ligne, mais pas à son poste précis (un défenseur central dans un couloir) : il y perd un peu.
+    const place = at !== null ? spots[at] : null;
+    const mine = spotOf(p);
+    const astray = !off && place !== null && spotFit(p, place) < 1 && secondSpotOf(p) !== place;
     const e = energy?.[p.id];
     // Hors du terrain (composition, banc) : la barre montre la fraîcheur du joueur, son énergie s'il entrait en jeu.
     const fresh = freshOf(p);
@@ -124,7 +131,7 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
     const absent = !energy && ((p.out ?? 0) > 0 ? `blessé ${p.out} m.` : (p.banned ?? 0) > 0 ? 'suspendu' : null);
     const locked = (slot === null && benchLocked && sel === null) || red || !!absent;
     // La mention la plus importante : il ne peut pas jouer, il joue hors de son poste, ou il est fatigué.
-    const note = red ? 'expulsé' : hurtNow ? 'blessé' : absent || (off ? 'hors poste' : worn && state ? FRESH_LABEL[state] : undefined);
+    const note = red ? 'expulsé' : hurtNow ? 'blessé' : absent || (off ? 'hors poste' : astray ? `plutôt ${mine}` : worn && state ? FRESH_LABEL[state] : undefined);
     const noteTone = red || hurtNow || absent || off ? 'bad' : 'warn';
     return (
       <PlayerChip
@@ -138,6 +145,7 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
         noteTone={noteTone}
         selected={sel === p.id}
         off={off}
+        spot={place ?? mine}
         still={readOnly}
         className={`${red || absent ? 'is-out' : ''}${hurtNow ? ' is-hurt' : ''}${drag?.id === p.id ? ' is-drag' : ''}${drag?.over === p.id ? ' is-target' : ''}`}
         aria-pressed={sel === p.id}
@@ -147,7 +155,13 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
         style={drag?.id === p.id ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` } : undefined}
         onPointerDown={(ev) => grab(ev, p.id)}
         onClick={() => choose(p.id)}
-        title={off ? `${POS_LABEL[p.pos]} aligné hors de son poste` : POS_LABEL[p.pos]}
+        title={
+          off
+            ? `${POS_LABEL[p.pos]} aligné hors de son poste`
+            : astray && place
+            ? `${SPOT_LABEL[mine]} aligné comme ${SPOT_LABEL[place].toLowerCase()}`
+            : SPOT_LABEL[place ?? mine]
+        }
       />
     );
   };
@@ -175,7 +189,7 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
             {slots.map((s, i) => {
               if (s !== row) return null;
               const p = pm.get(on[i]);
-              return p ? chip(p, s) : null;
+              return p ? chip(p, s, i) : null;
             })}
           </div>
         ))}
