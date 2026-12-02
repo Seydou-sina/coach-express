@@ -251,13 +251,13 @@ function highBall(live: SpatialLive, tick: number): number {
   return z;
 }
 
-/** Garde une image du terrain. */
-function record(live: SpatialLive): void {
+/** Garde une image du terrain, à l'instant `t` (secondes de match). */
+function record(live: SpatialLive, t: number): void {
   const w = live.w;
   if (live.count * STRIDE + STRIDE > live.frames.length) return;
   const f = live.frames;
   let k = live.count * STRIDE;
-  f[k++] = timeOf(w);
+  f[k++] = t;
   f[k++] = w.ball.x;
   f[k++] = w.ball.y;
   f[k++] = w.ball.z;
@@ -605,7 +605,7 @@ export function stepMinuteSpatial(m: MatchState, pm: PlayerMap, live: SpatialLiv
     const start = m.minute;
     if (start === 1) {
       m.events.push({ minute: 1, side: -1, type: 'kickoff', weight: 1, text: "Coup d'envoi !", t: 0 });
-      record(live);
+      record(live, timeOf(w));
       keepBall(live);
     }
     // L'ordinateur dirige son équipe, l'adjoint fait les changements qu'on lui a confiés.
@@ -638,9 +638,14 @@ export function stepMinuteSpatial(m: MatchState, pm: PlayerMap, live: SpatialLiv
   const min = m.minute;
 
   while (timeOf(w) < live.until - 1e-9) {
+    const from = w.tick;
     stepSpatial(w);
-    keepBall(live);
-    if (w.tick % TICKS_PER_FRAME === 0) record(live);
+    // D'ordinaire un pas ; après un temps mort, l'horloge en a sauté plusieurs, pendant lesquels le terrain attendait la
+    // remise en jeu, immobile : il est gardé à chacun, pour que le ballon et les images restent réguliers dans le temps.
+    for (let t = from + 1; t <= w.tick; t++) {
+      keepBall(live);
+      if (t % TICKS_PER_FRAME === 0) record(live, t * DT);
+    }
     for (; live.seen < w.events.length; live.seen++) {
       const e = w.events[live.seen];
       translate(m, pm, live, e);

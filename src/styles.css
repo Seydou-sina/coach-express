@@ -294,8 +294,14 @@ dd.form-normal { color: inherit; }
   background: rgba(6, 20, 13, 0.82); color: var(--warn); font-family: var(--display); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
 }
 /* Le compteur d'images (adresse terminée par « ?ips ») : discret, en bas à gauche du terrain. */
+.pitch-meter-box { position: absolute; left: 8px; bottom: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+/* Le test de l'image : ce que coûtent le stade, les joueurs, les ombres et la finesse sur l'appareil. */
+.pitch-meter-test {
+  pointer-events: auto; min-height: 44px; padding: 0 12px; border: 1px solid rgba(223, 245, 230, 0.4); border-radius: 4px;
+  background: rgba(6, 20, 13, 0.82); color: #dff5e6; font: inherit; font-size: 0.8rem; cursor: pointer;
+}
 .pitch-meter {
-  position: absolute; left: 8px; bottom: 8px; margin: 0; padding: 2px 8px; border-radius: 4px; pointer-events: none;
+  margin: 0; padding: 2px 8px; border-radius: 4px; pointer-events: none; white-space: pre-line;
   background: rgba(6, 20, 13, 0.72); color: #dff5e6; font-size: 0.75rem; line-height: 1.5; font-variant-numeric: tabular-nums;
 }
 .pitch-meter:empty { display: none; }

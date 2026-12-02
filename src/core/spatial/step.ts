@@ -5,10 +5,10 @@ import { rnd } from '../rng';
 import { DT, stepBall, type Ball } from './ball';
 import { act, aims, foresee, shotChance } from './brain';
 import { ballOut, headAway, headerShot, setRestart, shoot } from './kicks';
-import { foul, foulChance, referee } from './rules';
+import { foul, foulChance, HALF_TIME, referee } from './rules';
 import { TUNE } from './tune';
 import { GOAL_HALF, H, W } from './pitch';
-import { bodyOf, clamp, emit, len, other, type Body, type Ref, type Spatial } from './world';
+import { bodyOf, clamp, emit, len, other, type Body, type Ref, type Restart, type RestartKind, type Spatial } from './world';
 
 /** Deux joueurs ne s'approchent pas à moins de cette distance (mètres, de centre à centre). */
 const SPACE = 0.9;
@@ -128,6 +128,41 @@ function gain(w: Spatial, r: Ref): void {
  */
 export const CORNER_SETTLE = 4.9;
 
+/**
+ * Ce que dure, en tout, l'arrêt de jeu avant chaque sorte de remise en jeu (secondes, en moyenne) : dans le vrai
+ * football, le ballon n'est en jeu que 55 à 60 minutes sur 90. Aller chercher le ballon d'une touche, poser un six
+ * mètres, placer un mur, fêter un but… L'engagement du début de chaque mi-temps n'en a pas.
+ */
+export const STOPPAGE: Record<RestartKind, number> = {
+  throw: 13, goalkick: 24, corner: 33, freekick: 33, indirect: 25, penalty: 75, kickoff: 65,
+};
+
+/**
+ * Le temps mort d'une remise en jeu qui va être jouée : l'horloge saute ce qui reste de l'arrêt de jeu, au-delà de ce que
+ * le terrain a déjà vécu (le tireur qui va au ballon, les joueurs qui se placent). Le saut se fait par secondes entières
+ * (50 pas) pour que les relevés réguliers du match tombent toujours sur les mêmes pas, et ne franchit ni la mi-temps ni la
+ * fin du match. Les minuteries du jeu (la durée d'une possession, la dernière réflexion du porteur, la dernière prévision
+ * du ballon) sont décalées d'autant : un arrêt de jeu ne compte pas comme du temps passé avec le ballon.
+ */
+function stoppage(w: Spatial, r: Restart): void {
+  const pending = w.pendingDead;
+  w.pendingDead = 0;
+  if (!w.stoppages) return;
+  // L'engagement du début d'une mi-temps n'est pas un arrêt de jeu ; celui qui suit un but, si (la fête, le retour).
+  const t = w.tick * DT;
+  const opening = r.kind === 'kickoff' && (t < 30 || Math.abs(t - HALF_TIME) < 30);
+  const base = opening ? 0 : STOPPAGE[r.kind] * (0.7 + 0.6 * rnd(w.rng));
+  const want = base + pending - r.age;
+  const limit = (w.half ? w.end : Math.min(w.end, HALF_TIME)) / DT - 50 - w.tick;
+  const n = Math.max(0, Math.min(Math.floor(want), Math.floor(limit / 50))) * 50;
+  if (n <= 0) return;
+  w.tick += n;
+  w.spellStart += n;
+  w.thinkAt += n;
+  if (w.pathAt >= 0) w.pathAt += n;
+  w.stats.dead += n * DT;
+}
+
 /** La remise en jeu attend que son joueur soit au ballon, et que chacun ait eu le temps de se placer. */
 function stepRestart(w: Spatial): void {
   const r = w.restart;
@@ -153,6 +188,7 @@ function stepRestart(w: Spatial): void {
     for (const s of [0, 1] as const) for (const p of w.teams[s]) if (s === 0 ? p.x > W / 2 + 0.5 : p.x < W / 2 - 0.5) return;
   }
   const ref: Ref = { s: r.s, i: r.taker };
+  stoppage(w, r);
   emit(w, r.kind, ref);
   w.events[w.events.length - 1].settled = r.age - (r.at ?? r.age);
   w.restart = null;
@@ -535,7 +571,9 @@ export function stepSpatial(w: Spatial): void {
 
 /** Fait avancer le match de `seconds` secondes. */
 export function runSpatial(w: Spatial, seconds: number): void {
-  for (let n = Math.round(seconds / DT); n > 0; n--) stepSpatial(w);
+  // Jusqu'à l'instant voulu : un temps mort fait avancer l'horloge de plusieurs pas d'un coup.
+  const end = w.tick + Math.round(seconds / DT);
+  while (w.tick < end && !w.finished) stepSpatial(w);
 }
 
 /**

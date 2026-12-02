@@ -187,8 +187,10 @@ describe('les décisions du match sur le noyau spatial', () => {
     stepMinuteSpatial(m, pm, live);
     // La minute interrompue a repris là où elle s'était arrêtée.
     expect(m.minute).toBe(minute);
-    const kick = m.events.find((e) => e.play === 'penalty' && e.side === me);
-    expect(kick?.playerId).toBe(id);
+    // Le temps de placer le ballon et les joueurs (le temps mort d'un penalty) : il est tiré dans une minute suivante.
+    const kickOf = () => m.events.find((e) => e.play === 'penalty' && e.side === me);
+    for (let k = 0; k < 4 && !kickOf(); k++) stepMinuteSpatial(m, pm, live);
+    expect(kickOf()?.playerId).toBe(id);
   }, LONG);
 
   it('un coup franc direct se joue sur le terrain, frappé par le tireur choisi', () => {

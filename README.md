@@ -509,6 +509,49 @@ référence. Ce qui reste :
   championnat type.
 - **Les corners** (8 par match) restent un peu en dessous du vrai football.
 
+### Le septième tour : le temps de jeu effectif (décembre 2026)
+
+`npm run calibrate` donne maintenant aussi, par match : le temps où le ballon est en jeu, les passes et leur réussite,
+les passes en profondeur, les hors-jeu, les fautes et les penalties. Il a montré le défaut le plus gros du noyau : **le
+ballon était en jeu 87 minutes sur 90** (55 à 60 dans le vrai football), car une remise en jeu se jouait en 2 secondes.
+D'où, en partie, les passes deux fois trop nombreuses et le jeu trop sûr.
+
+- **Les temps morts** (`stoppage`, `STOPPAGE` dans `step.ts`) : quand une remise en jeu va être jouée, l'horloge saute
+  ce qui reste de l'arrêt de jeu, en moyenne 13 s pour une touche, 24 s pour un six mètres, 33 s pour un corner ou un
+  coup franc, 25 s après un hors-jeu, 75 s pour un penalty, 65 s après un but (au hasard, de 70 à 130 % de ces
+  durées). Un carton y ajoute 15 s, une blessure 50 s, un changement 25 s (`EXTRA_STOPPAGE` dans `rules.ts`). Le
+  terrain n'est pas calculé pendant le saut : un match coûte environ un tiers de calcul en moins. Le saut se fait par secondes
+  entières, ne franchit ni la mi-temps ni la fin, et décale les minuteries du jeu (durée de la possession, dernière
+  réflexion du porteur). Le pont (`spatialMatch.ts`) garde le terrain immobile pendant ce temps, pour que le ballon et
+  les images du fichier de match restent réguliers. `stoppages: false` sur un match rend l'ancien comportement.
+- **L'écran du receveur** (`screen`) : le passeur ne compte plus le marqueur placé dans le dos du receveur comme s'il
+  pouvait couper la passe à ses pieds (voir le second diagnostic plus haut). Écarté seul, ce changement est maintenant
+  le bon : avec un tiers de jeu en moins, le jeu plus direct qu'il donne remet les tirs et les buts à leur niveau.
+- Les tirs sont plus exigeants et moins précis (`shotMin` 0,145, `shotSpread` 0,92) ; dans sa surface, un défenseur
+  commet bien moins de fautes (`boxFoul` 0,17 : sans cela, l'attaquant qui n'y tire plus se faisait faucher, et il y
+  avait un penalty par match) ; l'arbitre expulse moins le dernier défenseur (`lastMan` 0,15) et hésite davantage au
+  second jaune (`secondYellow` 0,25).
+
+| Par match (480 matchs de championnat ; 300 pour les cartons) | Avant (sixième tour ; passes, hors-jeu, fautes et penalties : `npm run spatial`) | Maintenant | Référence ou vrai football |
+|---|---|---|---|
+| Ballon en jeu | 87 min | 57 min | 55 à 60 min |
+| Passes (réussies) | environ 1 900 (87 %) | 1 290 (78 %) | environ 900 (80 %) |
+| Passes en profondeur | 3 | 8 | non mesuré |
+| Hors-jeu | 0,3 | 2,0 | environ 4 |
+| Fautes | 27 | 24 | environ 22 |
+| Penalties | 0,17 | 0,37 | environ 0,3 |
+| Buts, tirs, cadrés | 2,5 · 23,1 · 8,3 | 2,39 · 23,9 · 8,7 | 2,37 · 23,6 · 8,4 |
+| Victoires à domicile / nuls / extérieur | 45 / 27 / 28 % | 45 / 24 / 32 % | 42 / 27 / 31 % |
+| Cartons jaunes / rouges | 4,1 / 0,28 | 4,0 / 0,19 | 3,85 / 0,23 |
+| Points avec 10 points de niveau en plus | 2,56 | 2,45 | 2,44 |
+
+Ce qui reste : les passes encore trop nombreuses (de 40 %) et les hors-jeu deux fois trop rares ; et surtout le test du
+niveau entre deux équipes jumelles de possession, qui se referme encore (0,55 but chacune à forces égales, contre 1,2
+dans la référence, et 1,1 point par match au lieu de 1,37 : trop de nuls), alors que les points avec 10 points de niveau
+sont justes. Essais écartés : une possession plus audacieuse (`possRisk` 1,8, `possTempo` 0,6) ou plus vite impatiente
+(`patience` 8, `eager` 0,75, `surge` 10) relèvent à peine ces buts et donnent trop de poids au niveau (2,62 et 2,74
+points). C'est le verrou déjà connu : le marquage individuel à niveau égal.
+
 ### Le match du joueur sur le noyau (le moteur par défaut)
 
 Avant le coup d'envoi, l'écran de match propose deux moteurs : « Noyau spatial » (par défaut) et « Temps forts » (le
@@ -657,6 +700,16 @@ la même scène 40 fois d'affilée : la version d'avant coûtait 23 ms par image
   gauche du terrain, deux fois par seconde : les images par seconde, la part d'images lentes (plus de 20 ms), la finesse
   tenue et la définition de l'image, et ce que le jeu a coupé pour tenir le rythme (« sans flou », « sans ombres ») ; il
   signale aussi les plans serrés. De quoi juger la fluidité en plein jeu, sur n'importe quel appareil, sans outil.
+- **Le test de l'image** (bouton « Tester l'image », sous le compteur) : pendant 12 secondes, la même scène est dessinée
+  avec cinq réglages, 2,5 secondes chacun (tout ; sans le stade ; sans les joueurs ; sans les ombres ; finesse à 60 %),
+  et le terrain affiche pour chacun les images par seconde, la part d'images lentes et le temps de préparation du dessin
+  par le processeur, ainsi que la taille du terrain et la densité de l'écran. Ce qui fait gagner le plus d'images sur un
+  téléphone donné dit ce qu'il faut alléger en premier. L'allègement automatique est suspendu pendant le test et
+  repart de zéro après. Sur un ordinateur de bureau, tout tient 60 images par seconde (3 à 6 ms de dessin).
+  Pour l'essayer sur un téléphone du même réseau Wi-Fi : la configuration `coach-express-telephone` de
+  `.claude/launch.json` sert la version construite (`npm run build`) sur le port 4174, visible depuis le réseau local
+  (adresse de l'ordinateur, par exemple `http://192.168.1.6:4174/?ips`) ; ou, une fois publié, le jeu en ligne avec
+  `?ips` à la fin de l'adresse.
 - **Le calcul du match entre deux images** : une minute du noyau se calcule par tranches de 5 ms (au lieu de 12), et
   l'écran du match (score, statistiques, fil) ne se met à jour qu'une fois la minute finie : entre deux tranches, seul
   le terrain se redessine.

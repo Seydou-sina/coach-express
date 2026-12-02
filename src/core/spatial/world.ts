@@ -231,6 +231,8 @@ export interface Spatial {
     idle: number;
     /** Remises en jeu qu'il a fallu débloquer de force : il ne doit pas y en avoir. */
     stalls: number;
+    /** Secondes d'arrêt de jeu passées sans calcul (les temps morts, voir `stoppage` dans step.ts). */
+    dead: number;
   };
   /** Depuis combien de secondes le ballon traîne, immobile et sans maître. */
   idleNow: number;
@@ -282,6 +284,14 @@ export interface Spatial {
   /** La mi-temps est passée ; le match est terminé. */
   half: boolean;
   finished: boolean;
+  /**
+   * Les temps morts : à chaque remise en jeu, l'horloge avance de ce que dure vraiment l'arrêt de jeu (aller chercher le
+   * ballon, se placer, protester), sans que le terrain soit calculé (voir `stoppage` dans step.ts). Faux : le ballon reste
+   * en jeu presque tout le match, comme avant (pour un test qui compte les pas).
+   */
+  stoppages: boolean;
+  /** Les secondes d'arrêt en attente, ajoutées à la prochaine remise en jeu : un carton, une blessure, un changement. */
+  pendingDead: number;
 }
 
 export const len = (x: number, y: number): number => Math.sqrt(x * x + y * y);
@@ -402,7 +412,7 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
       passes: [0, 0], passesOk: [0, 0], shots: [0, 0], onTarget: [0, 0], saves: [0, 0], blocks: [0, 0], tackles: [0, 0],
       longPasses: [0, 0], recoveries: [0, 0], roomSum: [0, 0], roomN: [0, 0], throughs: [0, 0], throughsOk: [0, 0], crosses: [0, 0], crossesOk: [0, 0], headers: [0, 0], headerGoals: [0, 0], spells: [0, 0], lineSum: [0, 0], lineN: [0, 0], spreadSum: [0, 0], spreadN: [0, 0], interceptions: [0, 0], possession: [0, 0],
       fouls: [0, 0], yellows: [0, 0], reds: [0, 0], offsides: [0, 0], penalties: [0, 0], injuries: [0, 0], subsMade: [0, 0],
-      throws: 0, corners: 0, goalKicks: 0, topSpeed: 0, closest: Infinity, idle: 0, stalls: 0,
+      throws: 0, corners: 0, goalKicks: 0, topSpeed: 0, closest: Infinity, idle: 0, stalls: 0, dead: 0,
     },
     idleNow: 0,
     path: [],
@@ -434,6 +444,8 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
     spared: [],
     half: false,
     finished: false,
+    stoppages: true,
+    pendingDead: 0,
   };
   w.all = [...home, ...away];
   for (const s of [0, 1] as const) {

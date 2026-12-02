@@ -76,7 +76,9 @@ describe('noyau spatial', () => {
     const b = kickOff(7);
     const c = kickOff(8);
     for (const w of [a, b, c]) runSpatial(w, 300);
-    expect(timeOf(a)).toBeCloseTo(300, 6);
+    // Au moins cinq minutes : un temps mort peut faire avancer l'horloge un peu au-delà.
+    expect(timeOf(a)).toBeGreaterThanOrEqual(300);
+    expect(timeOf(b)).toBe(timeOf(a));
     expect(hashSpatial(b)).toBe(hashSpatial(a));
     expect(b.events).toEqual(a.events);
     expect(hashSpatial(c)).not.toBe(hashSpatial(a));

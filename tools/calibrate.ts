@@ -38,7 +38,7 @@ function applySet(text: string | undefined): void {
   }
 }
 
-interface LeagueRow { kind: 'league'; hg: number; ag: number; shots: number; onTarget: number; yellows: number; reds: number; injuries: number; crosses: number; headers: number; headerGoals: number; corners: number; styles: string }
+interface LeagueRow { kind: 'league'; hg: number; ag: number; shots: number; onTarget: number; yellows: number; reds: number; injuries: number; crosses: number; headers: number; headerGoals: number; corners: number; styles: string; passes: number; passesOk: number; offsides: number; penalties: number; fouls: number; dead: number; throughs: number }
 interface LevelRow { kind: 'level'; plus: number; pts: number; gf: number; ga: number; homePts: number }
 type Row = LeagueRow | LevelRow;
 
@@ -72,7 +72,7 @@ function work(jobs: string): void {
         out({
           kind: 'league', hg: w.score[0], ag: w.score[1], shots: s.shots[0] + s.shots[1], onTarget: s.onTarget[0] + s.onTarget[1],
           yellows: s.yellows[0] + s.yellows[1], reds: s.reds[0] + s.reds[1], injuries: s.injuries[0] + s.injuries[1],
-          crosses: s.crosses[0] + s.crosses[1], headers: s.headers[0] + s.headers[1], headerGoals: s.headerGoals[0] + s.headerGoals[1], corners: s.corners,
+          crosses: s.crosses[0] + s.crosses[1], headers: s.headers[0] + s.headers[1], headerGoals: s.headerGoals[0] + s.headerGoals[1], corners: s.corners, passes: s.passes[0] + s.passes[1], passesOk: s.passesOk[0] + s.passesOk[1], offsides: s.offsides[0] + s.offsides[1], penalties: s.penalties[0] + s.penalties[1], fouls: s.fouls[0] + s.fouls[1], dead: s.dead, throughs: s.throughs[0] + s.throughs[1],
           styles: [g.clubs[30 + a].tactic.style, g.clubs[30 + b].tactic.style].sort().join(' / '),
         });
       }
@@ -208,6 +208,7 @@ async function drive(): Promise<void> {
   }
   const avg = (f: (r: LeagueRow) => number, d = 1): string => mean(L.map(f)).toFixed(d);
   console.log(`\n  Sans référence, par match : centres ${avg((r) => r.crosses)}, tirs de la tête ${avg((r) => r.headers)}, buts de la tête ${avg((r) => r.headerGoals, 2)}, corners ${avg((r) => r.corners)}.`);
+  console.log(`  Le jeu, par match : ballon en jeu ${avg((r) => 90 - r.dead / 60)} min (55 à 60 en vrai), passes ${avg((r) => r.passes, 0)} dont ${(100 * mean(L.map((r) => r.passesOk)) / Math.max(1, mean(L.map((r) => r.passes)))).toFixed(0)} % réussies (900 et 80 % environ), passes en profondeur ${avg((r) => r.throughs)}, hors-jeu ${avg((r) => r.offsides)} (environ 4), fautes ${avg((r) => r.fouls)} (environ 22), penalties ${avg((r) => r.penalties, 2)} (environ 0,3).`);
   // Les buts par affiche : deux styles qui se rencontrent (les matchs sans tirage suffisant sont regroupés quand même).
   const byStyle = new Map<string, number[]>();
   for (const r of L) byStyle.set(r.styles, [...(byStyle.get(r.styles) ?? []), r.hg + r.ag]);

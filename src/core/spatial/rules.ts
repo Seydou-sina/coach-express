@@ -7,12 +7,15 @@ import { rnd } from '../rng';
 import type { FormationId, Pos } from '../types';
 import { DT } from './ball';
 import { setRestart } from './kicks';
+import { TUNE } from './tune';
 import { anchorOf, H, MID, W } from './pitch';
 import { bodyOf, clamp, dirOf, emit, goalX, makeBody, other, timeOf, type Body, type Ref, type Spatial } from './world';
 
 /** La mi-temps et la fin du match, en secondes de jeu. */
 export const HALF_TIME = 45 * 60;
 export const FULL_TIME = 90 * 60;
+/** Ce qu'ajoutent à l'arrêt de jeu suivant un carton, une blessure (les soins) et un changement (secondes ; voir `stoppage` dans step.ts). */
+export const EXTRA_STOPPAGE = { card: 15, injury: 50, sub: 25 } as const;
 /** Changements permis par équipe. */
 export const MAX_SUBS = 5;
 
@@ -61,7 +64,7 @@ export function foulChance(w: Spatial, fouler: Ref): number {
   // et dans sa propre surface, où la faute coûte un penalty, chacun fait bien plus attention.
   const base = clamp(0.05 + (1 - q.tackle) * 0.1 + (plan.pressers > 1 ? 0.03 : 0) + (q.energy < 0.6 ? 0.03 : 0), 0.03, 0.25);
   // Une tête brûlée accroche plus souvent, un professionnel moins (son caractère, voir character.ts).
-  return base * (q.yellow ? 0.5 : 1) * (inOwnBox(fouler.s, w.ball.x, w.ball.y) ? 0.5 : 1) * (w.hot.includes(q.id) ? 1.8 : 1) * Math.sqrt(q.rash);
+  return base * (q.yellow ? 0.5 : 1) * (inOwnBox(fouler.s, w.ball.x, w.ball.y) ? TUNE.boxFoul : 1) * (w.hot.includes(q.id) ? 1.8 : 1) * Math.sqrt(q.rash);
 }
 
 /**
@@ -90,14 +93,14 @@ export function foul(w: Spatial, fouler: Ref, victim: Ref): void {
   // où il y a déjà penalty).
   // Il faut une vraie occasion : l'attaquant lancé vers le but, à moins de 25 mètres ; l'arbitre ne siffle pas toujours.
   const towards = (v.vx * dirOf(a) > 2);
-  const lastMan = behind === 0 && toGoal < 25 && towards && !box && fouler.i !== 0 && rnd(w.rng) < 0.55;
+  const lastMan = behind === 0 && toGoal < 25 && towards && !box && fouler.i !== 0 && rnd(w.rng) < TUNE.lastMan;
   if (lastMan) sendOff(w, fouler, true);
   // Une faute grossière (un tacle les deux pieds en avant, un coup) vaut un rouge direct : rare, plus fréquente chez un
   // joueur qui perd ses nerfs.
   else if (rnd(w.rng) < 0.001 + (1 - q.calm) * 0.003) sendOff(w, fouler, true);
   // L'arbitre hésite davantage à sortir un second carton.
   // Un joueur sur les nerfs proteste et récidive : l'arbitre l'avertit bien plus volontiers.
-  else if (rnd(w.rng) < clamp(0.12 + (toGoal < 30 ? 0.1 : 0) + (1 - q.calm) * 0.1, 0.05, 0.4) * (q.yellow ? 0.5 : 1) * (w.hot.includes(q.id) ? 3 : 1) * q.rash) caution(w, fouler);
+  else if (rnd(w.rng) < clamp(0.12 + (toGoal < 30 ? 0.1 : 0) + (1 - q.calm) * 0.1, 0.05, 0.4) * (q.yellow ? TUNE.secondYellow : 1) * (w.hot.includes(q.id) ? 3 : 1) * q.rash) caution(w, fouler);
 
   // Une faute sur cinquante blesse sa victime ; moins souvent avec un centre médical et un kiné.
   const hurt = rnd(w.rng);
@@ -119,6 +122,7 @@ export function caution(w: Spatial, r: Ref): void {
   }
   p.yellow = true;
   w.stats.yellows[r.s]++;
+  w.pendingDead += EXTRA_STOPPAGE.card;
   emit(w, 'yellow', r);
 }
 
@@ -129,6 +133,7 @@ export function sendOff(w: Spatial, r: Ref, straight: boolean): void {
   p.off = true;
   p.vx = p.vy = 0;
   w.stats.reds[r.s]++;
+  w.pendingDead += EXTRA_STOPPAGE.card;
   w.events.push({ tick: w.tick, type: 'red', s: r.s, id: p.id, x: p.x, y: p.y, straight });
   if (w.owner && w.owner.s === r.s && w.owner.i === r.i) w.owner = null;
 }
@@ -144,6 +149,7 @@ export const benchSpot = (s: 0 | 1): { x: number; y: number } => ({ x: W / 2 + (
 export function injure(w: Spatial, r: Ref): void {
   const p = bodyOf(w, r);
   w.stats.injuries[r.s]++;
+  w.pendingDead += EXTRA_STOPPAGE.injury;
   emit(w, 'injury', r);
   p.hurt = true;
   p.energy *= 0.6;
@@ -224,6 +230,7 @@ export function substitute(w: Spatial, s: 0 | 1, i: number, inId: number): boole
   w.bench[s] = w.bench[s].filter((id) => id !== inId);
   w.subs[s]++;
   w.stats.subsMade[s]++;
+  w.pendingDead += EXTRA_STOPPAGE.sub;
   w.events.push({ tick: w.tick, type: 'sub', s, id: inId, x: fresh.x, y: fresh.y, out: out.id });
   w.all = [...w.teams[0], ...w.teams[1]];
   if (w.owner && w.owner.s === s && w.owner.i === i) w.owner = null;

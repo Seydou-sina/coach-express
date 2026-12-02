@@ -125,6 +125,8 @@ const METER = typeof window !== 'undefined' && new URLSearchParams(window.locati
 
 interface Stage {
   fit: () => void;
+  /** Lance le test de l'image (voir `benchFrame`). */
+  test: () => void;
   /** Ce que dit le compteur d'images : le rythme de la dernière demi-seconde, la part d'images lentes, la finesse tenue. */
   stats: () => string;
   draw: (sim: Sim, L: PitchProps, u: number, time: number, dt: number, step: number, wide: boolean, calm: boolean) => string;
@@ -571,6 +573,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   /** La finesse la plus haute permise (elle descend si une remontée a échoué), et le temps depuis la dernière remontée. */
   let cap = 1;
   let raised = Infinity;
+  /** Le test de l'image est en cours (voir `bench`) : le match continue, mais c'est le test qui dessine. */
+  let testing = false;
 
   // --- La lumière des projecteurs ---
   // Le reflet du stade : une petite scène de lumière (le ciel de nuit, quatre rampes de projecteurs, la pelouse), dont la
@@ -760,6 +764,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     }
   }
 
+  /** Le stade et les abords du terrain (tribunes, projecteurs, bancs, photographes) : de cet enfant de la scène au suivant. */
+  const stadiumFrom = world.children.length;
   // --- Le stade : des tribunes à la mesure de ses places, la foule, les panneaux et les projecteurs ---
   const home = first.colors[0];
   const arena = first.stadium;
@@ -983,6 +989,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       return { f, d, z: pz };
     }),
   );
+  const stadiumTo = world.children.length;
 
   // --- Les joueurs ---
   let kitKey = '';
@@ -1982,8 +1989,9 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       for (const rig of team) if (rig.model && rig.root.visible) rig.model.detail(tall / cam.position.distanceTo(rig.root.position) > DETAIL_PX);
     }
 
+    if (testing && canvas.clientWidth > 0) benchFrame();
     // L'écran est caché (tunnel, pause tactique) : le terrain continue de vivre, sans être dessiné.
-    if (canvas.clientWidth > 0) {
+    if (canvas.clientWidth > 0 && !testing) {
       // Le post-traitement ne sert qu'au flou des plans serrés ; sinon l'image se dessine directement.
       if (focus.enabled) composer.render(dt);
       else {
@@ -2052,9 +2060,97 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     return sc && sc.caption && u < RESULT_AT ? sc.caption : '';
   };
 
+  /**
+   * Le test de l'image, pour savoir ce qui coûte sur un appareil donné (un téléphone, surtout) : la même scène dessinée
+   * avec chaque réglage pendant 2,5 secondes (la première demi-seconde laisse la carte graphique s'installer, et ne
+   * compte pas). Pour chacun : les images par seconde (plafonnées par l'écran, souvent à 60) et le temps de calcul du
+   * dessin côté processeur (ce que le téléphone passe à préparer l'image, avant que la carte graphique la peigne). Le
+   * match continue pendant le test : la caméra peut changer de plan d'un réglage à l'autre.
+   */
+  const BENCH: { name: string; stadium: boolean; players: boolean; shadows: boolean; res: number }[] = [
+    { name: 'Tout', stadium: true, players: true, shadows: true, res: 1 },
+    { name: 'Sans le stade', stadium: false, players: true, shadows: true, res: 1 },
+    { name: 'Sans les joueurs', stadium: true, players: false, shadows: true, res: 1 },
+    { name: 'Sans les ombres', stadium: true, players: true, shadows: false, res: 1 },
+    { name: 'Finesse 60 %', stadium: true, players: true, shadows: true, res: 0.6 },
+  ];
+  const bench = { step: 0, t: 0, at: 0, frames: 0, time: 0, cpu: 0, slow: 0, lines: [] as string[], res: 1 };
+  /** Le résultat du dernier test, gardé sous le compteur jusqu'au suivant. */
+  let report = '';
+  const shadowsOn = (on: boolean): void => {
+    renderer.shadowMap.enabled = on;
+    sun.castShadow = on;
+  };
+  const benchFrame = (): void => {
+    const set = BENCH[bench.step];
+    const now = performance.now();
+    if (bench.at === 0) {
+      // Un nouveau réglage : la finesse et les ombres changent ici, le stade et les joueurs à chaque image.
+      res = set.res;
+      sharpen();
+      shadowsOn(set.shadows && quality > 0);
+      bench.frames = bench.time = bench.cpu = bench.slow = bench.t = 0;
+    } else {
+      const gap = now - bench.at;
+      bench.t += gap;
+      if (bench.t > 500 && gap < 1000) {
+        bench.frames++;
+        bench.time += gap;
+        if (gap > 20) bench.slow++;
+      }
+    }
+    bench.at = now;
+    const hidden: Object3D[] = [];
+    const hide = (o: Object3D): void => {
+      if (o.visible) {
+        o.visible = false;
+        hidden.push(o);
+      }
+    };
+    if (!set.stadium) for (let i = stadiumFrom; i < stadiumTo; i++) hide(world.children[i]);
+    if (!set.players) for (const rig of [...rigs[0], ...rigs[1], ...ghosts]) hide(rig.root);
+    const t0 = performance.now();
+    renderer.render(world, cam);
+    renderer.autoClear = false;
+    renderer.render(overlay, cam);
+    renderer.autoClear = true;
+    if (bench.t > 500) bench.cpu += performance.now() - t0;
+    for (const o of hidden) o.visible = true;
+    meter.text = `Test de l'image : ${set.name} (${bench.step + 1}/${BENCH.length})…`;
+    if (bench.t < 2500) return;
+    const n = Math.max(1, bench.frames);
+    const rate = Math.round((bench.frames * 1000) / Math.max(1, bench.time));
+    bench.lines.push(
+      `${set.name} : ${rate} images/s · ${Math.round((100 * bench.slow) / n)} % lentes · dessin ${(bench.cpu / n).toFixed(1).replace('.', ',')} ms`,
+    );
+    bench.step++;
+    bench.at = 0;
+    if (bench.step < BENCH.length) return;
+    // Fini : le terrain reprend ses réglages d'avant, et l'allègement automatique repart de zéro.
+    const dpr = String(Math.round((window.devicePixelRatio || 1) * 100) / 100).replace('.', ',');
+    report = `Terrain de ${canvas.clientWidth} × ${canvas.clientHeight} points · ${dpr} pixels par point\n${bench.lines.join('\n')}`;
+    console.info(`Test de l'image\n${report}`);
+    res = bench.res;
+    sharpen();
+    shadowsOn(quality > 0);
+    testing = false;
+    warm = slow = fast = 0;
+    meter.text = '';
+  };
+  const test = (): void => {
+    if (testing) return;
+    bench.step = 0;
+    bench.at = 0;
+    bench.lines = [];
+    bench.res = res;
+    report = '';
+    testing = true;
+  };
+
   return {
     fit,
-    stats: () => meter.text,
+    test,
+    stats: () => (report ? `${meter.text}\n${report}` : meter.text),
     draw,
     dispose: () => {
       gone = true;
@@ -2071,6 +2167,7 @@ export default function Pitch3D({ simRef, wide, onFail, ...props }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const captionRef = useRef<HTMLParagraphElement>(null);
   const meterRef = useRef<HTMLParagraphElement>(null);
+  const testRef = useRef<() => void>(() => {});
   // Les valeurs lues par la boucle d'animation, toujours à jour sans relancer la boucle.
   const live = useRef<PitchProps>(props);
   live.current = props;
@@ -2090,6 +2187,7 @@ export default function Pitch3D({ simRef, wide, onFail, ...props }: Props) {
     // La carte graphique a lâché (onglet resté longtemps en arrière-plan, pilote) : la vue 2D prend le relais.
     const lost = (): void => view.current.onFail();
     canvas.addEventListener('webglcontextlost', lost);
+    testRef.current = stage.test;
     const ro = new ResizeObserver(stage.fit);
     ro.observe(canvas);
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2127,7 +2225,13 @@ export default function Pitch3D({ simRef, wide, onFail, ...props }: Props) {
       {/* Le nom du coup de pied arrêté, en haut du terrain. */}
       <p ref={captionRef} className="pitch-caption" aria-hidden="true" hidden />
       {/* Le compteur d'images, si l'adresse le demande (« ?ips »). */}
-      {METER && <p ref={meterRef} className="pitch-meter" aria-hidden="true" />}
+      {METER && (
+        <div className="pitch-meter-box">
+          <p ref={meterRef} className="pitch-meter" aria-hidden="true" />
+          {/* Le test de l'image : ce que coûtent le stade, les joueurs, les ombres et la finesse sur cet appareil. */}
+          <button type="button" className="pitch-meter-test" onClick={() => testRef.current()}>Tester l'image</button>
+        </div>
+      )}
     </div>
   );
 }

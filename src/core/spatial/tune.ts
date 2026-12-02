@@ -11,12 +11,12 @@ export const TUNE = {
   /** L'avantage du terrain : ce que l'équipe à domicile gagne sur chacune de ses qualités (de 0 à 1). */
   home: 0.04,
   /** L'imprécision de base d'un tir : plus elle est grande, moins de tirs sont cadrés. */
-  shotSpread: 0.7,
+  shotSpread: 0.92,
   /** La chance de base qu'un gardien arrête un tir cadré à sa portée, et ce qu'y ajoutent ses arrêts (note de 0 à 1). */
   saveBase: 0.85,
   saveKeep: 0.5,
-  /** En dessous de cette chance de marquer, on ne tente pas sa chance (16 mètres environ en face du but ; un peu plus loin pour une équipe impatiente, ou face à un bloc regroupé). */
-  shotMin: 0.084,
+  /** En dessous de cette chance de marquer, on ne tente pas sa chance (un peu plus loin pour une équipe impatiente, ou face à un bloc regroupé). */
+  shotMin: 0.145,
   /** Ce que vaut la passe en profondeur aux yeux du passeur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
   through: 1,
   /** Ce que vaut le centre aux yeux du centreur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
@@ -67,6 +67,18 @@ export const TUNE = {
   headSpread: 0.82,
   /** La chance de marquer (selon la position) au-dessous de laquelle un attaquant qui gagne un centre en l'air l'amortit plutôt que de tenter sa tête. */
   headMin: 0.16,
+  /**
+   * L'écran du receveur : la part du danger d'un marqueur placé dans le dos du receveur que le passeur ne compte plus (0 :
+   * il le compte comme s'il pouvait couper la passe aux pieds du receveur, ce qui faisait écarter presque toute passe
+   * vers un joueur marqué ; 1 : il ne le compte plus du tout, le contrôle disputé étant déjà dans la chance de contrôler).
+   */
+  screen: 1,
+  /** La prudence d'un défenseur dans sa propre surface, où la faute coûte un penalty : la part de ses fautes qu'il y commet encore. */
+  boxFoul: 0.17,
+  /** La chance que l'arbitre expulse le dernier défenseur qui fauche un attaquant lancé vers le but, hors de sa surface. */
+  lastMan: 0.15,
+  /** L'hésitation de l'arbitre à sortir un second carton jaune (donc un rouge) : la part de sa sévérité habituelle. */
+  secondYellow: 0.25,
 };
 
 /**

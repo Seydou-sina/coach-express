@@ -64,8 +64,10 @@ function openness(w: Spatial, s: 0 | 1, x: number, y: number): number {
  * Pour chaque adversaire, on compare le temps qu'il lui faut pour couper la trajectoire au temps que met le ballon.
  * `duel` : la chance de perdre le ballon quand un adversaire arrive à temps (1 pour une passe, qu'il coupe ;
  * moins pour un dribble, où il y a duel). Chaque adversaire sur le chemin est un duel de plus.
+ * `screen` : le ballon va dans les pieds d'un coéquipier, qui fait écran au marqueur placé dans son dos ; ce marqueur ne
+ * coupe pas la passe (il dispute le contrôle, ce que compte déjà la chance de contrôler), sinon en partie (`TUNE.screen`).
  */
-function laneSafety(w: Spatial, s: 0 | 1, x0: number, y0: number, x1: number, y1: number, speed: number, high: boolean, field = false, duel = 1): number {
+function laneSafety(w: Spatial, s: 0 | 1, x0: number, y0: number, x1: number, y1: number, speed: number, high: boolean, field = false, duel = 1, screen = false): number {
   const dx = x1 - x0;
   const dy = y1 - y0;
   const d = Math.max(0.5, len(dx, dy));
@@ -75,7 +77,10 @@ function laneSafety(w: Spatial, s: 0 | 1, x0: number, y0: number, x1: number, y1
   for (let k = field ? 1 : 0; k < foes.length; k++) {
     const q = foes[k];
     if (q.off) continue;
-    const along = clamp(((q.x - x0) * dx + (q.y - y0) * dy) / (d * d), 0, 1);
+    const raw = ((q.x - x0) * dx + (q.y - y0) * dy) / (d * d);
+    const along = clamp(raw, 0, 1);
+    const behind = screen && raw > 1 ? 1 - TUNE.screen : 1;
+    if (behind <= 0) continue;
     // Un ballon par les airs ne peut être coupé qu'au départ ou à l'arrivée ; au départ, il file trop vite pour être coupé.
     if (high && along > 0.12 && along < 0.85) continue;
     if (d * along < 2.2) continue;
@@ -83,7 +88,7 @@ function laneSafety(w: Spatial, s: 0 | 1, x0: number, y0: number, x1: number, y1
     const ballTime = (d * along) / speed;
     const runTime = Math.max(0, gap - 0.9) / q.top + 0.25;
     const margin = runTime - ballTime;
-    if (margin < 0.4) safe *= 1 - (1 - clamp(0.15 + margin * 1.4, 0.03, 1)) * duel;
+    if (margin < 0.4) safe *= 1 - (1 - clamp(0.15 + margin * 1.4, 0.03, 1)) * duel * behind;
   }
   return safe;
 }
@@ -164,7 +169,7 @@ export function options(w: Spatial, r: Ref): Option[] {
     if (d < 3 || d > 60) return;
     for (const high of d > 22 ? [false, true] : [false]) {
       const speed = high ? 17 : clamp(6.5 + d * 0.62, 8, 22);
-      const lane = laneSafety(w, s, p.x, p.y, at.x, at.y, speed, high);
+      const lane = laneSafety(w, s, p.x, p.y, at.x, at.y, speed, high, false, 1, true);
       // Le receveur : démarqué, il contrôle ; serré, il risque de perdre le ballon aussitôt.
       const space = openness(w, s, at.x, at.y);
       const control = clamp(0.95 - (high ? 0.18 : 0) - d * 0.003 - (space < 2 ? 0.18 : 0) - (1 - m.tech) * 0.12, 0.3, 0.97);
