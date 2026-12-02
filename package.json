@@ -13,6 +13,7 @@
     "spatial": "tsx tools/spatial.ts",
     "tactics": "tsx tools/tactics.ts",
     "notes": "tsx tools/notes.ts",
+    "styles": "tsx tools/styles.ts",
     "calibrate": "tsx tools/calibrate.ts",
     "mouvements": "tsx tools/mouvements.ts",
     "joueur": "tsx tools/joueur.ts",

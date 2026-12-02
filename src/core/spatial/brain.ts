@@ -119,6 +119,17 @@ export function urgency(w: Spatial, s: 0 | 1): number {
   return diff < 0 ? late * (diff <= -2 ? 1 : 0.8) : -0.5 * late;
 }
 
+/**
+ * La transition d'une équipe de contre-attaque, de 0 à sa force (`TUNE.counter`) : pleine au moment où elle récupère le
+ * ballon dans le jeu, elle s'éteint en `TUNE.counterTime` secondes. Rien après une remise en jeu.
+ */
+export function transition(w: Spatial, s: 0 | 1): number {
+  const plan = w.plans[s];
+  if (plan.counter <= 0 || w.spellSide !== s || w.spellRestart) return 0;
+  const t = (w.tick - w.spellStart) * 0.02;
+  return t >= TUNE.counterTime ? 0 : plan.counter * (1 - t / TUNE.counterTime);
+}
+
 /** Ce que coûte le ballon perdu à cet endroit : la menace que l'adversaire en tire. */
 const lossCost = (x: number, y: number, s: 0 | 1): number => threat(x, y, other(s)) * 1.1;
 /** Le même coût, vu par une équipe : une équipe offensive le craint moins, une équipe défensive davantage. */
@@ -188,19 +199,30 @@ export function options(w: Spatial, r: Ref): Option[] {
   });
 
   // --- La passe en profondeur : dans l'espace derrière la défense, pour un coéquipier près de la ligne qui s'y lance ---
+  // Juste après la récupération du ballon, une équipe de contre-attaque la cherche d'abord.
+  const rush = transition(w, s);
   // Elle réussit si le coéquipier arrive au ballon avant tout adversaire, gardien compris (il sort).
   const foes = w.teams[other(s)];
   w.teams[s].forEach((m, j) => {
     if (j === 0 || j === r.i || m.off || (m.slot !== 'A' && m.slot !== 'M')) return;
     const md = depthOf(m.x, s);
-    // Il doit être près de la ligne, sans être nettement hors jeu (le passeur le verrait).
-    if (md < line - 12 || (!exempt && md > line + 2)) return;
+    // Il doit être près de la ligne, sans être nettement hors jeu (le passeur le verrait). En contre-attaque, le coureur
+    // part de plus loin.
+    if (md < line - (rush > 0 ? 20 : 12) || (!exempt && md > line + 2)) return;
     const runTo = Math.min(line + 9, W - 7);
     if (runTo - md < 4) return;
     const tx = s === 0 ? runTo : W - runTo;
     const ty = clamp(m.y + (MID - m.y) * 0.3, 6, H - 6);
     const d = len(tx - p.x, ty - p.y);
-    if (d < 8 || d > 45) return;
+    if (d < 8 || d > (rush > 0 ? 55 : 45)) return;
+    // Personne entre le coureur et le but, sinon le gardien : il file vers la surface. L'action vaut alors ce que vaut
+    // un ballon à l'entrée de la surface, d'autant moins que la course est longue (les défenseurs reviennent). Sans
+    // cela, le passeur ne voyait que ce que vaut l'endroit où arrive le ballon, au milieu du terrain : presque rien.
+    let behind = 0;
+    for (let k = 1; k < foes.length; k++) if (!foes[k].off && depthOf(foes[k].x, s) > runTo - 1) behind++;
+    const end = W - 17;
+    const alone = behind === 0 && runTo < end ? clamp(1 - (end - runTo) / 60, 0.3, 1) * TUNE.breakaway * (1 + rush) : 0;
+    const gain = Math.max(threat(tx, ty, s), alone * threat(s === 0 ? end : W - end, MID + (ty - MID) * 0.4, s));
     const runTime = len(tx - m.x, ty - m.y) / m.top + 0.3;
     let foeTime = Infinity;
     // Un défenseur qui fait face au jeu, devant le point visé, doit d'abord se retourner.
@@ -221,8 +243,8 @@ export function options(w: Spatial, r: Ref): Option[] {
       const prob = clamp(0.45 + margin * 0.45, 0.03, 0.85) * lane * clamp(0.98 - (1 - p.pass) * 0.2 - (high ? 0.1 : 0), 0.5, 1);
       // Un coureur lancé vers le but, avec le ballon devant lui : c'est une vraie occasion. Comme toute passe longue, elle
       // plaît davantage à une équipe qui joue long.
-      const u = (prob * threat(tx, ty, s) * 1.15 * style - (1 - prob) * lossFor(w, tx, ty, s)) * (TUNE.through > 0 ? 1 : 0) - (TUNE.through > 0 ? 0 : 1);
-      if (TUNE.through > 0) out.push({ kind: 'through', to: j, high, x: tx, y: ty, p: prob, u: u * TUNE.through * (0.8 + 0.4 * p.vision) });
+      const u = (prob * gain * 1.15 * style - (1 - prob) * lossFor(w, tx, ty, s)) * (TUNE.through > 0 ? 1 : 0) - (TUNE.through > 0 ? 0 : 1);
+      if (TUNE.through > 0) out.push({ kind: 'through', to: j, high, x: tx, y: ty, p: prob, u: u * TUNE.through * (0.8 + 0.4 * p.vision) * (1 + 0.6 * rush) });
     }
   });
   // --- Le centre : d'un côté, près de la surface adverse, par les airs vers un point de la surface ---
@@ -450,7 +472,9 @@ function postInto(a: Aim, w: Spatial, s: 0 | 1, p: Body, phase: Phase, push: num
     const deep = clamp((38 - blockOf(w, other(s))) / 10, 0, 1);
     if (deep > 0) {
       const front = 63 + (depthOf(w.ball.x, s) - W / 2) * FOLLOW.A + push + plan.attack;
-      squeeze = Math.max(0, offsideLine(w, s) - 3 - front) * TUNE.squeeze * deep;
+      // Face à une équipe de contre-attaque, qui laisse un attaquant devant, on monte moins : on garde du monde derrière.
+      const wary = w.plans[other(s)].stayUp ? TUNE.wary : 1;
+      squeeze = Math.max(0, offsideLine(w, s) - 3 - front) * TUNE.squeeze * deep * wary;
     }
   }
   a.x = x + (w.ball.x - W / 2) * FOLLOW[p.slot] + dirOf(s) * (push + squeeze + surge + (phase === 'attack' ? plan.attack : plan.line));
@@ -458,6 +482,33 @@ function postInto(a: Aim, w: Spatial, s: 0 | 1, p: Body, phase: Phase, push: num
   a.k = 1;
   return a;
 }
+/**
+ * Le joueur qui reste devant quand une équipe de contre-attaque défend : son attaquant le plus avancé dans la formation
+ * (le dernier, celui qui donne le coup d'envoi), s'il est encore sur le terrain. Les autres reviennent défendre.
+ */
+function isOutlet(w: Spatial, s: 0 | 1, i: number): boolean {
+  if (!w.plans[s].stayUp) return false;
+  const team = w.teams[s];
+  for (let k = team.length - 1; k > 0; k--) {
+    if (team[k].off || team[k].slot !== 'A') continue;
+    return k === i;
+  }
+  return false;
+}
+
+/**
+ * L'attaquant d'une équipe de contre-attaque, quand elle défend : il reste devant, à la hauteur de la dernière ligne
+ * adverse (sans se mettre hors jeu), jamais plus bas que cinq mètres dans le camp adverse, dans son couloir, prêt à
+ * partir dès que le ballon est récupéré.
+ */
+function outletInto(a: Aim, w: Spatial, s: 0 | 1, p: Body): Aim {
+  const depth = clamp(offsideLine(w, s) - 1, W / 2 + 5, W - 20);
+  a.x = s === 0 ? depth : W - depth;
+  a.y = clamp(MID + (p.ay - MID) * 0.8 + (w.ball.y - MID) * 0.25, 4, H - 4);
+  a.k = 0.75;
+  return a;
+}
+
 /** La hauteur d'un bloc : la distance moyenne de son but à ses joueurs de champ (un bloc bas : 25 à 30 m). */
 function blockOf(w: Spatial, s: 0 | 1): number {
   const own = s === 0 ? 0 : W;
@@ -602,7 +653,7 @@ function assignDefence(w: Spatial, s: 0 | 1, o: Body): void {
   let best = Infinity;
   let next = Infinity;
   for (let i = 1; i < team.length; i++) {
-    if (team[i].off) continue;
+    if (team[i].off || isOutlet(w, s, i)) continue;
     const t = len(o.x - team[i].x, o.y - team[i].y) / team[i].top;
     if (t < best) {
       next = best;
@@ -645,6 +696,8 @@ function assignDefence(w: Spatial, s: 0 | 1, o: Body): void {
   for (let i = 1; i < team.length; i++) {
     if (team[i].off) continue;
     if (i === roles.presser || i === roles.presser2 || i === roles.cover) continue;
+    // L'avant-centre d'une équipe de contre-attaque ne marque personne : il reste devant.
+    if (isOutlet(w, s, i)) continue;
     const home = post(w, s, team[i], 'defend', -3);
     let pick = -1;
     let top = 0.002;
@@ -754,7 +807,9 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
         // temps au milieu du terrain et qu'il y a de l'espace derrière la défense, l'avant-centre lance son appel :
         // il file jusqu'à la ligne des défenseurs, prêt à recevoir la passe en profondeur.
         const lineD = offsideLine(w, s);
-        const run = w.owner.i !== 0 && depthOf(o.x, s) < lineD - 12 && W - lineD > 22 && pressureOn(w, w.owner) > 3;
+        // En contre-attaque, juste après la récupération, les attaquants plongent même si le porteur est pressé.
+        const rush = transition(w, s) > 0;
+        const run = w.owner.i !== 0 && (rush ? depthOf(o.x, s) < lineD - 5 && W - lineD > 12 : depthOf(o.x, s) < lineD - 12 && W - lineD > 22 && pressureOn(w, w.owner) > 3);
         // Un coéquipier a le ballon sur un côté, dans le camp adverse : il pourra centrer, et les attaquants, avec un
         // milieu, filent dans la surface.
         const box = w.owner.i !== 0 && Math.abs(goalX(s) - o.x) < 45 && Math.abs(o.y - MID) > 9 ? runners(w, s, false, w.owner.i) : null;
@@ -769,6 +824,11 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
             const k = box ? box.indexOf(i) : -1;
             if (k >= 0) boxInto(slot(out, i), s, k, o.y, lineD, false);
             else if (run && team[i].slot === 'A') put(out, i, s === 0 ? lineD - 0.5 : W - lineD + 0.5, team[i].gy, 1);
+            // En contre-attaque, les milieux de couloir se projettent aussi, chacun dans son couloir, jusqu'à la ligne
+            // adverse : la contre-attaque se joue à plusieurs.
+            else if (rush && run && team[i].slot === 'M' && Math.abs(team[i].ay - MID) > 12) {
+              put(out, i, s === 0 ? lineD - 1.5 : W - lineD + 1.5, clamp(MID + (team[i].ay - MID) * 0.85, 5, H - 5), 1);
+            }
             // Il se propose plus ou moins vite : son activité.
             else put(out, i, team[i].gx, team[i].gy, 0.82 + 0.16 * team[i].work);
           }
@@ -794,7 +854,8 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
             const d = Math.max(1, len(dx, dy));
             const gap = 1.3 + 0.6 * (1 - team[i].mark);
             put(out, i, f.x + (dx / d) * gap, f.y + (dy / d) * gap, 1);
-          } else postInto(slot(out, i), w, s, team[i], 'defend', -3);
+          } else if (isOutlet(w, s, i)) outletInto(slot(out, i), w, s, team[i]);
+          else postInto(slot(out, i), w, s, team[i], 'defend', -3);
         }
         // Ballon découvert : le porteur a du temps et peut jouer dans le dos de la défense. La ligne recule alors pour
         // protéger cet espace : pas plus haut qu'à 25 mètres du ballon (ni à moins de 16 mètres de son but), et chacun
@@ -817,6 +878,8 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
           const lineCap = Math.max(16, ball - 25 + w.plans[s].line * 2.5);
           for (let i = 1; i < team.length; i++) {
             if (team[i].off || i === roles.presser || i === roles.presser2) continue;
+            // L'avant-centre d'une équipe de contre-attaque reste devant, prêt à partir.
+            if (isOutlet(w, s, i)) continue;
             const cap = team[i].slot === 'D' ? lineCap : Math.max(lineCap, ball - 8);
             if (Math.abs(out[i].x - own) > cap) out[i].x = own + dir * cap;
           }

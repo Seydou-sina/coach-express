@@ -24,7 +24,7 @@ import { H, MID, W } from './spatial/pitch';
 import { reform, substitute as substituteOnPitch } from './spatial/rules';
 import { stepSpatial } from './spatial/step';
 import { planOf, type TeamPlan } from './spatial/tactics';
-import { createSpatial, timeOf, type Spatial, type SpatialEvent } from './spatial/world';
+import { createSpatial, setEdges, timeOf, type Spatial, type SpatialEvent } from './spatial/world';
 
 /** Images gardées par seconde de jeu. */
 export const RATE = 10;
@@ -204,6 +204,7 @@ function syncIn(m: MatchState, live: SpatialLive): void {
     if (sig !== live.tactic[s]) {
       live.tactic[s] = sig;
       w.plans[s] = planWithBoosts(m, s);
+      setEdges(w);
     }
     // Un repos accordé par l'entraîneur (causerie, prolongation) : l'énergie remonte.
     for (const p of w.teams[s]) {

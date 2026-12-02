@@ -7,24 +7,24 @@ export const TUNE = {
    * Le poids du niveau : à 1, les qualités d'un joueur suivent directement ses notes ; au-dessus, l'écart entre un bon et
    * un moins bon joueur est amplifié (un meilleur effectif gagne plus souvent).
    */
-  skill: 2.9,
+  skill: 2.55,
   /** L'avantage du terrain : ce que l'équipe à domicile gagne sur chacune de ses qualités (de 0 à 1). */
   home: 0.018,
   /** L'imprécision de base d'un tir : plus elle est grande, moins de tirs sont cadrés. */
-  shotSpread: 1.4,
+  shotSpread: 1.05,
   /**
    * La chance qu'un gardien moyen arrête un tir cadré à sa portée (avant la force du tir et sa distance), et ce qu'y
    * changent ses réflexes, d'un gardien faible (qualité 0) à un très bon (1). Avant, la chance d'arrêt butait contre son
    * plafond quel que soit le gardien : sa qualité ne comptait presque pas.
    */
-  saveBase: 1.04,
+  saveBase: 0.985,
   saveKeep: 0.4,
   /** En dessous de cette chance de marquer, on ne tente pas sa chance (un peu plus loin pour une équipe impatiente, ou face à un bloc regroupé). */
-  shotMin: 0.175,
+  shotMin: 0.135,
   /** Ce que vaut la passe en profondeur aux yeux du passeur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
   through: 1,
   /** Ce que vaut le centre aux yeux du centreur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
-  cross: 1.5,
+  cross: 1.9,
   /** La part de l'espace laissé devant la défense adverse que l'équipe qui a le ballon vient occuper (0 : elle ne monte pas). */
   squeeze: 0.7,
   /**
@@ -87,6 +87,24 @@ export const TUNE = {
   hurt: 0.022,
   /** La part des tirs qu'un tireur moyen place du côté ouvert du but, loin du gardien (un très bon finisseur : 25 points de plus). */
   placed: 0.3,
+  /** La force de la transition d'une équipe de contre-attaque (de 0 à 1) : sa passe en profondeur vaut d'autant plus juste après la récupération. */
+  counter: 1,
+  /** Les secondes qui suivent une récupération du ballon : le moment de la contre-attaque. */
+  counterTime: 6,
+  /**
+   * Ce que vaut, aux yeux du passeur, un coureur lancé seul dans le dos de la défense : la part de la menace d'un ballon à
+   * l'entrée de la surface (doublée juste après une récupération, pour une équipe de contre-attaque).
+   */
+  breakaway: 0.35,
+  /** Un pressing bas : à quelle distance (mètres) le joueur qui sort tient le porteur, une fois qu'il est assez près de son but. */
+  lowGap: 2.6,
+  /** L'avantage de style : ce que gagne sur chacune de ses qualités l'équipe dont le style bat celui de l'adversaire (de 0 à 1). */
+  styleEdge: 0.09,
+  /** Une défense basse : de combien de mètres le bloc recule, et combien il se resserre (1 : les places de la formation). */
+  lowLine: 3,
+  lowCompact: 0.8,
+  /** Face à une équipe de contre-attaque : la part de sa montée habituelle (`squeeze`) que garde l'équipe qui a le ballon. */
+  wary: 0.15,
 };
 
 /**

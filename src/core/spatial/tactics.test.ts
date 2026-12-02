@@ -7,10 +7,10 @@ import { DEFAULT_ORDERS } from '../orders';
 import { autoLineup } from '../ratings';
 import type { Instructions, Tactic } from '../types';
 import { createWorld } from '../world';
-import { aims, options } from './brain';
+import { aims, options, transition } from './brain';
 import { H, MID, W } from './pitch';
 import { NEUTRAL_PLAN, planOf } from './tactics';
-import { createSpatial, type Spatial } from './world';
+import { createSpatial, setEdges, type Spatial } from './world';
 
 const BASE: Tactic = { formation: '4-4-2', style: 'possession', mentality: 'equilibre', orders: { ...DEFAULT_ORDERS } };
 const tactic = (o: Partial<Instructions>, more: Partial<Tactic> = {}): Tactic => ({ ...BASE, ...more, orders: { ...DEFAULT_ORDERS, ...o } });
@@ -85,7 +85,8 @@ describe('la forme de l’équipe sur le terrain', () => {
       return Math.min(...want.slice(1).map((a) => a.x));
     };
     expect(depth('haute')).toBeGreaterThan(depth('normale') + 1);
-    expect(depth('normale')).toBeGreaterThan(depth('basse') + 2.5);
+    // Une défense basse recule de trois mètres (elle en reculait cinq : le bloc bas était écrasé devant son but).
+    expect(depth('normale')).toBeGreaterThan(depth('basse') + 1.5);
   });
 
   it('en défense, le bloc se resserre : moins d’écart entre la ligne la plus haute et la plus basse', () => {
@@ -194,5 +195,78 @@ describe('le porteur et la tactique', () => {
     };
     expect(shot('offensif')).toBeGreaterThan(shot('equilibre'));
     expect(shot('equilibre')).toBeGreaterThan(shot('defensif'));
+  });
+});
+
+describe('les styles se battent comme pierre-feuille-ciseaux', () => {
+  const styled = (style: Tactic['style']): Tactic => ({ formation: '4-4-2', style, mentality: 'equilibre' });
+  const match = (home: Tactic['style'], away: Tactic['style']): Spatial => {
+    const g = createWorld(2024);
+    const on = autoLineup(squadOf(g, 30), '4-4-2');
+    const twin = (offset: number) => on.map((id) => id + offset);
+    const pm = playerMap(g);
+    // Deux équipes jumelles : le même onze, copié avec d'autres identifiants mais le même relief.
+    for (const id of on) pm.set(id + 900000, { ...pm.get(id)!, id: id + 900000, detailSeed: id });
+    return createSpatial(1, [{ on, formation: '4-4-2', tactic: styled(home) }, { on: twin(900000), formation: '4-4-2', tactic: styled(away) }], pm);
+  };
+
+  it('l’équipe dont le style bat celui de l’adversaire gagne l’avantage de style sur ses qualités, pas l’autre', () => {
+    const w = match('contre', 'pressing');
+    expect(w.teams[0][5].edge).toBeGreaterThan(0);
+    expect(w.teams[1][5].edge).toBe(0);
+    // Mêmes joueurs, même relief : la seule différence est l'avantage (et celui du terrain, pour l'équipe à domicile).
+    expect(w.teams[0][5].pass).toBeGreaterThan(w.teams[1][5].pass);
+    const even = match('pressing', 'pressing');
+    expect(even.teams[0][5].edge).toBe(0);
+    expect(even.teams[1][5].edge).toBe(0);
+  });
+
+  it('l’avantage suit un changement de style en cours de match', () => {
+    const w = match('contre', 'pressing');
+    const before = w.teams[0][5].pass;
+    // L'adversaire passe en possession : la possession bat la contre-attaque, l'avantage change de camp.
+    w.plans[1] = planOf(styled('possession'));
+    setEdges(w);
+    expect(w.teams[0][5].edge).toBe(0);
+    expect(w.teams[1][5].edge).toBeGreaterThan(0);
+    expect(w.teams[0][5].pass).toBeLessThan(before);
+  });
+
+  it('la contre-attaque laisse son avant-centre devant et part vite à la récupération du ballon', () => {
+    expect(planOf(styled('contre')).stayUp).toBe(true);
+    expect(planOf(styled('contre')).counter).toBeGreaterThan(0);
+    expect(planOf(styled('pressing')).stayUp).toBe(false);
+    expect(planOf(styled('possession')).counter).toBe(0);
+    const w = match('contre', 'pressing');
+    w.restart = null;
+    // L'équipe de contre-attaque vient de récupérer le ballon dans le jeu : c'est le moment de la contre-attaque.
+    w.spellSide = 0;
+    w.spellStart = w.tick;
+    w.spellRestart = false;
+    expect(transition(w, 0)).toBeGreaterThan(0);
+    // Après une remise en jeu, ou passé le moment, il n'y a pas de contre-attaque.
+    w.spellRestart = true;
+    expect(transition(w, 0)).toBe(0);
+    w.spellRestart = false;
+    w.tick += 50 * 60;
+    expect(transition(w, 0)).toBe(0);
+    expect(transition(w, 1)).toBe(0);
+  });
+
+  it('quand l’adversaire a le ballon, l’avant-centre d’une équipe de contre-attaque reste devant ; celui d’une équipe de pressing défend', () => {
+    const striker = (style: Tactic['style']): number => {
+      const w = match(style, 'possession');
+      for (const team of w.teams) for (const p of team) [p.x, p.y] = [p.ax, p.ay];
+      w.restart = null;
+      // L'adversaire a le ballon dans le camp de l'équipe à domicile, à 30 mètres de son but.
+      const o = w.teams[1][6];
+      [o.x, o.y] = [30, MID];
+      w.owner = { s: 1, i: 6 };
+      w.held = 2;
+      [w.ball.x, w.ball.y] = [30.7, MID];
+      return aims(w)[0][10].x;
+    };
+    expect(striker('contre')).toBeGreaterThan(W / 2);
+    expect(striker('contre')).toBeGreaterThan(striker('pressing') + 10);
   });
 });

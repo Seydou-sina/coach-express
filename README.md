@@ -16,6 +16,7 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run reference` | Mesure la « signature » du moteur de match sur 16 200 matchs et la compare à `tools/reference.json` (2 minutes environ ; `-- --write` pour l'enregistrer) |
 | `npm run calibrate` | Rejoue avec le noyau spatial le championnat type et l'effet du niveau de la référence, sur 4 processus, et compare chaque mesure à `tools/reference.json` (6 minutes environ ; `-- --set skill=3,home=0.03` pour essayer d'autres réglages ; `-- --league 0 --levels 0,5,10,20 --level 400` pour l'effet du niveau seul, sur plusieurs écarts, comme la référence) |
 | `npm run tactics` | Vérifie que chaque consigne tactique déplace sa mesure dans le noyau spatial (quelques minutes ; `-- --only pressing` pour une seule consigne, `-- --matches 24` pour plus de matchs) |
+| `npm run styles` | Vérifie que les styles se battent comme pierre-feuille-ciseaux dans le noyau spatial : les six duels entre deux équipes jumelles (dix minutes environ ; `-- --matches 48` pour plus de matchs, `-- --plus 10` pour voir l'effet du niveau selon le style, `-- --set wary=0.3` pour essayer un réglage) |
 | `npm run notes` | Vérifie que chaque qualité des joueurs (passe, dribble, finition, tacle, réflexes du gardien…) déplace sa mesure dans le noyau spatial (cinq minutes environ ; `-- --only finish` pour une seule qualité, `-- --matches 16` pour plus de matchs) |
 | `npm run affiches` | Joue chaque rencontre de deux styles dans le noyau spatial et dit d'où viennent les buts et les tirs (quelques minutes ; `-- --only contre/possession` pour une seule affiche, `-- --matches 16` pour plus de matchs) |
 | `npm run possession` | Joue le match de deux équipes jumelles dans le noyau spatial et dit où va le ballon, ce que choisit le porteur selon sa place, ce que valent ses estimations et comment finissent les possessions (5 secondes par match ; `-- --matches 12`, `-- --style pressing`, `-- --orders passing=mixte`, `-- --set possRisk=1.1`) |
@@ -625,12 +626,54 @@ le poids du niveau reste dans sa tolérance (2,34 points par match avec 10 point
 test entre deux équipes jumelles de possession reste le point faible, et s'est encore refermé (0,43 but chacune à
 forces égales, 1,11 point par match ; 1,5 but par match entre deux équipes de possession en championnat).
 
-Un défaut plus ancien, vu en chemin et pas encore traité : **le pressing écrase la contre-attaque**. Entre deux équipes
-jumelles en 4-4-2 (16 matchs), l'équipe de pressing tire 16 fois contre 6,5 et marque 1,2 but contre 0,4 ; avec 10
-points de niveau en plus, 29 tirs contre 2 et 4,4 buts contre 0,3. Le moteur d'avant ce tour donnait la même chose
-(19 tirs contre 4 à forces égales, 30 contre 3 avec 10 points de plus) : ce n'est pas l'effet des notes détaillées.
-Dans le moteur par temps forts, c'est au contraire la contre-attaque qui bat le pressing. Cette affiche n'est pas dans
-le championnat type du calibrage, qui ne la mesure donc pas.
+### Le neuvième tour : les duels de styles (décembre 2026)
+
+Dans le moteur par temps forts, les styles se battent comme pierre-feuille-ciseaux : la possession bat la
+contre-attaque, qui bat le pressing, qui bat la possession. `npm run styles` (`tools/styles.ts`) mesure ces six duels
+dans le noyau, entre deux équipes jumelles en 4-4-2 que seul le style sépare, et sort en erreur si un duel n'est pas
+dans l'ordre. Il a montré que le noyau n'avait qu'un des trois duels dans le bon sens :
+
+| Duel (points par match de l'un et de l'autre) | Avant (24 matchs) | Maintenant (48 matchs) | Temps forts |
+|---|---|---|---|
+| Possession contre contre-attaque | 2,17 – 0,67 (bon sens, trop fort) | 1,52 – 1,08 | 1,70 – 1,10 |
+| Contre-attaque contre pressing | 0,17 – 2,67 (à l'envers) | 1,58 – 1,02 | 1,64 – 1,01 |
+| Pressing contre possession | 1,25 – 1,25 (nul) | 1,75 – 0,81 | 1,56 – 1,09 |
+| Deux équipes du même style | de 0,75 à 1,88 : faussé (voir plus bas) | de 0,96 à 1,65 : le hasard (±0,2 par équipe) | 1,29 à 1,44 |
+
+Ce qui a changé :
+
+- **Les copies d'un joueur gardent son relief** (`Player.detailSeed`). Le poste précis et les notes détaillées sont
+  tirés de l'identifiant : les « jumelles » des outils de mesure, copiées avec d'autres identifiants, n'étaient plus
+  jumelles (0,88 point contre 1,50 entre deux équipes de possession « identiques »). La copie garde maintenant
+  l'identifiant de l'original pour ce tirage. Cela faussait aussi le test du niveau du calibrage.
+- **La contre-attaque était un bloc bas sans contre-attaque.** Ses deux attaquants revenaient défendre à 25 mètres de
+  la ligne adverse : sur 2 233 récupérations du ballon, 6 passes en profondeur. Maintenant, son avant-centre reste devant
+  quand l'équipe défend (`stayUp`, `isOutlet` : à la hauteur de la dernière ligne adverse, jamais hors jeu) ; dans les
+  six secondes qui suivent une récupération dans le jeu (`transition`, `counterTime`), il plonge dans le dos de la
+  défense même si le porteur est pressé, les milieux de couloir se projettent, et la passe en profondeur part de plus
+  loin et vaut davantage. Le passeur voit aussi ce que vaut un coureur lancé seul vers le but (`breakaway`) : avant, il
+  ne comptait que la valeur de l'endroit où arrive le ballon, au milieu du terrain, presque rien.
+- **Le bloc bas était écrasé devant son but** : l'équipe d'en face montait jusqu'à sa surface et y centrait vingt fois
+  par match (19 tirs concédés). Une défense basse recule de 3 m au lieu de 5 et se resserre moins (`lowLine`,
+  `lowCompact`) ; et face à une équipe de contre-attaque, qui laisse un attaquant devant, on monte beaucoup moins
+  (`wary` : 15 % de la montée habituelle).
+- **L'avantage de style** (`styleEdge`, `setEdges` dans `world.ts`) : comme dans le moteur par temps forts (+6 % en
+  attaque et au contrôle du jeu), l'équipe dont le style bat celui de l'adversaire gagne 9 points sur ses qualités
+  (pas sur sa vitesse). Il suit un changement de style en cours de match. C'est lui qui fait pencher le pressing face
+  à la possession : sur le terrain, rien ne les départageait.
+
+Le poids du niveau, mesuré enfin entre de vraies jumelles, était trop fort (2,63 points par match avec 10 points de
+plus, 2,44 dans la référence) : `skill` passe de 2,9 à 2,55. Le championnat, que ces changements refermaient (2,1 buts
+par match), est recalé : tirs plus précis et moins exigeants (`shotSpread` 1,05, `shotMin` 0,135), centres plus
+volontiers (`cross` 1,9), gardien moyen à `saveBase` 0,985. Abaisser seul le seuil de tir donnait plus de tirs mais
+moins de buts (des tirs de moins bonne qualité). Sur 420 matchs, le championnat tient la référence sur toutes ses
+mesures (2,48 buts, 22,4 tirs, 7,6 cadrés, 45 / 24 / 31 % de victoires à domicile, nuls et à l'extérieur), et le poids
+du niveau est juste (2,48 points par match avec 10 points de plus, 160 matchs). Entre deux équipes jumelles de
+possession, l'équipe relevée de 10 points marque 1,7 but (2,4 dans la référence) : mieux qu'avant (1,4), encore bas.
+
+Ce qui reste : la possession ne bat la contre-attaque que de peu ; les matchs entre deux équipes du même style restent
+pauvres en tirs (6 à 8 chacune) ; et 48 matchs par duel laissent une marge d'erreur de 0,2 point par équipe : un duel
+entre deux équipes du même style peut sortir à 0,96 contre 1,65 sans que rien ne les sépare.
 
 ### Le match du joueur sur le noyau (le moteur par défaut)
 

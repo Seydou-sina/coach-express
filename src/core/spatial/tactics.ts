@@ -4,7 +4,7 @@
 // Le piège du hors-jeu : la ligne monte d'un bloc (voir `aims` dans `brain.ts`).
 
 import { ordersOf } from '../orders';
-import type { Tactic } from '../types';
+import type { Style, Tactic } from '../types';
 import { TUNE } from './tune';
 
 export interface TeamPlan {
@@ -29,10 +29,19 @@ export interface TeamPlan {
   trap: boolean;
   /** Quand l'équipe attaque : de combien de mètres elle monte en plus (une équipe offensive) ou en moins. */
   attack: number;
+  /**
+   * La contre-attaque : ses attaquants restent devant quand l'équipe défend (`stayUp`), prêts à partir ; et dans les
+   * secondes qui suivent la récupération du ballon (`counter` : la force de cette transition, de 0 à 1), ils plongent
+   * dans le dos de la défense et la passe en profondeur vaut davantage.
+   */
+  stayUp: boolean;
+  counter: number;
+  /** Le style de jeu (pour l'avantage de style : voir `setEdges` dans world.ts). */
+  style?: Style;
 }
 
 /** Le réglage d'une équipe sans consigne particulière. */
-export const NEUTRAL_PLAN: TeamPlan = { line: 0, compact: 0.86, width: 1, pressFrom: 62, pressers: 1, pressGap: 1.2, direct: 0, risk: 1, tempo: 0.75, trap: false, attack: 0 };
+export const NEUTRAL_PLAN: TeamPlan = { line: 0, compact: 0.86, width: 1, pressFrom: 62, pressers: 1, pressGap: 1.2, direct: 0, risk: 1, tempo: 0.75, trap: false, attack: 0, stayUp: false, counter: 0 };
 
 /** Traduit la tactique d'une équipe en réglages du terrain. */
 export function planOf(t: Tactic | undefined): TeamPlan {
@@ -41,8 +50,8 @@ export function planOf(t: Tactic | undefined): TeamPlan {
   const plan: TeamPlan = { ...NEUTRAL_PLAN };
   // Hauteur de la défense : le bloc recule ou monte ; un bloc bas se resserre davantage.
   if (o.line === 'basse') {
-    plan.line = -5;
-    plan.compact = 0.74;
+    plan.line = -TUNE.lowLine;
+    plan.compact = TUNE.lowCompact;
   } else if (o.line === 'haute') {
     plan.line = 2;
     plan.compact = 0.9;
@@ -55,7 +64,7 @@ export function planOf(t: Tactic | undefined): TeamPlan {
   // ni ne descendent trop : deux blocs hauts ouvraient le jeu (plus de 4 buts par match), deux blocs bas le fermaient.
   if (o.press === 'bas') {
     plan.pressFrom = 34;
-    plan.pressGap = 2.6;
+    plan.pressGap = TUNE.lowGap;
     plan.line -= 2;
   } else if (o.press === 'haut') {
     plan.pressFrom = 65;
@@ -71,6 +80,10 @@ export function planOf(t: Tactic | undefined): TeamPlan {
   // L'état d'esprit avance ou recule encore un peu le bloc, en défense comme en attaque.
   plan.line += t.mentality === 'offensif' ? 3 : t.mentality === 'defensif' ? -3 : 0;
   plan.attack = t.mentality === 'offensif' ? 4 : t.mentality === 'defensif' ? -4 : 0;
+  plan.style = t.style;
+  // La contre-attaque laisse ses attaquants devant et part vite à la récupération du ballon.
+  plan.stayUp = t.style === 'contre';
+  plan.counter = t.style === 'contre' ? TUNE.counter : 0;
   // Le piège du hors-jeu fait jouer la ligne un peu plus haut.
   plan.trap = !!o.trap;
   if (plan.trap) plan.line += 2;

@@ -112,6 +112,7 @@ function gain(w: Spatial, r: Ref): void {
     w.stats.spells[r.s]++;
     w.spellSide = r.s;
     w.spellStart = w.tick;
+    w.spellRestart = false;
   }
   w.owner = r;
   w.plan = null;
@@ -193,6 +194,7 @@ function stepRestart(w: Spatial): void {
   w.events[w.events.length - 1].settled = r.age - (r.at ?? r.age);
   w.restart = null;
   gain(w, ref);
+  if (w.spellStart === w.tick) w.spellRestart = true;
   w.mustPass = true;
   w.taken = r.kind;
 }

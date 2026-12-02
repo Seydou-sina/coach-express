@@ -5,6 +5,8 @@
 //   npm run affiches -- --matches 16      davantage de matchs
 //   npm run affiches -- --only contre/possession   une seule affiche
 //   npm run affiches -- --set cross=1     essaie d'autres réglages (voir src/core/spatial/tune.ts)
+//   npm run affiches -- --jumelles        deux équipes jumelles en 4-4-2, que seul le style sépare (toutes les affiches,
+//                                         y compris celles qui manquent au championnat type)
 
 import { playerMap, squadOf } from '../src/core/game';
 import { autoBench, autoLineup } from '../src/core/ratings';
@@ -12,8 +14,8 @@ import { W, MID } from '../src/core/spatial/pitch';
 import { FULL_TIME } from '../src/core/spatial/rules';
 import { stepSpatial } from '../src/core/spatial/step';
 import { TUNE } from '../src/core/spatial/tune';
-import { createSpatial, type Spatial } from '../src/core/spatial/world';
-import type { Style, Tactic } from '../src/core/types';
+import { createSpatial, type Spatial, type SpatialTeam } from '../src/core/spatial/world';
+import type { Player, Style, Tactic } from '../src/core/types';
 import { createWorld } from '../src/core/world';
 
 const argOf = (name: string): string | undefined => {
@@ -33,11 +35,28 @@ const g = createWorld(4242);
 const pm = playerMap(g);
 const CLUBS = Array.from({ length: 10 }, (_, k) => 30 + k);
 const styleOf = (id: number): Style => g.clubs[id].tactic.style;
-const side = (clubId: number) => {
+const side = (clubId: number): SpatialTeam => {
   const tactic: Tactic = { ...g.clubs[clubId].tactic, mentality: 'equilibre' };
   const squad = squadOf(g, clubId);
   const on = autoLineup(squad, tactic.formation);
   return { on, formation: tactic.formation, tactic, bench: autoBench(squad, on) };
+};
+
+// Les équipes jumelles (--jumelles) : le même effectif deux fois, en 4-4-2, chacune avec son style et ses consignes.
+const TWINS = process.argv.includes('--jumelles');
+const twinWorld = createWorld(99);
+for (const p of twinWorld.players) pm.set(p.id, p);
+const twinOf = (offset: number): Player[] => {
+  const squad = squadOf(twinWorld, 35).map((p, k) => ({ ...p, id: offset + k, detailSeed: p.detailSeed ?? p.id }));
+  for (const p of squad) pm.set(p.id, p);
+  return squad;
+};
+const twinSquads = [twinOf(910000), twinOf(930000)] as const;
+const twinSide = (k: 0 | 1, style: Style): SpatialTeam => {
+  const tactic: Tactic = { ...twinWorld.clubs[35].tactic, formation: '4-4-2', style, mentality: 'equilibre' };
+  delete tactic.orders;
+  const on = autoLineup(twinSquads[k], '4-4-2');
+  return { on, formation: '4-4-2', tactic, bench: autoBench(twinSquads[k], on) };
 };
 
 /** Ce qu'on relève pour une équipe, sur tous les matchs d'une affiche. */
@@ -52,8 +71,8 @@ interface Tally {
 const blank = (): Tally => ({ goals: 0, shots: 0, onTarget: 0, shotDist: 0, headers: 0, setPiece: 0, high: 0, counter: 0, built: 0, lostOwn: 0, lostMid: 0, lostHigh: 0, passes: 0, passesOk: 0, tackles: 0, interceptions: 0, fouls: 0, spells: 0, possession: 0, crosses: 0, throughs: 0, room: 0, roomN: 0 });
 
 /** Joue un match en suivant chaque possession : où et comment elle a commencé. */
-function play(home: number, away: number, seed: number, t: [Tally, Tally]): void {
-  const w: Spatial = createSpatial(seed, [side(home), side(away)], pm);
+function play(home: SpatialTeam, away: SpatialTeam, seed: number, t: [Tally, Tally]): void {
+  const w: Spatial = createSpatial(seed, [home, away], pm);
   let spell = -1;
   let start = { tick: 0, depth: 0, restart: false };
   let seen = 0;
@@ -108,6 +127,7 @@ function play(home: number, away: number, seed: number, t: [Tally, Tally]): void
 }
 
 const ALL: [Style, Style][] = [['pressing', 'pressing'], ['possession', 'possession'], ['contre', 'possession'], ['contre', 'pressing'], ['possession', 'pressing'], ['contre', 'contre']];
+const label = (a: Style, b: Style): string => `${a} contre ${b}${TWINS ? ' (jumelles)' : ''}`;
 // --only pressing/pressing : une seule affiche.
 const only = argOf('only');
 const PAIRS = only ? ALL.filter(([a, b]) => `${a}/${b}` === only) : ALL;
@@ -116,17 +136,23 @@ console.log(`\nAffiches du noyau spatial : ${MATCHES} matchs par affiche${set ? 
 for (const [a, b] of PAIRS) {
   const A = CLUBS.filter((c) => styleOf(c) === a);
   const B = CLUBS.filter((c) => styleOf(c) === b);
-  if (A.length === 0 || B.length === 0) continue;
+  if (!TWINS && (A.length === 0 || B.length === 0)) continue;
   // Chaque style joue tantôt à domicile, tantôt à l'extérieur ; on range les chiffres par style.
   const t: [Tally, Tally] = [blank(), blank()];
   let played = 0;
   for (let k = 0; played < MATCHES && k < 200; k++) {
-    const x = A[k % A.length];
-    const y = B[(k * 3 + 1) % B.length];
-    if (x === y) continue;
     const swap = k % 2 === 1;
     const pair: [Tally, Tally] = [blank(), blank()];
-    play(swap ? y : x, swap ? x : y, 1000 + k, pair);
+    if (TWINS) {
+      const x = twinSide(0, a);
+      const y = twinSide(1, b);
+      play(swap ? y : x, swap ? x : y, 1000 + k, pair);
+    } else {
+      const x = A[k % A.length];
+      const y = B[(k * 3 + 1) % B.length];
+      if (x === y) continue;
+      play(side(swap ? y : x), side(swap ? x : y), 1000 + k, pair);
+    }
     const [first, second] = swap ? [pair[1], pair[0]] : pair;
     for (const [into, from] of [[t[0], first], [t[1], second]] as const) for (const key of Object.keys(into) as (keyof Tally)[]) into[key] += from[key];
     played++;
@@ -139,7 +165,7 @@ for (const [a, b] of PAIRS) {
     `  perd ${per(x.lostOwn, 0)}/${per(x.lostMid, 0)}/${per(x.lostHigh, 0)} ballons (son tiers/milieu/tiers adverse)` +
     `  passes ${per(x.passes, 0)} (${((100 * x.passesOk) / Math.max(1, x.passes)).toFixed(0)} %), duels gagnés ${per(x.tackles)}, interceptions ${per(x.interceptions)}, fautes ${per(x.fouls)}` +
     `  laisse ${(x.room / Math.max(1, x.roomN)).toFixed(1)} m au porteur`;
-  console.log(`${a} contre ${b} : ${per(t[0].goals + t[1].goals, 2)} buts par match`);
+  console.log(`${label(a, b)} : ${per(t[0].goals + t[1].goals, 2)} buts par match`);
   console.log(line(a, t[0]));
   console.log(line(b, t[1]));
 }

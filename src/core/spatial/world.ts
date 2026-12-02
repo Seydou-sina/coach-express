@@ -9,7 +9,7 @@
 // Même graine, mêmes équipes : même match, au bit près. Aucun accès au navigateur ni à l'horloge.
 
 import type { PlayerMap } from '../match';
-import { levelAt, slotsOf, spotsOf, trueLevel } from '../ratings';
+import { BEATS, levelAt, slotsOf, spotsOf, trueLevel } from '../ratings';
 import { detailsOf, spotFit, type DetailKey, type Spot } from '../attributes';
 import { dayBonus } from '../morale';
 import { cardFactor, traitLift } from '../character';
@@ -96,6 +96,8 @@ export interface Body {
   work: number;
   /** Pour un gardien : ses sorties. Son jeu au pied lui tient lieu de passe et de contrôle. */
   rush: number;
+  /** L'avantage de style déjà ajouté à ses qualités (voir `setEdges`). */
+  edge: number;
 }
 
 /** Un joueur sur le terrain : son camp (0 = domicile) et son rang dans la formation. */
@@ -277,6 +279,8 @@ export interface Spatial {
   wantSub: [number, number];
   /** L'équipe qui a le ballon dans la possession en cours (-1 avant le premier contact). */
   spellSide: 0 | 1 | -1;
+  /** La possession en cours a commencé sur une remise en jeu (pas de contre-attaque possible). */
+  spellRestart: boolean;
   /** Le pas où la possession en cours a commencé : une équipe qui tourne longtemps sans avancer s'impatiente. */
   spellStart: number;
   /**
@@ -442,6 +446,7 @@ export function makeBody(
     vision: ability(n.vision, c.vision, bonus),
     work: ability(n.work, c.work, bonus),
     rush: ability(n.rush, c.rush, bonus),
+    edge: 0,
   };
 }
 
@@ -499,6 +504,7 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
     subsPlanned: [0, 0],
     wantSub: [0, 0],
     spellSide: -1,
+    spellRestart: true,
     spellStart: 0,
     end: 90 * 60,
     maxSubs: 5,
@@ -520,7 +526,31 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
     const field = w.teams[s].slice(1);
     w.centre[s] = field.reduce((t, p) => t + p.ax, 0) / Math.max(1, field.length);
   }
+  setEdges(w);
   return w;
+}
+
+/** Les qualités qu'élève l'avantage de style (pas la vitesse : courir ne dépend pas du plan de jeu). */
+const EDGED = ['tech', 'tackle', 'calm', 'keep', 'pass', 'touch', 'finish', 'crossing', 'heading', 'mark', 'place', 'power', 'stamina', 'vision', 'work', 'rush'] as const;
+
+/**
+ * L'avantage de style, comme dans le moteur par temps forts : les styles se battent comme pierre-feuille-ciseaux (la
+ * possession bat la contre-attaque, qui bat le pressing, qui bat la possession), et l'équipe dont le style bat celui de
+ * l'adversaire gagne `TUNE.styleEdge` sur ses qualités. Recalculé à chaque changement de tactique : un écart déjà ajouté
+ * est retiré avant d'ajouter le nouveau.
+ */
+export function setEdges(w: Spatial): void {
+  for (const s of [0, 1] as const) {
+    const mine = w.plans[s].style;
+    const theirs = w.plans[s === 0 ? 1 : 0].style;
+    const want = mine && theirs && BEATS[mine] === theirs ? TUNE.styleEdge : 0;
+    for (const p of w.teams[s]) {
+      const delta = want - p.edge;
+      if (delta === 0) continue;
+      for (const k of EDGED) p[k] = Math.min(0.97, Math.max(0.05, p[k] + delta));
+      p.edge = want;
+    }
+  }
 }
 
 /** Le temps écoulé depuis le coup d'envoi, en secondes. */
