@@ -118,7 +118,7 @@ const base = squadOf(world, 35);
 /** Une copie de l'effectif de référence, avec toutes ses notes relevées de `plus` points. */
 function twin(offset: number, plus: number): Player[] {
   const squad = base.map((p, i) => ({
-    ...p, id: offset + i, att: clampStat(p.att + plus), def: clampStat(p.def + plus), phy: clampStat(p.phy + plus), men: clampStat(p.men + plus),
+    ...p, id: offset + i, detailSeed: p.detailSeed ?? p.id, att: clampStat(p.att + plus), def: clampStat(p.def + plus), phy: clampStat(p.phy + plus), men: clampStat(p.men + plus),
   }));
   for (const p of squad) pmTwin.set(p.id, p);
   return squad;

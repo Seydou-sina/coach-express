@@ -85,7 +85,7 @@ function work(jobs: string): void {
       const base = squadOf(world, 35);
       const clamp = (v: number): number => Math.max(1, Math.min(99, v));
       const twin = (offset: number, plus: number): Player[] => {
-        const squad = base.map((p, k) => ({ ...p, id: offset + k, att: clamp(p.att + plus), def: clamp(p.def + plus), phy: clamp(p.phy + plus), men: clamp(p.men + plus) }));
+        const squad = base.map((p, k) => ({ ...p, id: offset + k, detailSeed: p.detailSeed ?? p.id, att: clamp(p.att + plus), def: clamp(p.def + plus), phy: clamp(p.phy + plus), men: clamp(p.men + plus) }));
         for (const p of squad) pm.set(p.id, p);
         return squad;
       };

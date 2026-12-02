@@ -79,6 +79,11 @@ export interface Player {
    * Il ne compte que s'il est sur sa ligne `pos`.
    */
   spot?: Spot;
+  /**
+   * L'identifiant dont sont tirés son poste précis et ses notes détaillées, s'il n'est pas le sien : une copie d'un joueur
+   * (les équipes jumelles des outils de mesure) garde ainsi le relief de l'original.
+   */
+  detailSeed?: number;
   /** Les 4 notes, de 1 à 99 : les notes des quatre familles, dont ses notes détaillées s'écartent (attributes.ts). */
   att: number;
   def: number;

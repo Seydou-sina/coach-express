@@ -44,7 +44,7 @@ const world = createWorld(99);
 const pm = playerMap(world);
 const base = squadOf(world, 35);
 const twin = (offset: number): Player[] => {
-  const squad = base.map((p, k) => ({ ...p, id: offset + k }));
+  const squad = base.map((p, k) => ({ ...p, id: offset + k, detailSeed: p.detailSeed ?? p.id }));
   for (const p of squad) pm.set(p.id, p);
   return squad;
 };

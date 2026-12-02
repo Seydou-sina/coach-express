@@ -68,18 +68,18 @@ const NEIGHBOURS: Record<Spot, readonly Spot[]> = {
 /** La part des joueurs de champ qui ont un second poste. */
 const SECOND_SHARE = 0.35;
 
-const spotRng = (p: Pick<Player, 'id' | 'pos'>): Rng => makeRng(hashSeed(p.id, 'GDMA'.indexOf(p.pos), 31337));
+const spotRng = (p: Pick<Player, 'id' | 'pos' | 'detailSeed'>): Rng => makeRng(hashSeed(p.detailSeed ?? p.id, 'GDMA'.indexOf(p.pos), 31337));
 
 /** Le poste tiré d'un joueur et son second poste (null s'il n'en a pas), selon sa ligne. */
-function drawSpots(p: Pick<Player, 'id' | 'pos'>): [Spot, Spot | null] {
+function drawSpots(p: Pick<Player, 'id' | 'pos' | 'detailSeed'>): [Spot, Spot | null] {
   // Demandé des milliers de fois par composition : le tirage est gardé.
-  const key = p.id * 4 + 'GDMA'.indexOf(p.pos);
+  const key = (p.detailSeed ?? p.id) * 4 + 'GDMA'.indexOf(p.pos);
   let known = drawnSpots.get(key);
   if (!known) drawnSpots.set(key, (known = rollSpots(p)));
   return known;
 }
 const drawnSpots = new Map<number, [Spot, Spot | null]>();
-function rollSpots(p: Pick<Player, 'id' | 'pos'>): [Spot, Spot | null] {
+function rollSpots(p: Pick<Player, 'id' | 'pos' | 'detailSeed'>): [Spot, Spot | null] {
   const r = spotRng(p);
   const table = SPOT_DRAW[p.pos];
   const first = table[weighted(r, table.map(([, w]) => w))][0];
@@ -90,13 +90,13 @@ function rollSpots(p: Pick<Player, 'id' | 'pos'>): [Spot, Spot | null] {
 }
 
 /** Le poste précis d'un joueur : celui qu'on lui a donné, s'il est sur sa ligne, sinon celui qu'il a tiré. */
-export function spotOf(p: Pick<Player, 'id' | 'pos' | 'spot'>): Spot {
+export function spotOf(p: Pick<Player, 'id' | 'pos' | 'spot' | 'detailSeed'>): Spot {
   if (p.spot && SPOT_LINE[p.spot] === p.pos) return p.spot;
   return drawSpots(p)[0];
 }
 
 /** Son second poste, s'il en a un (jamais le même que le premier). */
-export function secondSpotOf(p: Pick<Player, 'id' | 'pos' | 'spot'>): Spot | null {
+export function secondSpotOf(p: Pick<Player, 'id' | 'pos' | 'spot' | 'detailSeed'>): Spot | null {
   const main = spotOf(p);
   // Un poste précis donné à la main n'a pas de second poste : celui du tirage allait avec le poste tiré.
   const [first, second] = drawSpots(p);
@@ -110,7 +110,7 @@ export function secondSpotOf(p: Pick<Player, 'id' | 'pos' | 'spot'>): Spot | nul
  * ici, 1.
  */
 export const SPOT_FIT = { second: 0.985, near: 0.96, far: 0.93 } as const;
-export function spotFit(p: Pick<Player, 'id' | 'pos' | 'spot'>, spot: Spot): number {
+export function spotFit(p: Pick<Player, 'id' | 'pos' | 'spot' | 'detailSeed'>, spot: Spot): number {
   if (SPOT_LINE[spot] !== p.pos) return 1;
   const main = spotOf(p);
   if (main === spot) return 1;
@@ -203,12 +203,12 @@ const OWN = 5;
 /** Les écarts des notes détaillées d'un joueur à leur famille, recentrés famille par famille (tirés une fois). */
 const offsets = new Map<string, Record<DetailKey, number>>();
 
-function offsetsOf(p: Pick<Player, 'id' | 'pos' | 'spot'>): Record<DetailKey, number> {
+function offsetsOf(p: Pick<Player, 'id' | 'pos' | 'spot' | 'detailSeed'>): Record<DetailKey, number> {
   const spot = spotOf(p);
-  const key = `${p.id}:${spot}`;
+  const key = `${p.detailSeed ?? p.id}:${spot}`;
   const known = offsets.get(key);
   if (known) return known;
-  const r = makeRng(hashSeed(p.id, 2718));
+  const r = makeRng(hashSeed(p.detailSeed ?? p.id, 2718));
   const profile = PROFILE[spot];
   const out = {} as Record<DetailKey, number>;
   // Le tirage se fait dans l'ordre de DETAILS, toujours le même : changer de poste ne change pas ce qui est propre au joueur.
@@ -235,12 +235,12 @@ export const FAMILY_OF: Record<DetailKey, StatKey> = {
 const clampNote = (v: number): number => Math.max(1, Math.min(99, Math.round(v)));
 
 /** Une note détaillée d'un joueur, de 1 à 99 : la note de sa famille, plus l'écart propre à son poste et à lui. */
-export function detailOf(p: Pick<Player, 'id' | 'pos' | 'spot' | StatKey>, k: DetailKey): number {
+export function detailOf(p: Pick<Player, 'id' | 'pos' | 'spot' | 'detailSeed' | StatKey>, k: DetailKey): number {
   return clampNote(p[FAMILY_OF[k]] + offsetsOf(p)[k]);
 }
 
 /** Toutes ses notes détaillées. */
-export function detailsOf(p: Pick<Player, 'id' | 'pos' | 'spot' | StatKey>): Record<DetailKey, number> {
+export function detailsOf(p: Pick<Player, 'id' | 'pos' | 'spot' | 'detailSeed' | StatKey>): Record<DetailKey, number> {
   const o = offsetsOf(p);
   const out = {} as Record<DetailKey, number>;
   for (const k of DETAILS) out[k] = clampNote(p[FAMILY_OF[k]] + o[k]);
@@ -254,7 +254,7 @@ export const familyOrder = (p: Pick<Player, 'pos'>): StatKey[] => (p.pos === 'G'
  * Ses deux points forts : les notes détaillées qui dépassent le plus leur famille (pour une étiquette, une carte). Pour
  * un gardien, l'attaque n'en est pas : savoir passer mieux qu'il ne frappe n'en fait pas un atout.
  */
-export function strengthsOf(p: Pick<Player, 'id' | 'pos' | 'spot' | StatKey>, n = 2): DetailKey[] {
+export function strengthsOf(p: Pick<Player, 'id' | 'pos' | 'spot' | 'detailSeed' | StatKey>, n = 2): DetailKey[] {
   const o = offsetsOf(p);
   const fams = familiesOf(p);
   const mine = (p.pos === 'G' ? (['def', 'phy', 'men'] as const) : (['att', 'def', 'phy', 'men'] as const)).flatMap((f) => fams[f]);

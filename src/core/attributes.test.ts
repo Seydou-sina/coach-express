@@ -152,3 +152,19 @@ describe('les postes précis dans une formation', () => {
     expect(levelIn(byId.get(on2[1])!, '4-4-2', 1)).toBeLessThan(levelAt(byId.get(on2[1])!, 'D'));
   });
 });
+
+describe('les copies d’un joueur', () => {
+  it('gardent son poste précis et ses notes détaillées : deux équipes jumelles se valent vraiment', () => {
+    for (const pos of ['G', 'D', 'M', 'A'] as Pos[]) {
+      for (const p of squad(40, pos)) {
+        const copy = { ...p, id: p.id + 500000, detailSeed: p.id };
+        expect(spotOf(copy)).toBe(spotOf(p));
+        expect(secondSpotOf(copy)).toBe(secondSpotOf(p));
+        expect(detailsOf(copy)).toEqual(detailsOf(p));
+      }
+    }
+    // Sans lui, une copie a d'autres identifiants, donc un autre relief.
+    const p = who(77, 'A');
+    expect(DETAILS.map((k) => detailOf({ ...p, id: 500077 }, k)).join()).not.toBe(DETAILS.map((k) => detailOf(p, k)).join());
+  });
+});
