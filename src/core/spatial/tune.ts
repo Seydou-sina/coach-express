@@ -79,6 +79,8 @@ export const TUNE = {
   lastMan: 0.15,
   /** L'hésitation de l'arbitre à sortir un second carton jaune (donc un rouge) : la part de sa sévérité habituelle. */
   secondYellow: 0.25,
+  /** La part des fautes qui blessent leur victime (avant l'effet du centre médical et du kiné). */
+  hurt: 0.024,
 };
 
 /**

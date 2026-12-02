@@ -102,10 +102,10 @@ export function foul(w: Spatial, fouler: Ref, victim: Ref): void {
   // Un joueur sur les nerfs proteste et récidive : l'arbitre l'avertit bien plus volontiers.
   else if (rnd(w.rng) < clamp(0.12 + (toGoal < 30 ? 0.1 : 0) + (1 - q.calm) * 0.1, 0.05, 0.4) * (q.yellow ? TUNE.secondYellow : 1) * (w.hot.includes(q.id) ? 3 : 1) * q.rash) caution(w, fouler);
 
-  // Une faute sur cinquante blesse sa victime ; moins souvent avec un centre médical et un kiné.
+  // Une faute sur quarante environ (`TUNE.hurt`) blesse sa victime ; moins souvent avec un centre médical et un kiné.
   const hurt = rnd(w.rng);
-  if (hurt < 0.02 * w.injuryRisk[a]) injure(w, victim);
-  else if (hurt < 0.02 * w.injuryBase[a]) w.spared.push(v.id);
+  if (hurt < TUNE.hurt * w.injuryRisk[a]) injure(w, victim);
+  else if (hurt < TUNE.hurt * w.injuryBase[a]) w.spared.push(v.id);
   if (box) {
     w.stats.penalties[a]++;
     setRestart(w, 'penalty', a, goalX(a) - dirOf(a) * 11, MID);

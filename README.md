@@ -531,7 +531,8 @@ D'où, en partie, les passes deux fois trop nombreuses et le jeu trop sûr.
 - Les tirs sont plus exigeants et moins précis (`shotMin` 0,145, `shotSpread` 0,92) ; dans sa surface, un défenseur
   commet bien moins de fautes (`boxFoul` 0,17 : sans cela, l'attaquant qui n'y tire plus se faisait faucher, et il y
   avait un penalty par match) ; l'arbitre expulse moins le dernier défenseur (`lastMan` 0,15) et hésite davantage au
-  second jaune (`secondYellow` 0,25).
+  second jaune (`secondYellow` 0,25). Les fautes étant moins nombreuses, une sur quarante blesse sa victime, au lieu
+  d'une sur cinquante (`hurt` 0,024) : 0,52 blessure par match (0,55 dans la référence).
 
 | Par match (480 matchs de championnat ; 300 pour les cartons) | Avant (sixième tour ; passes, hors-jeu, fautes et penalties : `npm run spatial`) | Maintenant | Référence ou vrai football |
 |---|---|---|---|
