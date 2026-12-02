@@ -331,6 +331,16 @@ button.ds-pc-row:hover { border-color: var(--pos); background: var(--c-hover); }
 .ds-notes dt { font-family: var(--font-display); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.06em; color: var(--c-text-2); }
 .ds-notes dd { margin: 0; display: contents; }
 .ds-notes strong { font-family: var(--font-display); font-size: var(--fs-md); text-align: right; font-variant-numeric: tabular-nums; }
+/* Les notes détaillées : une carte par famille (deux colonnes sur un grand écran), la note de la famille en tête. */
+.ds-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sp-5) var(--sp-6); }
+.ds-details > section { display: grid; gap: var(--sp-3); align-content: start; }
+.ds-details h4 { display: flex; justify-content: space-between; align-items: baseline; margin: 0; padding-bottom: var(--sp-2); border-bottom: 1px solid var(--c-line); font-family: var(--font-display); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c-text-2); }
+.ds-details h4 strong { font-size: var(--fs-lg); color: var(--c-text); font-variant-numeric: tabular-nums; }
+.ds-notes.is-detail { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+.ds-notes.is-detail > div { grid-template-columns: 7.5em minmax(0, 1fr) 1.6em; }
+.ds-notes.is-detail dt { font-family: inherit; font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0; color: var(--c-text-2); white-space: nowrap; }
+.ds-notes.is-detail .is-best dt { color: var(--c-text); }
+.ds-details-star { color: var(--c-warn); }
 
 /* ---------- Affiche de match : deux blasons face à face ---------- */
 .ds-versus { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--sp-4); text-align: center; }

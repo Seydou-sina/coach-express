@@ -4,6 +4,7 @@
 // La planche « ?capture=design » (src/ui/dsBoard.tsx) les montre toutes : c'est leur documentation.
 
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
+import { DETAIL_LABEL, DETAIL_TEXT, detailsOf, familiesOf, familyOrder, secondSpotOf, SPOT_LABEL, spotOf, strengthsOf } from '../core/attributes';
 import { REVEAL_APPS } from '../core/economy';
 import { FRESH_LABEL, freshOf, freshState } from '../core/fresh';
 import { ovr, POS_LABEL, stars } from '../core/ratings';
@@ -433,6 +434,48 @@ const NOTES = [
   ['phy', 'PHY', 'Physique'],
   ['men', 'MEN', 'Mental'],
 ] as const;
+
+/**
+ * Les notes détaillées d'un joueur, famille par famille : la note de la famille en tête, puis chacune de ses notes
+ * détaillées (dorées à partir de 80, grises sous 50) ; ses deux points forts sont marqués d'une étoile.
+ */
+export function DetailNotes({ p }: { p: Player }) {
+  const d = detailsOf(p);
+  const fams = familiesOf(p);
+  const best = new Set(strengthsOf(p));
+  return (
+    <div className="ds-details">
+      {familyOrder(p).map((k) => NOTES.find(([n]) => n === k)!).map(([k, , label]) => (
+        <section key={k} aria-label={`${label} : ${p[k]}`}>
+          <h4>
+            <span>{label}</span>
+            <strong>{p[k]}</strong>
+          </h4>
+          <dl className="ds-notes is-detail">
+            {fams[k].map((dk) => (
+              <div key={dk} className={best.has(dk) ? 'is-best' : undefined} title={DETAIL_TEXT[dk]}>
+                <dt>
+                  {DETAIL_LABEL[dk]}
+                  {best.has(dk) && <span className="ds-details-star" aria-label="point fort"> ★</span>}
+                </dt>
+                <dd>
+                  <Meter value={d[dk]} tone={d[dk] >= 80 ? 'warn' : d[dk] < 50 ? 'muted' : undefined} />
+                  <strong>{d[dk]}</strong>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** Le poste précis d'un joueur, en toutes lettres, et son second poste s'il en a un. */
+export const spotText = (p: Player): string => {
+  const second = secondSpotOf(p);
+  return `${SPOT_LABEL[spotOf(p)]}${second ? ` (ou ${SPOT_LABEL[second].toLowerCase()})` : ''}`;
+};
 
 /** Les quatre notes d'un joueur, en deux colonnes : dorées à partir de 80, grises sous 50. */
 export function Notes({ p }: { p: Player }) {

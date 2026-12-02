@@ -127,8 +127,9 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
     d'Europe sur le même modèle.
   - **Palmarès** : les saisons en lignes (la plus récente en haut, colorée selon le titre, la montée ou la descente) ;
     les trophées en tuiles et leur avancée en jauge ; les records en chiffres clés ; la réputation dans un anneau.
-  - **La fiche d'un joueur** : son visage, son niveau et son potentiel en tête ; son état en étiquettes ; ses quatre
-    notes en jauges ; sa valeur, son salaire et son contrat en chiffres clés ; sa fraîcheur et son moral en jauges ; sa
+  - **La fiche d'un joueur** : son visage, son niveau, son poste précis (et son second poste) et son potentiel en tête ;
+    son état en étiquettes ; ses quinze notes détaillées en jauges, famille par famille (la note de la famille en tête,
+    ses deux points forts étoilés ; pour un gardien, son métier d'abord) ; sa valeur, son salaire et son contrat en chiffres clés ; sa fraîcheur et son moral en jauges ; sa
     saison avec la courbe de ses dernières notes ; son caractère et ses engagements en lignes.
   - **Gestion › Entraînement** : les visages sur le terrain d'entraînement, les progrès en lignes, les explications à la
     demande ; et l'adjoint, dont les tâches tiennent en trois cases à cocher.
@@ -787,6 +788,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/character.ts` — le caractère des joueurs : les traits, leurs effets, la patience en tribune.
 - `src/core/finances.ts` — droits télé, maillots des vedettes, budget de salaires de la direction.
 - `src/core/looks.ts` — l'apparence de chaque joueur (teint, cheveux, barbe, visage, taille, carrure), tirée de son identifiant.
+- `src/core/attributes.ts` — le joueur en détail : son poste précis (douze postes, parfois un second) et ses quinze notes
+  détaillées (avec trois notes de gardien), tirés de son identifiant et de sa ligne, comme l'apparence. Les quatre notes
+  du joueur sont celles de quatre familles ; chaque note détaillée s'en écarte selon son poste et lui-même, et la
+  moyenne d'une famille reste sa note : l'économie, la progression et les matchs n'y voient aucune différence, et les
+  anciennes sauvegardes n'ont rien à convertir. Un poste précis enregistré (`Player.spot`) l'emporte sur le tirage.
 - `src/design.css`, `src/ui/ds.tsx`, `src/ui/dsBoard.tsx` — le système de design : ses jetons, ses briques, et leur planche.
 - `src/ui/today.tsx` — l'accueil « Aujourd'hui » : le prochain match, les décisions qui attendent, les chiffres du club.
 - `src/ui/gait.ts`, `src/ui/locomotion.ts`, `src/ui/dribble.ts`, `src/ui/rig.ts` — le mouvement des joueurs en 3D : le choix de l'allure, l'orientation du corps et ses appuis, la conduite de balle, et le joueur du terrain (avec le geste du gardien face à un tir et le duel à l'épaule).
@@ -1045,7 +1051,13 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 
 - 3 niveaux de difficulté, choisis au début de la carrière : facile (caisse 80 k€, recettes +20 %, adversaires −4 %),
   normal, difficile (caisse 35 k€, recettes −10 %, adversaires +4 %). Rappelés dans Gestion › Sauvegarde.
-- 4 divisions de 10 clubs inventés, 18 joueurs par club au départ, 4 notes par joueur. Ton effectif peut monter à 30.
+- 4 divisions de 10 clubs inventés, 18 joueurs par club au départ. Ton effectif peut monter à 30.
+- Chaque joueur a un poste précis parmi douze (gardien ; latéral gauche, défenseur central, latéral droit ; milieu
+  défensif, milieu gauche, central, droit, offensif ; ailier gauche, avant-centre, ailier droit), parfois un second,
+  quatre notes de famille (attaque, défense, physique, mental) et quinze notes détaillées qui en découlent (finition,
+  passe, dribble, centre, jeu de tête ; tacle, marquage, placement ; vitesse, endurance, force ; sang-froid, vision,
+  activité ; pour le gardien : réflexes, sorties, jeu au pied). Pour l'instant, seules les quatre notes de famille et la
+  ligne (gardien, défenseur, milieu, attaquant) comptent dans les matchs et la composition.
 - Feuille de match : 11 titulaires et 7 remplaçants au plus ; les autres joueurs sont en réserve.
 - Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre médical, Centre de formation, Sauvegarde), Marché (Acheter, Libres,
   Vendre, Scout, Mercato, Offre reçue), Classements (Classement, Buteurs), Calendrier (Championnat, Coupe, Coupe d'Europe), Palmarès (Vitrine,

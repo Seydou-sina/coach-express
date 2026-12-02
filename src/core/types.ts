@@ -1,3 +1,5 @@
+import type { Spot } from './attributes';
+
 export type Pos = 'G' | 'D' | 'M' | 'A';
 export type Style = 'possession' | 'contre' | 'pressing';
 export type Mentality = 'defensif' | 'equilibre' | 'offensif';
@@ -72,7 +74,12 @@ export interface Player {
   investor?: boolean;
   age: number;
   pos: Pos;
-  /** Les 4 notes, de 1 à 99. */
+  /**
+   * Son poste précis, s'il lui a été donné (sinon il est tiré de son identifiant et de sa ligne : voir attributes.ts).
+   * Il ne compte que s'il est sur sa ligne `pos`.
+   */
+  spot?: Spot;
+  /** Les 4 notes, de 1 à 99 : les notes des quatre familles, dont ses notes détaillées s'écartent (attributes.ts). */
   att: number;
   def: number;
   phy: number;

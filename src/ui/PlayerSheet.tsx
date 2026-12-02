@@ -15,7 +15,7 @@ import { BONUS_LABEL, contractEnd } from '../core/contracts';
 import { freeBonus } from '../core/mercato';
 import { STAT_LABEL } from '../core/development';
 import { SeasonRating } from './bits';
-import { Gauge, Icon, Level, Note, Notes, PosBadge, Row, Spark, Stat, Tag } from './ds';
+import { DetailNotes, Gauge, Icon, Level, Note, PosBadge, Row, Spark, spotText, Stat, Tag } from './ds';
 import { canTalk, moraleOf, moraleWord } from '../core/morale';
 import { traitOf, TRAITS } from '../core/character';
 import { isWindowOpen } from '../core/transfers';
@@ -94,7 +94,7 @@ export function PlayerSheet() {
                 {found.p.first} {found.p.last}
               </h2>
               <p>
-                {POS_LABEL[found.p.pos]} · {found.p.age} ans · {heightText(appearanceOf(found.p).height)}
+                {spotText(found.p)} · {found.p.age} ans · {heightText(appearanceOf(found.p).height)}
                 {found.p.nation ? ` · ${countryOf(found.p.nation).name}` : ''}
               </p>
               <span className="sheet-pot">
@@ -114,7 +114,7 @@ export function PlayerSheet() {
               ))}
             </div>
           )}
-          <Notes p={found.p} />
+          <DetailNotes p={found.p} />
           {game && found.p.clubId === game.userClubId && <ProgressGauge game={game} p={found.p} />}
           <div className="ds-stats sheet-stats">
             {found.price !== undefined && <Stat label="Prix" icon="euro" value={fmtMoney(found.price)} tone="warn" />}
