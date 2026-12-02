@@ -9,14 +9,18 @@ export const TUNE = {
    */
   skill: 2.9,
   /** L'avantage du terrain : ce que l'équipe à domicile gagne sur chacune de ses qualités (de 0 à 1). */
-  home: 0.04,
+  home: 0.018,
   /** L'imprécision de base d'un tir : plus elle est grande, moins de tirs sont cadrés. */
-  shotSpread: 0.92,
-  /** La chance de base qu'un gardien arrête un tir cadré à sa portée, et ce qu'y ajoutent ses arrêts (note de 0 à 1). */
-  saveBase: 0.85,
-  saveKeep: 0.5,
+  shotSpread: 1.4,
+  /**
+   * La chance qu'un gardien moyen arrête un tir cadré à sa portée (avant la force du tir et sa distance), et ce qu'y
+   * changent ses réflexes, d'un gardien faible (qualité 0) à un très bon (1). Avant, la chance d'arrêt butait contre son
+   * plafond quel que soit le gardien : sa qualité ne comptait presque pas.
+   */
+  saveBase: 1.04,
+  saveKeep: 0.4,
   /** En dessous de cette chance de marquer, on ne tente pas sa chance (un peu plus loin pour une équipe impatiente, ou face à un bloc regroupé). */
-  shotMin: 0.145,
+  shotMin: 0.175,
   /** Ce que vaut la passe en profondeur aux yeux du passeur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
   through: 1,
   /** Ce que vaut le centre aux yeux du centreur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
@@ -64,7 +68,7 @@ export const TUNE = {
   /** La part des centres au ras du sol, interceptés par un défenseur près de son but, qu'il dévie derrière sa ligne. */
   crossBlock: 0.65,
   /** L'imprécision de base d'une tête au but : une tête est moins précise qu'un tir du pied. */
-  headSpread: 0.82,
+  headSpread: 0.95,
   /** La chance de marquer (selon la position) au-dessous de laquelle un attaquant qui gagne un centre en l'air l'amortit plutôt que de tenter sa tête. */
   headMin: 0.16,
   /**
@@ -74,13 +78,15 @@ export const TUNE = {
    */
   screen: 1,
   /** La prudence d'un défenseur dans sa propre surface, où la faute coûte un penalty : la part de ses fautes qu'il y commet encore. */
-  boxFoul: 0.17,
+  boxFoul: 0.12,
   /** La chance que l'arbitre expulse le dernier défenseur qui fauche un attaquant lancé vers le but, hors de sa surface. */
   lastMan: 0.15,
   /** L'hésitation de l'arbitre à sortir un second carton jaune (donc un rouge) : la part de sa sévérité habituelle. */
   secondYellow: 0.25,
   /** La part des fautes qui blessent leur victime (avant l'effet du centre médical et du kiné). */
-  hurt: 0.024,
+  hurt: 0.022,
+  /** La part des tirs qu'un tireur moyen place du côté ouvert du but, loin du gardien (un très bon finisseur : 25 points de plus). */
+  placed: 0.3,
 };
 
 /**

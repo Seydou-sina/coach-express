@@ -295,7 +295,8 @@ function tire(w: Spatial): void {
     for (const p of w.teams[s]) {
       if (p.off) continue;
       const v2 = (p.vx * p.vx + p.vy * p.vy) / (p.topBase * p.topBase);
-      p.energy = Math.max(0, p.energy - DT * (2.5e-5 + 1.7e-4 * v2) * press * w.drain[s]);
+      // Un joueur endurant se fatigue un tiers moins vite qu'un joueur qui ne l'est pas.
+      p.energy = Math.max(0, p.energy - DT * (2.5e-5 + 1.7e-4 * v2) * press * w.drain[s] * (1.2 - 0.4 * p.stamina));
       if (refresh) {
         p.top = p.topBase * (0.82 + 0.18 * p.energy);
         p.acc = p.accBase * (0.8 + 0.2 * p.energy);

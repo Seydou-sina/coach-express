@@ -172,9 +172,9 @@ export function options(w: Spatial, r: Ref): Option[] {
       const lane = laneSafety(w, s, p.x, p.y, at.x, at.y, speed, high, false, 1, true);
       // Le receveur : démarqué, il contrôle ; serré, il risque de perdre le ballon aussitôt.
       const space = openness(w, s, at.x, at.y);
-      const control = clamp(0.95 - (high ? 0.18 : 0) - d * 0.003 - (space < 2 ? 0.18 : 0) - (1 - m.tech) * 0.12, 0.3, 0.97);
+      const control = clamp(0.95 - (high ? 0.18 : 0) - d * 0.003 - (space < 2 ? 0.18 : 0) - (1 - m.touch) * 0.12, 0.3, 0.97);
       // Collé par un adversaire, il rate plus souvent sa passe, et il le sait.
-      const prob = lane * control * clamp(0.98 - (1 - p.tech) * 0.15 - (press < 1.2 ? 0.15 : press < 2 ? 0.06 : 0), 0.5, 1);
+      const prob = lane * control * clamp(0.98 - (1 - p.pass) * 0.15 - (press < 1.2 ? 0.15 : press < 2 ? 0.06 : 0), 0.5, 1);
       // Un gardien en possession est surtout une sécurité, pas une menace.
       // Un receveur serré de près aura du mal à en faire quelque chose.
       // La consigne de jeu court ou long : les passes de plus de 25 mètres valent plus, ou moins.
@@ -218,11 +218,11 @@ export function options(w: Spatial, r: Ref): Option[] {
       const ballTime = high ? d / 15 : d / (speed * 0.8);
       const margin = foeTime - Math.max(ballTime, runTime);
       const lane = laneSafety(w, s, p.x, p.y, tx, ty, speed, high);
-      const prob = clamp(0.45 + margin * 0.45, 0.03, 0.85) * lane * clamp(0.98 - (1 - p.tech) * 0.2 - (high ? 0.1 : 0), 0.5, 1);
+      const prob = clamp(0.45 + margin * 0.45, 0.03, 0.85) * lane * clamp(0.98 - (1 - p.pass) * 0.2 - (high ? 0.1 : 0), 0.5, 1);
       // Un coureur lancé vers le but, avec le ballon devant lui : c'est une vraie occasion. Comme toute passe longue, elle
       // plaît davantage à une équipe qui joue long.
       const u = (prob * threat(tx, ty, s) * 1.15 * style - (1 - prob) * lossFor(w, tx, ty, s)) * (TUNE.through > 0 ? 1 : 0) - (TUNE.through > 0 ? 0 : 1);
-      if (TUNE.through > 0) out.push({ kind: 'through', to: j, high, x: tx, y: ty, p: prob, u: u * TUNE.through });
+      if (TUNE.through > 0) out.push({ kind: 'through', to: j, high, x: tx, y: ty, p: prob, u: u * TUNE.through * (0.8 + 0.4 * p.vision) });
     }
   });
   // --- Le centre : d'un côté, près de la surface adverse, par les airs vers un point de la surface ---
@@ -271,8 +271,8 @@ export function options(w: Spatial, r: Ref): Option[] {
       const td = Math.max(def, flight * 0.9);
       const m = w.teams[s][who];
       const q = rival > 0 ? foes[rival] : null;
-      const win = clamp(0.4 + (td - ta) * 0.8 + (q ? 0.25 * (m.tech - q.tackle) : 0.3), 0.08, 0.85);
-      const deliver = clamp(0.88 - (1 - p.tech) * 0.25 - pressurePenalty(press) - d * 0.004, 0.35, 0.92);
+      const win = clamp(0.4 + (td - ta) * 0.8 + (q ? 0.25 * (m.heading - q.heading) + 0.08 * (m.power - q.power) : 0.3), 0.08, 0.85);
+      const deliver = clamp(0.88 - (1 - p.crossing) * 0.25 - pressurePenalty(press) - d * 0.004, 0.35, 0.92);
       const prob = deliver * (1 - claim) * win;
       const head = shotChance(tx, ty, s) * 0.5;
       // Raté, il laisse souvent un second ballon ou un corner.
@@ -289,7 +289,7 @@ export function options(w: Spatial, r: Ref): Option[] {
       const tx = clamp(p.x + dir * 9, 2, W - 2);
       // Un adversaire qui peut couper sa route ne lui prend pas le ballon à coup sûr : il y a duel,
       // d'autant plus souvent perdu que le porteur manque de toucher de balle.
-      const keep = clamp(laneSafety(w, s, p.x, p.y, tx, ty, p.top * 0.85, false, false, 0.8 - 0.3 * p.tech), 0.05, 0.95);
+      const keep = clamp(laneSafety(w, s, p.x, p.y, tx, ty, p.top * 0.85, false, false, 0.8 - 0.3 * p.touch), 0.05, 0.95);
       const u = keep * openThreat(w, tx, ty, s) - (1 - keep) * lost;
       out.push({ kind: 'carry', to: -1, high: false, x: tx, y: ty, p: keep, u });
     }
@@ -297,7 +297,7 @@ export function options(w: Spatial, r: Ref): Option[] {
 
   // --- Garder le ballon, le protéger : rien à gagner, seulement le risque de le perdre ---
   // Attendre a un prix : pendant ce temps, la défense se replace.
-  const shield = clamp(0.35 + press * 0.18 + p.tech * 0.25, 0.2, 0.98);
+  const shield = clamp(0.35 + press * 0.18 + p.touch * 0.15 + p.power * 0.1, 0.2, 0.98);
   const eager = impatience(w, s);
   out.push({ kind: 'hold', to: -1, high: false, x: p.x, y: p.y, p: shield, u: 0.85 * (1 - 0.4 * eager) * shield * here - (1 - shield) * lost });
 
@@ -309,7 +309,7 @@ export function options(w: Spatial, r: Ref): Option[] {
   const packed = clamp((38 - blockOf(w, other(s))) / 10, 0, 1);
   if (sc > TUNE.shotMin * (1 - 0.25 * eager) * (1 - TUNE.longShot * packed) && r.i !== 0) {
     const block = laneSafety(w, s, p.x, p.y, goalX(s), MID, 25, false, true);
-    const prob = sc * (0.4 + 0.6 * block) * (0.75 + 0.35 * p.calm) * (press < 1.5 ? 0.75 : 1);
+    const prob = sc * (0.4 + 0.6 * block) * (0.75 + 0.2 * p.finish + 0.15 * p.calm) * (press < 1.5 ? 0.75 : 1);
     // Un tir qui ne rentre pas peut encore rapporter un corner ou un second ballon, et ne coûte presque rien :
     // l'adversaire repart de loin.
     // Une équipe offensive tente plus volontiers sa chance, une équipe défensive moins.
@@ -328,7 +328,7 @@ export function options(w: Spatial, r: Ref): Option[] {
   return out;
 }
 
-/** Le porteur choisit : la meilleure option, avec une hésitation qui dépend de son sang-froid. */
+/** Le porteur choisit : la meilleure option, avec une hésitation qui dépend de son sang-froid et de sa vision du jeu. */
 export function choose(w: Spatial, r: Ref, opts: Option[]): Option {
   const p = bodyOf(w, r);
   // L'hésitation : un bruit ajouté à chaque valeur, à la mesure de ce qui est en jeu (au milieu du terrain, les options
@@ -336,7 +336,7 @@ export function choose(w: Spatial, r: Ref, opts: Option[]): Option {
   // joueur nerveux de 40 %.
   let top = 0;
   for (const o of opts) top = Math.max(top, Math.abs(o.u));
-  const doubt = (0.1 + 0.3 * (1 - p.calm)) * Math.max(0.002, top);
+  const doubt = (0.1 + 0.15 * (1 - p.calm) + 0.15 * (1 - p.vision)) * Math.max(0.002, top);
   let best = opts[0];
   let bestV = -Infinity;
   for (const o of opts) {
@@ -541,8 +541,8 @@ export function foresee(w: Spatial): void {
     if (!keeper.off && w.last && w.last.s !== s) {
       const km = meet(w, keeper);
       const own = s === 0 ? 0 : W;
-      // Sur un centre, il ne sort que dans sa petite surface ou presque.
-      const zone = w.kick?.cross ? 7 : 22;
+      // Sur un centre, il ne sort que dans sa petite surface ou presque. Un gardien sûr de ses sorties va plus loin.
+      const zone = w.kick?.cross ? 5 + 4 * keeper.rush : 16 + 12 * keeper.rush;
       if (Math.abs(km.x - own) < zone && Math.abs(km.y - MID) < 24 && (!spot || km.t <= (chaser > 0 ? meet(w, team[chaser]).t : Infinity) + 0.2)) {
         chaser = 0;
         spot = km;
@@ -769,7 +769,8 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
             const k = box ? box.indexOf(i) : -1;
             if (k >= 0) boxInto(slot(out, i), s, k, o.y, lineD, false);
             else if (run && team[i].slot === 'A') put(out, i, s === 0 ? lineD - 0.5 : W - lineD + 0.5, team[i].gy, 1);
-            else put(out, i, team[i].gx, team[i].gy, 0.9);
+            // Il se propose plus ou moins vite : son activité.
+            else put(out, i, team[i].gx, team[i].gy, 0.82 + 0.16 * team[i].work);
           }
         }
       } else {
@@ -786,12 +787,13 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
           else if (i === roles.presser2) put(out, i, o.x + o.vx * 0.3 - dir * 0.5, o.y + (o.y < MID ? 1.8 : -1.8), 1);
           else if (i === roles.cover) put(out, i, o.x + (own - o.x) * 0.22, o.y + (MID - o.y) * 0.22, 1);
           else if (roles.marks[i] >= 0) {
-            // Il marque côté but, entre son attaquant et le but, à un mètre et demi.
+            // Il marque côté but, entre son attaquant et le but, à un mètre et demi : de plus près s'il sait marquer.
             const f = foes[roles.marks[i]];
             const dx = own - f.x;
             const dy = MID - f.y;
             const d = Math.max(1, len(dx, dy));
-            put(out, i, f.x + (dx / d) * 1.6, f.y + (dy / d) * 1.6, 1);
+            const gap = 1.3 + 0.6 * (1 - team[i].mark);
+            put(out, i, f.x + (dx / d) * gap, f.y + (dy / d) * gap, 1);
           } else postInto(slot(out, i), w, s, team[i], 'defend', -3);
         }
         // Ballon découvert : le porteur a du temps et peut jouer dans le dos de la défense. La ligne recule alors pour

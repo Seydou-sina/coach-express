@@ -232,8 +232,8 @@ function carry(w: Spatial, r: Ref): void {
     foul(w, ref, r);
     return;
   }
-  // Le duel : la récupération du défenseur contre le toucher de balle du porteur.
-  if (rnd(w.rng) < clamp(TUNE.duel + 0.55 * (q.tackle - o.tech), 0.08, 0.75)) {
+  // Le duel : le tacle du défenseur contre la conduite de balle du porteur, et la force de l'un contre celle de l'autre.
+  if (rnd(w.rng) < clamp(TUNE.duel + 0.55 * (q.tackle - o.touch) + 0.15 * (q.power - o.power), 0.08, 0.75)) {
     w.stats.tackles[ref.s]++;
     emit(w, 'tackle', ref);
     o.lock = 0.6;
@@ -284,7 +284,9 @@ function touch(w: Spatial): void {
       // Un gardien plonge sur un tir ou un ballon qui file dans son but, et va chercher les ballons hauts ;
       // un joueur de champ joue ce qui est à sa hauteur.
       const shot = i === 0 && ((!!w.kick?.shot && w.kick.from.s !== s) || headingIn(w, s));
-      const reach = shot ? 2.2 : i === 0 ? 1.1 : 0.9;
+      // Un joueur bien placé coupe une passe adverse d'un peu plus loin : il l'a vue venir.
+      const cutting = !shot && i > 0 && !!kick && !kick.shot && kick.from.s !== s;
+      const reach = shot ? 2.2 : i === 0 ? 1.1 : cutting ? 0.7 + 0.4 * p.place : 0.9;
       // Sur un centre, on saute : un joueur de champ le joue de la tête, le gardien des mains, bras levés.
       const air = !!kick?.cross;
       const high = shot ? 2.6 : i === 0 ? (air ? 2.8 : 2.3) : air ? 2.5 : 1.3;
@@ -310,9 +312,10 @@ function touch(w: Spatial): void {
     return;
   }
   if (!saving && shotSide >= 0 && speed > 8) {
-    // Un défenseur sur la trajectoire d'un tir : il ne le contrôle pas, il le contre, une fois sur trois.
+    // Un défenseur sur la trajectoire d'un tir : il ne le contrôle pas, il le contre, une fois sur trois (plus souvent
+    // s'il est bien placé).
     p.lock = 0.6;
-    if (rnd(w.rng) < 0.33) {
+    if (rnd(w.rng) < 0.2 + 0.26 * p.place) {
       emit(w, 'block', best);
       w.stats.blocks[best.s]++;
       if (rnd(w.rng) < TUNE.deflect) deflectBehind(w, best);
@@ -331,7 +334,7 @@ function touch(w: Spatial): void {
   if (saving) {
     // L'arrêt : plus dur si le tir est fort ou loin de lui.
     // Sur un penalty, l'issue est déjà décidée.
-    const saved = kick?.penalty ? kick.penalty === 'save' : rnd(w.rng) < clamp(TUNE.saveBase + TUNE.saveKeep * p.keep - (speed - 20) * 0.015 - (near > 1.2 ? 0.15 : 0), 0.1, 0.94);
+    const saved = kick?.penalty ? kick.penalty === 'save' : rnd(w.rng) < clamp(TUNE.saveBase + TUNE.saveKeep * (p.keep - 0.5) - (speed - 20) * 0.015 - (near > 1.2 ? 0.15 : 0), 0.1, 0.98);
     if (saved) {
       if (kick?.shot) {
         w.stats.saves[best.s]++;
@@ -389,10 +392,11 @@ function touch(w: Spatial): void {
     aerial(w, best, kick.from.s);
     return;
   }
-  // Le contrôle : sûr pour un ballon qui arrive doucement, plus dur s'il arrive vite ou en l'air,
-  // plus facile avec du toucher de balle.
+  // Le contrôle : sûr pour un ballon qui arrive doucement, plus dur s'il arrive vite ou en l'air, plus facile avec du
+  // toucher de balle ; pour couper une passe adverse, c'est le placement qui compte.
   const rel = Math.sqrt((b.vx - p.vx) ** 2 + (b.vy - p.vy) ** 2 + b.vz * b.vz);
-  if (rnd(w.rng) < clamp(0.97 - Math.max(0, rel - 10) * 0.01 * (1.6 - p.tech) - (b.z > 0.6 ? 0.1 : 0), 0.3, 0.98)) {
+  const deft = kick && kick.to && kick.from.s !== best.s ? p.place : p.touch;
+  if (rnd(w.rng) < clamp(0.97 - Math.max(0, rel - 10) * 0.01 * (1.6 - deft) - (b.z > 0.6 ? 0.1 : 0), 0.3, 0.98)) {
     if (kick && kick.from.s === best.s && kick.to) {
       w.stats.passesOk[best.s]++;
       if (kick.through && best.i === kick.to.i) w.stats.throughsOk[best.s]++;
@@ -444,7 +448,7 @@ function aerial(w: Spatial, first: Ref, from: 0 | 1): void {
     const def = first.s === from ? rival : first;
     // Le défenseur fait face au jeu et saute le premier : il gagne le plus souvent le duel (`aerial` : la chance de base
     // de l'attaquant).
-    const pa = clamp(TUNE.aerial + 0.3 * (bodyOf(w, att).tech - bodyOf(w, def).tackle) + (first.s === from ? 0.05 : -0.05), 0.15, 0.65);
+    const pa = clamp(TUNE.aerial + 0.3 * (bodyOf(w, att).heading - bodyOf(w, def).heading) + 0.1 * (bodyOf(w, att).power - bodyOf(w, def).power) + (first.s === from ? 0.05 : -0.05), 0.15, 0.65);
     win = rnd(w.rng) < pa ? att : def;
     bodyOf(w, win === att ? def : att).lock = 0.5;
   }
@@ -468,7 +472,7 @@ function aerial(w: Spatial, first: Ref, from: 0 | 1): void {
     return;
   }
   // Le ballon est amorti, et joué ensuite comme un autre : un contrôle aérien se rate plus souvent.
-  if (rnd(w.rng) < (inAir ? 0.7 : 0.85) - (1 - q.tech) * 0.2) {
+  if (rnd(w.rng) < (inAir ? 0.7 : 0.85) - (1 - q.touch) * 0.2) {
     if (win.s !== from) {
       w.stats.interceptions[win.s]++;
       emit(w, 'interception', win);

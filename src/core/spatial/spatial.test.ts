@@ -4,7 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import { playerMap, squadOf } from '../game';
 import { traitLift } from '../character';
-import { spotFit } from '../attributes';
+import { detailsOf, spotFit, SPOT_LINE, type Spot } from '../attributes';
+import type { Player } from '../types';
 import { autoLineup, spotsOf, trueLevel } from '../ratings';
 import { createWorld } from '../world';
 import { DT, newBall, stepBall } from './ball';
@@ -12,7 +13,7 @@ import { H, W } from './pitch';
 import { headAway } from './kicks';
 import { runSpatial, stepSpatial } from './step';
 import { TUNE } from './tune';
-import { createSpatial, hashSpatial, timeOf, type Spatial } from './world';
+import { createSpatial, hashSpatial, makeBody, timeOf, type Spatial } from './world';
 
 function kickOff(seed: number): Spatial {
   const g = createWorld(2024);
@@ -185,9 +186,14 @@ describe('noyau spatial', () => {
     const g = createWorld(2024);
     const pm = playerMap(g);
     const w = kickOff(1);
-    // La moyenne des notes physiques des joueurs de champ titulaires : c'est autour d'elle que se règlent les vitesses.
+    // La vitesse d'un joueur vient de ses notes détaillées : sa vitesse compte double, avec son endurance et sa force.
+    // C'est autour de la moyenne des joueurs de champ titulaires que se règlent les vitesses.
+    const pace = (id: number): number => {
+      const d = detailsOf(pm.get(id)!);
+      return (2 * d.vit + d.end + d.for) / 4 / 99;
+    };
     const field = [...w.teams[0].slice(1), ...w.teams[1].slice(1)];
-    const centre = field.reduce((t, p) => t + pm.get(p.id)!.phy / 99, 0) / field.length;
+    const centre = field.reduce((t, p) => t + pace(p.id), 0) / field.length;
     expect(w.centres.quick).toBeCloseTo(centre, 9);
     for (const p of field) {
       const src = pm.get(p.id)!;
@@ -196,7 +202,7 @@ describe('noyau spatial', () => {
       const lift = traitLift(src, { on: team.map((b) => b.id) }) / 99;
       // Loin de son poste précis sur sa ligne, il perd une part de son niveau (voir attributes.ts).
       const astray = ((spotFit(src, spotsOf('4-4-2')[team.indexOf(p)]) - 1) * trueLevel(src, p.slot)) / 99;
-      const quick = Math.min(0.97, Math.max(0.05, 0.5 + (src.phy / 99 + lift + astray - centre) * TUNE.skill + (w.teams[0].includes(p) ? TUNE.home : 0)));
+      const quick = Math.min(0.97, Math.max(0.05, 0.5 + (pace(p.id) + lift + astray - centre) * TUNE.skill + (w.teams[0].includes(p) ? TUNE.home : 0)));
       expect(p.top).toBeCloseTo(6 + 2.6 * quick, 9);
       expect(p.acc).toBeGreaterThan(3.2);
       for (const q of [p.tech, p.tackle, p.calm, p.keep]) {
@@ -208,4 +214,57 @@ describe('noyau spatial', () => {
     const byTech = [...field].sort((a, b) => (pm.get(a.id)!.att + pm.get(a.id)!.men) - (pm.get(b.id)!.att + pm.get(b.id)!.men));
     expect(byTech[byTech.length - 1].tech).toBeGreaterThan(byTech[0].tech);
   });
+});
+
+describe('les qualités du noyau suivent les notes détaillées', () => {
+  const slots = ['G', 'D', 'D', 'D', 'D', 'M', 'M', 'M', 'M', 'A', 'A'] as const;
+  const mk = (id: number, pos: Player['pos'], spot: Spot, over: Partial<Player> = {}): Player =>
+    ({ id, clubId: 0, first: 'A', last: `J${id}`, age: 25, pos, spot, att: 60, def: 60, phy: 60, men: 60, pot: 80, goals: 0, apps: 0, ...over }) as Player;
+  const bodyOf = (p: Player, i: number) => makeBody(1, slots, i, p.id, new Map([[p.id, p]]));
+
+  it('à notes de famille égales, le poste précis fait le joueur : l’avant-centre frappe mieux, l’ailier court plus vite', () => {
+    // Mille joueurs de chaque poste : ce que chacun a de propre s'efface, le relief du poste reste.
+    const avg = (spot: Spot, k: 'finish' | 'top' | 'crossing' | 'heading'): number => {
+      let sum = 0;
+      for (let id = 1; id <= 400; id++) sum += bodyOf(mk(id, SPOT_LINE[spot], spot), SPOT_LINE[spot] === 'A' ? 9 : 2)[k];
+      return sum / 400;
+    };
+    expect(avg('BU', 'finish')).toBeGreaterThan(avg('AG', 'finish') + 0.05);
+    expect(avg('AG', 'top')).toBeGreaterThan(avg('BU', 'top') + 0.1);
+    expect(avg('DG', 'crossing')).toBeGreaterThan(avg('DC', 'crossing') + 0.1);
+    expect(avg('DC', 'heading')).toBeGreaterThan(avg('DG', 'heading') + 0.1);
+  });
+
+  it('une qualité monte avec sa famille de notes : plus d’attaque, une meilleure passe ; plus de défense, un meilleur tacle', () => {
+    // Des notes moyennes, loin des bornes des qualités (0,05 et 0,97).
+    const mid = (over: Partial<Player> = {}) => bodyOf(mk(7, 'M', 'MC', { att: 48, def: 48, phy: 48, men: 48, ...over }), 6);
+    const base = mid();
+    expect(mid({ att: 56 }).pass).toBeGreaterThan(base.pass);
+    expect(mid({ def: 56 }).tackle).toBeGreaterThan(base.tackle);
+    expect(mid({ phy: 56 }).stamina).toBeGreaterThan(base.stamina);
+    expect(mid({ men: 56 }).vision).toBeGreaterThan(base.vision);
+    // La passe doit aussi à la vision, le dribble au sang-froid : le mental les relève.
+    expect(mid({ men: 56 }).pass).toBeGreaterThan(base.pass);
+    expect(mid({ men: 56 }).touch).toBeGreaterThan(base.touch);
+  });
+
+  it('un gardien relance avec son jeu au pied, pas avec ses notes d’attaque', () => {
+    const keeper = bodyOf(mk(3, 'G', 'GB', { att: 15, def: 65 }), 0);
+    expect(keeper.pass).toBeGreaterThan(0.3);
+    expect(keeper.keep).toBeGreaterThan(bodyOf(mk(3, 'G', 'GB', { att: 15, def: 50 }), 0).keep);
+  });
+
+  it('un meilleur gardien encaisse moins : sa qualité compte vraiment', () => {
+    const conceded = (keep: number): number => {
+      let goals = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        const w = kickOff(700 + seed);
+        w.teams[0][0].keep = keep;
+        runSpatial(w, 45 * 60);
+        goals += w.score[1];
+      }
+      return goals;
+    };
+    expect(conceded(0.1)).toBeGreaterThan(conceded(0.9));
+  }, LONG);
 });

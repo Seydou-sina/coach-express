@@ -16,6 +16,7 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run reference` | Mesure la « signature » du moteur de match sur 16 200 matchs et la compare à `tools/reference.json` (2 minutes environ ; `-- --write` pour l'enregistrer) |
 | `npm run calibrate` | Rejoue avec le noyau spatial le championnat type et l'effet du niveau de la référence, sur 4 processus, et compare chaque mesure à `tools/reference.json` (6 minutes environ ; `-- --set skill=3,home=0.03` pour essayer d'autres réglages ; `-- --league 0 --levels 0,5,10,20 --level 400` pour l'effet du niveau seul, sur plusieurs écarts, comme la référence) |
 | `npm run tactics` | Vérifie que chaque consigne tactique déplace sa mesure dans le noyau spatial (quelques minutes ; `-- --only pressing` pour une seule consigne, `-- --matches 24` pour plus de matchs) |
+| `npm run notes` | Vérifie que chaque qualité des joueurs (passe, dribble, finition, tacle, réflexes du gardien…) déplace sa mesure dans le noyau spatial (cinq minutes environ ; `-- --only finish` pour une seule qualité, `-- --matches 16` pour plus de matchs) |
 | `npm run affiches` | Joue chaque rencontre de deux styles dans le noyau spatial et dit d'où viennent les buts et les tirs (quelques minutes ; `-- --only contre/possession` pour une seule affiche, `-- --matches 16` pour plus de matchs) |
 | `npm run possession` | Joue le match de deux équipes jumelles dans le noyau spatial et dit où va le ballon, ce que choisit le porteur selon sa place, ce que valent ses estimations et comment finissent les possessions (5 secondes par match ; `-- --matches 12`, `-- --style pressing`, `-- --orders passing=mixte`, `-- --set possRisk=1.1`) |
 | `npm run spatial` | Banc d'essai du noyau spatial : joue 5 matchs de 90 minutes sans écran, compte ce qui s'y passe, mesure le temps par match, vérifie qu'aucun ne se bloque et qu'une graine redonne le même match, et écrit un extrait à revoir dans `sauvegardes/noyau-spatial.json` (une vingtaine de secondes ; `-- --matches 250` pour une épreuve d'endurance) |
@@ -554,6 +555,83 @@ sont justes. Essais écartés : une possession plus audacieuse (`possRisk` 1,8, 
 (`patience` 8, `eager` 0,75, `surge` 10) relèvent à peine ces buts et donnent trop de poids au niveau (2,62 et 2,74
 points). C'est le verrou déjà connu : le marquage individuel à niveau égal.
 
+### Le huitième tour : les notes détaillées dans le match (décembre 2026)
+
+Jusque-là, le noyau tirait cinq qualités des quatre notes du joueur (vitesse, toucher de balle, récupération, sang-froid,
+arrêts). Chaque geste a maintenant sa qualité, tirée des notes détaillées du joueur (`QUALITY`, dans `world.ts`),
+toujours comparée à la moyenne des titulaires du match, l'écart amplifié par le poids du niveau :
+
+| Qualité | Notes détaillées | Ce qu'elle change sur le terrain |
+|---|---|---|
+| Vitesse | vitesse (double), endurance, force | sa vitesse de pointe et son accélération |
+| Passe | passe, vision | la précision de ses passes, et ce qu'il en attend |
+| Contrôle | dribble, sang-froid | ses contrôles, sa conduite de balle, le ballon qu'on ne lui prend pas |
+| Frappe | finition, sang-froid | la précision de ses tirs (de −30 % à +30 % d'imprécision), les tirs qu'il place du côté ouvert du but, ses penalties, et qui tire les coups francs |
+| Centre | centre, vision | la précision de ses centres |
+| Jeu de tête | jeu de tête, force | les duels aériens, en attaque comme en défense, et la précision de ses têtes au but |
+| Tacle | tacle (70 %), force | les ballons qu'il prend au porteur, et les fautes qu'il évite |
+| Marquage | marquage | la distance à laquelle il tient son attaquant (de 1,3 à 1,9 m) |
+| Placement | placement | la portée à laquelle il coupe une passe (de 0,7 à 1,1 m), les tirs qu'il contre |
+| Force | force | les duels au contact, la protection du ballon |
+| Endurance | endurance | sa fatigue (un tiers plus lente pour le plus endurant) |
+| Sang-froid | sang-froid | son hésitation, les cartons |
+| Vision | vision | son hésitation, et son goût de la passe en profondeur |
+| Activité | activité | la vitesse à laquelle il se propose quand son équipe a le ballon |
+| Arrêts | réflexes | la chance d'arrêter un tir à sa portée |
+| Sorties | sorties | jusqu'où le gardien sort au-devant d'un ballon (de 16 à 28 m, de 5 à 9 m sur un centre) |
+
+Un geste technique doit autant à la tête qu'au pied (la passe à la vision, le dribble et la frappe au sang-froid) : avec
+les seules notes d'attaque, les défenseurs relançaient si mal que les tirs montaient à 37 par match. Un gardien passe et
+contrôle avec son jeu au pied. La vitesse seule creusait trop l'écart entre ailiers et défenseurs centraux (31 tirs par
+match) : elle compte double, avec l'endurance et la force.
+
+`npm run notes` (`tools/notes.ts`) vérifie que chaque qualité déplace sa mesure : deux équipes jumelles, la qualité
+réglée à 0,2 puis 0,8 pour toute l'équipe à domicile. Il a montré un vrai défaut : **la qualité du gardien ne comptait
+presque pas**, la chance d'arrêt butant contre son plafond de 94 % quel que soit le gardien. Elle part maintenant de
+celle d'un gardien moyen (`saveBase`) et suit ses réflexes (`saveKeep` : 40 points d'écart entre le plus faible et le
+meilleur), jusqu'à 98 %. Le placement, d'abord sans effet mesurable, règle maintenant la portée à laquelle on coupe une
+passe.
+
+La finition, elle, agissait trop peu (11 % de buts en plus entre un très mauvais et un très bon finisseur) : tous les
+tirs visaient au hasard dans la largeur du but. Un tireur place maintenant une part de ses tirs du côté que le gardien
+laisse ouvert, entre le milieu de ce côté et le poteau : 30 % pour un tireur moyen (`placed`), de 5 à 55 % selon sa
+finition. Avec la précision, cela donne un tiers de buts en plus au très bon finisseur.
+
+| Qualité de toute l'équipe, de 0,2 à 0,8 (`npm run notes`) | Mesure | Effet |
+|---|---|---|
+| Passe | part de ses passes réussies | 74 % → 81 % |
+| Contrôle | ballons que l'adversaire lui prend dans les pieds, par match | 51 → 17 |
+| Frappe | buts marqués, par match (120 matchs) | 0,47 → 0,63 |
+| Centre | centres repris par un coéquipier, par match (120 matchs) | 2,0 → 2,5 |
+| Jeu de tête | têtes au but, par match | 0,4 → 2,0 |
+| Tacle | ballons pris dans les pieds de l'adversaire, par match | 16 → 60 |
+| Placement | passes adverses coupées, par match | 80 → 87 |
+| Force | duels gagnés de plus que l'adversaire, par match | −6 → −1 |
+| Endurance | énergie moyenne à la 30e minute | 90 % → 92 % |
+| Vision | passes en profondeur tentées, par match | 4,5 → 8,3 |
+| Arrêts | buts encaissés, par match | 0,38 → 0 |
+
+Le marquage n'a qu'un effet infime sur sa mesure (la part des passes adverses réussies : 76,7 % → 76,6 %), l'activité et
+les sorties du gardien n'ont pas encore de mesure. La part des tirs cadrés ou des centres repris trompe : un bon tireur,
+un bon centreur tentent aussi leur chance de moins bonnes positions ; on compte donc les buts et les centres repris.
+
+Recalibrage : tirs plus exigeants (`shotMin` 0,175) et moins précis en moyenne (`shotSpread` 1,4, `headSpread` 0,95 :
+ceux qui tirent sont les meilleurs finisseurs), encore moins de fautes dans sa surface (`boxFoul` 0,12), blessures à
+une faute sur quarante-cinq (`hurt` 0,022), gardien moyen à `saveBase` 1,04, avantage du terrain à 1,8 point
+(`home` 0,018 : avec seize qualités au lieu de cinq, il pesait bien davantage ; à 2,5 points, 47 % de victoires à
+domicile, à 1,2 point, 37 %). Sur 420 matchs, le championnat tient la référence sur toutes ses mesures (2,33 buts,
+23,7 tirs, 8,3 cadrés, 44 / 27 / 29 % de victoires à domicile, nuls et à l'extérieur, 0,55 blessure, 0,21 rouge), et
+le poids du niveau reste dans sa tolérance (2,34 points par match avec 10 points de plus, 2,44 dans la référence). Le
+test entre deux équipes jumelles de possession reste le point faible, et s'est encore refermé (0,43 but chacune à
+forces égales, 1,11 point par match ; 1,5 but par match entre deux équipes de possession en championnat).
+
+Un défaut plus ancien, vu en chemin et pas encore traité : **le pressing écrase la contre-attaque**. Entre deux équipes
+jumelles en 4-4-2 (16 matchs), l'équipe de pressing tire 16 fois contre 6,5 et marque 1,2 but contre 0,4 ; avec 10
+points de niveau en plus, 29 tirs contre 2 et 4,4 buts contre 0,3. Le moteur d'avant ce tour donnait la même chose
+(19 tirs contre 4 à forces égales, 30 contre 3 avec 10 points de plus) : ce n'est pas l'effet des notes détaillées.
+Dans le moteur par temps forts, c'est au contraire la contre-attaque qui bat le pressing. Cette affiche n'est pas dans
+le championnat type du calibrage, qui ne la mesure donc pas.
+
 ### Le match du joueur sur le noyau (le moteur par défaut)
 
 Avant le coup d'envoi, l'écran de match propose deux moteurs : « Noyau spatial » (par défaut) et « Temps forts » (le
@@ -1067,7 +1145,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   changements. L'ordinateur, l'adjoint et la composition automatique rangent chaque ligne au mieux de ses postes : le
   vrai latéral dans son couloir, quitte à le préférer à un troisième défenseur central un peu meilleur. Sur le terrain
   de composition, chaque carte porte le sigle de sa place (sur le banc, celui du joueur), et un joueur aligné ailleurs
-  qu'à son poste le dit (« plutôt MDC »). Les notes détaillées, elles, ne comptent pas encore dans les matchs.
+  qu'à son poste le dit (« plutôt MDC »).
+- Dans le match joué par le noyau, chaque geste dépend de la note détaillée qui lui correspond : un avant-centre
+  adroit devant le but cadre plus souvent, un ailier rapide prend son défenseur de vitesse, un bon gardien arrête
+  davantage (voir « Le huitième tour »). Le moteur par temps forts, lui, ne connaît que le niveau du joueur à sa place.
 - Feuille de match : 11 titulaires et 7 remplaçants au plus ; les autres joueurs sont en réserve.
 - Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre médical, Centre de formation, Sauvegarde), Marché (Acheter, Libres,
   Vendre, Scout, Mercato, Offre reçue), Classements (Classement, Buteurs), Calendrier (Championnat, Coupe, Coupe d'Europe), Palmarès (Vitrine,

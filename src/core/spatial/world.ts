@@ -10,7 +10,7 @@
 
 import type { PlayerMap } from '../match';
 import { levelAt, slotsOf, spotsOf, trueLevel } from '../ratings';
-import { spotFit, type Spot } from '../attributes';
+import { detailsOf, spotFit, type DetailKey, type Spot } from '../attributes';
 import { dayBonus } from '../morale';
 import { cardFactor, traitLift } from '../character';
 import { hashSeed, makeRng, type Rng } from '../rng';
@@ -72,11 +72,30 @@ export interface Body {
   /** Là où il a décidé d'aller, quand il n'a pas le ballon. */
   gx: number;
   gy: number;
-  /** Ses qualités, de 0 à 1 : toucher de balle, récupération du ballon, sang-froid, et pour un gardien ses arrêts. */
+  /**
+   * Ses qualités, de 0 à 1, chacune tirée d'une de ses notes détaillées (attributes.ts) : son tacle, son sang-froid, et
+   * pour un gardien ses arrêts (ses réflexes). `tech` reste son toucher de balle en général (attaque et mental).
+   */
   tech: number;
   tackle: number;
   calm: number;
   keep: number;
+  /** La passe, le contrôle et la conduite de balle (son dribble), la frappe (sa finition), le centre, le jeu de tête. */
+  pass: number;
+  touch: number;
+  finish: number;
+  crossing: number;
+  heading: number;
+  /** Le marquage, le placement (couper les passes, contrer les tirs), la force dans les duels. */
+  mark: number;
+  place: number;
+  power: number;
+  /** L'endurance (il se fatigue moins vite), la vision (il choisit mieux), l'activité (il court pour l'équipe). */
+  stamina: number;
+  vision: number;
+  work: number;
+  /** Pour un gardien : ses sorties. Son jeu au pied lui tient lieu de passe et de contrôle. */
+  rush: number;
 }
 
 /** Un joueur sur le terrain : son camp (0 = domicile) et son rang dans la formation. */
@@ -308,34 +327,66 @@ export function emit(w: Spatial, type: SpatialEventType, r: Ref): void {
   w.events.push({ tick: w.tick, type, s: r.s, id: bodyOf(w, r).id, x: w.ball.x, y: w.ball.y });
 }
 
-/** Les notes d'un joueur, ramenées de 0 à 1, telles que les utilisent ses qualités sur le terrain. */
+/**
+ * Les qualités d'un joueur sur le terrain, chacune tirée de ses notes détaillées (sur 99). Un geste technique doit autant
+ * à la tête qu'au pied : la passe à la vision, le centre aussi, le dribble et la frappe au sang-froid, le jeu de tête et
+ * le tacle à la force. Ainsi un défenseur lucide relance proprement, même sans grand talent offensif.
+ */
+const QUALITY = {
+  // La vitesse compte double : la course d'un joueur doit aussi à son endurance et à sa force.
+  quick: (d) => (2 * d.vit + d.end + d.for) / 4,
+  pass: (d) => (d.pas + d.vis) / 2,
+  touch: (d) => (d.dri + d.sfr) / 2,
+  finish: (d) => (d.fin + d.sfr) / 2,
+  crossing: (d) => (d.cen + d.vis) / 2,
+  heading: (d) => (d.tet + d.for) / 2,
+  tackle: (d) => 0.7 * d.tac + 0.3 * d.for,
+  mark: (d) => d.mar,
+  place: (d) => d.pla,
+  power: (d) => d.for,
+  stamina: (d) => d.end,
+  calm: (d) => d.sfr,
+  vision: (d) => d.vis,
+  work: (d) => d.act,
+  keep: (d) => d.ref,
+  rush: (d) => d.sor,
+} satisfies Record<string, (d: Record<DetailKey, number>) => number>;
+type QualityKey = keyof typeof QUALITY;
+const QUALITY_KEYS = Object.keys(QUALITY) as QualityKey[];
+/** Les qualités du gardien : leur moyenne se prend sur les deux gardiens du match, pas sur les joueurs de champ. */
+const KEEPER_ONLY: readonly QualityKey[] = ['keep', 'rush'];
+
+/** Les notes moyennes des titulaires, une par qualité, et celle du toucher de balle en général. */
+export type Centres = Record<QualityKey | 'tech', number>;
+
+/**
+ * Les notes d'un joueur, ramenées de 0 à 1, telles que les utilisent ses qualités sur le terrain. Un gardien passe et
+ * contrôle avec son jeu au pied : ses notes d'attaque, très basses, ne disent rien de ses relances.
+ */
 function notesOf(pm: PlayerMap, id: number): Centres {
   const p = pm.get(id);
-  const phy = (p?.phy ?? 50) / 99;
-  const att = (p?.att ?? 50) / 99;
-  const def = (p?.def ?? 50) / 99;
-  const men = (p?.men ?? 50) / 99;
-  return { quick: phy, tech: (att + men) / 2, tackle: 0.7 * def + 0.3 * phy, calm: men, keep: def };
+  const out = { tech: ((p?.att ?? 50) + (p?.men ?? 50)) / 198 } as Centres;
+  if (!p) {
+    for (const k of QUALITY_KEYS) out[k] = 50 / 99;
+    return out;
+  }
+  const d = detailsOf(p);
+  for (const k of QUALITY_KEYS) out[k] = QUALITY[k](d) / 99;
+  if (p.pos === 'G') out.pass = out.touch = (d.pie + d.sfr) / 198;
+  return out;
 }
 
-/** Les notes moyennes de titulaires (le gardien ne compte que pour les arrêts). */
-export interface Centres {
-  quick: number;
-  tech: number;
-  tackle: number;
-  calm: number;
-  keep: number;
-}
-
-/** La moyenne des notes des 22 titulaires ; pour les arrêts, celle des deux gardiens. */
+/** La moyenne des notes des 20 joueurs de champ titulaires ; pour les qualités du gardien, celle des deux gardiens. */
 export function centresOf(teams: [SpatialTeam, SpatialTeam], pm: PlayerMap): Centres {
   const field = [...teams[0].on.slice(1), ...teams[1].on.slice(1)].map((id) => notesOf(pm, id));
   const keepers = [teams[0].on[0], teams[1].on[0]].map((id) => notesOf(pm, id));
   const avg = (list: Centres[], k: keyof Centres): number => list.reduce((t, n) => t + n[k], 0) / Math.max(1, list.length);
-  return { quick: avg(field, 'quick'), tech: avg(field, 'tech'), tackle: avg(field, 'tackle'), calm: avg(field, 'calm'), keep: avg(keepers, 'keep') };
+  const out = { tech: avg(field, 'tech') } as Centres;
+  for (const k of QUALITY_KEYS) out[k] = avg(KEEPER_ONLY.includes(k) ? keepers : field, k);
+  return out;
 }
 
-const MIDDLE: Centres = { quick: 0.5, tech: 0.5, tackle: 0.5, calm: 0.5, keep: 0.5 };
+const MIDDLE = Object.fromEntries([...QUALITY_KEYS, 'tech'].map((k) => [k, 0.5])) as Centres;
 
 /**
  * Ce qu'un joueur vaut ce jour-là de plus (ou de moins) que ses notes : « en feu », son moral, sa forme. Comme dans le
@@ -348,7 +399,9 @@ function dayNotes(n: Centres, pm: PlayerMap, id: number, slot: Pos, lift = 0, sp
   // dans le moteur par temps forts.
   const k = (levelAt(p, slot) - trueLevel(p, slot) + (spot ? (spotFit(p, spot) - 1) * trueLevel(p, slot) : 0) + dayBonus(p) + lift) / 99;
   if (k === 0) return n;
-  return { quick: n.quick + k, tech: n.tech + k, tackle: n.tackle + k, calm: n.calm + k, keep: n.keep + k };
+  const out = { ...n };
+  for (const q of Object.keys(out) as (keyof Centres)[]) out[q] += k;
+  return out;
 }
 
 /**
@@ -377,6 +430,18 @@ export function makeBody(
     tackle: ability(n.tackle, c.tackle, bonus),
     calm: ability(n.calm, c.calm, bonus),
     keep: ability(n.keep, c.keep, bonus),
+    pass: ability(n.pass, c.pass, bonus),
+    touch: ability(n.touch, c.touch, bonus),
+    finish: ability(n.finish, c.finish, bonus),
+    crossing: ability(n.crossing, c.crossing, bonus),
+    heading: ability(n.heading, c.heading, bonus),
+    mark: ability(n.mark, c.mark, bonus),
+    place: ability(n.place, c.place, bonus),
+    power: ability(n.power, c.power, bonus),
+    stamina: ability(n.stamina, c.stamina, bonus),
+    vision: ability(n.vision, c.vision, bonus),
+    work: ability(n.work, c.work, bonus),
+    rush: ability(n.rush, c.rush, bonus),
   };
 }
 

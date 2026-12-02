@@ -184,9 +184,9 @@ describe('le porteur et la tactique', () => {
 
   it('état d’esprit offensif : le même tir lui plaît davantage', () => {
     const shot = (mentality: Tactic['mentality']): number => {
-      const w = scene({ ...BASE, mentality }, W - 11, MID);
+      const w = scene({ ...BASE, mentality }, W - 8, MID);
       for (const [s, team] of w.teams.entries()) team.forEach((p, i) => [p.x, p.y] = [8 + i * 8.5 + s * 0.6, H - 0.5]);
-      [w.teams[0][10].x, w.teams[0][10].y] = [W - 11, MID];
+      [w.teams[0][10].x, w.teams[0][10].y] = [W - 8, MID];
       [w.teams[1][0].x, w.teams[1][0].y] = [W - 1, MID];
       w.owner = { s: 0, i: 10 };
       w.held = 2;
