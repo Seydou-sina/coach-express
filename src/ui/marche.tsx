@@ -1,15 +1,18 @@
-// Marché des transferts (acheter, vendre), offres reçues, bilan de la journée, et petites pièces partagées.
+// L'écran Marché : acheter, joueurs libres, vendre, échanges, prêts, scout, mercato, et l'offre reçue pour un de tes
+// joueurs. Aussi le bilan de la journée (ReportCard), repris par Gestion › Finances. Les petites pièces que partagent ses
+// pages sont dans marcheCommun.tsx.
 
 import { fmtMoney, marketWage, quickSalePrice, quickSaleBuyer, quickSalesDone, sellOnAmount, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/economy';
-import { budgetRefusal, reportNet, wageBudget, wageRoom } from '../core/finances';
+import { budgetRefusal, reportNet } from '../core/finances';
 import { useState } from 'react';
+import { STAT_LABEL } from '../core/development';
 import { squadOf, validBench, validLineup } from '../core/game';
-import { levelAt, ovr, POS_LABEL, slotsOf, stars } from '../core/ratings';
-import type { Game, Player, Pos, StatKey } from '../core/types';
+import { levelAt, ovr, POS_LABEL, slotsOf, stars, POS_ORDER } from '../core/ratings';
+import type { Game, Player, Pos } from '../core/types';
 import { useStore } from '../store';
 import { subOpen } from '../core/unlocks';
 import { Stars, SubTabs } from './bits';
-import { PlayerFull, PlayerRow, Stat, Tag } from './ds';
+import { PlayerFull, Tag } from './ds';
 import { ScoutPage } from './scout';
 import { FreeAgentsPage, MercatoPage } from './mercato';
 import { LoansPage } from './loans';
@@ -18,62 +21,10 @@ import { SwapsPage } from './swaps';
 import { SELL_ON_DISCOUNT, SELL_ON_PCT } from '../core/mercato';
 import { HaggleBox, outcomeText } from './haggle';
 import { isElite, live } from '../core/haggle';
+import { MarketFacts } from './marcheCommun';
 
-const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
-const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 type SellView = 'reserve' | 'bench' | 'on' | 'all';
 type MarketTab = 'acheter' | 'libres' | 'vendre' | 'echanges' | 'prets' | 'scout' | 'mercato' | 'offre';
-
-/** Le potentiel d'un joueur : voir ds.tsx (il est aussi emprunté ici par les écrans qui le prenaient dans ce fichier). */
-export { Potential } from './ds';
-import { Potential } from './ds';
-
-/** L'essentiel d'un joueur ; le détail (notes, valeur, salaire) est dans sa fiche, au clic sur son nom. */
-/** En tête des pages du marché : la caisse, la place dans l'effectif, la marge sous le budget de salaires. */
-export function MarketFacts({ game }: { game: Game }) {
-  const squad = squadOf(game, game.userClubId).length;
-  const room = wageRoom(game);
-  return (
-    <div className="ds-stats market-facts">
-      <Stat label="Caisse" value={fmtMoney(game.cash)} tone={game.cash < 0 ? 'bad' : 'warn'} />
-      <Stat label="Effectif" value={`${squad}/${SQUAD_MAX}`} tone={squad >= SQUAD_MAX ? 'bad' : undefined} />
-      <Stat
-        label="Marge"
-        value={room > 0.05 ? fmtMoney(room) : 'aucune'}
-        tone={room > 0.05 ? 'good' : 'bad'}
-        title={`Budget de salaires fixé par la direction : ${fmtMoney(wageBudget(game))} par journée`}
-      />
-    </div>
-  );
-}
-
-/** La marge sous le budget de salaires, en une ligne : à côté de la caisse sur les écrans du marché. */
-export function BudgetRoom({ game }: { game: Game }) {
-  const room = wageRoom(game);
-  return (
-    <span title={`Budget de salaires fixé par la direction : ${fmtMoney(wageBudget(game))} par journée`}>
-      Budget salaires : <strong className={room > 0.05 ? 'money-good' : 'money-bad'}>{room > 0.05 ? `${fmtMoney(room)} de marge` : 'aucune marge'}</strong>
-    </span>
-  );
-}
-
-/** Un joueur en une ligne (son visage, son nom, son âge et son potentiel, son niveau) : toute la ligne ouvre sa fiche. */
-export function PlayerLine({ p }: { p: Player }) {
-  const openSheet = useStore((s) => s.openSheet);
-  return (
-    <PlayerRow
-      p={p}
-      full
-      onOpen={() => openSheet(p.id)}
-      sub={
-        <>
-          <span>{p.age} ans</span>
-          <Potential p={p} />
-        </>
-      }
-    />
-  );
-}
 
 /** Niveau du titulaire le plus faible à chaque poste : sert à repérer les vrais renforts. */
 function weakestStarters(g: Game): Record<Pos, number> {

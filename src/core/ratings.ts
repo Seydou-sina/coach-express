@@ -7,6 +7,9 @@ import type { FormationId, Mentality, Player, Pos, Style } from './types';
 // Les formations elles-mêmes (leurs rangées de postes, leur forme sur le terrain) sont décrites dans formations.ts.
 export const FORMATIONS = FORMATION_DEFS;
 export { FORMATION_IDS };
+/** Les lignes, des gardiens aux attaquants : l'ordre des effectifs à l'écran. */
+export const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
+
 export const STYLES: Style[] = ['possession', 'contre', 'pressing'];
 export const MENTALITIES: Mentality[] = ['defensif', 'equilibre', 'offensif'];
 

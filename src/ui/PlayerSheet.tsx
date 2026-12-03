@@ -9,7 +9,7 @@ import { ovr, POS_LABEL } from '../core/ratings';
 import { FRESH_LABEL, freshOf, freshState, PRIME_AGE } from '../core/fresh';
 import type { Game, Player } from '../core/types';
 import { useStore } from '../store';
-import { Potential } from './manage';
+import { Potential } from './ds';
 import { countryOf } from '../core/scout';
 import { BONUS_LABEL, contractEnd } from '../core/contracts';
 import { freeBonus } from '../core/mercato';

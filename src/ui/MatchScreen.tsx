@@ -9,7 +9,7 @@ import {
 } from '../core/match';
 import { applyChoice, nextMoment } from '../core/moments';
 import { aggregate, createFriendly, LEVEL_RULE_LABEL, outcomeText } from '../core/challenge';
-import { levelIn, STYLE_LABEL, slotsOf } from '../core/ratings';
+import { levelIn, STYLE_LABEL, slotsOf, POS_ORDER } from '../core/ratings';
 import { crowdOf, matchStadium, type MatchStadium } from '../core/stadium';
 import { MatchHype } from './hooksUi';
 import type { Club, Player, Pos, Tactic } from '../core/types';
@@ -34,7 +34,6 @@ import { ReplayScreen } from './ReplayScreen';
 import { haptics } from './haptics';
 import { sfx } from './sfx';
 
-const LINE_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 
 /** Les vues du terrain, dans l'ordre des boutons. */
 const PITCH_VIEWS: { id: PitchView; label: string; hint: string }[] = [
@@ -55,7 +54,7 @@ function Tunnel({ m, pm, clubs, me, info, onEnter }: { m: MatchState; pm: Player
     return team.on
       .map((id, i) => ({ p: pm.get(id)!, slot: slots[i], level: pm.get(id) ? levelIn(pm.get(id)!, team.tactic.formation, i) : 0 }))
       .filter((x) => x.p)
-      .sort((a, b) => LINE_ORDER.indexOf(a.slot) - LINE_ORDER.indexOf(b.slot));
+      .sort((a, b) => POS_ORDER.indexOf(a.slot) - POS_ORDER.indexOf(b.slot));
   };
   return (
     <div className="tunnel">

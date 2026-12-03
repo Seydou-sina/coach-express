@@ -6,7 +6,7 @@ import {
   autoNationalSquad, coachOf, lineupLevel, NATION_ROUND_ONE, NATION_ROUNDS, NATIONAL_REP, NATIONAL_SIZE, nationalOffers, nationalPool, nationalSquad,
   nationalTeamName, nationOf, nationsFixture, nationsRunning, ofNation, picksRefusal, reputation, reputationWord, theNation, type Nation,
 } from '../core/coach';
-import { ovr, POS_LABEL, slotsOf } from '../core/ratings';
+import { ovr, POS_LABEL, slotsOf, POS_ORDER } from '../core/ratings';
 import type { Game, NationsGame, Player, Pos } from '../core/types';
 import { useStore } from '../store';
 import { Head, Info, Note, Ring } from './ds';
@@ -190,7 +190,6 @@ function NationOffers({ offers, accept, verb = 'Accepter' }: { offers: Nation[];
   );
 }
 
-const POSITIONS: Pos[] = ['G', 'D', 'M', 'A'];
 const PLURAL: Record<Pos, string> = { G: 'Gardiens', D: 'Défenseurs', M: 'Milieux', A: 'Attaquants' };
 
 /** Le sélectionneur choisit ses 18 joueurs parmi les meilleurs de chaque poste. */
@@ -218,7 +217,7 @@ function SelectionDialog({ game, onClose }: { game: Game; onClose: () => void })
   const autoLevel = lineupLevel(autoNationalSquad(game), formation);
   const shown = pool
     .filter((p) => filter === 'tous' || p.pos === filter)
-    .sort((a, b) => POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos) || ovr(b) - ovr(a));
+    .sort((a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a));
   const toggle = (p: Player): void =>
     setDraft((d) => (d.includes(p.id) ? d.filter((id) => id !== p.id) : d.length < NATIONAL_SIZE ? [...d, p.id] : d));
 
@@ -236,7 +235,7 @@ function SelectionDialog({ game, onClose }: { game: Game; onClose: () => void })
             {draft.length}/{NATIONAL_SIZE}
           </strong>{' '}
           joueurs ·{' '}
-          {POSITIONS.map((pos, i) => (
+          {POS_ORDER.map((pos, i) => (
             <span key={pos} className={count(pos) < need(pos) + (pos === 'G' ? 1 : 0) ? 'money-bad' : undefined}>
               {i > 0 ? ' · ' : ''}
               {PLURAL[pos]} {count(pos)}
@@ -249,7 +248,7 @@ function SelectionDialog({ game, onClose }: { game: Game; onClose: () => void })
           <span className="muted"> · sélection automatique : {autoLevel}</span>
         </p>
         <div className="tabs" role="group" aria-label="Poste">
-          {(['tous', ...POSITIONS] as const).map((f) => (
+          {(['tous', ...POS_ORDER] as const).map((f) => (
             <button key={f} type="button" className={f === filter ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={f === filter} onClick={() => setFilter(f)}>
               {f === 'tous' ? 'Tous' : PLURAL[f]}
             </button>

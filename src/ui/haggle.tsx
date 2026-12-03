@@ -8,7 +8,7 @@ import { isElite, live, MAX_TRIES, type HaggleOutcome } from '../core/haggle';
 import { splitPlan } from '../core/transfers';
 import type { Haggle } from '../core/types';
 import { useStore } from '../store';
-import { PlayerLine } from './manage';
+import { PlayerLine } from './marcheCommun';
 import { Gauge, Note, Stat } from './ds';
 
 /** Le bloc de négociation : les tours passés, ce qu'il reste, et la prochaine proposition. */

@@ -1,6 +1,5 @@
-import { squadOf } from '../core/game';
-import { autoLineup, levelIn, STYLE_LABEL } from '../core/ratings';
-import type { Game } from '../core/types';
+import { clubLevel } from '../core/game';
+import { STYLE_LABEL } from '../core/ratings';
 import { DIVISIONS } from '../core/world';
 import { useStore } from '../store';
 import { lazy, Suspense, useState, type CSSProperties } from 'react';
@@ -16,15 +15,6 @@ import { WorldEditor, WorldImportButton } from './editor';
 
 /** Le fond animé de l'accueil : téléchargé à part, après l'affichage de la page. */
 const StartBackdrop = lazy(() => import('./StartBackdrop'));
-
-/** Niveau moyen du meilleur onze d'un club. */
-function clubLevel(g: Game, clubId: number): number {
-  const club = g.clubs[clubId];
-  const squad = squadOf(g, clubId);
-  const byId = new Map(squad.map((p) => [p.id, p]));
-  const l = autoLineup(squad, club.tactic.formation);
-  return l.reduce((s, id, i) => s + levelIn(byId.get(id)!, club.tactic.formation, i), 0) / l.length;
-}
 
 export function Start() {
   const game = useStore((s) => s.game);

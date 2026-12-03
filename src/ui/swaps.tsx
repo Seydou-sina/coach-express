@@ -6,12 +6,12 @@ import { useEffect, useRef, useState } from 'react';
 import { fmtMoney, valueOf } from '../core/economy';
 import { squadOf } from '../core/game';
 import { SELL_ON_DISCOUNT, SELL_ON_PCT, sellOnPlayers } from '../core/mercato';
-import { ovr, POS_LABEL } from '../core/ratings';
+import { ovr, POS_LABEL, POS_ORDER } from '../core/ratings';
 import { askValue, isKeyPlayer, swapBlocked, swapHaggle, swapTargets, swapTerms, wouldPlay } from '../core/swaps';
 import { HaggleBox, outcomeText } from './haggle';
 import { aiWageBill } from '../core/rivals';
 import { isWindowOpen, windowText } from '../core/transfers';
-import type { Game, Player, Pos } from '../core/types';
+import type { Game, Player } from '../core/types';
 import { DIVISIONS } from '../core/world';
 import { useStore } from '../store';
 import { Crest } from './bits';
@@ -19,7 +19,6 @@ import { Head, Icon, Info, Note, PlayerRow, Row, Tag } from './ds';
 import { Portrait } from './Portrait';
 import { leagueName } from '../core/countries';
 
-const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 const byPos = (a: Player, b: Player): number => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a);
 const pct = Math.round(SELL_ON_PCT * 100);
 

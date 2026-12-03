@@ -9,7 +9,7 @@ import { ovr } from '../core/ratings';
 import type { Game, MercatoMove } from '../core/types';
 import { useStore } from '../store';
 import { Crest } from './bits';
-import { MarketFacts } from './manage';
+import { MarketFacts } from './marcheCommun';
 import { Gauge, Head, Icon, Info, Note, PlayerFull, PosBadge, Row, Tag } from './ds';
 import { leagueName } from '../core/countries';
 

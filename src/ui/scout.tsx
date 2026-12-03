@@ -14,7 +14,7 @@ import type { Game, Pos, ScoutBand, ScoutCriteria, StatKey } from '../core/types
 import { useStore } from '../store';
 import { DeptCard } from './staff';
 import { isWindowOpen } from '../core/transfers';
-import { BudgetRoom } from './manage';
+import { BudgetRoom } from './marcheCommun';
 import { Head, Icon, Info, Meter, Note, PlayerFull, Row, Tag } from './ds';
 
 const POS_CHOICES: (Pos | null)[] = [null, 'G', 'D', 'M', 'A'];

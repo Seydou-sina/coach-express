@@ -10,7 +10,7 @@ import {
   playerEditOf, playerEditRefusal, type PlayerEdit,
 } from '../core/editor';
 import { squadOf } from '../core/game';
-import { ovr, STYLE_LABEL } from '../core/ratings';
+import { ovr, POS_ORDER, STYLE_LABEL } from '../core/ratings';
 import type { Game, Player } from '../core/types';
 import { DIVISIONS } from '../core/world';
 import { WorldError } from '../core/worldFile';
@@ -19,13 +19,11 @@ import { Crest, Segmented } from './bits';
 import { download } from './download';
 import { Head, Info, Level, Note, PlayerRow, Row, Tag } from './ds';
 import { ClubIdentityForm } from './identity';
-import { CountryPicker, DivPicker } from './screens';
+import { CountryPicker, DivPicker } from './classements';
 
 type Part = 'clubs' | 'divisions' | 'fichier';
 const PARTS: Part[] = ['clubs', 'divisions', 'fichier'];
 const PART_LABEL: Record<Part, string> = { clubs: 'Clubs et joueurs', divisions: 'Noms des divisions', fichier: 'Fichier monde' };
-/** L'ordre des lignes dans un effectif : des gardiens aux attaquants. */
-const LINE_ORDER = 'GDMA';
 
 /** L'éditeur du monde, pendant une carrière ou avant (sur l'écran « Choisis ton club »). */
 export function WorldEditor({ game }: { game: Game }) {
@@ -93,7 +91,7 @@ export function WorldEditor({ game }: { game: Game }) {
 function ClubEditor({ game, clubId, onBack, onPlayer }: { game: Game; clubId: number; onBack: () => void; onPlayer: (id: number) => void }) {
   const editClub = useStore((s) => s.editClub);
   const club = game.clubs[clubId];
-  const squad = [...squadOf(game, clubId)].sort((a, b) => LINE_ORDER.indexOf(a.pos) - LINE_ORDER.indexOf(b.pos) || ovr(b) - ovr(a));
+  const squad = [...squadOf(game, clubId)].sort((a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a));
   return (
     <div className="editor-page">
       <p className="editor-back">

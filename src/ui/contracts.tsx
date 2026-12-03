@@ -10,12 +10,11 @@ import {
 import { agentFee, agentOf, agentText, AGENT_STYLE } from '../core/agents';
 import { fmtMoney, round1, wageBill, wageOf } from '../core/economy';
 import { squadOf } from '../core/game';
-import { ovr, POS_LABEL } from '../core/ratings';
-import type { Game, Player, Pos } from '../core/types';
+import { ovr, POS_LABEL, POS_ORDER } from '../core/ratings';
+import type { Game, Player } from '../core/types';
 import { useStore } from '../store';
 import { Head, Icon, Info, Level, Note, PlayerRow, Potential, Stat, Tag } from './ds';
 
-const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 const odds = (x: number): string => (x >= 0.6 ? 'bonnes' : x >= 0.35 ? 'moyennes' : 'faibles');
 const seasons = (n: number): string => `${n} saison${n > 1 ? 's' : ''}`;
 

@@ -1018,6 +1018,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/hooks.ts` — le rival, les supporters, les cartes de récompense, les petites histoires, les records et les trophées.
 - `src/ui/` — les écrans React. `tips.tsx` contient les conseils du guide des premiers pas, `sfx.ts` fabrique les sons,
   `haptics.ts` fait vibrer le téléphone.
+- Les écrans de la barre de navigation, un fichier chacun : `club.tsx` (Club, et le onze de départ sur un terrain),
+  `equipe.tsx` (Équipe : effectif et composition), `marche.tsx` (Marché ; ses petites pièces communes dans
+  `marcheCommun.tsx`), `gestion.tsx` (Gestion), `classements.tsx` (Classements, et le classement d'une division que
+  reprennent les autres écrans), `calendrier.tsx` (Calendrier), `hooksUi.tsx` (Palmarès) ; et `finDeSaison.tsx` (le
+  bilan de fin de saison).
 - Le terrain animé du match : `src/ui/pitchSim.ts` place les joueurs et le ballon et met en scène les occasions, sans rien
   dessiner ; `Pitch2D.tsx` le dessine vu du dessus, `Pitch3D.tsx` le filme en 3D (three.js) ; `Pitch.tsx` choisit la vue.
   Les deux vues partagent le même terrain : on change de vue en plein match sans que le jeu reparte de zéro.
