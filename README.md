@@ -958,7 +958,10 @@ la même scène 40 fois d'affilée : la version d'avant coûtait 23 ms par image
   ce rythme, c'est la carte qui limite, pas le calcul : celui-ci prend 7 ms par image (presque tout dans le moteur de
   dessin ; le match lui-même, 0,13 ms), et le réduire ne change rien. Essayé : donner aux 22 joueurs une seule matière
   au lieu d'une chacun gagne 1,5 ms de calcul, et pas une fraction de milliseconde sur l'image. Le flou d'arrière-plan
-  des plans serrés, lui, coûte moins de 1 ms : un plan serré ne pèse pas plus qu'un plan large.
+  des plans serrés, lui, coûte moins de 1 ms : un plan serré ne pèse pas plus qu'un plan large. (Sur le téléphone de
+  l'essai, ce n'était pas vrai : le flou y coûtait 5 à 6 ms de préparation par image, parce qu'il redessinait toute la
+  scène pour en mesurer les distances. Il lit désormais la profondeur que l'image vient d'écrire : voir « Le test de
+  l'image ».)
   Compté à l'écran, enfin (plan large, image de 1008 × 653 à pleine finesse, fenêtre au premier plan) : 60 images par
   seconde tenues, une image sur cent seulement dépassant 20 ms (12 sur 1 102, puis 8 sur 588), et la finesse n'a jamais
   eu à baisser. Les plans serrés et le plein jeu n'ont pas pu être comptés ainsi : l'aperçu repassait au ralenti.
@@ -966,18 +969,34 @@ la même scène 40 fois d'affilée : la version d'avant coûtait 23 ms par image
   gauche du terrain, deux fois par seconde : les images par seconde, la part d'images lentes (plus de 20 ms), la finesse
   tenue et la définition de l'image, et ce que le jeu a coupé pour tenir le rythme (« sans flou », « sans ombres ») ; il
   signale aussi les plans serrés. De quoi juger la fluidité en plein jeu, sur n'importe quel appareil, sans outil.
-- **Le test de l'image** (bouton « Tester l'image », sous le compteur) : pendant une vingtaine de secondes, la même
-  scène est dessinée avec sept réglages, deux secondes mesurées chacun (tout ; sans le stade ; sans les joueurs ; sans
-  les ombres ; finesse à 60 % ; puis un plan serré imposé derrière le ballon, comme pour un coup franc, sans puis avec
-  le flou d'arrière-plan), et le terrain affiche pour chacun les images par seconde, la part d'images lentes et le temps
-  de préparation du dessin par le processeur, ainsi que la taille du terrain et la densité de l'écran. Ce qui fait
+- **Le test de l'image** (bouton « Tester l'image », sous le compteur) : pendant vingt-cinq secondes environ, la même
+  scène est dessinée avec neuf réglages, deux secondes mesurées chacun (tout ; sans le stade ; sans les joueurs ; sans
+  les ombres ; finesse à 60 % ; puis un plan serré imposé derrière le ballon, comme pour un coup franc, sans flou puis
+  avec les trois versions du flou d'arrière-plan), et le terrain affiche pour chacun les images par seconde, la part
+  d'images lentes et le temps de préparation du dessin par le processeur, ainsi que la taille du terrain et la densité
+  de l'écran. Ce qui fait
   gagner le plus d'images sur un téléphone donné dit ce qu'il faut alléger en premier. L'allègement automatique est
   suspendu pendant le test et repart de zéro après. Sur un ordinateur de bureau, tout tient 60 images par seconde (3 à
   6 ms de dessin). Chaque réglage commence par une demi-seconde de mise en route qui ne compte pas, et la mesure attend
   que les programmes de dessin soient compilés : couper les ombres oblige three.js à les recompiler tous (jusqu'à une
   seconde sur un téléphone), et cette image comptait avant dans la mesure — « sans les ombres » sortait alors plus lent
-  que « tout ». Le flou des plans serrés redessine toute la scène une seconde fois (pour mesurer les distances) : c'est
-  la ligne à comparer avec « plan serré » sur un téléphone.
+  que « tout ». Ce test a montré, sur le téléphone de l'essai, que le flou des plans serrés coûtait 5 à 6 ms de
+  préparation par image (plan serré avec le joueur du jeu : 43 images par seconde sans flou, 32 avec) : le filtre de
+  three.js redessinait toute la scène une seconde fois pour en mesurer les distances. Le jeu a maintenant son propre
+  filtre (`src/ui/focusPass.ts`), qui lit la profondeur que l'image vient d'écrire (une texture de profondeur jointe à
+  l'image intermédiaire) : sur l'ordinateur, le flou est passé de 7,6 ms à 1,8 ms de préparation, pour une image
+  presque identique (la foule est un rien plus floue : les trous entre ses silhouettes ne comptent plus comme de la
+  profondeur, pas plus que ceux des filets). La pluie, la neige et la traînée du ballon n'écrivent pas leur profondeur,
+  pour ne pas compter dans la mesure. Le téléphone a ensuite montré que la carte graphique limitait encore (49 images
+  par seconde avec flou, pour moins de 10 ms de préparation) : le filtre lisait l'image 41 fois par point. Il laisse
+  maintenant tels quels les points déjà nets (un flou de moins d'un demi-pixel) et lit 19 fois les autres ; mesuré seul,
+  en attendant la carte graphique de l'ordinateur (1600 × 1000 points, une pelouse, une tribune et des joueurs) : environ
+  2,5 ms par image contre 6 à 8 ms, pour une image à l'œil identique (écart moyen 0,5 sur 255). Sur le téléphone, deux
+  tests successifs se sont contredits (31 puis 37 images par seconde avec flou, quand le précédent filtre en donnait 49
+  puis 29) : la chauffe pèse plus que l'écart entre filtres. Le test essaie donc les trois versions l'une après l'autre,
+  dans les mêmes conditions : « Plan serré avec flou » (celle du jeu), « Flou sans tri » (19 lectures partout, sans
+  l'embranchement qui saute les points nets, qui peut coûter sur certaines cartes de téléphone) et « Flou d'origine »
+  (les 41 lectures de three.js). Les trois dessinent la même image (écart moyen inférieur à 0,1 sur 255).
   Pour l'essayer sur un téléphone du même réseau Wi-Fi : la configuration `coach-express-telephone` de
   `.claude/launch.json` sert la version construite (`npm run build`) sur le port 4174, visible depuis le réseau local
   (adresse de l'ordinateur, par exemple `http://192.168.1.11:4174/?ips` ; la box peut la changer, à relire dans les
@@ -1282,8 +1301,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   l'extrait montre le ballon posé). Après un but, la caméra reste un instant sur les filets puis passe à un plan serré
   sur le buteur qui fête son but, qu'elle suit de près ; ses coéquipiers lèvent les bras. Dans ces plans serrés et au
   ralenti, l'arrière-plan devient flou, comme avec un téléobjectif (la mise au point suit le ballon ou le buteur ; les
-  filets, la pluie et les noms n'entrent pas dans la mesure des distances, et les noms restent nets). Ce flou est le
-  premier effet retiré si l'appareil peine. Dans un match joué par le noyau, la trace du tir suit la vraie trajectoire.
+  trous des filets, la pluie et les noms n'entrent pas dans la mesure des distances, et les noms restent nets). Ce flou
+  est le premier effet retiré si l'appareil peine. Dans un match joué par le noyau, la trace du tir suit la vraie trajectoire.
 - L'apparence des joueurs (`src/core/looks.ts`) : chaque joueur de chaque club a la sienne, tirée une fois pour toutes
   de son identifiant, la même sur le terrain en 3D et sur son portrait. Chaque caractéristique a son propre tirage
   (avant, la couleur des cheveux et la barbe découlaient du teint : il n'y avait que cinq têtes).

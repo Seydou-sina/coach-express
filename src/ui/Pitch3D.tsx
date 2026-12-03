@@ -6,16 +6,16 @@
 
 import { useEffect, useRef } from 'react';
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, CircleGeometry, Color, CustomBlending, CylinderGeometry, DirectionalLight,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, CircleGeometry, Color, CustomBlending, CylinderGeometry, DepthTexture, DirectionalLight,
   DoubleSide, Fog, Group, HalfFloatType, HemisphereLight, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial,
   MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, NoColorSpace, OneFactor, OneMinusSrcColorFactor, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, PointsMaterial, RepeatWrapping,
   RingGeometry, Scene as World, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TextureLoader, Vector3, WebGLRenderer, WebGLRenderTarget,
   type Material, type Object3D, type Texture,
 } from 'three';
-import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { FocusPass, type FocusFilter } from './focusPass';
 import { loadPlayerModel, SHADOW_LAYER, type PlayerModel } from './playerModel';
 import { createGoalNet, DEPTH as NET_DEPTH } from './goalNet';
 import { createLedBoards, type GoalShow } from './ledBoards';
@@ -56,30 +56,6 @@ const HUG_AFTER = 0.8;
 /** Le corner se filme du poteau de corner tant que le ballon n'en est pas parti de plus loin que cela (mètres). */
 const FLAG_UNTIL = 12;
 
-/** Ce qu'on voit à travers ou par-dessus l'image : cela ne compte pas dans la mesure des distances du flou. */
-const seeThrough = (o: Object3D): boolean => {
-  const x = o as Mesh;
-  if ((o as Sprite).isSprite || (o as Points).isPoints || (o as Line).isLine) return true;
-  if (!x.isMesh) return false;
-  return Array.isArray(x.material) ? x.material.every((m) => m.transparent) : x.material.transparent;
-};
-
-/**
- * Le flou d'arrière-plan des plans serrés : ce qui est loin du point visé devient flou, comme avec un téléobjectif.
- * Les filets, les étiquettes, la pluie et les ombres peintes sont mis de côté le temps de mesurer les distances :
- * sans cela, tout ce qu'on voit à travers un filet serait flou comme le filet.
- */
-class FocusPass extends BokehPass {
-  override render(...args: Parameters<BokehPass['render']>): void {
-    const hidden: Object3D[] = [];
-    this.scene.traverse((o) => {
-      if (o.visible && seeThrough(o)) hidden.push(o);
-    });
-    for (const o of hidden) o.visible = false;
-    super.render(...args);
-    for (const o of hidden) o.visible = true;
-  }
-}
 const BALL_R = 0.25;
 /** Un gardien est dans sa surface (16,50 m de sa ligne, 20,15 m de part et d'autre de l'axe) : il y joue le ballon à la main. */
 const inOwnBox = (side: 0 | 1, p: { x: number; y: number } | undefined): boolean =>
@@ -541,9 +517,13 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
 
   // --- Le post-traitement : il ne sert qu'aux plans serrés, pour leur flou d'arrière-plan. Le plan large se dessine
   // directement : c'est un tiers du temps d'une image de gagné. ---
-  const composer = new EffectComposer(renderer, keep(new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4 })));
+  // L'image y garde sa profondeur dans une texture : le flou la lit (voir `FocusPass`).
+  const composer = new EffectComposer(
+    renderer,
+    keep(new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4, depthTexture: new DepthTexture(4, 4) })),
+  );
   // Le flou d'arrière-plan ne sert que dans les plans serrés (ralenti, buteur, coup de pied arrêté).
-  const focus = new FocusPass(world, cam, { focus: 30, aperture: 0.0003, maxblur: 0.012 });
+  const focus = new FocusPass(cam, { focus: 30, aperture: 0.0003, maxblur: 0.012 });
   focus.enabled = false;
   // Les noms, les cartons et la croix du soigneur se dessinent par-dessus l'image, après le flou : ils restent nets.
   const overlay = new World();
@@ -1268,7 +1248,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   const trailGeo = keep(new BufferGeometry());
   const trailPos = new BufferAttribute(new Float32Array(TRAIL * 3), 3);
   trailGeo.setAttribute('position', trailPos);
-  const trail = new Line(trailGeo, keep(new LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6 })));
+  const trail = new Line(trailGeo, keep(new LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false })));
   trail.frustumCulled = false;
   world.add(trail);
   let trailLen = 0;
@@ -1339,12 +1319,12 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   const rainPos = new BufferAttribute(new Float32Array(DROPS * 6), 3);
   const rainGeo = keep(new BufferGeometry());
   rainGeo.setAttribute('position', rainPos);
-  const rain = new LineSegments(rainGeo, keep(new LineBasicMaterial({ color: '#dfe9ff', transparent: true, opacity: 0.34 })));
+  const rain = new LineSegments(rainGeo, keep(new LineBasicMaterial({ color: '#dfe9ff', transparent: true, opacity: 0.34, depthWrite: false })));
   const FLAKES = 700;
   const snowPos = new BufferAttribute(new Float32Array(FLAKES * 3), 3);
   const snowGeo = keep(new BufferGeometry());
   snowGeo.setAttribute('position', snowPos);
-  const snow = new Points(snowGeo, keep(new PointsMaterial({ color: '#ffffff', size: 0.42, transparent: true, opacity: 0.9 })));
+  const snow = new Points(snowGeo, keep(new PointsMaterial({ color: '#ffffff', size: 0.42, transparent: true, opacity: 0.9, depthWrite: false })));
   // La neige tient un peu sur la pelouse.
   const frost = new Mesh(
     keep(new PlaneGeometry(W + 2 * PAD, H + 2 * PAD)),
@@ -1994,7 +1974,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     if (focus.enabled) {
       const far = cam.position.distanceTo(plan === 3 && star ? star.root.position : ball.position);
       focusAt = jumped ? far : lerp(focusAt, far, 1 - Math.exp(-dt * 6));
-      (focus.uniforms as { focus: { value: number } }).focus.value = focusAt;
+      focus.uniforms.focus.value = focusAt;
     }
 
     const weather = L.fx ? L.weather : 'clear';
@@ -2091,8 +2071,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
    * graphique s'installe, les programmes de dessin se compilent). Pour chacun : les images par seconde (plafonnées par
    * l'écran, souvent à 60) et le temps de calcul du dessin côté processeur (ce que le téléphone passe à préparer l'image,
    * avant que la carte graphique la peigne). Le match continue pendant le test : la caméra peut changer de plan d'un
-   * réglage à l'autre, sauf pour les deux derniers, qui imposent un plan serré derrière le ballon (les joueurs en grand
-   * et détaillés), sans puis avec le flou.
+   * réglage à l'autre, sauf pour les cinq derniers, qui imposent un plan serré derrière le ballon (les joueurs en grand
+   * et détaillés) : sans flou, puis avec les trois versions du flou (voir focusPass.ts), dans les mêmes conditions.
    */
   const BENCH: {
     name: string;
@@ -2102,6 +2082,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     res: number;
     tight?: boolean;
     blur?: boolean;
+    /** La version du flou (celle du jeu si rien n'est dit). */
+    filter?: FocusFilter;
   }[] = [
     { name: 'Tout', stadium: true, players: true, shadows: true, res: 1 },
     { name: 'Sans le stade', stadium: false, players: true, shadows: true, res: 1 },
@@ -2110,6 +2092,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     { name: 'Finesse 60 %', stadium: true, players: true, shadows: true, res: 0.6 },
     { name: 'Plan serré', stadium: true, players: true, shadows: true, res: 1, tight: true },
     { name: 'Plan serré avec flou', stadium: true, players: true, shadows: true, res: 1, tight: true, blur: true },
+    { name: 'Flou sans tri', stadium: true, players: true, shadows: true, res: 1, tight: true, blur: true, filter: 'leger' },
+    { name: "Flou d'origine", stadium: true, players: true, shadows: true, res: 1, tight: true, blur: true, filter: 'origine' },
   ];
   /**
    * `t` : le temps passé sur le réglage depuis que la mesure peut commencer (`ready`) ; `waited` : le temps passé à
@@ -2134,6 +2118,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       shadowsOn(set.shadows && quality > 0);
       benchTight = !!set.tight;
       benchBlur = !!set.blur;
+      focus.filter = set.filter ?? 'tri';
       bench.frames = bench.time = bench.cpu = bench.slow = bench.t = bench.waited = 0;
       // Couper ou rendre les ombres change le programme de dessin de chaque matière : three.js les recompile tous, ce
       // qui prend jusqu'à une seconde sur un téléphone. On les prépare d'avance, et la mesure attend qu'ils soient prêts
@@ -2205,6 +2190,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     sharpen();
     shadowsOn(quality > 0);
     benchTight = benchBlur = false;
+    focus.filter = 'tri';
     testing = false;
     warm = slow = fast = 0;
     meter.text = '';
