@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { DETAILS, detailOf, detailsOf, familiesOf, secondSpotOf, SPOT_FIT, spotFit, SPOT_LINE, SPOTS, spotOf, strengthsOf, type DetailKey, type Spot } from './attributes';
 import { FORMATION_DEFS, placesOf, rowsOf } from './formations';
-import { squadOf } from './game';
+import { squadOf } from './league';
 import { autoLineup, FORMATION_IDS, levelAt, levelIn, slotsOf, spotsOf } from './ratings';
 import { anchorOf } from './spatial/pitch';
 import { createWorld } from './world';

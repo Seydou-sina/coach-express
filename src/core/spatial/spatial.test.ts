@@ -2,7 +2,7 @@
 // (passes, contrôles, tacles, tirs, arrêts, remises en jeu) sans jamais se bloquer, et la même graine redonne le même match.
 
 import { describe, expect, it } from 'vitest';
-import { playerMap, squadOf } from '../game';
+import { playerMap, squadOf } from '../league';
 import { dayNoise, traitLift } from '../character';
 import { detailsOf, spotFit, SPOT_LINE, type Spot } from '../attributes';
 import type { Player } from '../types';

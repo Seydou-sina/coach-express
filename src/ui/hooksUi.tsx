@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import { CUP_PRIZE, CUP_ROUND_NAMES, cupStatus, tieWinner } from '../core/cup';
-import { fanFactor, fmtMoney } from '../core/economy';
+import { fanFactor, fmtMoney } from '../core/values';
 import { EURO_AT, EURO_PRIZE, EURO_ROUND_NAMES, euroStatus, euroTieWinner, inEuro } from '../core/euro';
 import { objectiveStatus } from '../core/objectives';
-import { standings, targetBoost } from '../core/game';
+import { targetBoost } from '../core/game';
+import { standings } from '../core/league';
 import { BADGES } from '../core/hooks';
 import type { Game } from '../core/types';
 import { DIVISIONS, MOVES, ROUNDS } from '../core/world';

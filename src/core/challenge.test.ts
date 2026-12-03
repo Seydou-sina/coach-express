@@ -7,7 +7,8 @@ import {
   aggregate, CHALLENGE_VERSION, codeIn, completeFriendly, createFriendly, decode, encode, guestTeam, legFor, levelOfXI, linkOf, LinkError, outcomeText, receive, shareTeam,
   startChallenge, statusOf, verdictOf, type ChallengeMessage,
 } from './challenge';
-import { playerMap, squadOf, startCareer } from './game';
+import { startCareer } from './game';
+import { playerMap, squadOf } from './league';
 import { appearanceOf } from './looks';
 import { simulate } from './match';
 import { GUEST_BASE } from './origin';

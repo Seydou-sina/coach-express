@@ -1,7 +1,7 @@
 // L'écran Club : le tableau de bord du club. Et le onze de départ sur un terrain, que reprend la composition.
 
 import { useMemo, type CSSProperties } from 'react';
-import { playerMap, validLineup } from '../core/game';
+import { playerMap, validLineup } from '../core/league';
 import { rowsOf } from '../core/formations';
 import { levelIn, STYLE_LABEL } from '../core/ratings';
 import type { Game } from '../core/types';

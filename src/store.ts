@@ -1,11 +1,13 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { answerOffer, buyListing, fmtMoney, sellNow, signYouth, treatPlayer, upgradeBuilding } from './core/economy';
+import { answerOffer, buyListing, sellNow, signYouth, treatPlayer, upgradeBuilding } from './core/economy';
+import { fmtMoney } from './core/values';
 import { dismiss, hire, startCourse } from './core/staff';
 import { setIntensity, type Intensity } from './core/progress';
 import { negotiateSponsor, signSponsor, type SponsorHaggle } from './core/sponsors';
 import { openAll } from './core/unlocks';
-import { completeCupRound, completeEuroRound, completeRound, endSeason, squadOf, startCareer, validLineup, type UserFixture , playerMap } from './core/game';
+import { completeCupRound, completeEuroRound, completeRound, endSeason, startCareer } from './core/game';
+import { squadOf, validLineup, type UserFixture, playerMap } from './core/league';
 import { answerStory, applyReward, refreshBadges } from './core/hooks';
 import type { MatchResult, PlayerMap } from './core/match';
 import { answerPress, makePress, skipPress } from './core/press';

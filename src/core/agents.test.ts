@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { agentFee, agentOf, AGENT_STYLE, type AgentStyle } from './agents';
 import { askOf, demandOf, renew } from './contracts';
-import { squadOf, startCareer } from './game';
+import { startCareer } from './game';
+import { squadOf } from './league';
 import { answerStory } from './hooks';
 import { GUEST_BASE, setOrigin } from './origin';
 import type { Game, Player } from './types';

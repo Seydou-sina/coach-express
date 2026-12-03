@@ -7,7 +7,8 @@ import {
   acceptNational, completeNationsMatch, createNationsMatch, nationalOffers, nationKit, nationsFixture, nationsRunning, playNations, rivalNations,
   setNationalPicks,
 } from './coach';
-import { completeCupRound, completeRound, createUserMatch, nextUserMatch, playerMap, squadOf, startCareer, validBench, validLineup } from './game';
+import { completeCupRound, completeRound, createUserMatch, startCareer } from './game';
+import { nextUserMatch, playerMap, squadOf, validBench, validLineup } from './league';
 import { simulate, stepMinute, substitute, swapBeforeKickoff, type MatchResult } from './match';
 import { DEFAULT_ORDERS } from './orders';
 import { BEATS } from './ratings';

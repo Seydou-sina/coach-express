@@ -2,7 +2,7 @@
 // progression).
 
 import { useMemo } from 'react';
-import { availableSquad, nextUserMatch, playerMap, squadOf, validBench, validLineup } from '../core/game';
+import { availableSquad, nextUserMatch, playerMap, squadOf, validBench, validLineup } from '../core/league';
 import { RolesPanel } from './roles';
 import { autoLineup, BENCH_SIZE, ovr, POS_LABEL, POS_ORDER } from '../core/ratings';
 import { FRESH_LABEL, freshOf, freshState, tiredOnes, TIRED } from '../core/fresh';

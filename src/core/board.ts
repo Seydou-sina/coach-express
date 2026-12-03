@@ -3,13 +3,15 @@
 // Une fois par saison, on peut lui demander un coup de pouce (budget de transferts, budget de salaires, agrandissement du
 // stade).
 
-import { MAX_LEVEL, round1, scale, upgradeCost } from './economy';
+import { MAX_LEVEL, scale, upgradeCost } from './values';
+import { round1 } from './util';
 import { budgetFixed, fixWageBudget, wageBudget } from './finances';
 import { tell } from './inbox';
 import { objectiveStatus } from './objectives';
 import type { Game, SeasonSummary } from './types';
 import { startWorks } from './stadium';
 import { accountsDelta, fireBelowOf, resetOwner, ultimatumOf } from './owner';
+import { toGauge } from './util';
 
 export const TRUST_START = 60;
 /** Sous ce seuil en fin de saison, l'entraîneur est licencié (avec les sociétaires ; un propriétaire a le sien, voir owner.ts). */
@@ -18,7 +20,6 @@ export const FIRE_BELOW = 25;
 export const ULTIMATUM = 35;
 export { fireBelowOf, ultimatumOf };
 
-const clamp = (x: number): number => Math.max(0, Math.min(100, Math.round(x)));
 export const trustOf = (g: Game): number => g.board?.trust ?? TRUST_START;
 const board = (g: Game) => (g.board ??= { trust: TRUST_START });
 
@@ -39,7 +40,7 @@ export function boardAfterMatch(g: Game, result: 'win' | 'draw' | 'loss', derby:
   if (derby) delta += result === 'win' ? 1 : result === 'loss' ? -1 : 0;
   const target = g.objectives.find((o) => o.id === 'league')?.target;
   if (target && g.round >= 6) delta += position <= target ? 0.5 : position > target + 2 ? -1 : 0;
-  b.trust = clamp(b.trust + delta);
+  b.trust = toGauge(b.trust + delta);
   const notes: string[] = [];
   if (before >= ultimatumOf(g) && b.trust < ultimatumOf(g)) notes.push(`La direction s'inquiète : sa confiance tombe à ${b.trust}/100.`);
   return notes;
@@ -64,7 +65,7 @@ export function seasonTrustDelta(g: Game, outcome: SeasonSummary['outcome']): nu
 
 /** Le verdict de fin de saison : la confiance après le bilan, et le licenciement éventuel. */
 export function boardVerdict(g: Game, outcome: SeasonSummary['outcome']): { trust: number; fired: boolean } {
-  const trust = clamp(trustOf(g) + seasonTrustDelta(g, outcome));
+  const trust = toGauge(trustOf(g) + seasonTrustDelta(g, outcome));
   return { trust, fired: trust < fireBelowOf(g) };
 }
 
@@ -72,7 +73,7 @@ export function boardVerdict(g: Game, outcome: SeasonSummary['outcome']): { trus
  * La saison suivante, la direction repart d'une confiance plus mesurée : elle attend de nouveaux résultats.
  * Elle garde 60 % de l'écart avec la normale (une confiance de 100 devient 84, une confiance de 30 devient 42).
  */
-export const nextSeasonTrust = (trust: number): number => clamp(TRUST_START + (trust - TRUST_START) * 0.6);
+export const nextSeasonTrust = (trust: number): number => toGauge(TRUST_START + (trust - TRUST_START) * 0.6);
 
 /** À la trêve : un ultimatum si la confiance est basse. */
 export function winterWarning(g: Game): string | null {
@@ -118,14 +119,14 @@ export function askBoard(g: Game, what: BoardRequest): 'ok' | 'refused' | 'impos
   const b = board(g);
   b.asked = g.season;
   if (b.trust < REQUEST_TRUST[what]) {
-    b.trust = clamp(b.trust - 3);
+    b.trust = toGauge(b.trust - 3);
     tell(g, `La direction refuse : elle attend d'abord des résultats (confiance ${b.trust}/100).`);
     return 'refused';
   }
   if (what === 'budget') {
     const gift = budgetGift(g);
     g.cash = round1(g.cash + gift);
-    b.trust = clamp(b.trust - REQUEST_COST.budget);
+    b.trust = toGauge(b.trust - REQUEST_COST.budget);
     tell(g, `La direction débloque un budget de ${gift} k€ pour les transferts. Elle attend des résultats en retour.`);
   } else if (what === 'salaires') {
     // Le budget de la saison doit être fixé avant d'être relevé (une partie chargée en cours de saison ne l'a pas encore).
@@ -134,13 +135,13 @@ export function askBoard(g: Game, what: BoardRequest): 'ok' | 'refused' | 'impos
     const wb = g.wageBudget!;
     wb.amount = round1(wb.amount + raise);
     wb.frozen = false;
-    b.trust = clamp(b.trust - REQUEST_COST.salaires);
+    b.trust = toGauge(b.trust - REQUEST_COST.salaires);
     const fmt = (x: number): string => `${x.toLocaleString('fr-FR')} k€`;
     tell(g, `La direction relève le budget de salaires de ${fmt(raise)} par journée (${fmt(wb.amount)} en tout) jusqu'à la fin de la saison. Elle attend des résultats en retour.`);
   } else {
     const cost = upgradeCost(g.buildings.stade);
     startWorks(g, 'stade', true);
-    b.trust = clamp(b.trust - REQUEST_COST.stade);
+    b.trust = toGauge(b.trust - REQUEST_COST.stade);
     tell(g, `La direction finance l'agrandissement du stade (${cost} k€) : les travaux commencent, pour ${g.works?.total ?? 0} journées.`);
   }
   return 'ok';

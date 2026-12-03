@@ -2,7 +2,8 @@
 // le moteur par temps forts (rapide), puis enregistré en fichier rejouable. L'accueil en montre les temps forts en boucle.
 // Rien ici ne touche au navigateur : on peut le lancer dans les tests.
 
-import { playerMap, squadOf, teamInit } from '../core/game';
+import { teamInit } from '../core/game';
+import { playerMap, squadOf } from '../core/league';
 import { controlShare, createMatch, stepMinute } from '../core/match';
 import { hashSeed, makeRng, shuffle } from '../core/rng';
 import { createWorld } from '../core/world';

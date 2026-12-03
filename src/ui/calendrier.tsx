@@ -1,6 +1,6 @@
 // L'écran Calendrier : le championnat, la Coupe et la Coupe d'Europe.
 
-import { standings } from '../core/game';
+import { standings } from '../core/league';
 import { ROUNDS } from '../core/world';
 import { leagueName } from '../core/countries';
 import { useStore } from '../store';

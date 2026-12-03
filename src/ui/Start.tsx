@@ -1,10 +1,10 @@
-import { clubLevel } from '../core/game';
+import { clubLevel } from '../core/league';
 import { STYLE_LABEL } from '../core/ratings';
 import { DIVISIONS } from '../core/world';
 import { useStore } from '../store';
 import { lazy, Suspense, useState, type CSSProperties } from 'react';
 import { Crest } from './bits';
-import { DIFFICULTY, DIFFICULTY_LABEL } from '../core/economy';
+import { DIFFICULTY, DIFFICULTY_LABEL } from '../core/values';
 import type { Difficulty } from '../core/types';
 import { ImportButton, OpenMatchButton } from './SaveCard';
 import { InstallButton } from './InstallCard';

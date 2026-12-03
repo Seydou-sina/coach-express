@@ -2,7 +2,8 @@
 
 import { openDialog } from './dialog';
 import { useEffect, useId, useRef, useState } from 'react';
-import { fmtMoney, quickSalePrice, valueOf } from '../core/economy';
+import { quickSalePrice } from '../core/economy';
+import { fmtMoney, valueOf } from '../core/values';
 import { SELL_ON_DISCOUNT, SELL_ON_PCT } from '../core/mercato';
 import { alreadyTried, clubView, INTEREST_LABEL, MAX_TRIES, pendingCounter, proposalClubs, type ClubView, type Interest, type ProposalResult } from '../core/proposals';
 import type { Game } from '../core/types';

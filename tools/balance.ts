@@ -1,7 +1,8 @@
 // Outil d'équilibrage : simule plus de 10 000 matchs et compare avec le vrai football.
 // Lancer avec : npm run balance
 
-import { completeRound, endSeason, playerMap, squadOf, standings } from '../src/core/game';
+import { completeRound, endSeason } from '../src/core/game';
+import { playerMap, squadOf, standings } from '../src/core/league';
 import { createMatch, simulate, type TeamInit } from '../src/core/match';
 import { autoLineup, FORMATION_IDS, MENTALITIES, ovr, STYLES } from '../src/core/ratings';
 import type { Game, Mentality, Style, FormationId } from '../src/core/types';

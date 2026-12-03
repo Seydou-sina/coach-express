@@ -11,7 +11,7 @@
 // Huit matchs suffisent pour les grandes masses (où est le ballon, ce que choisit le porteur) ; pour les buts, il en faut
 // deux cents : voir « npm run calibrate ».
 
-import { playerMap, squadOf } from '../src/core/game';
+import { playerMap, squadOf } from '../src/core/league';
 import { styleOrders } from '../src/core/orders';
 import { autoBench, autoLineup } from '../src/core/ratings';
 import { pressureOn } from '../src/core/spatial/kicks';

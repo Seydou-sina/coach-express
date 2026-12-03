@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import {
-  answerOffer, buyListing, careCost, careLeft, careSlots, initCareer, treatPlayer, quickSalePrice, sellNow, signYouth, SQUAD_MAX, SQUAD_MIN, START_CASH,
-  adjointBoost, makeYouth, progressChance, refreshMarket, upgradeBuilding, upgradeCost, upkeep, valueOf, wageBill, wageOf,
-} from './economy';
+import { answerOffer, buyListing, careCost, careLeft, careSlots, initCareer, treatPlayer, quickSalePrice, sellNow, signYouth, START_CASH, adjointBoost, makeYouth, progressChance, refreshMarket, upgradeBuilding, upkeep } from './economy';
+import { SQUAD_MAX, SQUAD_MIN, upgradeCost, valueOf, wageBill, wageOf } from './values';
 import { answerStory, applyReward, BADGES, hooksAfterRound, pickRival, refreshBadges } from './hooks';
 import { CUP_AT, CUP_PRIZE, CUP_ROUNDS, cupDue, cupStatus, tieWinner, userCupTie } from './cup';
 import { readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './saveFile';
 import { isImportant, kindOf, markAllRead, markRead, MESSAGE_RULES, ruleOf, targetOf, tell, toHandle, unread } from './inbox';
-import { DIFFICULTY, sponsorIncome } from './economy';
+import { sponsorIncome } from './economy';
+import { DIFFICULTY } from './values';
 import { EURO_AT, EURO_ROUNDS, FOREIGN, drawEuro, euroDue, euroReached, inEuro } from './euro';
 import { makeObjectives, objectiveStatus } from './objectives';
 import { jobOffers } from './jobs';
@@ -17,8 +16,10 @@ import { DEFAULT_ORDERS, orderMods, ordersOf } from './orders';
 import type { Game, Instructions, Player, RoleKey } from './types';
 import { available, BENCH_SIZE } from './ratings';
 import { WINTER_ROUND } from './hooks';
-import { clubLevel, completeEuroRound, targetBoost, topClubsRecruit } from './game';
-import { completeCupRound, nextUserMatch, completeRound, createUserMatch, endSeason, form, playerMap, validBench, squadOf, standings, startCareer, teamInit, validLineup } from './game';
+import { completeEuroRound, targetBoost, topClubsRecruit } from './game';
+import { clubLevel } from './league';
+import { completeCupRound, completeRound, createUserMatch, endSeason, startCareer, teamInit } from './game';
+import { nextUserMatch, form, playerMap, validBench, squadOf, standings, validLineup } from './league';
 import { createMatch, MAX_SUBS, maxSubs, powers, resultOf, simulate, stepMinute, substitute } from './match';
 import { applyChoice, LATE_MINUTE, nextMoment } from './moments';
 import { makeRng, rnd } from './rng';
@@ -42,7 +43,7 @@ import {
   autoSign, awaiting, bonusTotal, clauseState, clauseText, dealOf, fixedSeason, HAGGLE_GAIN, LOCAL_SHARE, negotiateSponsor, offersFor, refreshSponsors,
   settleSponsors, signSponsor, slotOpen, slotStandard, sponsorsWaiting,
 } from './sponsors';
-import { sponsorStandard } from './economy';
+import { sponsorStandard } from './values';
 import { switchClub } from './jobs';
 import { seasonCard, seasonCardFile, seasonCardText } from './seasonCard';
 import { ALL_OPEN, allOpen, FEATURES, isOpen, justOpened, nextOpening, openAll, openingNote, screenOpen, subOpen } from './unlocks';
@@ -50,7 +51,7 @@ import {
   accountsDelta, ambitionOf, clubValue, fireBelowOf, markValue, OWNER, ownerName, settleTakeover, TAKEOVER_ROUND, takeoverBid, takeoverChance,
   takeoverOdds, takeoverStory, ultimatumOf, valueGain,
 } from './owner';
-import { trainingBoost } from './economy';
+import { trainingBoost } from './values';
 import { awardsNote, BEST_MORALE, divisionAwards, ELEVEN_MORALE, seasonAwards, settleDivisionAwards } from './awards';
 import { credit } from './staff';
 import { attachSpatial } from './spatialMatch';
@@ -66,14 +67,15 @@ import { clauseRaids, payBonuses } from './perks';
 import { bonusAmount } from './contracts';
 import type { MatchResult } from './match';
 import { borrowListing, debtPayments, endLoans, exerciseOption, isWindowOpen, lendPlayer, loanDestination, loanedIn, loanedOut, splitPlan, windowText } from './transfers';
-import { seasonOutcome } from './game';
+import { seasonOutcome } from './league';
 import { ABROAD, budgets, cashOf, FREE, freeBonus, freeWage, joinAiClub, logMove, mercatoAfterRound, SELL_ON_DISCOUNT, SELL_ON_PCT, sellOnPlayers, signFree, spendable } from './mercato';
 import { cleanIdentity, clubTheme, contrast, identityOf, identityRefusal, setIdentity, suggestShort } from './identity';
 import { alreadyTried, answerCounter, buyerOf, clubView, isAbroad, pendingCounter, proposalClubs, proposeSale, WORLD_BUYERS, worldAppetite } from './proposals';
 import { ensureForeignClubs } from './euro';
 import { askValue, BENCH_FACTOR, isKeyPlayer, KEY_PREMIUM, negotiateSwap, offerValue, proposeSwap, SURPLUS_SHARE, SWAP_MARGIN, swapBlocked, swapLimit, swapTargets, swapTerms, wouldPlay } from './swaps';
 import { makeOneYouth, saturation, SATURATION_FLOOR, squadRef, youthCap, youthLevel } from './economy';
-import { acceptSellerPrice, marketWage, negotiateBuy, negotiateOffer, offerLimit, QUICK_DECAY, quickSaleBuyer, quickSalesDone, sellerFloor, sellOnAmount } from './economy';
+import { acceptSellerPrice, negotiateBuy, negotiateOffer, offerLimit, QUICK_DECAY, quickSaleBuyer, quickSalesDone, sellerFloor, sellOnAmount } from './economy';
+import { marketWage } from './values';
 import { haggleTurn, MAX_TRIES } from './haggle';
 import { aiContractsSeasonEnd, aiSeasonFinances, aiWageBill, risingStars, statureOf } from './rivals';
 import { canRetrain, developmentAfterRound, levelIfRetrained, retrainRounds, setFocus, startRetrain, stopRetrain } from './development';

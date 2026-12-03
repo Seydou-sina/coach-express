@@ -2,7 +2,7 @@
 // d'une division avec sa légende, et les choix de la division et du pays.
 
 import { useState } from 'react';
-import { form, squadOf, standings, topScorers, type Row as TableRow } from '../core/game';
+import { form, squadOf, standings, topScorers, type Row as TableRow } from '../core/league';
 import { POS_LABEL } from '../core/ratings';
 import type { Game } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES } from '../core/world';

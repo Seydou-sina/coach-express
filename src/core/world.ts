@@ -2,12 +2,11 @@
 
 import { COLORS, FIRST_NAMES, LAST_NAMES } from './data';
 import { COUNTRY, COUNTRY_IDS, divisionCode, type CountryData, type CountryId } from './countries';
-import { emptyScouting } from './scout';
-import { emptyStaff } from './staff';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, shuffle, type Rng } from './rng';
 import { autoLineup, FORMATION_IDS, levelIn, ovr, STYLES } from './ratings';
 import { roundRobin } from './schedule';
-import type { Club, Fixture, FormationId, Game, Player, Pos } from './types';
+import type { Club, Fixture, FormationId, Game, Player, Pos, Scouting, Staff } from './types';
+import { clampStat } from './util';
 
 export const DIVISIONS = 4;
 export const CLUBS_PER_DIV = 10;
@@ -19,7 +18,6 @@ export const DIV_BASE = [72, 64, 56, 48];
 export const MOVES = 2;
 
 export const SQUAD: [Pos, number][] = [['G', 2], ['D', 6], ['M', 6], ['A', 4]];
-const clampStat = (x: number): number => Math.max(5, Math.min(99, Math.round(x)));
 
 /** Le nombre de joueurs d'un effectif de départ. */
 const SQUAD_SIZE = SQUAD.reduce((t, [, count]) => t + count, 0);
@@ -199,6 +197,10 @@ export function addAbroad(g: Game): void {
   g.countries = countries;
   g.abroad = countries.slice(1).map((_, k) => ({ fixtures: leagueFixtures(g.clubs, g.seed, g.season, k + 1) }));
 }
+
+/** Un staff vide (voir staff.ts) et une cellule de recrutement sans mission (voir scout.ts) : ceux d'un monde neuf. */
+export const emptyStaff = (): Staff => ({ members: [], candidates: [], window: '', nextId: 1 });
+export const emptyScouting = (): Scouting => ({ missions: [], finds: [], nextId: 1 });
 
 /**
  * Un monde neuf. `home` : le pays du joueur (ses divisions 0 à 3) ; `abroad` : avec les trois autres pays (une nouvelle

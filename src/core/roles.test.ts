@@ -1,7 +1,7 @@
 // Les rôles : où ils se rangent dans la tactique, et ce qu'ils changent sur le terrain du noyau.
 
 import { describe, expect, it } from 'vitest';
-import { playerMap, squadOf } from './game';
+import { playerMap, squadOf } from './league';
 import { autoLineup, spotsOf } from './ratings';
 import { ORDER_KEYS, ORDERS, playOf, roleAt, ROLES, ROLE_KEYS, ROLES_BY_SPOT, withOrder, withRole } from './roles';
 import { aims } from './spatial/brain';

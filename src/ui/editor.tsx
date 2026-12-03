@@ -9,7 +9,7 @@ import {
   AGE_MAX, AGE_MIN, changesPlay, editedPlayer, FIRST_MAX, LAST_MAX, LEAGUE_MAX, leagueNamesOf, leagueNamesRefusal, NOTE_MAX, NOTE_MIN,
   playerEditOf, playerEditRefusal, type PlayerEdit,
 } from '../core/editor';
-import { squadOf } from '../core/game';
+import { squadOf } from '../core/league';
 import { ovr, POS_ORDER, STYLE_LABEL } from '../core/ratings';
 import type { Game, Player } from '../core/types';
 import { DIVISIONS } from '../core/world';

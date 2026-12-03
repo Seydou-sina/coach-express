@@ -5,7 +5,8 @@ import { hasTrait } from './character';
 import {
   cadresOf, captainChosen, clubCaptain, COHESION_START, cohesionOf, cohesionTarget, dressingAfterMatch, dressingSeasonEnd, shiftCohesion, spiritOf,
 } from './dressing';
-import { playerMap, squadOf, startCareer, teamInit } from './game';
+import { startCareer, teamInit } from './game';
+import { playerMap, squadOf } from './league';
 import { moraleOf } from './morale';
 import { createSpatial } from './spatial/world';
 import type { Game } from './types';

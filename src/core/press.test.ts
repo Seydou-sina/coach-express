@@ -1,7 +1,8 @@
 // Les conférences de presse : quand elles ont lieu, ce que changent les réponses, et le pari réglé après le match.
 
 import { describe, expect, it } from 'vitest';
-import { nextUserMatch, squadOf, startCareer } from './game';
+import { startCareer } from './game';
+import { nextUserMatch, squadOf } from './league';
 import { moraleOf } from './morale';
 import { answerPress, effectText, makePress, settlePress, skipPress } from './press';
 import type { Game } from './types';

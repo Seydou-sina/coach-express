@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { createMatch, penaltyTakers } from './match';
 import { freeKick } from './moments';
-import { playerMap, squadOf, teamInit } from './game';
+import { teamInit } from './game';
+import { playerMap, squadOf } from './league';
 import { autoLineup } from './ratings';
 import { setPiecesOf, takerOf, withCornerAim, withTaker } from './setPieces';
 import { cornerRunners } from './spatial/brain';

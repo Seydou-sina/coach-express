@@ -1,7 +1,7 @@
 // L'écran de fin de saison : le verdict, le bilan de la direction, les récompenses et les offres d'emploi.
 
-import { fmtMoney, seasonPrize } from '../core/economy';
-import { seasonOutcome, squadOf } from '../core/game';
+import { fmtMoney, seasonPrize } from '../core/values';
+import { seasonOutcome, squadOf } from '../core/league';
 import { leagueName } from '../core/countries';
 import { useStore } from '../store';
 import { Crest, ordinal } from './bits';

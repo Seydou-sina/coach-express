@@ -6,7 +6,8 @@
 // Rien ici ne touche au navigateur à la lecture du fichier : l'outil de captures et les tests le lisent sous Node.
 
 import { hire, hireRefusal } from './core/staff';
-import { completeRound, endSeason, nextUserMatch, playAbroadUpTo, squadOf, startCareer } from './core/game';
+import { completeRound, endSeason, playAbroadUpTo, startCareer } from './core/game';
+import { nextUserMatch, squadOf } from './core/league';
 import { ovr } from './core/ratings';
 import { withOrder, withRole } from './core/roles';
 import { withCornerAim, withTaker } from './core/setPieces';

@@ -8,7 +8,7 @@
 //
 // Code de sortie 1 si un rôle ou une consigne ne déplace pas sa mesure dans le sens attendu.
 
-import { playerMap, squadOf } from '../src/core/game';
+import { playerMap, squadOf } from '../src/core/league';
 import { autoLineup } from '../src/core/ratings';
 import { ORDERS, ROLES, withOrder, withRole, type OrderKey, type PlayRole } from '../src/core/roles';
 import { DT } from '../src/core/spatial/ball';

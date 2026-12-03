@@ -1,6 +1,6 @@
 // Deux cartes : la valeur du club (Gestion › Finances) et son propriétaire (Gestion › Direction).
 
-import { fmtMoney } from '../core/economy';
+import { fmtMoney } from '../core/values';
 import { clubValue, fireBelowOf, OWNER, OWNER_LABEL, ownerOf, TAKEOVER_REST, valueGain, VALUE_STEPS } from '../core/owner';
 import type { OwnerKind, Game } from '../core/types';
 import { Gauge, Head, Icon, Info, Note, Row, Stat, Tag, type IconName } from './ds';

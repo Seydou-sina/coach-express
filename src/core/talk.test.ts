@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { hasTrait } from './character';
-import { playerMap, startCareer, teamInit } from './game';
+import { startCareer, teamInit } from './game';
+import { playerMap } from './league';
 import { createMatch, type MatchState } from './match';
 import { applyChoice, MAX_MOMENTS, nextMoment } from './moments';
 import type { Game } from './types';

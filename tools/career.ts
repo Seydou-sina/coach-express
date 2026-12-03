@@ -4,16 +4,13 @@
 // Lancer avec : npm run career
 
 import { canRenew, demandOf, expiring, maxYears, renew } from '../src/core/contracts';
-import {
-  answerOffer, buyListing, careCost, careLeft, MAX_LEVEL, quickSalePrice, sellNow, sellOnAmount, signYouth,
-  marketWage, treatPlayer, upgradeBuilding, upgradeCost, valueOf, wageBill, upkeep,
-} from '../src/core/economy';
+import { answerOffer, buyListing, careCost, careLeft, quickSalePrice, sellNow, sellOnAmount, signYouth, treatPlayer, upgradeBuilding, upkeep } from '../src/core/economy';
+import { MAX_LEVEL, marketWage, upgradeCost, valueOf, wageBill } from '../src/core/values';
 import {
   candidatesFor, courseCostOf, courseRefusal, DEPT_KEYS, hire, hireCost, hireRefusal, holders, membersOf, scoutsOf, startCourse, staffReview, staffWages,
 } from '../src/core/staff';
-import {
-  availableSquad, clubLevel, completeCupRound, completeEuroRound, completeRound, createUserMatch, endSeason, playerMap, squadOf, standings, startCareer, validLineup,
-} from '../src/core/game';
+import { completeCupRound, completeEuroRound, completeRound, createUserMatch, endSeason, startCareer } from '../src/core/game';
+import { availableSquad, clubLevel, playerMap, squadOf, standings, validLineup } from '../src/core/league';
 import { answerStory, applyReward } from '../src/core/hooks';
 import { trustOf } from '../src/core/board';
 import { simulate } from '../src/core/match';

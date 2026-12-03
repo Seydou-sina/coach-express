@@ -5,13 +5,15 @@
 // - En fin de contrat, le club prolonge ses joueurs utiles ; les autres partent libres (et un jeune les remplace).
 //   Un bon joueur ambitieux refuse parfois de prolonger : c'est l'occasion de le signer sans indemnité.
 
-import { divScale, marketWage, round1, valueOf, wageOf } from './economy';
+import { divScale, marketWage, valueOf, wageOf } from './values';
+import { round1 } from './util';
 import { note } from './inbox';
 import { ABROAD, FREE, logMove, releaseToFree, spendable, strip } from './mercato';
 import { ovr, slotsOf } from './ratings';
 import { gauss, rint, rnd, type Rng } from './rng';
 import type { Club, Game, Player } from './types';
 import { DIV_BASE, DIVISIONS, makePlayer, ROUNDS } from './world';
+import { squadOf } from './league';
 
 /** La taille d'un club, relative à sa division : de 0,75 (petit) à 1,3 (grand). */
 const STATURE_MIN = 0.75;
@@ -30,7 +32,6 @@ const KEEP_RANK = 14;
 const RETIRE_AGE = 34;
 
 const aiClubs = (g: Game): Club[] => g.clubs.filter((c) => c.division < DIVISIONS && c.id !== g.userClubId);
-const squadOf = (g: Game, clubId: number): Player[] => g.players.filter((p) => p.clubId === clubId);
 
 /** Ce que coûtent les joueurs d'un club rival à chaque journée (les stars payées par des investisseurs ne comptent pas). */
 export const aiWageBill = (g: Game, clubId: number): number =>

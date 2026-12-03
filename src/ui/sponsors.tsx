@@ -2,7 +2,7 @@
 // contrat en cours (et l'avancement de ses primes) et les offres concurrentes à signer ou à négocier.
 
 import { useState } from 'react';
-import { fmtMoney } from '../core/economy';
+import { fmtMoney } from '../core/values';
 import {
   awaiting, bonusTotal, clauseState, clauseText, dealOf, fixedSeason, LOCAL_SHARE, offersFor, PROFILE_LABEL, SLOT_LABEL, slotLock, slotOpen, SLOTS,
   sponsorPerRound, type SponsorHaggle,

@@ -12,7 +12,7 @@
 // combinaison, et les tirs encaissés juste après. Code de sortie 1 si une vérification échoue.
 
 import { detailOf, type DetailKey } from '../src/core/attributes';
-import { playerMap, squadOf } from '../src/core/game';
+import { playerMap, squadOf } from '../src/core/league';
 import { autoLineup } from '../src/core/ratings';
 import { CORNER_AIM_LABEL, CORNER_AIMS, type CornerAim, type SetPieces } from '../src/core/setPieces';
 import { cornerRunners } from '../src/core/spatial/brain';

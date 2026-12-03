@@ -3,16 +3,16 @@
 // Un gros fixe sûr ou un petit fixe avec de grosses primes : c'est le choix du joueur. Le montant est fixé à la
 // signature (division, supporters) : un contrat long rassure, mais il ne grandit pas avec le club.
 
-import { sponsorStandard } from './economy';
+import { sponsorStandard } from './values';
 import { raiseWageBudget } from './finances';
-import { standings } from './game';
+import { standings } from './league';
 import { cupReached } from './objectives';
 import { CUP_ROUND_NAMES } from './cup';
 import { hashSeed, makeRng, rint, rnd, shuffle, type Rng } from './rng';
 import type { Game, SponsorClause, SponsorDeal, SponsorOffer, SponsorSlot, Sponsors } from './types';
 import { MOVES, ROUNDS } from './world';
+import { round1 } from './util';
 
-const round1 = (x: number): number => Math.round(x * 10) / 10;
 const money = (k: number): string => `${k.toLocaleString('fr-FR', { maximumFractionDigits: k >= 100 ? 0 : 1 })} k€`;
 
 export const SLOTS: SponsorSlot[] = ['maillot', 'equipementier', 'stade'];
@@ -285,8 +285,4 @@ export function autoSign(g: Game): void {
     if (pickOne) signSponsor(g, pickOne.id);
   }
 }
-
-/** La division où un contrat a été signé n'est pas gardée : seul le montant compte. (Pour l'affichage.) */
-export const dealSummary = (d: SponsorDeal): string =>
-  `${money(d.perRound)} par journée${d.clauses.length ? `, jusqu'à ${money(bonusTotal(d))} de primes par saison` : ''}, ${d.open ? 'sans engagement' : `encore ${d.seasons} saison${d.seasons > 1 ? 's' : ''}`}`;
 

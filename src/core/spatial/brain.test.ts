@@ -2,7 +2,7 @@
 // et on vérifie que le porteur, ou la défense, fait ce qu'un joueur sensé ferait.
 
 import { describe, expect, it } from 'vitest';
-import { playerMap, squadOf } from '../game';
+import { playerMap, squadOf } from '../league';
 import { autoLineup } from '../ratings';
 import { createWorld } from '../world';
 import { act, aims, choose, options, shotChance, threat } from './brain';

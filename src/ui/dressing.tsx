@@ -2,7 +2,7 @@
 // (voir core/dressing.ts).
 
 import { cadresOf, cohesionOf, cohesionTarget, cohesionWord, spiritOf } from '../core/dressing';
-import { squadOf } from '../core/game';
+import { squadOf } from '../core/league';
 import { moraleOf, moraleWord } from '../core/morale';
 import type { Game } from '../core/types';
 import { useStore } from '../store';

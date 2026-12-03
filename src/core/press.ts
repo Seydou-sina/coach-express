@@ -6,13 +6,14 @@
 
 import { hasTrait } from './character';
 import { cadresOf } from './dressing';
-import { form, nextUserMatch, squadOf, standings } from './game';
+import { form, nextUserMatch, squadOf, standings, userSquad } from './league';
 import { formBonus, formState } from './form';
 import { tell } from './inbox';
 import { moraleOf } from './morale';
 import { ovr } from './ratings';
 import type { Game, NextBoost, Player } from './types';
 import { ROUNDS } from './world';
+import { toGauge, playerName } from './util';
 
 /** Ce que fait une réponse. Les écarts de moral, de supporters et de confiance sont en points (sur 100). */
 export interface PressEffect {
@@ -58,9 +59,6 @@ export interface PressBet {
   other: PressEffect;
 }
 
-const clamp = (x: number): number => Math.max(0, Math.min(100, Math.round(x)));
-const full = (p: Player): string => `${p.first} ${p.last}`;
-const squad = (g: Game): Player[] => squadOf(g, g.userClubId);
 /** Le niveau d'un club : la moyenne de ses onze meilleurs joueurs. */
 const levelOf = (g: Game, clubId: number): number => {
   const best = squadOf(g, clubId).map(ovr).sort((a, b) => b - a).slice(0, 11);
@@ -185,7 +183,7 @@ export function makePress(g: Game): Press | null {
   }
 
   // La seconde question : un joueur. D'abord celui qu'on dit sur le départ, puis une star en méforme, puis une star en feu.
-  const mine = squad(g).filter((p) => !p.loanIn);
+  const mine = userSquad(g).filter((p) => !p.loanIn);
   const stars = [...mine].sort((a, b) => ovr(b) - ovr(a)).slice(0, 6);
   const leaving = mine.find((p) => p.wantsOut) ?? stars.find((p) => hasTrait(p, 'ambitieux') && moraleOf(p) < 70);
   const slump = stars.find((p) => p.form && p.form.length >= 3 && ['doute', 'crise'].includes(formState(formBonus(p))));
@@ -195,7 +193,7 @@ export function makePress(g: Game): Press | null {
     const keen = hasTrait(leaving, 'ambitieux') || leaving.wantsOut;
     const who = leaving.last;
     questions.push({
-      text: `« On annonce le départ de ${full(leaving)}. Est-il à vendre ? »`,
+      text: `« On annonce le départ de ${playerName(leaving)}. Est-il à vendre ? »`,
       playerId: leaving.id,
       answers: [
         answer('« Il n’est pas à vendre. »', { player: keen ? -4 : loyal ? 10 : 6, fans: 2 }, who),
@@ -206,7 +204,7 @@ export function makePress(g: Game): Press | null {
     const who = slump.last;
     const cadre = cadresOf(g).some((c) => c.p.id === slump.id);
     questions.push({
-      text: `« ${full(slump)} traverse une période difficile. Garde-t-il votre confiance ? »`,
+      text: `« ${playerName(slump)} traverse une période difficile. Garde-t-il votre confiance ? »`,
       playerId: slump.id,
       answers: [
         answer('« Toute ma confiance. »', { player: 8 }, who),
@@ -218,7 +216,7 @@ export function makePress(g: Game): Press | null {
   } else if (hot) {
     const who = hot.last;
     questions.push({
-      text: `« ${full(hot)} est en feu. Est-il le meilleur joueur de la division ? »`,
+      text: `« ${playerName(hot)} est en feu. Est-il le meilleur joueur de la division ? »`,
       playerId: hot.id,
       answers: [
         answer('« Il peut aller encore plus loin. »', { player: 8, team: -1 }, who),
@@ -231,13 +229,13 @@ export function makePress(g: Game): Press | null {
 
 /** Applique un effet de la presse (sauf le pari, gardé pour après le match). */
 function apply(g: Game, e: PressEffect, p: Player | undefined, label: string): void {
-  if (e.team) for (const q of squad(g)) q.morale = clamp(moraleOf(q) + e.team);
-  if (e.player && p) p.morale = clamp(moraleOf(p) + e.player);
+  if (e.team) for (const q of userSquad(g)) q.morale = toGauge(moraleOf(q) + e.team);
+  if (e.player && p) p.morale = toGauge(moraleOf(p) + e.player);
   if (e.fire && p) p.fire = Math.max(p.fire ?? 0, 1);
-  if (e.fans) g.fans = clamp(g.fans + e.fans);
+  if (e.fans) g.fans = toGauge(g.fans + e.fans);
   if (e.trust) {
     g.board ??= { trust: 60 };
-    g.board.trust = clamp(g.board.trust + e.trust);
+    g.board.trust = toGauge(g.board.trust + e.trust);
   }
   if (e.boost) {
     const cur = g.nextBoost;
@@ -253,7 +251,7 @@ export function answerPress(g: Game, q: number, a: number): boolean {
   const ans = question?.answers[a];
   if (!press || !question || !ans || question.picked !== undefined) return false;
   question.picked = a;
-  const p = question.playerId !== undefined ? squad(g).find((x) => x.id === question.playerId) : undefined;
+  const p = question.playerId !== undefined ? userSquad(g).find((x) => x.id === question.playerId) : undefined;
   // Sur la carte du match, l'effet de la réponse, comme pour une histoire (« Presse : contrôle du jeu +2 % »).
   const boost = ans.effect.boost ? effectText({ boost: ans.effect.boost }).replace(/\.$/, '').replace(/ au prochain match/g, '') : '';
   apply(g, ans.effect, p, `Presse : ${boost.charAt(0).toLowerCase()}${boost.slice(1)}`);

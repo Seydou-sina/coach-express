@@ -4,7 +4,7 @@
 import { note, tell } from './inbox';
 import { moraleOf } from './morale';
 import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMap, type TeamInit } from './match';
-import { autoBench, autoLineup, levelIn, ovr, slotsOf } from './ratings';
+import { autoBench, autoLineup, levelIn, ovr, slotsOf, POS_ORDER } from './ratings';
 import { gauss, hashSeed, makeRng, rint, rnd, shuffle, type Rng } from './rng';
 import { COUNTRIES } from './scout';
 import type { Game, Player, Pos } from './types';
@@ -171,7 +171,7 @@ export function nationalPool(g: Game): Player[] {
   const pool = eligible(g);
   const per: Record<Pos, number> = { G: 6, D: 14, M: 14, A: 12 };
   const keep = new Set([...(g.national?.picks ?? []), ...autoNationalSquad(g).map((p) => p.id)]);
-  const best = (['G', 'D', 'M', 'A'] as Pos[]).flatMap((pos) => pool.filter((p) => p.pos === pos).sort(byLevel).slice(0, per[pos]));
+  const best = POS_ORDER.flatMap((pos) => pool.filter((p) => p.pos === pos).sort(byLevel).slice(0, per[pos]));
   // Un joueur déjà choisi (ou proposé) reste dans la liste, même s'il n'est plus parmi les meilleurs.
   const ids = new Set(best.map((p) => p.id));
   return [...best, ...pool.filter((p) => keep.has(p.id) && !ids.has(p.id))];

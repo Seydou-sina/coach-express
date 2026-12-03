@@ -1,9 +1,9 @@
 // Marché › Libres (les joueurs sans club) et Marché › Mercato (le journal des transferts).
 
 import { useState } from 'react';
-import { fmtMoney, SQUAD_MAX } from '../core/economy';
+import { fmtMoney, SQUAD_MAX } from '../core/values';
 import { budgetRefusal } from '../core/finances';
-import { squadOf } from '../core/game';
+import { squadOf } from '../core/league';
 import { ABROAD, budgets, FREE, freeBonus, freeWage, freeYears, movesOf } from '../core/mercato';
 import { ovr } from '../core/ratings';
 import type { Game, MercatoMove } from '../core/types';

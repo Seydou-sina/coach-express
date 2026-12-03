@@ -14,7 +14,7 @@
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { playerMap, squadOf } from '../src/core/game';
+import { playerMap, squadOf } from '../src/core/league';
 import { autoBench, autoLineup } from '../src/core/ratings';
 import { FULL_TIME } from '../src/core/spatial/rules';
 import { runSpatial } from '../src/core/spatial/step';

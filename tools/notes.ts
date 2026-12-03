@@ -12,7 +12,7 @@
 // Code de sortie 1 si une qualité ne fait pas bouger sa mesure dans le sens attendu.
 
 import type { AbilityKey } from '../src/core/abilities';
-import { playerMap, squadOf } from '../src/core/game';
+import { playerMap, squadOf } from '../src/core/league';
 import { autoLineup } from '../src/core/ratings';
 import { runSpatial } from '../src/core/spatial/step';
 import { createSpatial, type Body, type Spatial } from '../src/core/spatial/world';

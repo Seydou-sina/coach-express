@@ -17,7 +17,7 @@
 // Le lien porte ses données après le `#` (le navigateur ne les envoie à aucun serveur), compressées. Une empreinte
 // permet de reconnaître un lien abîmé ou retouché : ce n'est pas une protection, seulement une vérification.
 
-import { validBench, validLineup, squadOf } from './game';
+import { validBench, validLineup, squadOf } from './league';
 import { identityOf, type Identity } from './identity';
 import { createMatch, type MatchResult, type MatchState, type PlayerMap, type TeamInit } from './match';
 import { GUEST_BASE, setOrigin } from './origin';

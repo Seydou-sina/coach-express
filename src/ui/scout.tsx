@@ -1,9 +1,9 @@
 // Marché › Scout : la cellule de recrutement, les pays que connaît chaque scout, la mission à lancer, et les rapports.
 
 import { useState } from 'react';
-import { fmtMoney, marketWage, SQUAD_MAX } from '../core/economy';
+import { fmtMoney, marketWage, SQUAD_MAX } from '../core/values';
 import { budgetRefusal } from '../core/finances';
-import { squadOf } from '../core/game';
+import { squadOf } from '../core/league';
 import { POS_LABEL } from '../core/ratings';
 import {
   BAND_LABEL, bestCountryFor, cleanCriteria, COUNTRIES, countryOf, expectedLevel, FIND_DAYS, knowledgeOf, knowledgeWord, missionCost,

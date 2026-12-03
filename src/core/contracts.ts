@@ -1,7 +1,9 @@
 // Les contrats des joueurs du club : une durée en saisons et un salaire fixé à la signature.
 // En dernière année, il faut prolonger le joueur (il dit ce qu'il demande et pourquoi), sinon il part libre en fin de saison.
 
-import { marketWage, removePlayer, round1, SQUAD_MIN, valueOf } from './economy';
+import { removePlayer } from './economy';
+import { marketWage, SQUAD_MIN, valueOf } from './values';
+import { round1 } from './util';
 import { ovr } from './ratings';
 import { hashSeed, makeRng, rint, rnd } from './rng';
 import type { Game, Player } from './types';
@@ -9,6 +11,7 @@ import { FREE, logMove, releaseToFree } from './mercato';
 import { makePromise } from './morale';
 import { FAMOUS_REP, reputation, reputationWord } from './coach';
 import { agentFee, agentOf, AGENT_STYLE } from './agents';
+import { userSquad } from './league';
 
 /** Durée d'un contrat signé avec un joueur acheté, un jeune du centre, une recrue du scout. */
 export const NEW_CONTRACT = 3;
@@ -22,7 +25,6 @@ export const RENEW_FROM = 2;
 /** Note moyenne de la saison, à un chiffre après la virgule ; null sans match joué. */
 export const seasonRating = (p: Player): number | null => (p.rn ? Math.round(((p.rsum ?? 0) / p.rn) * 10) / 10 : null);
 
-const mine = (g: Game): Player[] => g.players.filter((p) => p.clubId === g.userClubId);
 
 /** Le joueur rejoint le club : salaire du marché, contrat de quelques saisons. */
 export function signOn(p: Player, years = NEW_CONTRACT): Player {
@@ -34,7 +36,7 @@ export function signOn(p: Player, years = NEW_CONTRACT): Player {
 /** Contrats de départ de l'effectif d'un club que le joueur prend en main : de 1 à 4 saisons. */
 export function initContracts(g: Game): void {
   const rng = makeRng(hashSeed(g.seed, g.userClubId, g.season, 3131));
-  for (const p of mine(g)) {
+  for (const p of userSquad(g)) {
     p.contract = p.age >= 31 ? rint(rng, 1, 2) : rint(rng, 1, 4);
     p.wage = marketWage(p);
     delete p.talks;
@@ -43,7 +45,7 @@ export function initContracts(g: Game): void {
 
 /** Un joueur arrivé sans contrat (jeune qui remplace un retraité, vieille sauvegarde) en reçoit un. */
 export function fillContracts(g: Game): void {
-  for (const p of mine(g)) {
+  for (const p of userSquad(g)) {
     if (p.contract === undefined) p.contract = NEW_CONTRACT;
     if (p.wage === undefined) p.wage = marketWage(p);
   }
@@ -53,7 +55,7 @@ export function fillContracts(g: Game): void {
 export const contractEnd = (g: Game, p: Player): number => g.season + Math.max(1, p.contract ?? 1) - 1;
 export const canRenew = (p: Player): boolean => !p.loanIn && (p.contract ?? 0) >= 1 && (p.contract ?? 0) <= RENEW_FROM;
 /** Joueurs du club en dernière année de contrat. */
-export const expiring = (g: Game): Player[] => mine(g).filter((p) => (p.contract ?? 0) === 1 && !p.loanIn);
+export const expiring = (g: Game): Player[] => userSquad(g).filter((p) => (p.contract ?? 0) === 1 && !p.loanIn);
 
 /** À la trêve : les joueurs en fin de contrat, à prolonger avant la fin de la saison. */
 export function contractsReminder(g: Game): string | null {
@@ -208,7 +210,7 @@ export function askOf(d: Demand, o: RenewOptions = {}): number {
 export function renew(g: Game, playerId: number, years: number, mode: 'accept' | 'haggle', options: RenewOptions | boolean = {}): RenewResult {
   const o: RenewOptions = typeof options === 'boolean' ? { promise: options } : options;
   const promise = !!o.promise;
-  const p = mine(g).find((x) => x.id === playerId);
+  const p = userSquad(g).find((x) => x.id === playerId);
   if (!p || !canRenew(p) || years < 1 || years > maxYears(p)) return 'impossible';
   if (mode === 'haggle' && !canHaggle(g, p)) return 'impossible';
   const d = demandOf(g, p);
@@ -242,10 +244,10 @@ export function renew(g: Game, playerId: number, years: number, mode: 'accept' |
  */
 export function endContracts(g: Game): string[] {
   if (g.userClubId < 0) return [];
-  const leaving = mine(g)
+  const leaving = userSquad(g)
     .filter((p) => (p.contract ?? 1) <= 1 && !p.loanIn)
     .sort((a, b) => ovr(b) - ovr(a));
-  const keep = Math.max(0, SQUAD_MIN - (mine(g).length - leaving.length));
+  const keep = Math.max(0, SQUAD_MIN - (userSquad(g).length - leaving.length));
   const kept = leaving.slice(0, keep);
   for (const p of kept) {
     p.wage = demandOf(g, p).wage;
@@ -257,7 +259,7 @@ export function endContracts(g: Game): string[] {
     removePlayer(g, p.id);
     releaseToFree(g, p, g.userClubId);
   }
-  for (const p of mine(g)) {
+  for (const p of userSquad(g)) {
     p.contract = (p.contract ?? NEW_CONTRACT) - 1;
     delete p.talks;
   }

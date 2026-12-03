@@ -12,15 +12,17 @@
 // billetterie, droits télé, maillots) et selon son propriétaire. On ne peut pas faire venir un joueur qui le ferait
 // dépasser. Si la masse salariale est déjà au-dessus à la reprise, la direction la gèle à ce niveau.
 
-import { DIFFICULTY, difficultyOf, divScale, fanFactor, homeGate, resultBonus, round1, seasonPrize, wageBill } from './economy';
+import { homeGate } from './economy';
+import { DIFFICULTY, difficultyOf, divScale, fanFactor, resultBonus, seasonPrize, wageBill } from './values';
+import { round1 } from './util';
 import { ovr } from './ratings';
 import { sponsorPerRound } from './sponsors';
 import type { Fixture, Game, OwnerKind, Player, Report } from './types';
 import { DIV_BASE, ROUNDS } from './world';
+import { userSquad } from './league';
 
 const income = (g: Game): number => DIFFICULTY[difficultyOf(g)].income;
 const scaleOf = (g: Game): number => divScale(g.clubs[g.userClubId].division);
-const mine = (g: Game): Player[] => g.players.filter((p) => p.clubId === g.userClubId);
 
 /** Le solde d'une journée, tel que le bilan le montre : toutes les recettes, moins toutes les dépenses. */
 export function reportNet(r: Pick<Report, 'tickets' | 'sponsor' | 'bonus' | 'tv' | 'jerseys' | 'wages' | 'upkeep' | 'loan' | 'primes'>): number {
@@ -62,7 +64,7 @@ export function starPower(g: Game, p: Player): number {
 /** Les vedettes du club et ce que chacune rapporte en maillots à chaque journée. */
 export function jerseyStars(g: Game): { p: Player; amount: number }[] {
   const k = JERSEY * scaleOf(g) * income(g) * fanFactor(g);
-  return mine(g)
+  return userSquad(g)
     .filter((p) => !p.loanIn)
     .map((p) => ({ p, amount: round1(k * starPower(g, p)) }))
     .filter((x) => x.amount > 0)

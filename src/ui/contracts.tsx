@@ -8,8 +8,9 @@ import {
   type BonusKind, type RenewOptions,
 } from '../core/contracts';
 import { agentFee, agentOf, agentText, AGENT_STYLE } from '../core/agents';
-import { fmtMoney, round1, wageBill, wageOf } from '../core/economy';
-import { squadOf } from '../core/game';
+import { fmtMoney, wageBill, wageOf } from '../core/values';
+import { round1 } from '../core/util';
+import { squadOf } from '../core/league';
 import { ovr, POS_LABEL, POS_ORDER } from '../core/ratings';
 import type { Game, Player } from '../core/types';
 import { useStore } from '../store';

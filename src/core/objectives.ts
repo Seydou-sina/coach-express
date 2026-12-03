@@ -3,9 +3,10 @@
 // y compris une fois champion de Division 1.
 
 import { CUP_ROUND_NAMES } from './cup';
-import { fmtMoney, round1, scale } from './economy';
+import { fmtMoney, scale } from './values';
+import { round1 } from './util';
 import { EURO_ROUND_NAMES, inEuro } from './euro';
-import { clubLevel, standings } from './game';
+import { clubLevel, standings } from './league';
 import { ambitionOf } from './owner';
 import { hashSeed, makeRng, pick } from './rng';
 import type { Game, Objective, ObjectiveId } from './types';

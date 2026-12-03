@@ -6,7 +6,8 @@
 // veulent que des joueurs à leur niveau), et quelques clubs du bout du monde, au budget sans limite, toujours preneurs
 // mais qui paient moins. Un joueur vendu à l'étranger quitte le championnat.
 
-import { quickSalesDone, removePlayer, saleWindow, saturation, sellOnAmount, SQUAD_MIN, valueOf } from './economy';
+import { quickSalesDone, removePlayer, saleWindow, saturation, sellOnAmount } from './economy';
+import { SQUAD_MIN, valueOf } from './values';
 import { tell } from './inbox';
 import { ABROAD, logMove, SELL_ON_PCT, sellToAi, spendable, strip } from './mercato';
 import { ensureForeignClubs, FOREIGN } from './euro';

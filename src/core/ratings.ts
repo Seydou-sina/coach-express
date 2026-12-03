@@ -204,7 +204,7 @@ export function autoLineup(squad: Player[], formation: FormationId, exclude?: It
   const used = new Set<number>(exclude);
   const out: number[] = new Array(slots.length).fill(-1);
 
-  for (const pos of ['G', 'D', 'M', 'A'] as Pos[]) {
+  for (const pos of POS_ORDER) {
     const cands = squad
       .filter((p) => p.pos === pos && !used.has(p.id))
       .sort((a, b) => fitLevel(b, pos) - fitLevel(a, pos));

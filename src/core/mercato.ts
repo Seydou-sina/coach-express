@@ -2,7 +2,8 @@
 // récupèrent ceux que tu vends ou laisses partir, et peuvent souffler une cible à ton scout.
 // Chaque mouvement est inscrit au journal du mercato.
 
-import { divScale, marketWage, round1, SQUAD_MAX, valueOf } from './economy';
+import { divScale, marketWage, SQUAD_MAX, valueOf } from './values';
+import { round1 } from './util';
 import { budgetRefusal } from './finances';
 import { autoLineup, levelAt, ovr, slotsOf } from './ratings';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from './rng';

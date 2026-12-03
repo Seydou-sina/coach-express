@@ -14,11 +14,12 @@
 // l'ordinateur n'en ont pas (aucun effet), comme ils n'ont pas de moral.
 
 import { hasTrait } from './character';
-import { form, squadOf, validLineup } from './game';
+import { form, squadOf, validLineup } from './league';
 import { tell } from './inbox';
 import { moraleOf } from './morale';
 import { ovr } from './ratings';
 import type { Game, Player } from './types';
+import { clamp, playerName } from './util';
 
 export const COHESION_START = 50;
 /** Le nombre de cadres du vestiaire. */
@@ -43,8 +44,6 @@ export interface Dressing {
 }
 
 const LOG_SIZE = 8;
-const clamp = (x: number, lo = 0, hi = 100): number => Math.max(lo, Math.min(hi, x));
-const full = (p: Player): string => `${p.first} ${p.last}`;
 
 export const cohesionOf = (g: Game): number => g.dressing?.cohesion ?? COHESION_START;
 
@@ -118,7 +117,7 @@ export function shiftCohesion(g: Game, delta: number, text: string, after = g.ro
   if (delta === 0) return;
   const d = dressingOf(g);
   const before = d.cohesion;
-  d.cohesion = Math.round(clamp(d.cohesion + delta) * 10) / 10;
+  d.cohesion = Math.round(clamp(d.cohesion + delta, 0, 100) * 10) / 10;
   const real = Math.round((d.cohesion - before) * 10) / 10;
   if (real === 0) return;
   // La même raison deux fois de suite (la dérive de chaque journée) ne fait qu'une ligne : les vrais événements restent en vue.
@@ -162,7 +161,7 @@ export function dressingAfterMatch(g: Game, _result: 'win' | 'draw' | 'loss'): s
   const cadresGone = gone.filter((id) => d.cadres.includes(id));
   if (cadresGone.length > 0) {
     shiftCohesion(g, -8 * cadresGone.length, cadresGone.length === 1 ? 'Départ d’un cadre' : 'Départ de cadres', after);
-    for (const q of squad) q.morale = clamp(moraleOf(q) - 3 * cadresGone.length);
+    for (const q of squad) q.morale = clamp(moraleOf(q) - 3 * cadresGone.length, 0, 100);
     notes.push(`Le vestiaire accuse le coup : ${cadresGone.length === 1 ? 'un de ses cadres est parti' : 'plusieurs de ses cadres sont partis'}. Cohésion et moral en baisse.`);
   }
   const others = gone.length - cadresGone.length;
@@ -175,11 +174,11 @@ export function dressingAfterMatch(g: Game, _result: 'win' | 'draw' | 'loss'): s
   const mood = cadres.reduce((s, c) => s + moraleOf(c.p), 0) / Math.max(1, cadres.length);
   const ids = new Set(cadres.map((c) => c.p.id));
   if (mood >= 70) {
-    for (const q of squad) if (!ids.has(q.id)) q.morale = clamp(moraleOf(q) + 1);
+    for (const q of squad) if (!ids.has(q.id)) q.morale = clamp(moraleOf(q) + 1, 0, 100);
   } else if (mood <= 40) {
-    for (const q of squad) if (!ids.has(q.id)) q.morale = clamp(moraleOf(q) - 1);
+    for (const q of squad) if (!ids.has(q.id)) q.morale = clamp(moraleOf(q) - 1, 0, 100);
     const worst = [...cadres].sort((a, b) => moraleOf(a.p) - moraleOf(b.p))[0];
-    if (worst && moraleOf(worst.p) <= 35) notes.push(`${full(worst.p)}, un cadre du vestiaire, plombe l'ambiance : son moral déteint sur le groupe.`);
+    if (worst && moraleOf(worst.p) <= 35) notes.push(`${playerName(worst.p)}, un cadre du vestiaire, plombe l'ambiance : son moral déteint sur le groupe.`);
   }
   d.roster = [...now];
   d.cadres = cadres.map((c) => c.p.id);
@@ -207,10 +206,10 @@ export function captainChosen(g: Game, before: number | undefined, after: number
   const lowest = cadres.length > 0 ? Math.min(...cadres.map((c) => influenceOf(g, c.p, before).score)) : 0;
   if (was >= lowest) {
     shiftCohesion(g, 2, `${p.last} capitaine`);
-    tell(g, `${full(p)} reçoit le brassard : le vestiaire approuve, c'est l'un de ses cadres.`);
+    tell(g, `${playerName(p)} reçoit le brassard : le vestiaire approuve, c'est l'un de ses cadres.`);
   } else {
     shiftCohesion(g, -3, `${p.last} capitaine`);
-    for (const c of cadres) c.p.morale = clamp(moraleOf(c.p) - 4);
-    tell(g, `${full(p)} reçoit le brassard : les cadres du vestiaire (${cadres.map((c) => c.p.last).join(', ')}) l'auraient voulu pour l'un d'eux.`);
+    for (const c of cadres) c.p.morale = clamp(moraleOf(c.p) - 4, 0, 100);
+    tell(g, `${playerName(p)} reçoit le brassard : les cadres du vestiaire (${cadres.map((c) => c.p.last).join(', ')}) l'auraient voulu pour l'un d'eux.`);
   }
 }

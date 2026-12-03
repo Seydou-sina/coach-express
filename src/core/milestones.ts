@@ -1,9 +1,9 @@
 // Les prochaines étapes : ce qui est à portée de main (un record à battre, le 50e but d'un joueur, le retour du scout…),
 // pour qu'il reste toujours quelque chose à aller chercher au prochain match. Et les étapes franchies, que l'on fête.
 
-import { fmtMoney, REVEAL_APPS } from './economy';
+import { fmtMoney, REVEAL_APPS } from './values';
 import { clubValue, VALUE_STEPS } from './owner';
-import { standings } from './game';
+import { standings } from './league';
 import { BADGES } from './hooks';
 import { GAUGE, nextPointIn } from './progress';
 import { ovr } from './ratings';
@@ -13,6 +13,7 @@ import { fullName, memberById } from './staff';
 import { WINDOWS } from './transfers';
 import type { Game, Player } from './types';
 import { DIVISIONS, MOVES, ROUNDS } from './world';
+import { plural } from './util';
 
 // ---------- Les paliers ----------
 
@@ -24,7 +25,6 @@ export const APP_STEPS = [50, 100, 150, 200, 300];
 
 const nextOf = (steps: number[], n: number): number | null => steps.find((s) => s > n) ?? null;
 const crossed = (steps: number[], before: number, after: number): number | null => [...steps].reverse().find((s) => before < s && after >= s) ?? null;
-const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n > 1 ? many : one}`;
 const nth = (n: number): string => `${n}e`;
 const short = (p: { first: string; last: string }): string => `${p.first[0]}. ${p.last}`;
 const badgeTitle = (id: string): string => BADGES.find((b) => b.id === id)?.title ?? id;

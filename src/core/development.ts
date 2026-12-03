@@ -1,7 +1,7 @@
 // Le plan de progression des joueurs du club : un axe de travail (la note qui progresse en priorité)
 // et la reconversion à un autre poste, qui prend quelques journées.
 
-import { round1 } from './economy';
+import { round1 } from './util';
 import { SOLID, staffLevel } from './staff';
 import { ovr, trueLevel } from './ratings';
 import { rnd, weighted, type Rng } from './rng';

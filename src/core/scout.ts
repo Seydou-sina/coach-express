@@ -3,9 +3,10 @@
 // Chaque mission dans un pays fait grandir SA connaissance de ce pays : elle part avec lui s'il quitte le club.
 // Son flair fait le niveau des joueurs ramenés ; l'analyste rend les rapports fiables, le négociateur baisse les prix.
 
-import { marketWage, round1, scale, SQUAD_MAX, valueOf } from './economy';
+import { marketWage, scale, SQUAD_MAX, valueOf } from './values';
+import { round1 } from './util';
 import { budgetRefusal } from './finances';
-import { ovr, stars } from './ratings';
+import { ovr, stars, POS_ORDER } from './ratings';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from './rng';
 import type { Game, Player, Pos, ScoutBand, ScoutCriteria, ScoutFind, Scouting, StaffMember, StatKey } from './types';
 import { tell } from './character';
@@ -13,6 +14,7 @@ import { credit, fullName, memberById, memberLevel, onMission, scoutsOf, SOLID, 
 import { makePlayer } from './world';
 import { NEW_CONTRACT, PROMISE_CONTRACT, signOn } from './contracts';
 import { isWindowOpen } from './transfers';
+import { emptyScouting } from './world';
 
 export interface Country {
   id: string;
@@ -122,12 +124,9 @@ export const countryOf = (id: string): Country => COUNTRIES.find((c) => c.id ===
 
 export const BAND_LABEL: Record<ScoutBand, string> = { pepites: 'Pépites (16-19 ans)', espoirs: 'Espoirs (20-23 ans)', confirmes: 'Confirmés (24-29 ans)' };
 const BAND_AGES: Record<ScoutBand, [number, number]> = { pepites: [16, 19], espoirs: [20, 23], confirmes: [24, 29] };
-const POSTS: Pos[] = ['G', 'D', 'M', 'A'];
 /** Un joueur repéré attend ta réponse pendant 3 journées, puis signe ailleurs. */
 export const FIND_DAYS = 3;
 const STAT_KEYS: StatKey[] = ['att', 'def', 'phy', 'men'];
-
-export const emptyScouting = (): Scouting => ({ missions: [], finds: [], nextId: 1 });
 
 /** Nouveau club, nouvelle cellule : ni mission ni rapport en cours. */
 export function initScouting(g: Game): void {
@@ -232,7 +231,7 @@ function shortfall(f: ScoutFind, c: ScoutCriteria): number {
 export function bestCountryFor(g: Game, pos: Pos | null, band: ScoutBand, criteria?: ScoutCriteria, scoutId?: number): Country {
   const score = (c: Country): number => {
     const know = knowledgeOf(g, c.id, scoutId) / 100;
-    const post = pos ? c.posts[POSTS.indexOf(pos)] / Math.max(...c.posts) : 0.5;
+    const post = pos ? c.posts[POS_ORDER.indexOf(pos)] / Math.max(...c.posts) : 0.5;
     const talent = band === 'pepites' ? c.youth * 4 : c.strength * 5;
     const cheap = criteria?.maxPrice !== undefined ? (1 - c.price) * 40 : 0;
     const gift = criteria?.stat ? (c.boost[criteria.stat] ?? 0) * 4 : 0;
@@ -282,7 +281,7 @@ export function scoutPlayer(g: Game, rng: Rng, countryId: string, pos: Pos | nul
   const ref = teamLevel(g);
   const [lo, hi] = BAND_AGES[band];
   const age = rint(rng, lo, hi);
-  const post = pos ?? POSTS[weighted(rng, c.posts)];
+  const post = pos ?? POS_ORDER[weighted(rng, c.posts)];
 
   let target: number;
   if (band === 'pepites') target = ref - 14 + 4 * know + lvl + gauss(rng) * 3;

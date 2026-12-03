@@ -3,7 +3,8 @@
 
 import { openDialog } from './dialog';
 import { useEffect, useId, useRef, useState } from 'react';
-import { fmtMoney, sellerFloor } from '../core/economy';
+import { sellerFloor } from '../core/economy';
+import { fmtMoney } from '../core/values';
 import { isElite, live, MAX_TRIES, type HaggleOutcome } from '../core/haggle';
 import { splitPlan } from '../core/transfers';
 import type { Haggle } from '../core/types';

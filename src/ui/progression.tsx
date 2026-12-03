@@ -6,7 +6,7 @@ import {
   canRetrain, FOCUS_SHARE, KEY_STATS, levelIfRetrained, retrainRounds, retrainShare, STAT_LABEL, STATS,
 } from '../core/development';
 import { GaugeBar, ProgressGauge } from './gauge';
-import { squadOf } from '../core/game';
+import { squadOf } from '../core/league';
 import { ovr, POS_LABEL } from '../core/ratings';
 import type { Game, Player, Pos } from '../core/types';
 import { useStore } from '../store';

@@ -1,9 +1,9 @@
 // Les petites pièces des pages du marché (acheter, scout, mercato, négociations) : la caisse et la marge en tête de
 // page, et un joueur en une ligne.
 
-import { fmtMoney, SQUAD_MAX } from '../core/economy';
+import { fmtMoney, SQUAD_MAX } from '../core/values';
 import { wageBudget, wageRoom } from '../core/finances';
-import { squadOf } from '../core/game';
+import { squadOf } from '../core/league';
 import type { Game, Player } from '../core/types';
 import { useStore } from '../store';
 import { PlayerRow, Potential, Stat } from './ds';

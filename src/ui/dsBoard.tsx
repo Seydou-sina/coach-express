@@ -3,7 +3,7 @@
 // Elle ne s'affiche que dans le mode capture.
 
 import type { CSSProperties } from 'react';
-import { squadOf } from '../core/game';
+import { squadOf } from '../core/league';
 import { levelAt, ovr } from '../core/ratings';
 import type { Game, Player } from '../core/types';
 import { SubTabs } from './bits';

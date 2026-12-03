@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { BASES } from '../captureScenes';
 import { expiring } from '../core/contracts';
-import { squadOf, standings } from '../core/game';
+import { squadOf, standings } from '../core/league';
 import { pointsSeries, tasksOf } from './today';
 
 const game = BASES.petit();

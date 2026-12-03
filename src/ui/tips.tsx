@@ -4,7 +4,8 @@
 // Chaque conseil n'apparaît qu'une fois ; on peut les couper, ou les revoir depuis le début.
 
 import { expiring } from '../core/contracts';
-import { fatigueNote, nextUserMatch } from '../core/game';
+import { fatigueNote } from '../core/game';
+import { nextUserMatch } from '../core/league';
 import { formBonus } from '../core/form';
 import type { Game } from '../core/types';
 import { useStore, type Screen } from '../store';

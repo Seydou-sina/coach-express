@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type React from 'react';
-import type { FormLetter } from '../core/game';
+import type { FormLetter } from '../core/league';
 import { BEATS, FORMATION_IDS, FORMATIONS, MENTALITIES, MENTALITY_LABEL, STYLE_LABEL, STYLES } from '../core/ratings';
 import type { Club, FormationId, Player, Style, Tactic } from '../core/types';
 

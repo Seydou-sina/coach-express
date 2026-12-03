@@ -3,7 +3,8 @@
 // Tu peux aussi garder un pourcentage à la revente sur le joueur qui part : le club l'estime alors un peu moins.
 
 import { signOn } from './contracts';
-import { marketWage, removePlayer, valueOf, saleWindow, wageOf } from './economy';
+import { removePlayer, saleWindow } from './economy';
+import { marketWage, valueOf, wageOf } from './values';
 import { budgetRefusal } from './finances';
 import { tell } from './inbox';
 import { logMove, SELL_ON_DISCOUNT, SELL_ON_PCT, spendable, strip } from './mercato';

@@ -3,7 +3,7 @@
 
 import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from './rng';
 import { ovr } from './ratings';
-import type { BuildingKey, Difficulty, Fixture, Game, Player, Pos, StatKey } from './types';
+import type { BuildingKey, Fixture, Game, Player, Pos, StatKey } from './types';
 import { isAbroadDivision, tierOf } from './countries';
 import { CARE_DISCOUNT, credit, doubt, ensureCandidates, EXTRA_CARE, initStaff, staffLevel, staffNewSeason, staffWages } from './staff';
 import { GROW, INTENSITY, intensityOf, progressAfterRound, type Gain } from './progress';
@@ -16,24 +16,14 @@ import { buyerNear, initClubCash, initFreeAgents, SELL_ON_DISCOUNT, SELL_ON_PCT,
 import { haggleTurn, isElite, live, MAX_TRIES, type HaggleOutcome } from './haggle';
 
 import { tell } from './inbox';
+import { userSquad } from './league';
 import { gateFactor, loanPayment, seatUpkeep, startWorks, worksAfterRound } from './stadium';
 import { debtPayments, isOpenAt, isWindowOpen, loanFee, optionPrice, splitPlan, SPLIT_ROUNDS } from './transfers';
+import { SQUAD_MAX, SQUAD_MIN, REVEAL_APPS, TRAINING, scale, fanFactor, upgradeCost, ticketIncome, fmtMoney, valueOf, marketWage, wageBill, DIFFICULTY, difficultyOf, incomeFactor, seasonPrize, resultBonus } from './values';
+import { round1 } from './util';
 
-export const SQUAD_MAX = 30;
-export const SQUAD_MIN = 15;
-export const MAX_LEVEL = 5;
 export const START_CASH = 50;
-/** Matchs à jouer pour que le potentiel d'un joueur soit connu avec précision. */
-export const REVEAL_APPS = 5;
 
-/** Les revenus grandissent avec la division : Division 1, 2, 3, 4. */
-const DIV_SCALE = [6, 3.2, 1.8, 1];
-/** Prix pour passer du niveau N au niveau N+1. */
-const UPGRADE_COST = [0, 30, 70, 150, 300];
-/** Recette d'un match à domicile en Division 4, selon le niveau du stade. */
-const TICKETS = [6, 9, 13, 18, 24];
-/** Vitesse de progression des joueurs selon le niveau du centre d'entraînement. */
-const TRAINING = [1, 1.12, 1.24, 1.36, 1.48];
 const UPKEEP_PER_LEVEL = 0.3;
 
 export const BUILDING_KEYS: BuildingKey[] = ['stade', 'entrainement', 'formation', 'medical'];
@@ -91,15 +81,6 @@ export function treatPlayer(g: Game, playerId: number): boolean {
   return true;
 }
 
-export const round1 = (x: number): number => Math.round(x * 10) / 10;
-const squad = (g: Game): Player[] => g.players.filter((p) => p.clubId === g.userClubId);
-/** Les montants grandissent avec la division du joueur. */
-export const scale = (g: Game): number => DIV_SCALE[g.clubs[g.userClubId].division];
-/** Les montants d'une division donnée (Division 1 = 6, Division 4 = 1). */
-export const divScale = (division: number): number => DIV_SCALE[Math.min(DIV_SCALE.length - 1, Math.max(0, division))];
-/** Les supporters contents remplissent le stade : de −25 % à +25 % de recettes. */
-export const fanFactor = (g: Game): number => 0.75 + (0.5 * g.fans) / 100;
-
 /** Ce que rapporte un bâtiment à un niveau donné, dit en clair. */
 export function buildingEffect(g: Game, key: BuildingKey, level: number): string {
   if (key === 'stade') return `${fmtMoney(ticketIncome(g, level))} par match à domicile`;
@@ -124,12 +105,9 @@ const marketDiscount = (g: Game): number => 1 - 0.05 * staffLevel(g, 'negociateu
  */
 const estimate = (noise: number, level: number): number | undefined => (doubt(level) <= 0 ? undefined : Math.round(noise * doubt(level)) || 0);
 
-export const upgradeCost = (level: number): number => (level >= MAX_LEVEL ? Infinity : UPGRADE_COST[level]);
-
-export const ticketIncome = (g: Game, level: number): number => Math.round(TICKETS[level - 1] * Math.pow(scale(g), 0.6));
 /** Le niveau de référence de l'effectif : la moyenne de ses 16 meilleurs joueurs. */
 export function squadRef(g: Game): number {
-  const best = squad(g)
+  const best = userSquad(g)
     .map(ovr)
     .sort((a, b) => b - a)
     .slice(0, 16);
@@ -146,65 +124,17 @@ export const youthLevel = (g: Game, level: number): number =>
 /** Potentiel maximal d'un jeune du centre : 20 points au-dessus du niveau de la division, ou 6 au-dessus de l'effectif (99 au plus). */
 export const youthCap = (g: Game): number => Math.min(99, Math.max(DIV_BASE[g.clubs[g.userClubId].division] + 20, Math.round(squadRef(g)) + 6));
 
-export function fmtMoney(k: number): string {
-  const abs = Math.abs(k);
-  if (abs >= 1000) return `${(k / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} M€`;
-  return `${k.toLocaleString('fr-FR', { maximumFractionDigits: abs >= 100 ? 0 : 1 })} k€`;
-}
-
-const baseValue = (level: number): number => 10 * Math.pow(1.09, level - 40);
-
-/** Valeur d'un joueur : son niveau, son âge, et la marge de progression qu'on lui prête. */
-export function valueOf(p: Player): number {
-  const o = ovr(p);
-  const age = p.age <= 21 ? 1.3 : p.age <= 25 ? 1.15 : p.age <= 29 ? 1 : p.age <= 31 ? 0.75 : 0.5;
-  // Tant que le potentiel est caché, la valeur suit l'estimation des recruteurs, pas la vérité.
-  const room = p.age <= 26 ? Math.max(0, p.pot + (p.hidden ?? 0) - o) : 0;
-  const lastYear = p.contract === 1 ? LAST_YEAR_VALUE : 1;
-  return Math.max(1, Math.round(baseValue(o) * age * (1 + room * 0.03) * lastYear));
-}
-
-/**
- * Salaire versé à chaque journée. Il grimpe moins vite que la valeur du joueur :
- * une très bonne équipe coûte cher, sans ruiner un club qui gagne.
- */
-export const marketWage = (p: Player): number => round1(0.2 * Math.pow(1.08, ovr(p) - 40));
-/** Le salaire du joueur : celui de son contrat s'il est au club, sinon ce qu'il demanderait. */
-export const wageOf = (p: Player): number => p.wage ?? marketWage(p);
-/** Un joueur en dernière année de contrat vaut moins cher : il pourrait partir pour rien. */
-export const LAST_YEAR_VALUE = 0.8;
-export const wageBill = (g: Game): number => round1(squad(g).reduce((s, p) => s + wageOf(p), 0));
 /** Ce que coûtent les bâtiments et le staff à chaque journée. */
 export const upkeep = (g: Game): number =>
   round1(UPKEEP_PER_LEVEL * BUILDING_KEYS.reduce((s, k) => s + g.buildings[k] - 1, 0) + staffWages(g) + seatUpkeep(g));
 export { staffWages };
 
-/** Prime de fin de saison selon la place au classement. */
-// ---------- Difficulté ----------
+// ---------- Recettes de la journée ----------
 
-export const DIFFICULTY_LABEL: Record<Difficulty, string> = { facile: 'Facile', normal: 'Normal', difficile: 'Difficile' };
-/** Ce que change chaque niveau : caisse de départ, recettes (sponsors, billetterie, primes), force des adversaires. */
-export const DIFFICULTY: Record<Difficulty, { cash: number; income: number; opponents: number; text: string }> = {
-  facile: { cash: 80, income: 1.2, opponents: 0.96, text: 'Caisse de départ 80 k€, recettes +20 %, adversaires −4 %.' },
-  normal: { cash: 50, income: 1, opponents: 1, text: 'Le jeu tel qu’il est pensé : caisse de départ 50 k€.' },
-  difficile: { cash: 35, income: 0.9, opponents: 1.04, text: 'Caisse de départ 35 k€, recettes −10 %, adversaires +4 %.' },
-};
-export const difficultyOf = (g: Game): Difficulty => g.difficulty ?? 'normal';
-const income = (g: Game): number => DIFFICULTY[difficultyOf(g)].income;
-
-export const seasonPrize = (g: Game, position: number): number => Math.round((11 - position) * 4 * scale(g) * income(g));
-
-/** Le montant habituel du sponsor maillot, par journée : il grandit avec la division (voir sponsors.ts pour les contrats). */
-export const sponsorStandard = (g: Game): number => 7 * scale(g) * income(g);
 /** Sponsors : la somme fixe de tous les contrats, versée à chaque journée quel que soit le résultat. */
 export const sponsorIncome = (g: Game): number => sponsorPerRound(g);
 /** Recette d'un match à domicile, selon le stade et l'humeur des supporters. */
-export const homeGate = (g: Game): number => Math.round(ticketIncome(g, g.buildings.stade) * fanFactor(g) * income(g) * gateFactor(g));
-/** Prime de résultat (doublée dans un derby). */
-export const resultBonus = (g: Game, result: 'win' | 'draw' | 'loss'): number =>
-  round1((result === 'win' ? 4 * scale(g) : result === 'draw' ? 1.5 * scale(g) : 0) * income(g));
-
-// ---------- Progression des joueurs ----------
+export const homeGate = (g: Game): number => Math.round(ticketIncome(g, g.buildings.stade) * fanFactor(g) * incomeFactor(g) * gateFactor(g));
 
 const STATS: StatKey[] = ['att', 'def', 'phy', 'men'];
 
@@ -221,9 +151,6 @@ export function progressChance(p: Player, played: boolean, training = 1): number
   chance *= Math.max(0.15, Math.min(1, (94 - ovr(p)) / 22));
   return chance * training;
 }
-
-/** Vitesse de progression des joueurs du club, selon le centre d'entraînement. */
-export const trainingBoost = (g: Game): number => TRAINING[g.buildings.entrainement - 1];
 
 function train(g: Game, played: Set<number>, rng: Rng, ratings: Map<number, number>): Gain[] {
   // Les autres clubs : un tirage au sort par joueur.
@@ -284,7 +211,7 @@ export function makeYouth(g: Game, rng: Rng): void {
 /** De temps en temps, un autre club fait une offre pour l'un de tes joueurs. */
 function maybeOffer(g: Game, rng: Rng): void {
   g.offer = null;
-  const mine = squad(g).filter((p) => !p.loanIn);
+  const mine = userSquad(g).filter((p) => !p.loanIn);
   if (mine.length <= SQUAD_MIN || !isOpenAt(g.round + 1) || rnd(rng) > 0.3) return;
   const target = mine[weighted(rng, mine.map((p) => Math.max(1, ovr(p) - 30)))];
   const div = g.clubs[g.userClubId].division;
@@ -372,7 +299,7 @@ export function acceptSellerPrice(g: Game, source: 'market' | 'scout', index: nu
 
 export function buyListing(g: Game, index: number, split = false): boolean {
   const l = g.market[index];
-  if (!l || !isWindowOpen(g) || squad(g).length >= SQUAD_MAX) return false;
+  if (!l || !isWindowOpen(g) || userSquad(g).length >= SQUAD_MAX) return false;
   if (budgetRefusal(g, marketWage(l.player))) return false;
   const plan = splitPlan(l.price);
   if (g.cash < (split ? plan.now : l.price)) return false;
@@ -389,7 +316,7 @@ export function buyListing(g: Game, index: number, split = false): boolean {
 
 export function signYouth(g: Game, index: number): boolean {
   const p = g.youth[index];
-  if (!p || squad(g).length >= SQUAD_MAX) return false;
+  if (!p || userSquad(g).length >= SQUAD_MAX) return false;
   g.players.push(signOn({ ...p, clubId: g.userClubId }));
   g.youth.splice(index, 1);
   return true;
@@ -426,7 +353,7 @@ export const quickSaleBuyer = (g: Game, p: Player): number =>
 
 export function sellNow(g: Game, playerId: number, sellOn = false): boolean {
   const p = g.players.find((x) => x.id === playerId && x.clubId === g.userClubId);
-  if (!p || squad(g).length <= SQUAD_MIN || !isWindowOpen(g)) return false;
+  if (!p || userSquad(g).length <= SQUAD_MIN || !isWindowOpen(g)) return false;
   // Une vente immédiate doit trouver un club capable de payer : l'argent ne tombe pas du ciel.
   const buyer = quickSaleBuyer(g, p);
   if (buyer < 0) return false;
@@ -453,7 +380,7 @@ export function offerLimit(g: Game, p: Player, clubId: number, first: number): n
 export function negotiateOffer(g: Game, ask: number, sellOn = false): HaggleOutcome | null {
   const o = g.offer;
   const p = o ? g.players.find((x) => x.id === o.playerId) : undefined;
-  if (!o || !p || squad(g).length <= SQUAD_MIN || !(ask >= 1)) return null;
+  if (!o || !p || userSquad(g).length <= SQUAD_MIN || !(ask >= 1)) return null;
   const open = o.open ?? o.amount;
   const limit = o.limit ?? offerLimit(g, p, o.clubId, open);
   const { outcome, state } = haggleTurn(g, o.haggle, ask, open, limit, false);
@@ -479,7 +406,7 @@ export function answerOffer(g: Game, answer: 'accept' | 'refuse' | 'counter', se
     return true;
   }
   if (answer === 'accept') {
-    if (squad(g).length <= SQUAD_MIN) return false;
+    if (userSquad(g).length <= SQUAD_MIN) return false;
     // Garder 20 % de la prochaine revente : le club paie 10 % de moins.
     const amount = sellOn ? sellOnAmount(o.amount) : o.amount;
     g.cash = round1(g.cash + amount);
@@ -544,7 +471,7 @@ export function afterRound(
   worksAfterRound(g);
 
   const revealed: number[] = [];
-  for (const p of squad(g)) {
+  for (const p of userSquad(g)) {
     if (p.hidden !== undefined && p.apps >= REVEAL_APPS) {
       delete p.hidden;
       revealed.push(p.id);
@@ -569,8 +496,8 @@ export function seasonMoney(g: Game, position: number): void {
   const prize = seasonPrize(g, position);
   g.cash = round1(g.cash + prize);
   const notes = [`Droits télé, part au classement : ${fmtMoney(prize)}.`];
-  while (g.cash < 0 && squad(g).length > SQUAD_MIN) {
-    const best = squad(g).sort((a, b) => valueOf(b) - valueOf(a))[0];
+  while (g.cash < 0 && userSquad(g).length > SQUAD_MIN) {
+    const best = userSquad(g).sort((a, b) => valueOf(b) - valueOf(a))[0];
     const price = Math.round(valueOf(best) * 0.8);
     g.cash = round1(g.cash + price);
     notes.push(`Caisse dans le rouge : la direction vend ${best.first} ${best.last} pour ${fmtMoney(price)}.`);

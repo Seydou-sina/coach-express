@@ -2,7 +2,7 @@
 
 import { Info } from './ds';
 import { canDelegate, DELEGATE_HELP, DELEGATE_KEYS, DELEGATE_LABEL, delegated } from '../core/assistant';
-import { nextUserMatch } from '../core/game';
+import { nextUserMatch } from '../core/league';
 import { MENTALITY_LABEL, STYLE_LABEL } from '../core/ratings';
 import type { DelegateKey, Game } from '../core/types';
 import { useStore } from '../store';

@@ -3,8 +3,8 @@
 
 import { openDialog } from './dialog';
 import { useEffect, useRef } from 'react';
-import { fmtMoney, REVEAL_APPS, valueOf, wageOf } from '../core/economy';
-import { validBench, validLineup } from '../core/game';
+import { fmtMoney, REVEAL_APPS, valueOf, wageOf } from '../core/values';
+import { validBench, validLineup } from '../core/league';
 import { ovr, POS_LABEL } from '../core/ratings';
 import { FRESH_LABEL, freshOf, freshState, PRIME_AGE } from '../core/fresh';
 import type { Game, Player } from '../core/types';

@@ -54,11 +54,6 @@ export function placesOf(f: FormationId): readonly Place[] {
   ]);
 }
 
-/** Le nombre de défenseurs, de milieux et d'attaquants d'une formation. */
-export function countOf(f: FormationId, line: Pos): number {
-  return placesOf(f).filter((p) => p.line === line).length;
-}
-
 /**
  * Les rangées d'une formation telles qu'on les dessine, de l'attaque vers la défense puis le gardien : pour chacune,
  * le rang de ses places dans la formation, de la gauche vers la droite.

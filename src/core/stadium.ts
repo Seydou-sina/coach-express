@@ -1,7 +1,8 @@
 // Le stade et la banque : des chantiers qui durent et réduisent la capacité pendant les travaux,
 // des places VIP et des loges qui rapportent plus, et un emprunt pour financer ce qu'on ne peut pas payer tout de suite.
 
-import { MAX_LEVEL, round1, scale, upgradeCost } from './economy';
+import { MAX_LEVEL, scale, upgradeCost } from './values';
+import { round1 } from './util';
 import { tell } from './inbox';
 import type { Game } from './types';
 

@@ -2,12 +2,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { askBoard, canAsk, trustOf, wageRaise } from './board';
-import { buyListing, marketWage, refreshMarket, wageBill } from './economy';
+import { buyListing, refreshMarket } from './economy';
+import { marketWage, wageBill } from './values';
 import {
   budgetFormula, budgetNote, budgetRefusal, expectedIncome, fixWageBudget, jerseyIncome, jerseyStars, onShowcase, raiseWageBudget,
   starPower, tvFixed, tvShowcase, wageBudget, wageRoom,
 } from './finances';
-import { completeRound, endSeason, squadOf, standings, startCareer } from './game';
+import { completeRound, endSeason, startCareer } from './game';
+import { squadOf, standings } from './league';
 import { makeRng } from './rng';
 import { signSponsor } from './sponsors';
 import type { Game } from './types';

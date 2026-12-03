@@ -2,9 +2,9 @@
 // les objectifs, et les demandes qu'on peut lui faire (une par saison). Les règles sont derrière un « ? ».
 
 import { boardAnswer, boardMood, boardVerdict, budgetGift, canAsk, REQUEST_COST, REQUEST_TRUST, trustOf, wageRaise, type BoardRequest } from '../core/board';
-import { fmtMoney, MAX_LEVEL, upgradeCost } from '../core/economy';
+import { fmtMoney, MAX_LEVEL, upgradeCost } from '../core/values';
 import { wageBudget } from '../core/finances';
-import { seasonOutcome } from '../core/game';
+import { seasonOutcome } from '../core/league';
 import { fireBelowOf, ultimatumOf } from '../core/owner';
 import type { Game } from '../core/types';
 import { useStore } from '../store';

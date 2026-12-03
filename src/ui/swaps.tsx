@@ -3,8 +3,8 @@
 
 import { openDialog } from './dialog';
 import { useEffect, useRef, useState } from 'react';
-import { fmtMoney, valueOf } from '../core/economy';
-import { squadOf } from '../core/game';
+import { fmtMoney, valueOf } from '../core/values';
+import { squadOf } from '../core/league';
 import { SELL_ON_DISCOUNT, SELL_ON_PCT, sellOnPlayers } from '../core/mercato';
 import { ovr, POS_LABEL, POS_ORDER } from '../core/ratings';
 import { askValue, isKeyPlayer, swapBlocked, swapHaggle, swapTargets, swapTerms, wouldPlay } from '../core/swaps';

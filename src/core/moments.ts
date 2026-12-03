@@ -14,6 +14,7 @@ import { rnd } from './rng';
 import { BEATS, ovr, slotsOf, STYLE_LABEL, STYLES } from './ratings';
 import type { Player } from './types';
 import { hasTrait } from './character';
+import { clamp } from './util';
 
 export type MomentId =
   | 'talk' | 'half' | 'freekick' | 'late' | 'momentum' | 'oppswitch' | 'lastcorner'
@@ -42,7 +43,6 @@ export interface Moment {
 export const LATE_MINUTE = 68;
 
 const pctText = (p: number): string => `environ ${Math.round(p * 100)} %`;
-const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
 
 export interface FreeKick {
   striker: Player;

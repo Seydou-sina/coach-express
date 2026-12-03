@@ -3,7 +3,9 @@
 
 import { CUP_PRIZE, CUP_ROUND_NAMES, CUP_ROUNDS } from './cup';
 import { EURO_PRIZE, EURO_ROUND_NAMES, EURO_ROUNDS } from './euro';
-import { fanFactor, fmtMoney, makeOneYouth, removePlayer, round1, scale, SQUAD_MAX, SQUAD_MIN, ticketIncome, valueOf, wageOf } from './economy';
+import { makeOneYouth, removePlayer } from './economy';
+import { fanFactor, fmtMoney, scale, SQUAD_MAX, SQUAD_MIN, ticketIncome, valueOf, wageOf } from './values';
+import { round1 } from './util';
 import type { MatchResult } from './match';
 import { hashSeed, makeRng, pick, rint, rnd, shuffle, type Rng } from './rng';
 import { ovr, stars } from './ratings';
@@ -26,14 +28,14 @@ import { agentOf, agentText } from './agents';
 import { isWindowOpen } from './transfers';
 import { budgetRefusal } from './finances';
 import { POS_LABEL } from './ratings';
-import { marketWage } from './economy';
+import { marketWage } from './values';
 import { leagueName } from './countries';
+import { playerName } from './util';
+import { userSquad } from './league';
+import { STAT_LABEL } from './development';
 
-const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const MAIN_STAT: Record<Pos, StatKey> = { G: 'def', D: 'def', M: 'att', A: 'att' };
 const clampFans = (x: number): number => Math.max(0, Math.min(100, Math.round(x)));
-const squad = (g: Game): Player[] => g.players.filter((p) => p.clubId === g.userClubId);
-const full = (p: Player): string => `${p.first} ${p.last}`;
 
 // ---------- Trophées ----------
 
@@ -135,7 +137,7 @@ type Maker = { kind: Reward['kind']; make: () => Reward | null };
 
 function makeRewards(g: Game, rng: Rng, won: boolean): Reward[] {
   const S = scale(g);
-  const mine = squad(g);
+  const mine = userSquad(g);
   const makers: Maker[] = [
     {
       kind: 'cash',
@@ -150,7 +152,7 @@ function makeRewards(g: Game, rng: Rng, won: boolean): Reward[] {
         const cands = mine.filter((p) => !p.fire && p.pos !== 'G' && !p.out);
         if (cands.length === 0) return null;
         const p = pick(rng, cands);
-        return { kind: 'fire', title: 'Joueur en feu', text: `${full(p)} marche sur l'eau : niveau +4 pendant 3 matchs.`, playerIds: [p.id] };
+        return { kind: 'fire', title: 'Joueur en feu', text: `${playerName(p)} marche sur l'eau : niveau +4 pendant 3 matchs.`, playerIds: [p.id] };
       },
     },
     {
@@ -175,7 +177,7 @@ function makeRewards(g: Game, rng: Rng, won: boolean): Reward[] {
         const cands = [...mine, ...g.youth].filter((p) => p.hidden !== undefined);
         if (cands.length === 0) return null;
         const p = pick(rng, cands);
-        return { kind: 'scout', title: 'Rapport du recruteur', text: `Le vrai potentiel de ${full(p)} t'est révélé tout de suite.`, playerIds: [p.id] };
+        return { kind: 'scout', title: 'Rapport du recruteur', text: `Le vrai potentiel de ${playerName(p)} t'est révélé tout de suite.`, playerIds: [p.id] };
       },
     },
     {
@@ -190,7 +192,7 @@ function makeRewards(g: Game, rng: Rng, won: boolean): Reward[] {
         if (cands.length === 0) return null;
         const p = pick(rng, cands);
         const stat = pick(rng, ['att', 'def', 'phy', 'men'] as StatKey[]);
-        return { kind: 'drill', title: 'Travail spécifique', text: `${full(p)} gagne +2 en ${STAT_LABEL[stat]}, pour toujours.`, playerIds: [p.id], stat };
+        return { kind: 'drill', title: 'Travail spécifique', text: `${playerName(p)} gagne +2 en ${STAT_LABEL[stat]}, pour toujours.`, playerIds: [p.id], stat };
       },
     },
     {
@@ -199,7 +201,7 @@ function makeRewards(g: Game, rng: Rng, won: boolean): Reward[] {
         const cands = mine.filter((p) => (p.out ?? 0) > 0);
         if (cands.length === 0) return null;
         const p = [...cands].sort((a, b) => ovr(b) - ovr(a))[0];
-        return { kind: 'heal', title: 'Soins express', text: `${full(p)} (blessé pour ${p.out} match${(p.out ?? 0) > 1 ? 's' : ''}) revient tout de suite.`, playerIds: [p.id] };
+        return { kind: 'heal', title: 'Soins express', text: `${playerName(p)} (blessé pour ${p.out} match${(p.out ?? 0) > 1 ? 's' : ''}) revient tout de suite.`, playerIds: [p.id] };
       },
     },
     {
@@ -227,7 +229,7 @@ function makeRewards(g: Game, rng: Rng, won: boolean): Reward[] {
         const avg = mine.reduce((s, p) => s + ovr(p), 0) / Math.max(1, mine.length);
         const pos = pick(rng, ['D', 'M', 'A'] as Pos[]);
         const p = makePlayer(rng, g.nextPlayerId++, g.userClubId, pos, avg + 3, rint(rng, 22, 27));
-        return { kind: 'loan', title: "Prêt d'un club ami", text: `${full(p)} (${pos === 'D' ? 'défenseur' : pos === 'M' ? 'milieu' : 'attaquant'}, niveau ${ovr(p)}) rejoint l'équipe gratuitement jusqu'à la fin de la saison.`, player: p };
+        return { kind: 'loan', title: "Prêt d'un club ami", text: `${playerName(p)} (${pos === 'D' ? 'défenseur' : pos === 'M' ? 'milieu' : 'attaquant'}, niveau ${ovr(p)}) rejoint l'équipe gratuitement jusqu'à la fin de la saison.`, player: p };
       },
     },
     {
@@ -287,7 +289,7 @@ export function applyReward(g: Game, index: number): boolean {
       addBoost(g, { att: 1, def: 1, ctl: 1.06, label: 'Analyse vidéo : contrôle du jeu +6 %' });
       break;
     case 'amnesty':
-      for (const p of squad(g)) {
+      for (const p of userSquad(g)) {
         delete p.yellows;
         delete p.banned;
       }
@@ -296,7 +298,7 @@ export function applyReward(g: Game, index: number): boolean {
       g.youth.push(makeOneYouth(g, makeRng(hashSeed(g.seed, g.season, g.round, 1212))));
       break;
     case 'loan':
-      if (r.player && squad(g).length < SQUAD_MAX) g.players.push(signOn({ ...r.player, clubId: g.userClubId }, 1));
+      if (r.player && userSquad(g).length < SQUAD_MAX) g.players.push(signOn({ ...r.player, clubId: g.userClubId }, 1));
       break;
     case 'mental':
       for (const p of players) p.men = Math.min(99, p.men + 3);
@@ -327,7 +329,7 @@ function winterStory(g: Game): Story {
 
 /** Un ambitieux parmi les cinq joueurs les plus chers du club, qui n'a encore rien obtenu ; le plus cher d'entre eux. */
 export function ambitiousStar(g: Game): Player | undefined {
-  return [...squad(g)]
+  return [...userSquad(g)]
     .sort((a, b) => valueOf(b) - valueOf(a))
     .slice(0, 5)
     .find((p) => hasTrait(p, 'ambitieux') && !p.promise && !p.wantsOut);
@@ -335,7 +337,7 @@ export function ambitiousStar(g: Game): Player | undefined {
 
 export function makeStory(g: Game, rng: Rng): Story | null {
   const S = scale(g);
-  const mine = squad(g);
+  const mine = userSquad(g);
   const kinds: Story['id'][] = ['press', 'friendly', 'bonus', 'patron', 'tv', 'charity', 'dressing', 'agent'];
   if (mine.length > SQUAD_MIN) kinds.push('star');
   if (g.rivalId >= 0) kinds.push('provoc');
@@ -361,7 +363,7 @@ export function makeStory(g: Game, rng: Rng): Story | null {
       return {
         id, playerId: p.id, amount, cost, clubId,
         title: 'Un ambitieux veut partir',
-        text: `${full(p)}, un ambitieux, a reçu un appel de ${where}. Il veut tenter sa chance plus haut, et te le dit en face.`,
+        text: `${playerName(p)}, un ambitieux, a reçu un appel de ${where}. Il veut tenter sa chance plus haut, et te le dit en face.`,
         a: { label: 'Le laisser partir', detail: `Il part tout de suite pour ${fmtMoney(amount)}, un quart de plus que sa valeur.` },
         b: {
           label: 'Lui promettre un grand rôle',
@@ -377,7 +379,7 @@ export function makeStory(g: Game, rng: Rng): Story | null {
       return {
         id, playerId: p.id, amount, cost,
         title: 'La star veut partir',
-        text: `${full(p)} a reçu un appel d'un club plus huppé. Il vient te voir dans ton bureau.`,
+        text: `${playerName(p)} a reçu un appel d'un club plus huppé. Il vient te voir dans ton bureau.`,
         a: { label: 'Le retenir', detail: `Tu lui verses une prime de ${fmtMoney(cost)}. Il reste, et joue en feu (niveau +4) pendant 3 matchs.` },
         b: { label: 'Le laisser partir', detail: `Il part tout de suite pour ${fmtMoney(amount)}, plus que sa valeur.` },
       };
@@ -436,7 +438,7 @@ export function makeStory(g: Game, rng: Rng): Story | null {
       return {
         id, playerId: p.id,
         title: 'Clash dans le vestiaire',
-        text: `${full(p)} et ${q ? full(q) : 'un coéquipier'} en sont venus aux mains à l'entraînement.`,
+        text: `${playerName(p)} et ${q ? playerName(q) : 'un coéquipier'} en sont venus aux mains à l'entraînement.`,
         a: { label: `Sanctionner ${p.last}`, detail: `${p.last} perd 2 points de mental, mais le groupe apprécie la fermeté : cohésion +3, contrôle du jeu +3 % au prochain match.` },
         b: { label: 'Laisser couler', detail: "L'ambiance reste lourde : cohésion −5, contrôle du jeu −4 % au prochain match." },
       };
@@ -453,8 +455,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
         title: agent.style === 'requin' ? 'Un agent gourmand' : agent.style === 'carrieriste' ? 'Un agent qui fait monter les enchères' : 'Un agent réclame',
         text:
           agent.style === 'carrieriste'
-            ? `${agent.name}, agent de ${full(p)}, laisse entendre que de grands clubs s'intéressent à son client, et demande une revalorisation.`
-            : `${agentText(agent)[0].toUpperCase()}${agentText(agent).slice(1)}, agent de ${full(p)}, réclame une revalorisation, sinon son joueur « réfléchira à son avenir ».`,
+            ? `${agent.name}, agent de ${playerName(p)}, laisse entendre que de grands clubs s'intéressent à son client, et demande une revalorisation.`
+            : `${agentText(agent)[0].toUpperCase()}${agentText(agent).slice(1)}, agent de ${playerName(p)}, réclame une revalorisation, sinon son joueur « réfléchira à son avenir ».`,
         a: { label: 'Payer', detail: `−${fmtMoney(cost)}. ${p.last} est rassuré : +2 en mental.` },
         b: { label: 'Refuser net', detail: `${p.last} boude : défense −3 % au prochain match.` },
       };
@@ -473,7 +475,7 @@ export function makeStory(g: Game, rng: Rng): Story | null {
       return {
         id, client: p, amount, cost,
         title: 'Un agent propose son client',
-        text: `${agentText(agent)[0].toUpperCase()}${agentText(agent).slice(1)} te propose ${full(p)}, ${POS_LABEL[p.pos].toLowerCase()} de ${p.age} ans (niveau ${ovr(p)}) : libre de signer chez toi pour ${fmtMoney(amount)}, un peu moins que sa valeur.`,
+        text: `${agentText(agent)[0].toUpperCase()}${agentText(agent).slice(1)} te propose ${playerName(p)}, ${POS_LABEL[p.pos].toLowerCase()} de ${p.age} ans (niveau ${ovr(p)}) : libre de signer chez toi pour ${fmtMoney(amount)}, un peu moins que sa valeur.`,
         a: { label: 'Le faire signer', detail: `−${fmtMoney(amount + cost)}, dont ${fmtMoney(cost)} de commission pour l'agent. Salaire : ${fmtMoney(marketWage(p))} par journée.` },
         b: { label: 'Décliner', detail: 'Aucun effet.' },
       };
@@ -491,7 +493,7 @@ export function makeStory(g: Game, rng: Rng): Story | null {
       return {
         id, playerId: p.id,
         title: 'Retour précipité ?',
-        text: `${full(p)} (encore ${p.out} matchs d'absence prévus) assure qu'il est prêt à rejouer.`,
+        text: `${playerName(p)} (encore ${p.out} matchs d'absence prévus) assure qu'il est prêt à rejouer.`,
         a: { label: 'Le laisser revenir', detail: 'Il est disponible tout de suite. Risque : 1 fois sur 3, rechute plus longue.' },
         b: { label: 'Respecter le protocole', detail: 'Il reste à l’infirmerie le temps prévu.' },
       };
@@ -502,7 +504,7 @@ export function makeStory(g: Game, rng: Rng): Story | null {
       return {
         id, playerId: p.id, amount,
         title: 'Un grand club étranger',
-        text: `Un géant européen veut ${full(p)}, ${p.age} ans. Son offre : ${fmtMoney(amount)}, une fois et demie sa valeur.`,
+        text: `Un géant européen veut ${playerName(p)}, ${p.age} ans. Son offre : ${fmtMoney(amount)}, une fois et demie sa valeur.`,
         a: { label: 'Vendre', detail: `+${fmtMoney(amount)}. Il part tout de suite.` },
         b: { label: 'Le garder', detail: 'Il veut prouver que tu as eu raison : il joue en feu (niveau +4) pendant 2 matchs.' },
       };
@@ -530,7 +532,7 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
       if (!p) break;
       if (choice === 'a') {
         g.cash = round1(g.cash + (s.amount ?? 0));
-        tell(g, `${full(p)} quitte le club pour ${fmtMoney(s.amount ?? 0)}.`);
+        tell(g, `${playerName(p)} quitte le club pour ${fmtMoney(s.amount ?? 0)}.`);
         removePlayer(g, p.id);
         sellToAi(g, p, s.clubId ?? ABROAD, s.amount ?? 0);
       } else if (choice === 'b') {
@@ -553,7 +555,7 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
         p.fire = 3;
       } else {
         g.cash = round1(g.cash + (s.amount ?? 0));
-        tell(g, `${full(p)} quitte le club pour ${fmtMoney(s.amount ?? 0)}.`);
+        tell(g, `${playerName(p)} quitte le club pour ${fmtMoney(s.amount ?? 0)}.`);
         removePlayer(g, p.id);
         sellToAi(g, p, buyerNear(g, Math.max(0, g.clubs[g.userClubId].division - 1), makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6565)), s.amount ?? 0), s.amount ?? 0);
       }
@@ -608,14 +610,14 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
     case 'client':
       if (yes && s.client) {
         const total = round1((s.amount ?? 0) + (s.cost ?? 0));
-        const refusal = !isWindowOpen(g) ? 'le mercato est fermé' : squad(g).length >= SQUAD_MAX ? 'ton effectif est complet' : g.cash < total ? 'ta caisse ne suffit plus' : budgetRefusal(g, marketWage(s.client));
+        const refusal = !isWindowOpen(g) ? 'le mercato est fermé' : userSquad(g).length >= SQUAD_MAX ? 'ton effectif est complet' : g.cash < total ? 'ta caisse ne suffit plus' : budgetRefusal(g, marketWage(s.client));
         if (refusal) {
-          tell(g, `Le transfert de ${full(s.client)} ne se fait pas : ${refusal}.`);
+          tell(g, `Le transfert de ${playerName(s.client)} ne se fait pas : ${refusal}.`);
           break;
         }
         g.cash = round1(g.cash - total);
         g.players.push(signOn({ ...s.client, clubId: g.userClubId }));
-        tell(g, `${full(s.client)} signe au club pour ${fmtMoney(s.amount ?? 0)}, plus ${fmtMoney(s.cost ?? 0)} de commission pour son agent.`);
+        tell(g, `${playerName(s.client)} signe au club pour ${fmtMoney(s.amount ?? 0)}, plus ${fmtMoney(s.cost ?? 0)} de commission pour son agent.`);
       }
       break;
     case 'agent':
@@ -635,10 +637,10 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
         const relapse = rnd(makeRng(hashSeed(g.seed, g.season, g.round, 7777))) < 1 / 3;
         if (relapse) {
           p.out = (p.out ?? 0) + 2;
-          tell(g, `${full(p)} rechute à l'entraînement : ${p.out} matchs d'absence.`);
+          tell(g, `${playerName(p)} rechute à l'entraînement : ${p.out} matchs d'absence.`);
         } else {
           delete p.out;
-          tell(g, `${full(p)} est de retour, et il a l'air en forme !`);
+          tell(g, `${playerName(p)} est de retour, et il a l'air en forme !`);
         }
       }
       break;
@@ -646,7 +648,7 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
       if (!p) break;
       if (yes) {
         g.cash = round1(g.cash + (s.amount ?? 0));
-        tell(g, `${full(p)} rejoint un géant européen pour ${fmtMoney(s.amount ?? 0)}.`);
+        tell(g, `${playerName(p)} rejoint un géant européen pour ${fmtMoney(s.amount ?? 0)}.`);
         logMove(g, p, g.userClubId, ABROAD, s.amount ?? 0, { ex: true });
         removePlayer(g, p.id);
       } else p.fire = 2;
@@ -659,13 +661,13 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
     case 'winter':
       if (choice === 'a') {
         g.cash = round1(g.cash - (s.cost ?? 0));
-        for (const x of squad(g)) if (x.age <= 28) x[MAIN_STAT[x.pos]] = Math.min(99, x[MAIN_STAT[x.pos]] + 1);
+        for (const x of userSquad(g)) if (x.age <= 28) x[MAIN_STAT[x.pos]] = Math.min(99, x[MAIN_STAT[x.pos]] + 1);
       } else if (choice === 'b') {
         g.cash = round1(g.cash + (s.amount ?? 0));
         g.fans = clampFans(g.fans + 3);
         addBoost(g, { att: 0.96, def: 1, ctl: 1, label: 'Reprise fatiguée : attaque −4 %' });
       } else {
-        for (const x of squad(g)) delete x.out;
+        for (const x of userSquad(g)) delete x.out;
         addBoost(g, { att: 1, def: 1, ctl: 1.05, label: 'Équipe reposée : contrôle du jeu +5 %' });
       }
       break;
@@ -727,7 +729,7 @@ export function hooksAfterRound(
   const legend = (p: Player) => {
     let l = g.legends.find((x) => x.id === p.id);
     if (!l) {
-      l = { id: p.id, name: full(p), goals: 0, apps: 0 };
+      l = { id: p.id, name: playerName(p), goals: 0, apps: 0 };
       g.legends.push(l);
     }
     return l;
@@ -759,7 +761,7 @@ export function hooksAfterRound(
   if (opening) tell(g, opening);
 
   // Joueurs en feu : un match de moins.
-  for (const p of squad(g)) {
+  for (const p of userSquad(g)) {
     if (!p.fire) continue;
     p.fire--;
     if (p.fire <= 0) delete p.fire;
@@ -772,7 +774,7 @@ export function hooksAfterRound(
   if (rec.unbeaten >= 10) unlock(g, 'unbeaten10', fresh);
   if (margin >= 4) unlock(g, 'thrash', fresh);
   if (derby && mine > theirs) unlock(g, 'derby', fresh);
-  if (squad(g).some((p) => p.goals >= 12)) unlock(g, 'scorer', fresh);
+  if (userSquad(g).some((p) => p.goals >= 12)) unlock(g, 'scorer', fresh);
 
   // Coupe d'Europe : grosses primes, et chaque qualification enflamme les supporters.
   if (cup?.kind === 'euro') {
@@ -839,7 +841,7 @@ function checkBadges(g: Game, fresh: string[]): void {
   if (g.cash >= 300) unlock(g, 'rich', fresh);
   if (Object.values(g.buildings).some((l) => l >= 5)) unlock(g, 'builder', fresh);
   // Le potentiel peut être connu de trois façons : 5 matchs joués, un recruteur, ou la carte « Rapport du recruteur ».
-  if (squad(g).some((p) => p.age <= 21 && p.hidden === undefined && stars(p.pot) >= 4)) unlock(g, 'gem', fresh);
+  if (userSquad(g).some((p) => p.age <= 21 && p.hidden === undefined && stars(p.pot) >= 4)) unlock(g, 'gem', fresh);
 }
 
 /** À appeler après une action du joueur (achat, vente, amélioration) : un trophée a pu se débloquer. */
@@ -875,7 +877,7 @@ export function hooksSeasonEnd(
   g.rewards = null;
   g.story = null;
   g.nextBoost = null;
-  for (const p of squad(g)) delete p.fire;
+  for (const p of userSquad(g)) delete p.fire;
   if (g.rivalId < 0 || g.clubs[g.rivalId].division !== division) {
     g.rivalId = pickRival(g);
     if (g.rivalId >= 0) tell(g, `Nouveau rival cette saison : ${g.clubs[g.rivalId].name}.`);

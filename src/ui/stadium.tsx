@@ -1,7 +1,7 @@
 // Les chantiers du stade (agrandissement, places VIP, loges) et la banque (emprunt).
 
 import { useState } from 'react';
-import { fmtMoney } from '../core/economy';
+import { fmtMoney } from '../core/values';
 import {
   earlyRepayment, LOAN_PLANS, LOAN_TRUST, loanMax, loanRefusal, loanRemaining, WORKS_CAPACITY, WORKS_LABEL,
   worksCost, worksLevel, worksMax, worksRefusal, worksRounds, type WorksKind,

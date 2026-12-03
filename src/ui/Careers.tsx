@@ -1,7 +1,7 @@
 // Mes carrières : les carrières mises de côté, à reprendre ou à supprimer.
 
 import { useState } from 'react';
-import { DIFFICULTY_LABEL } from '../core/economy';
+import { DIFFICULTY_LABEL } from '../core/values';
 import type { Club } from '../core/types';
 import { DIV_NAMES, ROUNDS } from '../core/world';
 import { useStore } from '../store';

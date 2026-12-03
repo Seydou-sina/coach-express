@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { FORM_CAP, FORM_SIZE, formBonus, formState, formValue, recordForm } from './form';
-import { availableSquad, completeRound, createUserMatch, endSeason, playerMap, startCareer, teamInit } from './game';
+import { completeRound, createUserMatch, endSeason, startCareer, teamInit } from './game';
+import { availableSquad, playerMap } from './league';
 import { powers, type MatchResult } from './match';
 import { dayBonus } from './morale';
 import { autoLineup, levelAt, slotsOf } from './ratings';

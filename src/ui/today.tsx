@@ -4,11 +4,11 @@
 
 import { CUP_ROUND_NAMES } from '../core/cup';
 import { expiring } from '../core/contracts';
-import { fmtMoney } from '../core/economy';
+import { fmtMoney } from '../core/values';
 import { EURO_ROUND_NAMES } from '../core/euro';
 import { reportNet } from '../core/finances';
 import { tiredOnes } from '../core/fresh';
-import { form, nextUserMatch, squadOf, standings, validLineup } from '../core/game';
+import { form, nextUserMatch, squadOf, standings, validLineup } from '../core/league';
 import { WINTER_ROUND } from '../core/hooks';
 import { moraleOf, moraleWord } from '../core/morale';
 import { STYLE_LABEL } from '../core/ratings';

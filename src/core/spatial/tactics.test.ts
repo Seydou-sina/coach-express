@@ -2,7 +2,7 @@
 // terrain. La mesure en lot, sur des matchs entiers, est faite par l'outil « npm run tactics ».
 
 import { describe, expect, it } from 'vitest';
-import { playerMap, squadOf } from '../game';
+import { playerMap, squadOf } from '../league';
 import { DEFAULT_ORDERS } from '../orders';
 import { autoLineup } from '../ratings';
 import type { Instructions, Tactic } from '../types';

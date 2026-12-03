@@ -6,7 +6,7 @@
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
 import { ABILITIES, abilityOf } from '../core/abilities';
 import { DETAIL_LABEL, DETAIL_TEXT, detailsOf, familiesOf, familyOrder, secondSpotOf, SPOT_LABEL, spotOf, strengthsOf } from '../core/attributes';
-import { REVEAL_APPS } from '../core/economy';
+import { REVEAL_APPS } from '../core/values';
 import { FRESH_LABEL, freshOf, freshState } from '../core/fresh';
 import { ovr, POS_LABEL, stars } from '../core/ratings';
 import type { Club, Player, Pos } from '../core/types';

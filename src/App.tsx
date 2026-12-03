@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
-import { fmtMoney } from './core/economy';
-import { standings } from './core/game';
+import { fmtMoney } from './core/values';
+import { standings } from './core/league';
 import { ROUNDS } from './core/world';
 import { useStore, type Screen } from './store';
 import { CountUp, Crest, ordinal } from './ui/bits';

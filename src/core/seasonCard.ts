@@ -2,10 +2,11 @@
 // Ici, seulement ce qu'elle dit ; le dessin est dans ui/seasonCard.tsx.
 
 import { divisionAwards, seasonAwards } from './awards';
-import { seasonOutcome, standings } from './game';
+import { seasonOutcome, standings } from './league';
 import { clubValue, valueGain } from './owner';
 import type { Club, Game, SeasonSummary } from './types';
 import { leagueName } from './countries';
+import { plural } from './util';
 
 export interface SeasonCard {
   club: Pick<Club, 'name' | 'short' | 'colors' | 'pattern'>;
@@ -25,7 +26,6 @@ export interface SeasonCard {
 }
 
 const TITLE: Record<SeasonSummary['outcome'], string> = { champion: 'Champion !', promu: 'Montée !', maintenu: 'Maintien', relegue: 'Descente' };
-const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n > 1 ? many : one}`;
 const money = (k: number): string => (Math.abs(k) >= 1000 ? `${(k / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} M€` : `${Math.round(k).toLocaleString('fr-FR')} k€`);
 
 /** Ce que dit la carte de la saison qui se termine (à appeler sur l'écran de fin de saison, avant la saison suivante). */

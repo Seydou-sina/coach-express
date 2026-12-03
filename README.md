@@ -955,8 +955,21 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 
 - `src/core/` — les règles du jeu, sans navigateur ni sauvegarde : hasard reproductible (`rng.ts`),
   création du monde (`world.ts`), calendrier (`schedule.ts`), moteur de match (`match.ts`), saison (`game.ts`).
+- `src/core/league.ts` — la lecture de la partie, sans rien y changer : effectifs, compositions valables, calendriers,
+  classements, forme, buteurs, bilan de la saison, prochain match du joueur.
+- `src/core/values.ts` — les valeurs de base de l'économie : l'argent affiché, la valeur et le salaire d'un joueur,
+  l'échelle des montants selon la division, la difficulté, la billetterie et les primes.
+- `src/core/util.ts` — les petites aides, écrites une seule fois : bornes, jauges, arrondis, pluriels, nom d'un joueur.
+- **Les dépendances du cœur**, de la base vers le haut : les règles de base (`rng`, `types`, `util`, `countries`,
+  `ratings`, `world`, `league`, `values`, `cup`, `euro`, `match`…) ne dépendent pas des modules qui font vivre la
+  partie ; `game.ts` les orchestre tous et personne ne l'importe dans le cœur. Seul le cœur économique forme encore une
+  boucle d'imports (`economy`, `finances`, `contracts`, `mercato`, `transfers`, `staff`, `scout`, `sponsors`, `rivals`,
+  `owner`, `perks`, `progress`, `development`, `objectives`, `coach`) : ses modules s'appellent réellement les uns les
+  autres (un transfert touche aux contrats, à la caisse, au journal du marché…). S'y ajoutent deux paires
+  (`hooks`/`milestones`, et `kicks`/`rules` dans le noyau spatial).
 - `src/core/moments.ts` — les décisions en plein match (causerie, coup franc, fin de match).
-- `src/core/economy.ts` — la caisse, la valeur des joueurs, les bâtiments, le marché, les jeunes, les offres.
+- `src/core/economy.ts` — la caisse, les bâtiments, le marché, les jeunes, les offres, et l'économie de chaque journée
+  et de chaque saison (la valeur des joueurs et les autres valeurs de base sont dans `values.ts`).
 - `src/core/cup.ts` — la Coupe : tirage au sort, tours, vainqueur.
 - `src/core/countries.ts` — les quatre pays : leurs noms, leurs numéros de division, le changement de pays.
 - `src/core/editor.ts` — l'éditeur : renommer les joueurs et les divisions, le bac à sable et la marque « monde modifié ».

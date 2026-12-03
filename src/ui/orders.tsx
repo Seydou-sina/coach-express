@@ -1,6 +1,6 @@
 // Équipe › Consignes : les consignes d'équipe, le capitaine et le tireur, et le rapport sur le prochain adversaire.
 
-import { form, nextUserMatch, squadOf, validBench, validLineup } from '../core/game';
+import { form, nextUserMatch, squadOf, validBench, validLineup } from '../core/league';
 import {
   adviceAgainst, FAST_GAP, LINE, ORDER_HELP, ORDER_LABEL, ordersOf, PASSING, PRESS, speedGap, WIDTH,
 } from '../core/orders';

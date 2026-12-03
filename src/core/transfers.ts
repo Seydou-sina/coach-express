@@ -2,7 +2,9 @@
 // (avec option d'achat pour un joueur emprunté), et le paiement d'un achat en plusieurs fois.
 
 import { NEW_CONTRACT } from './contracts';
-import { marketWage, removePlayer, round1, SQUAD_MAX, SQUAD_MIN, valueOf } from './economy';
+import { removePlayer } from './economy';
+import { marketWage, SQUAD_MAX, SQUAD_MIN, valueOf } from './values';
+import { round1 } from './util';
 import { budgetRefusal } from './finances';
 import { tell } from './inbox';
 import { logMove, releaseToFree } from './mercato';
@@ -11,6 +13,7 @@ import { gauss, hashSeed, makeRng, rint } from './rng';
 import type { Game, Player } from './types';
 import { DIVISIONS, makePlayer, ROUNDS } from './world';
 import { leagueName } from './countries';
+import { userSquad } from './league';
 
 // ---------- Les périodes de transfert ----------
 
@@ -36,7 +39,6 @@ export const CLOSED = 'Le mercato est fermé : achats, ventes et prêts attenden
 
 // ---------- Prêter un de tes joueurs ----------
 
-const mine = (g: Game): Player[] => g.players.filter((p) => p.clubId === g.userClubId);
 
 /** Un club qui ferait jouer ton joueur : il serait titulaire, dans ta division ou en dessous (la plus haute possible). */
 export function loanDestination(g: Game, p: Player): number | null {
@@ -60,7 +62,7 @@ export function loanDestination(g: Game, p: Player): number | null {
 export type LendRefusal = 'closed' | 'squad' | 'age' | 'nobody' | null;
 export function lendRefusal(g: Game, p: Player): LendRefusal {
   if (!isWindowOpen(g)) return 'closed';
-  if (mine(g).length <= SQUAD_MIN) return 'squad';
+  if (userSquad(g).length <= SQUAD_MIN) return 'squad';
   if (p.age > 30 || p.loanIn) return 'age';
   if (loanDestination(g, p) === null) return 'nobody';
   return null;
@@ -68,7 +70,7 @@ export function lendRefusal(g: Game, p: Player): LendRefusal {
 
 /** Prête un joueur jusqu'à la fin de la saison : il joue ailleurs (et y progresse), son salaire est payé par l'autre club. */
 export function lendPlayer(g: Game, playerId: number): boolean {
-  const p = mine(g).find((x) => x.id === playerId);
+  const p = userSquad(g).find((x) => x.id === playerId);
   if (!p || lendRefusal(g, p)) return false;
   const dest = loanDestination(g, p)!;
   const club = g.clubs[g.userClubId];
@@ -88,7 +90,7 @@ export function lendPlayer(g: Game, playerId: number): boolean {
 
 /** Les joueurs prêtés (par toi) et ceux que tu as empruntés. */
 export const loanedOut = (g: Game): Player[] => g.players.filter((p) => p.loanOut && p.loanOut.owner === g.userClubId);
-export const loanedIn = (g: Game): Player[] => mine(g).filter((p) => p.loanIn);
+export const loanedIn = (g: Game): Player[] => userSquad(g).filter((p) => p.loanIn);
 
 // ---------- Emprunter un joueur, avec option d'achat ----------
 
@@ -99,7 +101,7 @@ export type BorrowRefusal = 'closed' | 'cash' | 'full' | 'budget' | null;
 export function borrowRefusal(g: Game, index: number): BorrowRefusal {
   const l = g.market[index];
   if (!isWindowOpen(g)) return 'closed';
-  if (mine(g).length >= SQUAD_MAX) return 'full';
+  if (userSquad(g).length >= SQUAD_MAX) return 'full';
   if (!l?.loan || g.cash < l.loan.fee) return 'cash';
   if (budgetRefusal(g, marketWage(l.player))) return 'budget';
   return null;

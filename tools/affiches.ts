@@ -8,7 +8,7 @@
 //   npm run affiches -- --jumelles        deux équipes jumelles en 4-4-2, que seul le style sépare (toutes les affiches,
 //                                         y compris celles qui manquent au championnat type)
 
-import { playerMap, squadOf } from '../src/core/game';
+import { playerMap, squadOf } from '../src/core/league';
 import { autoBench, autoLineup } from '../src/core/ratings';
 import { W, MID } from '../src/core/spatial/pitch';
 import { FULL_TIME } from '../src/core/spatial/rules';

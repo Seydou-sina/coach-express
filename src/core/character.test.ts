@@ -5,9 +5,10 @@ import {
   BIG_NIGHT, bigSwing, cardFactor, dayNoise, frailty, growthFactor, HIDDEN_KEYS, hiddenOf, knows, LEADER_LIFT, matchesToKnow, PATIENCE_MORE, patienceOf, REVEAL_AFTER, tell,
   traitLift, traitOf, TRAIT_KEYS, TRAITS, watch, type Degree, type HiddenKey, type TraitKey,
 } from './character';
-import { valueOf } from './economy';
+import { valueOf } from './values';
 import { formBonus } from './form';
-import { completeCupRound, completeRound, createUserMatch, playerMap, squadOf, startCareer } from './game';
+import { completeCupRound, completeRound, createUserMatch, startCareer } from './game';
+import { playerMap, squadOf } from './league';
 import { answerStory, ambitiousStar } from './hooks';
 import { powers } from './match';
 import { playingTimeAfterMatch, promiseTime } from './morale';

@@ -3,7 +3,9 @@
 // et des ambitions, mais aussi ses exigences. L'entraîneur donne son avis ; la direction le suit d'autant plus qu'elle
 // lui fait confiance.
 
-import { divScale, fmtMoney, quickSalePrice, round1, scale, upgradeCost } from './economy';
+import { quickSalePrice } from './economy';
+import { divScale, fmtMoney, scale, upgradeCost } from './values';
+import { round1 } from './util';
 import { fixWageBudget } from './finances';
 import { hashSeed, makeRng, pick, rnd } from './rng';
 import type { Game, Owner, OwnerKind, Story } from './types';

@@ -2,7 +2,7 @@
 // duels ; ceux de tes joueurs, dans un tableau qu'on trie ; et les meilleurs passeurs de la division, avec leur visage.
 
 import { useState } from 'react';
-import { squadOf } from '../core/game';
+import { squadOf } from '../core/league';
 import { POS_LABEL } from '../core/ratings';
 import { finishingWord } from '../core/stats';
 import type { Game, Player } from '../core/types';

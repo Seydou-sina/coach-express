@@ -12,7 +12,7 @@
 // Code de sortie 1 si un match se bloque ou si la même graine ne redonne pas le même match.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { playerMap, squadOf } from '../src/core/game';
+import { playerMap, squadOf } from '../src/core/league';
 import { autoBench, autoLineup } from '../src/core/ratings';
 import { DT } from '../src/core/spatial/ball';
 import { H, W } from '../src/core/spatial/pitch';

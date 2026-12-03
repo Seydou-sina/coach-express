@@ -10,6 +10,7 @@ import { slotsOf } from './ratings';
 import { DEPT_KEYS, DEPT_LABEL, fullName, membersOf, powerOf, ROLE_LABEL, seasonTally, tallyParts } from './staff';
 import type { DeptKey, FormationId, Game, Player, Pos } from './types';
 import { leagueName } from './countries';
+import { plural, playerName } from './util';
 
 export type AwardId = 'best' | 'scorer' | 'assists' | 'young' | 'motm' | 'keeper' | 'match' | 'staff';
 
@@ -31,10 +32,8 @@ export interface SeasonAwards {
   figures: { label: string; value: string }[];
 }
 
-const full = (p: Player): string => `${p.first} ${p.last}`;
 const short = (p: Player): string => `${p.first[0]}. ${p.last}`;
 const fr = (x: number, digits = 1): string => x.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n > 1 ? many : one}`;
 /** La note moyenne exacte (pour départager) ; l'affichage, lui, l'arrondit au dixième. */
 const ratingOf = (p: Player): number => (p.rn ? (p.rsum ?? 0) / p.rn : 0);
 
@@ -75,31 +74,31 @@ export function seasonAwards(g: Game): SeasonAwards {
   const best = [...regular].sort(byRating)[0];
   if (best) {
     awards.push({
-      id: 'best', title: 'Joueur de la saison', name: full(best), playerId: best.id,
+      id: 'best', title: 'Joueur de la saison', name: playerName(best), playerId: best.id,
       detail: `note moyenne ${fr(ratingOf(best))} sur ${plural(best.rn ?? 0, 'match')}${best.motm ? `, ${best.motm} fois homme du match` : ''}`,
     });
   }
   const scorer = [...squad].sort((a, b) => b.goals - a.goals || (a.apps || 1) - (b.apps || 1) || a.id - b.id)[0];
   if (scorer && scorer.goals > 0) {
-    awards.push({ id: 'scorer', title: 'Meilleur buteur', name: full(scorer), playerId: scorer.id, detail: `${plural(scorer.goals, 'but')} en ${plural(scorer.apps, 'match')}` });
+    awards.push({ id: 'scorer', title: 'Meilleur buteur', name: playerName(scorer), playerId: scorer.id, detail: `${plural(scorer.goals, 'but')} en ${plural(scorer.apps, 'match')}` });
   }
   const passer = [...squad].sort((a, b) => (b.assists ?? 0) - (a.assists ?? 0) || a.id - b.id)[0];
   if (passer && (passer.assists ?? 0) > 0) {
-    awards.push({ id: 'assists', title: 'Meilleur passeur', name: full(passer), playerId: passer.id, detail: plural(passer.assists ?? 0, 'passe décisive', 'passes décisives') });
+    awards.push({ id: 'assists', title: 'Meilleur passeur', name: playerName(passer), playerId: passer.id, detail: plural(passer.assists ?? 0, 'passe décisive', 'passes décisives') });
   }
   // La révélation : le meilleur des 21 ans et moins (un autre que le joueur de la saison, s'il y en a un).
   const kids = squad.filter((p) => p.age <= 21 && (p.rn ?? 0) >= Math.max(3, Math.round(enough / 2))).sort(byRating);
   const young = kids.find((p) => p.id !== best?.id) ?? kids[0];
   if (young) {
-    awards.push({ id: 'young', title: 'Révélation', name: full(young), playerId: young.id, detail: `${young.age} ans, note moyenne ${fr(ratingOf(young))} sur ${plural(young.rn ?? 0, 'match')}` });
+    awards.push({ id: 'young', title: 'Révélation', name: playerName(young), playerId: young.id, detail: `${young.age} ans, note moyenne ${fr(ratingOf(young))} sur ${plural(young.rn ?? 0, 'match')}` });
   }
   const star = [...squad].sort((a, b) => (b.motm ?? 0) - (a.motm ?? 0) || a.id - b.id)[0];
   if (star && (star.motm ?? 0) >= 2 && star.id !== best?.id) {
-    awards.push({ id: 'motm', title: 'Homme des grands soirs', name: full(star), playerId: star.id, detail: `${star.motm} fois homme du match` });
+    awards.push({ id: 'motm', title: 'Homme des grands soirs', name: playerName(star), playerId: star.id, detail: `${star.motm} fois homme du match` });
   }
   const keeper = squad.filter((p) => p.pos === 'G').sort((a, b) => (b.saves ?? 0) - (a.saves ?? 0) || a.id - b.id)[0];
   if (keeper && (keeper.saves ?? 0) > 0) {
-    awards.push({ id: 'keeper', title: 'Dernier rempart', name: full(keeper), playerId: keeper.id, detail: plural(keeper.saves ?? 0, 'arrêt') });
+    awards.push({ id: 'keeper', title: 'Dernier rempart', name: playerName(keeper), playerId: keeper.id, detail: plural(keeper.saves ?? 0, 'arrêt') });
   }
 
   const games = leagueGames(g);
@@ -205,7 +204,7 @@ export function divisionAwards(g: Game): DivisionAwards {
   const mine = (p: Player): boolean => p.clubId === g.userClubId;
   const awards: DivisionAward[] = [];
   const add = (id: DivisionAward['id'], title: string, p: Player | undefined, detail: (p: Player) => string): void => {
-    if (p) awards.push({ id, title, playerId: p.id, name: full(p), clubId: p.clubId, detail: detail(p), mine: mine(p) });
+    if (p) awards.push({ id, title, playerId: p.id, name: playerName(p), clubId: p.clubId, detail: detail(p), mine: mine(p) });
   };
   const best = [...regular].sort(byRating)[0];
   add('best', 'Joueur de la saison', best, (p) => `note moyenne ${fr(ratingOf(p))} sur ${plural(p.rn ?? 0, 'match')}`);

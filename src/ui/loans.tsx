@@ -1,7 +1,7 @@
 // Marché › Prêts : les joueurs que tu as prêtés, ceux que tu as empruntés (avec l'option d'achat), et les achats
 // payés en plusieurs fois. Chaque joueur avec son visage ; les explications à la demande.
 
-import { fmtMoney } from '../core/economy';
+import { fmtMoney } from '../core/values';
 import { loanedIn, loanedOut } from '../core/transfers';
 import type { Game } from '../core/types';
 import { useStore } from '../store';

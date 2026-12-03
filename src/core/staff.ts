@@ -9,10 +9,11 @@ import { FIRST_NAMES, LAST_NAMES } from './data';
 import { hashSeed, makeRng, pick, rint, rnd, shuffle, weighted, type Rng } from './rng';
 import { COUNTRIES } from './scout';
 import type {
-  BuildingKey, DeptKey, Game, Pos, RoleKey, Staff, StaffCandidate, StaffMember, StaffModel, StaffTally, StatKey, TraitKey,
+  BuildingKey, DeptKey, Game, Pos, RoleKey, StaffCandidate, StaffMember, StaffModel, StaffTally, StatKey, TraitKey,
 } from './types';
+import { emptyStaff } from './world';
+import { round1 } from './util';
 
-const round1 = (x: number): number => Math.round(x * 10) / 10;
 
 // ---------- Les services et les métiers ----------
 
@@ -111,8 +112,6 @@ export function nextPost(g: Game, dept: DeptKey): string | null {
 }
 
 // ---------- Qui est en poste ----------
-
-export const emptyStaff = (): Staff => ({ members: [], candidates: [], window: '', nextId: 1 });
 
 export const membersOf = (g: Game, dept: DeptKey): StaffMember[] => {
   const roles = DEPT_ROLES[dept];

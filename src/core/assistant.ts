@@ -2,7 +2,7 @@
 // régler la tactique face au prochain adversaire, composer l'équipe, et gérer les changements pendant le match.
 // Il faut un adjoint (Gestion › Entraînement). Chaque tâche se confie et se reprend à tout moment.
 
-import { availableSquad, clubLevel, nextUserMatch, squadOf, validLineup } from './game';
+import { availableSquad, clubLevel, nextUserMatch, squadOf, validLineup } from './league';
 import { adviceAgainst, FAST_GAP, ordersOf, speedGap, styleOrders } from './orders';
 import { autoLineup, BEATS, slotsOf, STYLES } from './ratings';
 import type { Club, DelegateKey, Game, Instructions, Mentality, Tactic } from './types';

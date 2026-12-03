@@ -2,11 +2,12 @@
 // joueurs. Aussi le bilan de la journée (ReportCard), repris par Gestion › Finances. Les petites pièces que partagent ses
 // pages sont dans marcheCommun.tsx.
 
-import { fmtMoney, marketWage, quickSalePrice, quickSaleBuyer, quickSalesDone, sellOnAmount, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/economy';
+import { quickSalePrice, quickSaleBuyer, quickSalesDone, sellOnAmount } from '../core/economy';
+import { fmtMoney, marketWage, SQUAD_MAX, SQUAD_MIN, valueOf, wageOf } from '../core/values';
 import { budgetRefusal, reportNet } from '../core/finances';
 import { useState } from 'react';
 import { STAT_LABEL } from '../core/development';
-import { squadOf, validBench, validLineup } from '../core/game';
+import { squadOf, validBench, validLineup } from '../core/league';
 import { levelAt, ovr, POS_LABEL, slotsOf, stars, POS_ORDER } from '../core/ratings';
 import type { Game, Player, Pos } from '../core/types';
 import { useStore } from '../store';

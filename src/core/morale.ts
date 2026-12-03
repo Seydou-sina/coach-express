@@ -6,12 +6,13 @@ import { formBonus } from './form';
 import { benchSting, hasTrait, PATIENCE_MORE, patienceOf } from './character';
 import type { Game, Player } from './types';
 import { ROUNDS } from './world';
+import { toGauge, playerName } from './util';
+import { userSquad } from './league';
 
 export const MORALE_START = 60;
 /** Un entretien individuel par joueur toutes les 3 journées au plus. */
 export const TALK_EVERY = 3;
 
-const clamp = (x: number): number => Math.max(0, Math.min(100, Math.round(x)));
 export const moraleOf = (p: Player): number => p.morale ?? MORALE_START;
 
 /** Points de niveau en plus (ou en moins) en match. Les joueurs de l'ordinateur n'ont pas de moral : effet nul. */
@@ -28,14 +29,13 @@ export function moraleWord(m: number): { word: string; cls: string } {
   return { word: 'au plus bas', cls: 'money-bad' };
 }
 
-const mine = (g: Game): Player[] => g.players.filter((p) => p.clubId === g.userClubId);
 
 /**
  * Après un match du club : le résultat pour tous ; du temps de jeu pour ceux qui ont joué ; de la frustration pour les
  * bons joueurs restés en tribune ; l'homme du match aux anges. Le moral revient doucement vers la normale.
  */
 export function moraleAfterMatch(g: Game, result: 'win' | 'draw' | 'loss', played: Set<number>, motm: number | null): void {
-  const squad = mine(g);
+  const squad = userSquad(g);
   const best18 = bestOf(squad);
   // Un meneur sur le terrain : la défaite pèse moitié moins sur le groupe.
   const leader = squad.some((p) => played.has(p.id) && hasTrait(p, 'meneur'));
@@ -46,7 +46,7 @@ export function moraleAfterMatch(g: Game, result: 'win' | 'draw' | 'loss', playe
     else if (!(p.out ?? 0) && !(p.banned ?? 0)) m -= best18.has(p.id) ? benchSting(p) : benchSting(p) / 2;
     if (p.id === motm) m += 5;
     m += (MORALE_START - m) * 0.08;
-    p.morale = clamp(m);
+    p.morale = toGauge(m);
   }
 }
 
@@ -63,16 +63,15 @@ function bestOf(squad: Player[]): Set<number> {
  */
 export function playingTimeAfterMatch(g: Game, played: Set<number>): string[] {
   const notes: string[] = [];
-  const squad = mine(g);
+  const squad = userSquad(g);
   const best18 = bestOf(squad);
   // Un seul gardien joue : la doublure le sait. Seul le meilleur gardien du club réclame sa place.
   const keeper = [...squad].filter((p) => p.pos === 'G').sort((a, b) => b.def + b.men - (a.def + a.men))[0];
-  const full = (p: Player): string => `${p.first} ${p.last}`;
   for (const p of squad) {
     if (played.has(p.id)) {
       // Il réclamait du temps de jeu : le voilà servi. (Un ambitieux éconduit, lui, garde sa demande : voir hooks.ts.)
       if (p.wantsTime) {
-        if (p.wantsOut) notes.push(`${full(p)} a retrouvé du temps de jeu : il ne parle plus de partir.`);
+        if (p.wantsOut) notes.push(`${playerName(p)} a retrouvé du temps de jeu : il ne parle plus de partir.`);
         delete p.wantsTime;
         delete p.wantsOut;
       }
@@ -86,23 +85,23 @@ export function playingTimeAfterMatch(g: Game, played: Set<number>): string[] {
     p.benched = (p.benched ?? 0) + 1;
     if (!p.wantsTime && p.benched >= patience) {
       p.wantsTime = true;
-      p.morale = clamp(moraleOf(p) - 5);
-      notes.push(`${full(p)} frappe à ta porte : ${p.benched} matchs sans jouer, il réclame du temps de jeu. Fais-le jouer, ou promets-lui du temps de jeu depuis sa fiche.`);
+      p.morale = toGauge(moraleOf(p) - 5);
+      notes.push(`${playerName(p)} frappe à ta porte : ${p.benched} matchs sans jouer, il réclame du temps de jeu. Fais-le jouer, ou promets-lui du temps de jeu depuis sa fiche.`);
     } else if (p.wantsTime && !p.wantsOut && p.benched >= patience + PATIENCE_MORE) {
       p.wantsOut = true;
-      p.morale = clamp(moraleOf(p) - 10);
-      notes.push(`${full(p)} demande son transfert : toujours pas de temps de jeu. Son moral s'effondre tant qu'il ne joue pas.`);
-    } else if (p.wantsOut) p.morale = clamp(moraleOf(p) - 3);
+      p.morale = toGauge(moraleOf(p) - 10);
+      notes.push(`${playerName(p)} demande son transfert : toujours pas de temps de jeu. Son moral s'effondre tant qu'il ne joue pas.`);
+    } else if (p.wantsOut) p.morale = toGauge(moraleOf(p) - 3);
   }
   return notes;
 }
 
 /** Promettre du temps de jeu à un joueur qui en réclame : il patiente, rassuré. Faux si ce n'est pas un joueur du club. */
 export function promiseTime(g: Game, playerId: number): boolean {
-  const p = mine(g).find((x) => x.id === playerId);
+  const p = userSquad(g).find((x) => x.id === playerId);
   if (!p || p.promise) return false;
   makePromise(g, p);
-  p.morale = clamp(moraleOf(p) + (p.wantsOut ? 6 : 8));
+  p.morale = toGauge(moraleOf(p) + (p.wantsOut ? 6 : 8));
   delete p.benched;
   delete p.wantsTime;
   delete p.wantsOut;
@@ -113,10 +112,10 @@ export const canTalk = (g: Game, p: Player): boolean => p.talked === undefined |
 
 /** Un entretien individuel : un joueur au moral bas en a bien besoin, un joueur heureux un peu moins. */
 export function talkTo(g: Game, playerId: number): string | null {
-  const p = mine(g).find((x) => x.id === playerId);
+  const p = userSquad(g).find((x) => x.id === playerId);
   if (!p || !canTalk(g, p)) return null;
   const before = moraleOf(p);
-  p.morale = clamp(before + (before < 50 ? 12 : 5));
+  p.morale = toGauge(before + (before < 50 ? 12 : 5));
   p.talked = g.season * 100 + g.round;
   return before < 50
     ? `${p.first} ${p.last} sort de ton bureau rassuré : son moral remonte.`
@@ -132,13 +131,13 @@ export function makePromise(g: Game, p: Player): void {
 /** En fin de saison : les promesses de la saison sont tenues ou non. */
 export function checkPromises(g: Game): string[] {
   const notes: string[] = [];
-  for (const p of mine(g)) {
+  for (const p of userSquad(g)) {
     if (!p.promise || p.promise.season !== g.season) continue;
     if (p.apps >= p.promise.apps) {
-      p.morale = clamp(moraleOf(p) + 10);
+      p.morale = toGauge(moraleOf(p) + 10);
       notes.push(`Promesse tenue : ${p.first} ${p.last} a eu son temps de jeu.`);
     } else {
-      p.morale = clamp(moraleOf(p) - 30);
+      p.morale = toGauge(moraleOf(p) - 30);
       notes.push(`Promesse non tenue : ${p.first} ${p.last} (${p.apps} matchs sur ${p.promise.apps} promis) t'en veut.`);
     }
     delete p.promise;

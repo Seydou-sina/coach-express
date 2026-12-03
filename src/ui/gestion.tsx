@@ -2,11 +2,8 @@
 // Finances (l'argent), Stade (recettes et supporters), Entraînement (progrès, staff d'entraînement),
 // Centre médical (blessés, soins, équipe médicale), Centre de formation (jeunes, encadrement) et Sauvegarde.
 
-import {
-  DIFFICULTY, DIFFICULTY_LABEL, difficultyOf,
-  BUILDING_LABEL, buildingEffect, careCost, careLeft, careSlots, fmtMoney, homeGate, MAX_LEVEL, resultBonus, REVEAL_APPS, seasonPrize, sponsorIncome, SQUAD_MAX,
-  staffWages, upgradeCost, upkeep, wageBill, wageOf,
-} from '../core/economy';
+import { BUILDING_LABEL, buildingEffect, careCost, careLeft, careSlots, homeGate, sponsorIncome, staffWages, upkeep } from '../core/economy';
+import { DIFFICULTY, DIFFICULTY_LABEL, difficultyOf, fmtMoney, MAX_LEVEL, resultBonus, REVEAL_APPS, seasonPrize, SQUAD_MAX, upgradeCost, wageBill, wageOf } from '../core/values';
 import { DeptCard } from './staff';
 import { IntensityCard } from './gauge';
 import { SponsorsPage } from './sponsors';
@@ -15,7 +12,7 @@ import { subOpen } from '../core/unlocks';
 import { ultimatumOf } from '../core/owner';
 import { jerseyIncome, jerseyStars, tvFixed, tvShowcase, wageBudget, wageRoom } from '../core/finances';
 import { sponsorsWaiting } from '../core/sponsors';
-import { squadOf, standings } from '../core/game';
+import { squadOf, standings } from '../core/league';
 import { ovr, POS_LABEL } from '../core/ratings';
 import type { BuildingKey, Game } from '../core/types';
 import { DelegateCard } from './assistant';

@@ -2,7 +2,7 @@
 // La même carte sert au centre médical, à l'entraînement, au centre de formation et au recrutement (Marché › Scout).
 
 import { useState } from 'react';
-import { fmtMoney } from '../core/economy';
+import { fmtMoney } from '../core/values';
 import { COUNTRIES } from '../core/scout';
 import {
   candidatesFor, chiefRole, courseCostOf, courseRefusal, DEPT_LABEL, deptCapacity, deptOf, deptSize, dismissRefusal, fullName, hireCost,

@@ -1,7 +1,7 @@
 // Les primes prévues aux contrats, payées après chaque match de championnat, et les clauses libératoires
 // que les clubs de l'ordinateur peuvent lever pendant le mercato.
 
-import { round1 } from './economy';
+import { round1 } from './util';
 import { spendable } from './mercato';
 import type { MatchResult } from './match';
 import { ovr } from './ratings';

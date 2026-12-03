@@ -13,6 +13,7 @@ import { keeperBoost, playBoost } from './abilities';
 import { takerOf } from './setPieces';
 import { bigNight, cardFactor, dayNoise, frailty, leaderLift } from './character';
 import { playerLines, xgOf, type PlayerLine } from './stats';
+import { plural } from './util';
 
 export type PlayerMap = Map<number, Player>;
 
@@ -761,7 +762,6 @@ const DISCIPLINE = { yellow: 1.9 / 90, red: 0.0004, injury: 0.27 / 90 };
 const STYLE_FOULS: Record<Style, number> = { pressing: 1.25, possession: 0.85, contre: 0.95 };
 const INJURY_LENGTH = [1, 2, 3, 4, 6];
 const INJURY_ODDS = [40, 30, 18, 8, 4];
-const plural = (n: number, word: string): string => `${n} ${word}${n > 1 ? 's' : ''}`;
 
 /** Le meilleur remplaçant de champ pour un poste donné. */
 function bestBench(t: MatchTeam, slot: Pos, pm: PlayerMap): Player | undefined {
@@ -872,7 +872,6 @@ export function injuryLength(m: MatchState, side: 0 | 1): { out: number; cut: bo
   const out = Math.max(1, length - shorter - (t.care?.cut ?? 0));
   return { out, cut: out < without };
 }
-export const injuryOut = (m: MatchState, side: 0 | 1): number => injuryLength(m, side).out;
 
 /** Un joueur blessé reste sur le terrain malgré tout : son absence s'allonge. */
 export function playThroughInjury(m: MatchState, playerId: number): void {

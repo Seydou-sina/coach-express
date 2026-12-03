@@ -8,7 +8,7 @@
 //
 // Code de sortie 1 si une consigne ne fait pas bouger sa mesure dans l'ordre attendu.
 
-import { playerMap, squadOf } from '../src/core/game';
+import { playerMap, squadOf } from '../src/core/league';
 import { DEFAULT_ORDERS } from '../src/core/orders';
 import { autoLineup } from '../src/core/ratings';
 import { runSpatial } from '../src/core/spatial/step';

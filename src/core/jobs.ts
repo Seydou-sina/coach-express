@@ -1,9 +1,9 @@
 // Les offres d'emploi de fin de saison : un club plus ambitieux, ou un défi à relever ailleurs.
 // Changer de club relance la carrière sur un nouveau projet, en gardant trophées et palmarès de l'entraîneur.
 
-import { scale } from './economy';
+import { scale } from './values';
 import { fixWageBudget } from './finances';
-import { clubLevel, standings } from './game';
+import { clubLevel, standings } from './league';
 import { pickRival } from './hooks';
 import type { Game } from './types';
 import { DIVISIONS, MOVES, ROUNDS } from './world';

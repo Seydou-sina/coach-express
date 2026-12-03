@@ -3,7 +3,7 @@
 // le moteur actuel (but, arrêt, tir manqué, poteau, mi-temps, fin, changement, cartons, blessure).
 
 import { describe, expect, it } from 'vitest';
-import { playerMap, squadOf } from '../game';
+import { playerMap, squadOf } from '../league';
 import { autoBench, autoLineup } from '../ratings';
 import { createWorld } from '../world';
 import { act } from './brain';

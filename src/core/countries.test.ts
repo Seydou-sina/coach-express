@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { COUNTRY, countriesOf, divisionCode, divisionName, isAbroadDivision, slotOf, tierOf } from './countries';
-import { clubLevel, completeRound, endSeason, fixturesOf, standings, startCareer } from './game';
+import { completeRound, endSeason, startCareer } from './game';
+import { clubLevel, fixturesOf, standings } from './league';
 import { ABROAD_ID_BASE, addAbroad, CLUBS_PER_DIV, createWorld, DIVISIONS, ROUNDS } from './world';
 
 describe('les numéros de division', () => {

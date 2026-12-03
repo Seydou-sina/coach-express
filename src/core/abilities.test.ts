@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { ABILITIES, ABILITY_KEYS, ABILITY_SHARE, abilityOf, keeperBoost, playBoost, type AbilityKey } from './abilities';
 import { SPOT_LINE, spotOf, type Spot } from './attributes';
-import { playerMap, squadOf } from './game';
+import { playerMap, squadOf } from './league';
 import { autoLineup } from './ratings';
 import { options } from './spatial/brain';
 import { penaltyKick, shoot } from './spatial/kicks';

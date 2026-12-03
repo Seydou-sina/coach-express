@@ -5,11 +5,13 @@
 
 import { growthFactor } from './character';
 import { pickStat, STATS } from './development';
-import { trainingBoost } from './economy';
+import { trainingBoost } from './values';
 import { ovr } from './ratings';
 import { weighted, type Rng } from './rng';
 import { credit, trainingBonus } from './staff';
 import type { Game, Player, Pos, StatKey } from './types';
+import { round1 } from './util';
+import { userSquad } from './league';
 
 /** Les notes qui progressent le plus à chaque poste (attaque, défense, physique, mental). */
 export const GROW: Record<Pos, number[]> = {
@@ -120,7 +122,6 @@ export function nextPointIn(g: Game, p: Player): number | null {
 }
 
 export type Gain = { playerId: number; stat: StatKey; coach?: boolean };
-const round1 = (x: number): number => Math.round(x * 10) / 10;
 
 /** Ajoute à la jauge, et donne les points gagnés quand elle déborde. */
 function fill(g: Game, p: Player, gain: { own: number; coach: number }, rng: Rng, bonus: Record<StatKey, number>): Gain[] {
@@ -160,7 +161,6 @@ function pickGrowth(p: Player, rng: Rng, bonus: Record<StatKey, number> | null):
   return null;
 }
 
-const mine = (g: Game): Player[] => g.players.filter((p) => p.clubId === g.userClubId);
 
 /**
  * Après une journée de championnat : l'entraînement pour tout l'effectif, le match pour ceux qui l'ont joué (leurs
@@ -170,7 +170,7 @@ export function progressAfterRound(g: Game, played: Set<number>, ratings: Map<nu
   if (g.userClubId < 0) return [];
   const bonus = trainingBonus(g);
   const gains: Gain[] = [];
-  for (const p of mine(g)) {
+  for (const p of userSquad(g)) {
     const on = played.has(p.id);
     if (on) p.streak = (p.streak ?? 0) + 1;
     else delete p.streak;
@@ -185,7 +185,7 @@ export function progressAfterCup(g: Game, played: number[], ratings: Map<number,
   const on = new Set(played);
   const bonus = trainingBonus(g);
   const gains: Gain[] = [];
-  for (const p of mine(g)) {
+  for (const p of userSquad(g)) {
     if (!on.has(p.id)) continue;
     p.streak = (p.streak ?? 0) + 1;
     gains.push(...fill(g, p, gaugeGain(g, p, true, p.streak, ratings.get(p.id), false), rng, bonus));

@@ -8,7 +8,7 @@
 // Les graines sont fixes : le même moteur redonne exactement les mêmes chiffres.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { playerMap, squadOf } from '../src/core/game';
+import { playerMap, squadOf } from '../src/core/league';
 import { createMatch, simulate, type MatchState, type PlayerMap, type TeamInit } from '../src/core/match';
 import { autoLineup, MENTALITIES, STYLES } from '../src/core/ratings';
 import type { Game, Mentality, Player, Style } from '../src/core/types';

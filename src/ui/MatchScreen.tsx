@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { createNationsMatch, NATION_ROUND_NAME, NATION_ROUNDS, nationKit, nationOf } from '../core/coach';
 import { CUP_ROUND_NAMES } from '../core/cup';
 import { EURO_ROUND_NAMES } from '../core/euro';
-import { createUserMatch, playerMap } from '../core/game';
+import { createUserMatch } from '../core/game';
+import { playerMap } from '../core/league';
 import {
   controlShare, FULL_TIME, maxSubs, rateMatch, resultOf, setTactic, stepMinute, substitute, swapBeforeKickoff, swapSlots,
   type MatchEvent, type MatchResult, type MatchState, type PlayerMap,
