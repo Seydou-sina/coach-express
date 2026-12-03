@@ -1579,3 +1579,8 @@ html.capture body::after { top: min(50%, 50vh); }
 /* Les listes déroulantes à options longues (capitaine, clause, durée d'emprunt) tiennent dans leur colonne sur téléphone. */
 .field { min-width: 0; }
 .field select { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+/* Les rôles des joueurs : une place par bloc, le texte du rôle choisi dessous. */
+.roles-list { display: grid; gap: 4px; }
+.roles-place { padding-top: 10px; border-top: 1px solid var(--line); }
+.roles-place .seg { margin-bottom: 6px; }
+.roles-text { margin: 0 0 6px; font-size: 0.85rem; color: var(--muted); line-height: 1.4; }

@@ -17,6 +17,7 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run calibrate` | Rejoue avec le noyau spatial le championnat type et l'effet du niveau de la référence, sur 4 processus, et compare chaque mesure à `tools/reference.json` (6 minutes environ ; `-- --set skill=3,home=0.03` pour essayer d'autres réglages ; `-- --league 0 --levels 0,5,10,20 --level 400` pour l'effet du niveau seul, sur plusieurs écarts, comme la référence) |
 | `npm run tactics` | Vérifie que chaque consigne tactique déplace sa mesure dans le noyau spatial (quelques minutes ; `-- --only pressing` pour une seule consigne, `-- --matches 24` pour plus de matchs) |
 | `npm run styles` | Vérifie que les styles se battent comme pierre-feuille-ciseaux dans le noyau spatial : les six duels entre deux équipes jumelles (dix minutes environ ; `-- --matches 48` pour plus de matchs, `-- --plus 10` pour voir l'effet du niveau selon le style, `-- --set wary=0.3` pour essayer un réglage) |
+| `npm run roles` | Vérifie que chaque rôle (latéral offensif, ailier intérieur, attaquant de profondeur…) change ce qu'il promet dans le noyau spatial (quelques minutes ; `-- --only lat` pour un seul duel de rôles, `-- --matches 16` pour plus de matchs) |
 | `npm run notes` | Vérifie que chaque qualité des joueurs (passe, dribble, finition, tacle, réflexes du gardien…) déplace sa mesure dans le noyau spatial (un quart d'heure environ ; `-- --only finish` pour une seule qualité, `-- --matches 16` pour plus de matchs, `-- --capacites` pour les capacités spéciales seulement) |
 | `npm run affiches` | Joue chaque rencontre de deux styles dans le noyau spatial et dit d'où viennent les buts et les tirs (quelques minutes ; `-- --only contre/possession` pour une seule affiche, `-- --matches 16` pour plus de matchs) |
 | `npm run possession` | Joue le match de deux équipes jumelles dans le noyau spatial et dit où va le ballon, ce que choisit le porteur selon sa place, ce que valent ses estimations et comment finissent les possessions (5 secondes par match ; `-- --matches 12`, `-- --style pressing`, `-- --orders passing=mixte`, `-- --set possRisk=1.1`) |
@@ -28,14 +29,14 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
 | `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
-| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (48 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
+| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (49 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
 
 ## Captures des écrans
 
 Le filet de sécurité de l'interface : `npm run captures` photographie chaque écran du jeu, toujours dans le même état,
 et dit lesquels ont changé depuis la dernière référence, et où. À lancer avant et après un changement d'interface.
 
-- **Les scènes** (`src/captureScenes.ts`) : 48 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
+- **Les scènes** (`src/captureScenes.ts`) : 49 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
   palmarès, match, fiche d'un joueur, messages, négociations), chacun à partir d'une des quatre parties de départ
   (petit club de Division 4 à mi-saison, club de Division 1 au staff complet, fin de saison, début de la saison 2),
   toujours les mêmes : même graine, mêmes journées jouées. Ajouter un écran au jeu, c'est ajouter sa scène ici.
@@ -911,6 +912,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/finances.ts` — droits télé, maillots des vedettes, budget de salaires de la direction.
 - `src/core/looks.ts` — l'apparence de chaque joueur (teint, cheveux, barbe, visage, taille, carrure), tirée de son identifiant.
 - `src/core/formations.ts` — les dix formations : leurs rangées de postes précis, d'où viennent la ligne, le poste et la place sur le terrain de chacune de leurs onze places.
+- `src/core/roles.ts`, `src/ui/roles.tsx` — les rôles : ceux de chaque poste, ce que chacun change dans le noyau, où ils se rangent dans la tactique, et la carte où on les choisit.
 - `src/core/abilities.ts` — les capacités spéciales : qui en a une (tirée de son identifiant, selon son poste précis), et ce que chacune change dans les deux moteurs de match.
 - `src/core/attributes.ts` — le joueur en détail : son poste précis (douze postes, parfois un second) et ses quinze notes
   détaillées (avec trois notes de gardien), tirés de son identifiant et de sa ligne, comme l'apparence. Les quatre notes
@@ -1191,6 +1193,29 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   places des cinq formations d'origine non plus (les compositions enregistrées restent justes). Le terrain de
   composition et le onze de l'écran Club se dessinent rangée par rangée, à la forme de l'équipe. Dans le moteur par
   temps forts, chacune a son effet sur l'attaque, la défense et le contrôle du jeu, comme les cinq premières.
+- Rôles (`src/core/roles.ts`, Équipe › Composition, carte « Rôles ») : à chaque place de sa formation, l'entraîneur
+  peut demander une façon de jouer. Sans rôle, le joueur joue comme le veut son poste.
+
+  | Poste | Rôles | Ce qu'ils changent dans le noyau |
+  |---|---|---|
+  | Latéraux | latéral défensif, latéral offensif | quand l'équipe attaque : 10 m en retrait, ou 12 m plus haut et plus large ; centres moins, ou plus volontiers |
+  | Défenseur central | stoppeur, défenseur de couverture | le stoppeur sort presser plus volontiers et serre son attaquant de plus près ; la couverture reste 3 m en retrait et ne sort jamais presser |
+  | Milieu défensif, central | sentinelle, relayeur, meneur reculé | la sentinelle reste devant la défense (9 m en retrait quand l'équipe attaque) ; le relayeur monte de 8 m et file dans la surface à chaque centre ; le meneur reculé décroche de 3 m et cherche la passe en profondeur, de plus loin |
+  | Milieux de couloir, ailiers | ailier débordant, ailier intérieur | le débordant reste collé à la touche et centre 50 % plus volontiers ; l'intérieur repique dans l'axe, centre moitié moins et tire plus volontiers |
+  | Milieu offensif | meneur de jeu, second attaquant | le meneur cherche la dernière passe, de plus loin ; le second attaquant monte de 7 m et file dans la surface |
+  | Avant-centre | point d'appui, attaquant de profondeur | le point d'appui décroche de 5 m, garde le ballon et ne prend jamais la profondeur ; l'attaquant de profondeur prend le dos de la défense dès que le porteur lève la tête, même pressé |
+
+  Le rôle appartient à la place : un remplaçant qui entre le reprend. Chaque formation garde ses rôles (revenir à une
+  formation rend les siens). Seul le noyau en tient compte, le moteur par temps forts ne connaissant pas les positions.
+  Les clubs de l'ordinateur n'en choisissent pas : sans rôle, un match est identique, au bit près, à ce qu'il était.
+  `npm run roles` (`tools/roles.ts`) vérifie que chaque rôle change ce qu'il promet, entre deux équipes jumelles (12
+  matchs de 30 minutes par rôle) : un latéral offensif joue à 36,1 m de son but quand l'équipe a le ballon (19,6 m
+  pour un défensif) ; un ailier débordant à 21,9 m de l'axe (11,6 m pour un intérieur) ; un relayeur à 47,6 m (34,6 m
+  pour une sentinelle) ; un attaquant de profondeur à 67,5 m (58,7 m pour un point d'appui), et un hors-jeu par match
+  (aucun) ; deux stoppeurs prennent 25,3 ballons par match et jouent 4 m plus haut (22,3 pour deux défenseurs de
+  couverture) ; un meneur de jeu joue 1,5 passe en profondeur par match (0,75 pour un second attaquant), un meneur
+  reculé 1,25 (aucune pour une sentinelle). Le meneur reculé a demandé un réglage : décroché de 6 m, il ne trouvait
+  plus aucun coureur ; il décroche maintenant de 3 m et voit les appels lancés de plus loin.
 - Les clubs de l'ordinateur, dans une nouvelle partie, tirent leur formation parmi les dix, puis l'adaptent à leur
   effectif (`fittingFormation`, dans `world.ts`) : l'entraîneur garde son idée, sauf si une formation voisine (trois par
   formation : le 4-2-3-1, le 4-1-4-1 et le 4-3-3 pour un 4-5-1, par exemple) donne un onze meilleur de plus de 0,6

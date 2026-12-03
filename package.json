@@ -14,6 +14,7 @@
     "tactics": "tsx tools/tactics.ts",
     "notes": "tsx tools/notes.ts",
     "styles": "tsx tools/styles.ts",
+    "roles": "tsx tools/roles.ts",
     "calibrate": "tsx tools/calibrate.ts",
     "mouvements": "tsx tools/mouvements.ts",
     "joueur": "tsx tools/joueur.ts",

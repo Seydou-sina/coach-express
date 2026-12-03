@@ -24,7 +24,7 @@ import { H, MID, W } from './spatial/pitch';
 import { reform, substitute as substituteOnPitch } from './spatial/rules';
 import { stepSpatial } from './spatial/step';
 import { planOf, type TeamPlan } from './spatial/tactics';
-import { createSpatial, setEdges, timeOf, type Spatial, type SpatialEvent } from './spatial/world';
+import { createSpatial, setEdges, setRoles, timeOf, type Spatial, type SpatialEvent } from './spatial/world';
 
 /** Images gardées par seconde de jeu. */
 export const RATE = 10;
@@ -197,7 +197,10 @@ function syncIn(m: MatchState, live: SpatialLive): void {
     });
     // Les postes et la formation.
     const order = w.teams[s].map((p) => p.id);
-    if (mt.tactic.formation !== w.formations[s] || order.some((id, i) => id !== mt.on[i])) reform(w, s, mt.tactic.formation, mt.on);
+    if (mt.tactic.formation !== w.formations[s] || order.some((id, i) => id !== mt.on[i])) {
+      reform(w, s, mt.tactic.formation, mt.on);
+      setRoles(w, s, mt.tactic);
+    }
     // Les consignes et les élans donnés par l'entraîneur : le noyau les relit à chaque pas.
     const boosts = mt.boosts.filter((b) => b.until >= m.minute);
     const sig = JSON.stringify([mt.tactic, boosts]);
@@ -205,6 +208,7 @@ function syncIn(m: MatchState, live: SpatialLive): void {
       live.tactic[s] = sig;
       w.plans[s] = planWithBoosts(m, s);
       setEdges(w);
+      setRoles(w, s, mt.tactic);
     }
     // Un repos accordé par l'entraîneur (causerie, prolongation) : l'énergie remonte.
     for (const p of w.teams[s]) {

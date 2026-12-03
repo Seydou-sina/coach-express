@@ -163,7 +163,7 @@ export function StyleDuel({ mine, theirs }: { mine: Style; theirs: Style }) {
   );
 }
 
-function Segmented<T extends string>(props: {
+export function Segmented<T extends string>(props: {
   legend: string;
   options: readonly T[];
   label: (o: T) => string;

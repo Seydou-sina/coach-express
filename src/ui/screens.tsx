@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { fmtMoney, seasonPrize } from '../core/economy';
 import { availableSquad, form, nextUserMatch, playerMap, seasonOutcome, squadOf, standings, topScorers, validBench, validLineup, type Row as TableRow } from '../core/game';
 import { rowsOf } from '../core/formations';
+import { RolesPanel } from './roles';
 import { autoLineup, BENCH_SIZE, levelIn, ovr, POS_LABEL, STYLE_LABEL } from '../core/ratings';
 import { FRESH_LABEL, freshOf, freshState, tiredOnes, TIRED } from '../core/fresh';
 import type { Game, Player, Pos } from '../core/types';
@@ -581,6 +582,7 @@ function LineupPage() {
           readOnly={delegated(game, 'lineup')}
         />
       </section>
+      <RolesPanel tactic={club.tactic} on={on} pm={pm} onChange={setTactic} />
       </div>
 
       <div className="col">

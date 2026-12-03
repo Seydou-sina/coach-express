@@ -235,6 +235,8 @@ export function substitute(w: Spatial, s: 0 | 1, i: number, inId: number): boole
   w.pendingDead += EXTRA_STOPPAGE.sub;
   w.events.push({ tick: w.tick, type: 'sub', s, id: inId, x: fresh.x, y: fresh.y, out: out.id });
   w.all = [...w.teams[0], ...w.teams[1]];
+  // L'entrant prend le rôle de la place.
+  fresh.role = w.playRoles[s][i] ?? null;
   setEdges(w);
   if (w.owner && w.owner.s === s && w.owner.i === i) w.owner = null;
   // Le sortant devait jouer la remise en jeu : le coéquipier le plus proche du ballon la prend.

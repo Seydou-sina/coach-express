@@ -1,4 +1,5 @@
 import type { Spot } from './attributes';
+import type { PlayRole } from './roles';
 
 export type Pos = 'G' | 'D' | 'M' | 'A';
 export type Style = 'possession' | 'contre' | 'pressing';
@@ -25,6 +26,11 @@ export interface Tactic {
   captain?: number;
   /** Tireur des penaltys et des coups francs ; absent = le meilleur. */
   taker?: number;
+  /**
+   * Les rôles demandés à chaque place, pour chaque formation (voir roles.ts) : onze rôles (ou null) dans l'ordre des
+   * places. Absents : chacun joue comme le veut son poste.
+   */
+  roles?: Partial<Record<FormationId, (PlayRole | null)[]>>;
 }
 
 export interface Player {
