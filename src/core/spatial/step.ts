@@ -149,6 +149,9 @@ function stoppage(w: Spatial, r: Restart): void {
   const pending = w.pendingDead;
   w.pendingDead = 0;
   if (!w.stoppages) return;
+  // Un coup de pied arrêté que l'entraîneur vient d'ordonner (le coup franc à 22 mètres, le dernier corner) se joue
+  // tout de suite : avec un temps mort, il partait à la minute suivante, ou jamais en toute fin de match.
+  if (w.order && w.order.s === r.s) return;
   // L'engagement du début d'une mi-temps n'est pas un arrêt de jeu ; celui qui suit un but, si (la fête, le retour).
   const t = w.tick * DT;
   const opening = r.kind === 'kickoff' && (t < 30 || Math.abs(t - HALF_TIME) < 30);

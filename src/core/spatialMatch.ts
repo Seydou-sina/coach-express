@@ -404,7 +404,9 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
     }
     case 'pass':
     case 'cross': {
-      if (live.shot && live.shot.s === s) resolve('miss');
+      // Quelqu'un rejoue le ballon : un tir encore sans issue (une tête trop molle qu'un défenseur a récupérée sans que
+      // le noyau le signale) est manqué à cet instant, quel que soit le camp qui rejoue.
+      if (live.shot) resolve('miss');
       live.lastPass[s] = { id: e.id, t };
       if (e.type === 'cross') live.lastCross[s] = t;
       else if (w.kick?.through) live.lastThrough[s] = t;
@@ -418,6 +420,8 @@ function translate(m: MatchState, pm: PlayerMap, live: SpatialLive, e: SpatialEv
       if (e.victim !== undefined) live.gestures.push({ t, s: other, id: e.victim, name: 'chute' });
       return;
     case 'control': {
+      // Un ballon contrôlé n'est plus un tir.
+      if (live.shot) resolve('miss');
       // Un ballon reçu : à la poitrine s'il arrive à sa hauteur ; du pied pour un joueur presque arrêté (un joueur lancé
       // le prend dans sa course, sans geste à lui).
       const p = w.teams[s].find((q) => q.id === e.id);
