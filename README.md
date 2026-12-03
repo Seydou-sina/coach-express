@@ -17,7 +17,7 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run calibrate` | Rejoue avec le noyau spatial le championnat type et l'effet du niveau de la référence, sur 4 processus, et compare chaque mesure à `tools/reference.json` (6 minutes environ ; `-- --set skill=3,home=0.03` pour essayer d'autres réglages ; `-- --league 0 --levels 0,5,10,20 --level 400` pour l'effet du niveau seul, sur plusieurs écarts, comme la référence) |
 | `npm run tactics` | Vérifie que chaque consigne tactique déplace sa mesure dans le noyau spatial (quelques minutes ; `-- --only pressing` pour une seule consigne, `-- --matches 24` pour plus de matchs) |
 | `npm run styles` | Vérifie que les styles se battent comme pierre-feuille-ciseaux dans le noyau spatial : les six duels entre deux équipes jumelles (dix minutes environ ; `-- --matches 48` pour plus de matchs, `-- --plus 10` pour voir l'effet du niveau selon le style, `-- --set wary=0.3` pour essayer un réglage) |
-| `npm run notes` | Vérifie que chaque qualité des joueurs (passe, dribble, finition, tacle, réflexes du gardien…) déplace sa mesure dans le noyau spatial (cinq minutes environ ; `-- --only finish` pour une seule qualité, `-- --matches 16` pour plus de matchs) |
+| `npm run notes` | Vérifie que chaque qualité des joueurs (passe, dribble, finition, tacle, réflexes du gardien…) déplace sa mesure dans le noyau spatial (un quart d'heure environ ; `-- --only finish` pour une seule qualité, `-- --matches 16` pour plus de matchs, `-- --capacites` pour les capacités spéciales seulement) |
 | `npm run affiches` | Joue chaque rencontre de deux styles dans le noyau spatial et dit d'où viennent les buts et les tirs (quelques minutes ; `-- --only contre/possession` pour une seule affiche, `-- --matches 16` pour plus de matchs) |
 | `npm run possession` | Joue le match de deux équipes jumelles dans le noyau spatial et dit où va le ballon, ce que choisit le porteur selon sa place, ce que valent ses estimations et comment finissent les possessions (5 secondes par match ; `-- --matches 12`, `-- --style pressing`, `-- --orders passing=mixte`, `-- --set possRisk=1.1`) |
 | `npm run spatial` | Banc d'essai du noyau spatial : joue 5 matchs de 90 minutes sans écran, compte ce qui s'y passe, mesure le temps par match, vérifie qu'aucun ne se bloque et qu'une graine redonne le même match, et écrit un extrait à revoir dans `sauvegardes/noyau-spatial.json` (une vingtaine de secondes ; `-- --matches 250` pour une épreuve d'endurance) |
@@ -910,6 +910,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/character.ts` — le caractère des joueurs : les traits, leurs effets, la patience en tribune ; et ses notes cachées (régularité, grands matchs, robustesse), avec ce que le club en sait.
 - `src/core/finances.ts` — droits télé, maillots des vedettes, budget de salaires de la direction.
 - `src/core/looks.ts` — l'apparence de chaque joueur (teint, cheveux, barbe, visage, taille, carrure), tirée de son identifiant.
+- `src/core/abilities.ts` — les capacités spéciales : qui en a une (tirée de son identifiant, selon son poste précis), et ce que chacune change dans les deux moteurs de match.
 - `src/core/attributes.ts` — le joueur en détail : son poste précis (douze postes, parfois un second) et ses quinze notes
   détaillées (avec trois notes de gardien), tirés de son identifiant et de sa ligne, comme l'apparence. Les quatre notes
   du joueur sont celles de quatre familles ; chaque note détaillée s'en écarte selon son poste et lui-même, et la
@@ -1580,6 +1581,42 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   - Fidèle (6 %) : ne se plaint jamais de la tribune et ne demande jamais à partir.
   - Les deux moteurs de match en tiennent compte (cartons, meneur, grands soirs). Le trait s'affiche sur la fiche de
     chaque joueur (le tien, ceux du marché et des autres clubs) et dans le tableau de l'effectif.
+- Capacités spéciales (`src/core/abilities.ts`) : trois joueurs sur dix ont un geste qu'ils font mieux que les autres,
+  quel que soit leur niveau. La capacité est tirée une fois pour toutes de l'identifiant du joueur, parmi celles de son
+  poste précis ; elle se voit sur sa fiche et, en étiquette, sur les grandes cartes du marché.
+
+  | Capacité | Postes | Dans le match joué par le noyau | Dans le moteur par temps forts |
+  |---|---|---|---|
+  | Tireur de coups francs | milieux, sauf le milieu défensif | coup franc direct : 45 % d'imprécision en moins, plus de tirs placés ; il tire à la place des autres | coup franc : chance de marquer × 1,5 |
+  | Tireur de penalties | milieu offensif, avant-centre | +8 points de chance de marquer ; il tire à la place des autres | penalty : chance × 1,08 |
+  | Centreur | latéraux, milieux de couloir, ailiers | centres et corners : 40 % d'imprécision en moins ; il tire les corners | coup franc centré : chance × 1,2 |
+  | Renard des surfaces | avant-centre | à moins de 12 m : 28 % d'imprécision en moins, plus de tirs placés | action collective, passe en profondeur : chance × 1,15 |
+  | Frappe de loin | milieu central et offensif, attaquants | il tire jusqu'à 20 m environ (les autres, guère au-delà de 12) ; au-delà de 14 m, 32 % d'imprécision en moins | frappe de loin : chance × 1,3 |
+  | Dribbleur | milieux de couloir, milieu offensif, ailiers | on lui prend le ballon moins souvent (10 points de chance en moins par duel) | action individuelle : chance × 1,2 |
+  | Dernière passe | défenseur central, milieux de l'axe | passe en profondeur : les défenseurs pris à contre-pied mettent 0,8 s à se retourner (0,45 s d'ordinaire), 40 % d'imprécision en moins | — |
+  | Récupérateur | défenseurs, milieu défensif et central | +10 points de chance de prendre le ballon dans un duel, 30 % de fautes en moins | — |
+  | Roi des airs | défenseur central, avant-centre | +12 points de chance dans un duel aérien, en attaque comme en défense ; têtes 22 % plus précises | centre, corner : chance × 1,2 |
+  | Infatigable | latéraux, milieux | 30 % de fatigue en moins | — |
+  | Pare-penalties | gardien | −10 points de chance de marquer pour le tireur | penalty : chance × 0,88 |
+  | Gardien libéro | gardien | il sort 6 m plus loin au-devant des ballons en profondeur | — |
+
+  Le moteur par temps forts ne connaît pas les positions : les capacités qui ne tiennent pas à la frappe n'y comptent
+  pas. `npm run notes -- --capacites` mesure sur des matchs entiers celles qui s'y prêtent (toute l'équipe à domicile
+  la reçoit, puis personne) : dribbleur, 34,5 → 25,9 ballons perdus dans les pieds par match ; récupérateur, 36,8 →
+  46,1 ballons pris et 15,8 → 12,0 fautes ; infatigable, 90 % → 93 % d'énergie à la 30e minute ; centreur, 2,8 → 3,0
+  centres repris ; dernière passe, 0,38 → 0,72 passe en profondeur reprise ; frappe de loin, 10,5 → 21 tirs. Les
+  autres tiennent à un geste trop rare pour se lire sur un match : les tests les vérifient sur des gestes isolés (300
+  coups francs à 21 m : 85 cadrés au lieu de 41 ; 300 tirs à 9 m : 50 buts au lieu de 39 ; 400 duels aériens ; 500
+  penalties). Avec les capacités, le championnat du noyau tient la référence (420 matchs : 2,30 buts, 24,4 tirs, 8,2
+  cadrés, 2,53 points par match avec 10 points de niveau en plus), et cinq carrières d'essai sur six sont en Division 1
+  après dix saisons (la sixième est première de Division 2).
+
+  Deux défauts plus anciens ont été corrigés en chemin, révélés par des matchs de test qui avaient changé : un tir
+  qu'un joueur de champ récupérait sans que le noyau le signale (une tête trop molle) restait sans issue jusqu'au
+  prochain arrêt de jeu, et sa scène du match rejouable commençait après la frappe ; il est maintenant manqué dès
+  que quelqu'un contrôle ou rejoue le ballon. Et un coup de pied arrêté ordonné par l'entraîneur (le coup franc à
+  22 mètres, le dernier corner) se joue sans temps mort : avec lui, il partait à la minute suivante, ou jamais en
+  toute fin de match.
 - Notes cachées (`src/core/character.ts`) : trois choses qu'on ne lit sur aucune fiche avant d'avoir vu jouer le
   joueur, chacune sur cinq degrés, tirées une fois pour toutes de son identifiant et accordées à son trait.
   - Régularité, de « très irrégulier » à « un métronome » : à chaque match, le joueur est au-dessus ou en dessous de

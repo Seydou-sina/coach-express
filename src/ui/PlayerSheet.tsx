@@ -17,6 +17,7 @@ import { STAT_LABEL } from '../core/development';
 import { SeasonRating } from './bits';
 import { DetailNotes, Gauge, Icon, Level, Note, PosBadge, Row, Spark, spotText, Stat, Tag } from './ds';
 import { canTalk, moraleOf, moraleWord } from '../core/morale';
+import { ABILITIES, abilityOf } from '../core/abilities';
 import { HIDDEN_KEYS, HIDDEN_LABEL, HIDDEN_TEXT, HIDDEN_WORDS, hiddenOf, knows, matchesToKnow, traitOf, TRAITS } from '../core/character';
 import { isWindowOpen } from '../core/transfers';
 import { DIVISIONS } from '../core/world';
@@ -179,6 +180,12 @@ export function PlayerSheet() {
             </div>
           )}
           <ul className="ds-list">
+            {/* Sa capacité spéciale : ce qu'il fait mieux que les autres. */}
+            {abilityOf(found.p) && (
+              <li>
+                <Row className="owner-row" lead={<Icon name="star" />} title={ABILITIES[abilityOf(found.p)!].label} sub={`Capacité spéciale. ${ABILITIES[abilityOf(found.p)!].text}`} wrap />
+              </li>
+            )}
             {traitOf(found.p) && (
               <li>
                 <Row className="owner-row" lead={<Icon name="heart" />} title={TRAITS[traitOf(found.p)!].label} sub={TRAITS[traitOf(found.p)!].text} wrap />

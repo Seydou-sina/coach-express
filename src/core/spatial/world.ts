@@ -10,6 +10,7 @@
 
 import type { PlayerMap } from '../match';
 import { BEATS, levelAt, slotsOf, spotsOf, trueLevel } from '../ratings';
+import { abilityOf, type AbilityKey } from '../abilities';
 import { detailsOf, spotFit, type DetailKey, type Spot } from '../attributes';
 import { dayBonus } from '../morale';
 import { cardFactor, dayNoise, traitLift } from '../character';
@@ -98,6 +99,8 @@ export interface Body {
   rush: number;
   /** L'avantage de style déjà ajouté à ses qualités (voir `setEdges`). */
   edge: number;
+  /** Sa capacité spéciale, s'il en a une (voir abilities.ts). */
+  ability: AbilityKey | null;
 }
 
 /** Un joueur sur le terrain : son camp (0 = domicile) et son rang dans la formation. */
@@ -417,6 +420,7 @@ export function makeBody(
   s: 0 | 1, slots: readonly Pos[], i: number, id: number, pm: PlayerMap, centres: Centres = MIDDLE, lift = 0, spot?: Spot,
 ): Body {
   const bonus = s === 0 ? TUNE.home : 0;
+  const gifted = pm.get(id);
   const a = anchorOf(s, slots, i);
   const n = dayNotes(notesOf(pm, id), pm, id, slots[i], lift, spot);
   const c = centres;
@@ -447,6 +451,7 @@ export function makeBody(
     work: ability(n.work, c.work, bonus),
     rush: ability(n.rush, c.rush, bonus),
     edge: 0,
+    ability: gifted ? abilityOf(gifted) : null,
   };
 }
 

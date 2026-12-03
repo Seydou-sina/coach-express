@@ -15,6 +15,7 @@ import { rnd } from '../rng';
 import { stepBall } from './ball';
 import { crossBall, kickTo, pass, passPoint, penaltyKick, pressurePenalty, pressureOn, shoot, throughPass } from './kicks';
 import { benchSpot, depthOf, offsideLine } from './rules';
+import { ABILITY_EFFECT } from '../abilities';
 import { TUNE } from './tune';
 import { FOLLOW, GOAL_HALF, H, MID, W } from './pitch';
 import { bodyOf, clamp, dirOf, emit, goalX, len, other, timeOf, type Body, type Option, type Ref, type Spatial } from './world';
@@ -229,7 +230,7 @@ export function options(w: Spatial, r: Ref): Option[] {
     for (let k = 0; k < foes.length; k++) {
       const q = foes[k];
       if (q.off) continue;
-      const turn = k > 0 && depthOf(q.x, s) < runTo ? 0.45 : 0;
+      const turn = k > 0 && depthOf(q.x, s) < runTo ? (p.ability === 'passeur' ? ABILITY_EFFECT.passeur.turn : 0.45) : 0;
       foeTime = Math.min(foeTime, Math.max(0, len(q.x - tx, q.y - ty) - 1) / q.top + 0.2 + turn);
     }
     // Au sol, elle doit se faufiler entre les défenseurs ; lobée, elle passe par-dessus mais met plus de temps, et se
@@ -294,7 +295,7 @@ export function options(w: Spatial, r: Ref): Option[] {
       const m = w.teams[s][who];
       const q = rival > 0 ? foes[rival] : null;
       const win = clamp(0.4 + (td - ta) * 0.8 + (q ? 0.25 * (m.heading - q.heading) + 0.08 * (m.power - q.power) : 0.3), 0.08, 0.85);
-      const deliver = clamp(0.88 - (1 - p.crossing) * 0.25 - pressurePenalty(press) - d * 0.004, 0.35, 0.92);
+      const deliver = clamp(0.88 - (1 - p.crossing) * 0.25 - pressurePenalty(press) - d * 0.004 + (p.ability === 'centreur' ? ABILITY_EFFECT.centreur.deliver : 0), 0.35, 0.95);
       const prob = deliver * (1 - claim) * win;
       const head = shotChance(tx, ty, s) * 0.5;
       // Raté, il laisse souvent un second ballon ou un corner.
@@ -311,7 +312,7 @@ export function options(w: Spatial, r: Ref): Option[] {
       const tx = clamp(p.x + dir * 9, 2, W - 2);
       // Un adversaire qui peut couper sa route ne lui prend pas le ballon à coup sûr : il y a duel,
       // d'autant plus souvent perdu que le porteur manque de toucher de balle.
-      const keep = clamp(laneSafety(w, s, p.x, p.y, tx, ty, p.top * 0.85, false, false, 0.8 - 0.3 * p.touch), 0.05, 0.95);
+      const keep = clamp(laneSafety(w, s, p.x, p.y, tx, ty, p.top * 0.85, false, false, (0.8 - 0.3 * p.touch) * (p.ability === 'dribbleur' ? 0.8 : 1)), 0.05, 0.95);
       const u = keep * openThreat(w, tx, ty, s) - (1 - keep) * lost;
       out.push({ kind: 'carry', to: -1, high: false, x: tx, y: ty, p: keep, u });
     }
@@ -329,9 +330,14 @@ export function options(w: Spatial, r: Ref): Option[] {
   // L'impatience fait tenter sa chance de plus loin.
   // Face à un bloc regroupé devant son but, on tente sa chance de plus loin.
   const packed = clamp((38 - blockOf(w, other(s))) / 10, 0, 1);
-  if (sc > TUNE.shotMin * (1 - 0.25 * eager) * (1 - TUNE.longShot * packed) && r.i !== 0) {
+  // Les capacités spéciales : la frappe de loin tente sa chance de plus loin ; le tireur de coups francs veut tirer le
+  // sien ; le renard des surfaces sait ce qu'il vaut de près.
+  const far = len(goalX(s) - p.x, MID - p.y);
+  const longer = p.ability === 'loin' && far > ABILITY_EFFECT.loin.beyond ? ABILITY_EFFECT.loin.threshold : 1;
+  const keen = p.ability === 'coupfranc' && w.taken === 'freekick' ? ABILITY_EFFECT.coupfranc.want : p.ability === 'renard' && far < ABILITY_EFFECT.renard.within ? 1.15 : p.ability === 'loin' && far > ABILITY_EFFECT.loin.beyond ? 1.2 : 1;
+  if (sc > TUNE.shotMin * (1 - 0.25 * eager) * (1 - TUNE.longShot * packed) * longer && r.i !== 0) {
     const block = laneSafety(w, s, p.x, p.y, goalX(s), MID, 25, false, true);
-    const prob = sc * (0.4 + 0.6 * block) * (0.75 + 0.2 * p.finish + 0.15 * p.calm) * (press < 1.5 ? 0.75 : 1);
+    const prob = sc * (0.4 + 0.6 * block) * (0.75 + 0.2 * p.finish + 0.15 * p.calm) * (press < 1.5 ? 0.75 : 1) * keen;
     // Un tir qui ne rentre pas peut encore rapporter un corner ou un second ballon, et ne coûte presque rien :
     // l'adversaire repart de loin.
     // Une équipe offensive tente plus volontiers sa chance, une équipe défensive moins.
@@ -593,7 +599,7 @@ export function foresee(w: Spatial): void {
       const km = meet(w, keeper);
       const own = s === 0 ? 0 : W;
       // Sur un centre, il ne sort que dans sa petite surface ou presque. Un gardien sûr de ses sorties va plus loin.
-      const zone = w.kick?.cross ? 5 + 4 * keeper.rush : 16 + 12 * keeper.rush;
+      const zone = w.kick?.cross ? 5 + 4 * keeper.rush : 16 + 12 * keeper.rush + (keeper.ability === 'libero' ? ABILITY_EFFECT.libero.reach : 0);
       if (Math.abs(km.x - own) < zone && Math.abs(km.y - MID) < 24 && (!spot || km.t <= (chaser > 0 ? meet(w, team[chaser]).t : Infinity) + 0.2)) {
         chaser = 0;
         spot = km;

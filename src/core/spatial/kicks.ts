@@ -4,6 +4,7 @@
 import { rnd } from '../rng';
 import { newBall, stepBall } from './ball';
 import { GOAL_HALF, GOAL_HEIGHT, H, MID, W } from './pitch';
+import { ABILITY_EFFECT } from '../abilities';
 import { isOffside } from './rules';
 import { TUNE } from './tune';
 import { bodyOf, clamp, dirOf, emit, goalX, len, other, type Ref, type RestartKind, type Spatial } from './world';
@@ -70,10 +71,11 @@ const spreadOf = (w: Spatial, from: Ref, base: number, d: number, far: number, s
 export const pressurePenalty = (gap: number): number => (gap < 1.2 ? 0.12 : gap < 2 ? 0.05 : 0);
 
 /** Envoie le ballon vers un point : au sol s'il est proche, par les airs s'il est loin ou si `high` le demande. */
-export function kickTo(w: Spatial, from: Ref, tx: number, ty: number, to: Ref | null, high = false): void {
+export function kickTo(w: Spatial, from: Ref, tx: number, ty: number, to: Ref | null, high = false, sure = 1): void {
   const p = bodyOf(w, from);
   const d = Math.max(1, len(tx - p.x, ty - p.y));
-  const spread = spreadOf(w, from, 0.025, d, 700, bodyOf(w, from).pass);
+  // `sure` : la part de l'imprécision qui reste (un spécialiste de la dernière passe, sur une passe en profondeur).
+  const spread = spreadOf(w, from, 0.025, d, 700, bodyOf(w, from).pass) * sure;
   if (high || d > 30) {
     // Un long ballon : on règle sa vitesse pour qu'il retombe près de la cible.
     const lift = Math.min(8.5, 3 + d * 0.11);
@@ -110,16 +112,18 @@ export function pass(w: Spatial, from: Ref, to: Ref, high = false): void {
 export function throughPass(w: Spatial, from: Ref, to: Ref, tx: number, ty: number, high = false): void {
   const exempt = w.taken === 'throw' || w.taken === 'corner' || w.taken === 'goalkick';
   const offside = !exempt && isOffside(w, from.s, bodyOf(w, to));
-  kickTo(w, from, tx, ty, to, high);
+  kickTo(w, from, tx, ty, to, high, bodyOf(w, from).ability === 'passeur' ? ABILITY_EFFECT.passeur.spread : 1);
   if (w.kick) {
     w.kick.through = true;
     if (offside) w.kick.offside = true;
   }
-  // Les défenseurs qui font face au jeu, devant le point visé, doivent se retourner avant de courir après le ballon.
+  // Les défenseurs qui font face au jeu, devant le point visé, doivent se retourner avant de courir après le ballon :
+  // plus longtemps quand la passe vient d'un spécialiste de la dernière passe, qui les prend à contre-pied.
+  const turn = bodyOf(w, from).ability === 'passeur' ? ABILITY_EFFECT.passeur.turn : 0.45;
   const s = from.s;
   const target = s === 0 ? tx : W - tx;
   w.teams[other(s)].forEach((q, i) => {
-    if (i > 0 && !q.off && (s === 0 ? q.x : W - q.x) < target) q.react = 0.45;
+    if (i > 0 && !q.off && (s === 0 ? q.x : W - q.x) < target) q.react = turn;
   });
   w.stats.passes[from.s]++;
   w.stats.throughs[from.s]++;
@@ -156,7 +160,8 @@ export function crossBall(w: Spatial, from: Ref, to: Ref, tx: number, ty: number
   const d = Math.max(1, len(tx - p.x, ty - p.y));
   // Un ballon en cloche, qui monte à trois ou quatre mètres et redescend à hauteur de tête sur le point visé.
   const lift = clamp(6 + d * 0.09, 7.5, 9.5);
-  const spread = spreadOf(w, from, 0.04, d, 450, bodyOf(w, from).crossing);
+  // Un centreur met le ballon là où il le veut.
+  const spread = spreadOf(w, from, 0.04, d, 450, bodyOf(w, from).crossing) * (bodyOf(w, from).ability === 'centreur' ? ABILITY_EFFECT.centreur.spread : 1);
   strike(w, from, tx, ty, crossSpeed(d, lift), lift, spread, to, false);
   if (w.kick) {
     w.kick.cross = true;
@@ -176,7 +181,7 @@ export function headerShot(w: Spatial, from: Ref): void {
   const ty = MID + (rnd(w.rng) - 0.5) * 2 * (GOAL_HALF - 0.5);
   const speed = 12 + rnd(w.rng) * 4 + p.heading * 3;
   // Un bon joueur de tête cadre nettement plus souvent (de −30 % à +30 % d'imprécision autour du joueur moyen).
-  const spread = spreadOf(w, from, TUNE.headSpread * (1.3 - 0.6 * p.heading), d, 120, p.heading);
+  const spread = spreadOf(w, from, TUNE.headSpread * (1.3 - 0.6 * p.heading), d, 120, p.heading) * (p.ability === 'aerien' ? ABILITY_EFFECT.aerien.spread : 1);
   const z0 = clamp(b.z, 0.5, 2.6);
   const t = d / speed;
   // La hauteur visée, entre le sol et la barre ; l'erreur du joueur l'envoie parfois au-dessus.
@@ -221,12 +226,16 @@ export function shoot(w: Spatial, from: Ref): void {
   // entre le milieu de ce côté et le poteau (`TUNE.placed` : pour un tireur moyen). Sinon, il frappe où il peut.
   const keeper = w.teams[other(from.s)][0];
   const open = keeper.y > MID ? -1 : 1;
-  const placed = rnd(w.rng) < TUNE.placed + 0.5 * (finish - 0.5);
+  // Les capacités spéciales : le tireur de coups francs sur un coup franc direct, le renard des surfaces de près, la
+  // frappe de loin de loin. Chacune rend le tir plus précis, les deux premières le placent aussi plus souvent.
+  const E = ABILITY_EFFECT;
+  const gift = p.ability === 'coupfranc' && w.taken === 'freekick' ? E.coupfranc : p.ability === 'renard' && d < E.renard.within ? E.renard : p.ability === 'loin' && d > E.loin.beyond ? { spread: E.loin.spread, placed: 0 } : null;
+  const placed = rnd(w.rng) < TUNE.placed + 0.5 * (finish - 0.5) + (gift?.placed ?? 0);
   const across = rnd(w.rng);
   const ty = placed ? MID + open * (GOAL_HALF - 0.6) * (0.45 + 0.55 * across) : MID + (across - 0.5) * 2 * (GOAL_HALF - 0.6);
   const speed = 23 + rnd(w.rng) * 6;
   // Un bon finisseur cadre aussi nettement plus souvent (de −30 % à +30 % d'imprécision autour du joueur moyen).
-  const spread = spreadOf(w, from, TUNE.shotSpread * (1.3 - 0.6 * finish), d, 160, finish);
+  const spread = spreadOf(w, from, TUNE.shotSpread * (1.3 - 0.6 * finish), d, 160, finish) * (gift?.spread ?? 1);
   // L'élévation qu'il faut pour arriver à la hauteur voulue, plus l'erreur du tireur : c'est elle qui envoie le ballon au-dessus.
   const t = d / speed;
   const lift = (rnd(w.rng) * 2.1 + 4.905 * t * t) / t + noise(w) * spread * 14;
@@ -242,7 +251,12 @@ export function shoot(w: Spatial, from: Ref): void {
 export function penaltyKick(w: Spatial, from: Ref): void {
   const p = bodyOf(w, from);
   const gx = goalX(from.s);
-  const scoreP = clamp(0.68 + 0.1 * p.calm + 0.06 * p.finish, 0.6, 0.86);
+  // Le tireur de penalties marque plus souvent ; face à un pare-penalties, tout le monde marque moins.
+  const keeper = w.teams[other(from.s)][0];
+  const scoreP = clamp(
+    0.68 + 0.1 * p.calm + 0.06 * p.finish + (p.ability === 'penalty' ? ABILITY_EFFECT.penalty.score : 0) - (keeper?.ability === 'parepenalty' ? ABILITY_EFFECT.parepenalty.score : 0),
+    0.5, 0.93,
+  );
   const u = rnd(w.rng);
   const outcome = u < scoreP ? 'goal' : u < scoreP + 0.07 ? 'miss' : 'save';
   const side = rnd(w.rng) < 0.5 ? -1 : 1;
@@ -291,8 +305,16 @@ export function setRestart(w: Spatial, kind: RestartKind, s: 0 | 1, x: number, y
   // L'engagement : l'avant-centre (le dernier de la formation) ; le penalty : le plus calme et le plus adroit ; un coup
   // franc près du but : le plus adroit ; la touche, le corner et les autres coups francs : le plus proche.
   if (kind === 'kickoff') taker = best((i) => i);
-  else if (kind === 'penalty') taker = best((i) => team[i].calm + team[i].finish);
-  else if (kind === 'freekick' && Math.abs(goalX(s) - x) < 32) taker = best((i) => team[i].finish);
+  // Un spécialiste passe devant les autres : le tireur de penalties, le tireur de coups francs, le centreur au corner.
+  else if (kind === 'penalty') taker = best((i) => team[i].calm + team[i].finish + (team[i].ability === 'penalty' ? 2 : 0));
+  else if (kind === 'freekick' && Math.abs(goalX(s) - x) < 32) taker = best((i) => team[i].finish + (team[i].ability === 'coupfranc' ? 2 : 0));
+  // (Le centreur ne traverse pas tout le terrain pour un corner : il le tire s'il est à moins de quarante mètres.)
+  else if (kind === 'corner') {
+    taker = best((i) => {
+      const d = len(team[i].x - x, team[i].y - y);
+      return (team[i].ability === 'centreur' && d < 40 ? 1000 : 0) - d;
+    });
+  }
   else if (kind !== 'goalkick') taker = best((i) => -len(team[i].x - x, team[i].y - y));
   if (kind === 'throw') w.stats.throws++;
   else if (kind === 'corner') w.stats.corners++;

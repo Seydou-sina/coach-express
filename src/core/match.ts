@@ -9,6 +9,7 @@ import type { Mentality, Player, Pos, Style, Tactic } from './types';
 import { FAST_GAP, orderMods, ordersOf, pressDrain, pressFouls, speedGap } from './orders';
 import { matchLoad } from './fresh';
 import { dayBonus } from './morale';
+import { keeperBoost, playBoost } from './abilities';
 import { bigNight, cardFactor, dayNoise, frailty, leaderLift } from './character';
 import { playerLines, xgOf, type PlayerLine } from './stats';
 
@@ -488,7 +489,9 @@ export function penaltyTakers(m: MatchState, side: 0 | 1, pm: PlayerMap): { play
     .filter(Boolean)
     .map((p) => {
       const skill = 0.5 * p.att + 0.5 * p.men;
-      return { player: p, chance: Math.max(0.55, Math.min(0.9, 0.7 + (skill - keeper) * 0.004)) };
+      // Le tireur de penalties, et le gardien pare-penalties d'en face (leurs capacités spéciales).
+      const gift = playBoost(p, 'penalty') * keeperBoost(pm.get(m.teams[side === 0 ? 1 : 0].on[0]), 'penalty');
+      return { player: p, chance: Math.max(0.5, Math.min(0.93, (0.7 + (skill - keeper) * 0.004) * gift)) };
     })
     // Le tireur désigné passe en premier ; les autres suivent du plus sûr au moins sûr.
     .sort((a, b) => Number(b.player.id === taker) - Number(a.player.id === taker) || b.chance - a.chance)
@@ -527,12 +530,14 @@ function shotCore(m: MatchState, side: 0 | 1, ratio: number, gkLevel: number, pm
     kind === 3
       ? TUNE.shotGoal[3] * Math.pow(duel, 0.3)
       : TUNE.shotGoal[kind] * Math.pow(ratio, TUNE.goalExp) * Math.pow(duel, 0.8);
-  p = Math.max(0.005, Math.min(0.92, p));
-
   // La façon dont l'occasion est amenée se déduit de la minute et du tireur : aucun tirage au sort, le match ne change pas.
   const variant = m.minute * 7 + shooterId;
   const pool = PLAYS[kind as 0 | 1 | 2];
   const play: Play = kind === 3 ? 'penalty' : pool[variant % pool.length];
+  // Les capacités spéciales : le tireur dans son geste favori (une frappe de loin, une tête sur un centre…), et le
+  // gardien pare-penalties (voir abilities.ts).
+  p *= playBoost(shooter, play) * keeperBoost(pm.get(keeperId), play);
+  p = Math.max(0.005, Math.min(0.92, p));
   const vars: Record<string, string> = { p: name(pm, shooterId), k: name(pm, keeperId) };
   const big = kind >= 2;
   const words = play === 'penalty' || play === 'fkcross' ? null : PLAY_TEXT[play];

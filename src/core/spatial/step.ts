@@ -1,6 +1,7 @@
 // Un pas de match du noyau spatial (20 ms) : chacun court vers ce qu'il veut, le ballon suit son porteur ou sa course,
 // et les rencontres se règlent : contrôle, interception, tacle, arrêt du gardien, sortie.
 
+import { ABILITY_EFFECT } from '../abilities';
 import { rnd } from '../rng';
 import { DT, stepBall, type Ball } from './ball';
 import { act, aims, foresee, shotChance } from './brain';
@@ -238,7 +239,9 @@ function carry(w: Spatial, r: Ref): void {
     return;
   }
   // Le duel : le tacle du défenseur contre la conduite de balle du porteur, et la force de l'un contre celle de l'autre.
-  if (rnd(w.rng) < clamp(TUNE.duel + 0.55 * (q.tackle - o.touch) + 0.15 * (q.power - o.power), 0.08, 0.75)) {
+  // Un récupérateur le gagne plus souvent, un dribbleur le perd moins (leurs capacités spéciales).
+  const gift = (q.ability === 'tacleur' ? ABILITY_EFFECT.tacleur.duel : 0) - (o.ability === 'dribbleur' ? ABILITY_EFFECT.dribbleur.duel : 0);
+  if (rnd(w.rng) < clamp(TUNE.duel + 0.55 * (q.tackle - o.touch) + 0.15 * (q.power - o.power) + gift, 0.08, 0.75)) {
     w.stats.tackles[ref.s]++;
     emit(w, 'tackle', ref);
     o.lock = 0.6;
@@ -446,7 +449,7 @@ function touch(w: Spatial): void {
  * pied, une fois sur deux, ou un contrôle. Gagné par la défense, le ballon est renvoyé loin de la tête, ou contrôlé s'il
  * arrive au sol.
  */
-function aerial(w: Spatial, first: Ref, from: 0 | 1): void {
+export function aerial(w: Spatial, first: Ref, from: 0 | 1): void {
   const b = w.ball;
   // Le plus proche adversaire de celui qui arrive au ballon, s'il est assez près pour sauter avec lui.
   const foes = w.teams[other(first.s)];
@@ -467,7 +470,9 @@ function aerial(w: Spatial, first: Ref, from: 0 | 1): void {
     const def = first.s === from ? rival : first;
     // Le défenseur fait face au jeu et saute le premier : il gagne le plus souvent le duel (`aerial` : la chance de base
     // de l'attaquant).
-    const pa = clamp(TUNE.aerial + 0.3 * (bodyOf(w, att).heading - bodyOf(w, def).heading) + 0.1 * (bodyOf(w, att).power - bodyOf(w, def).power) + (first.s === from ? 0.05 : -0.05), 0.15, 0.65);
+    const pa = clamp(TUNE.aerial + 0.3 * (bodyOf(w, att).heading - bodyOf(w, def).heading) + 0.1 * (bodyOf(w, att).power - bodyOf(w, def).power) + (first.s === from ? 0.05 : -0.05)
+      // Le roi des airs, en attaque comme en défense.
+      + (bodyOf(w, att).ability === 'aerien' ? ABILITY_EFFECT.aerien.duel : 0) - (bodyOf(w, def).ability === 'aerien' ? ABILITY_EFFECT.aerien.duel : 0), 0.15, 0.7);
     win = rnd(w.rng) < pa ? att : def;
     bodyOf(w, win === att ? def : att).lock = 0.5;
   }

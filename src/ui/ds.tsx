@@ -4,6 +4,7 @@
 // La planche « ?capture=design » (src/ui/dsBoard.tsx) les montre toutes : c'est leur documentation.
 
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
+import { ABILITIES, abilityOf } from '../core/abilities';
 import { DETAIL_LABEL, DETAIL_TEXT, detailsOf, familiesOf, familyOrder, secondSpotOf, SPOT_LABEL, spotOf, strengthsOf } from '../core/attributes';
 import { REVEAL_APPS } from '../core/economy';
 import { FRESH_LABEL, freshOf, freshState } from '../core/fresh';
@@ -503,6 +504,7 @@ export function Notes({ p }: { p: Player }) {
  * étiquettes (`tags`), une ligne d'explication (`why`), et les boutons (`children`).
  */
 export function PlayerFull({ p, onOpen, meta, tags, why, children }: { p: Player; onOpen?: () => void; meta?: ReactNode; tags?: ReactNode; why?: ReactNode; children?: ReactNode }) {
+  const gift = abilityOf(p);
   return (
     <div className={`ds-pc ds-pc-full pos-${p.pos}`}>
       <div className="ds-pc-top">
@@ -518,7 +520,9 @@ export function PlayerFull({ p, onOpen, meta, tags, why, children }: { p: Player
             </span>
           )}
           <span className="ds-pc-sub">
-            <span>{p.age} ans</span>
+            <span title={SPOT_LABEL[spotOf(p)]}>
+              {spotOf(p)} · {p.age} ans
+            </span>
             <Potential p={p} />
             {meta}
           </span>
@@ -526,7 +530,17 @@ export function PlayerFull({ p, onOpen, meta, tags, why, children }: { p: Player
         <Level value={ovr(p)} />
       </div>
       <Notes p={p} />
-      {tags && <div className="ds-tags">{tags}</div>}
+      {(tags || gift) && (
+        <div className="ds-tags">
+          {/* Sa capacité spéciale, s'il en a une : ce qu'il fait mieux que les autres. */}
+          {gift && (
+            <Tag tone="warn" title={ABILITIES[gift].text}>
+              ★ {ABILITIES[gift].label}
+            </Tag>
+          )}
+          {tags}
+        </div>
+      )}
       {children && <div className="ds-pc-actions">{children}</div>}
       {why && <p className="ds-pc-why">{why}</p>}
     </div>

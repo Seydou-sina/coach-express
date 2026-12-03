@@ -7,9 +7,11 @@
 //   npm run notes                     8 matchs de 30 minutes par valeur, davantage pour les mesures rares (dix minutes)
 //   npm run notes -- --matches 16     davantage de matchs par valeur
 //   npm run notes -- --only finish    une seule qualité (le début de son nom suffit)
+//   npm run notes -- --capacites      les capacités spéciales seulement (voir src/core/abilities.ts)
 //
 // Code de sortie 1 si une qualité ne fait pas bouger sa mesure dans le sens attendu.
 
+import type { AbilityKey } from '../src/core/abilities';
 import { playerMap, squadOf } from '../src/core/game';
 import { autoLineup } from '../src/core/ratings';
 import { runSpatial } from '../src/core/spatial/step';
@@ -83,10 +85,43 @@ function measure(c: Check, value: number, seedBase: number): number {
   return sum / matches;
 }
 
+/**
+ * Les capacités spéciales qui se jugent sur des matchs entiers : tous les joueurs de champ de l'équipe à domicile la
+ * reçoivent, puis aucun. Celles qui tiennent à un geste isolé (coup franc, penalty, renard des surfaces, duel aérien)
+ * sont vérifiées par les tests (src/core/abilities.test.ts) : sur des matchs entiers, leur effet se perd dans le hasard.
+ */
+interface Gift { ability: AbilityKey; what: string; metric: (w: Spatial) => number; order: 1 | -1; digits: number; times?: number }
+const GIFTS: Gift[] = [
+  { ability: 'dribbleur', what: 'ballons que l’adversaire lui prend dans les pieds, par match', metric: (w) => perMatch(w.stats.tackles[1]), order: -1, digits: 1 },
+  { ability: 'tacleur', what: 'ballons pris dans les pieds de l’adversaire, par match', metric: (w) => perMatch(w.stats.tackles[0]), order: 1, digits: 1 },
+  { ability: 'tacleur', what: 'fautes commises, par match', metric: (w) => perMatch(w.stats.fouls[0]), order: -1, digits: 1 },
+  {
+    ability: 'infatigable', what: 'énergie moyenne de ses joueurs à la 30e minute',
+    metric: (w) => w.teams[0].reduce((t, p) => t + p.energy, 0) / w.teams[0].length, order: 1, digits: 3,
+  },
+  { ability: 'centreur', what: 'centres repris par un coéquipier, par match', metric: (w) => perMatch(w.stats.crossesOk[0]), order: 1, digits: 1, times: 8 },
+  { ability: 'passeur', what: 'passes en profondeur reprises par le coureur, par match', metric: (w) => perMatch(w.stats.throughsOk[0]), order: 1, digits: 2, times: 12 },
+  { ability: 'loin', what: 'tirs, par match', metric: (w) => perMatch(w.stats.shots[0]), order: 1, digits: 1 },
+];
+function measureGift(c: Gift, gifted: boolean, seedBase: number): number {
+  let sum = 0;
+  const matches = MATCHES * (c.times ?? 1);
+  for (let k = 0; k < matches; k++) {
+    const w = createSpatial(seedBase + k, [{ on, formation: FORMATION }, { on, formation: FORMATION }], pm);
+    // Personne n'a de capacité, sauf l'équipe à domicile quand on la lui donne.
+    for (const team of w.teams) for (const p of team) p.ability = null;
+    if (gifted) for (const p of w.teams[0].slice(1)) p.ability = c.ability;
+    runSpatial(w, MINUTES * 60);
+    sum += c.metric(w);
+  }
+  return sum / matches;
+}
+
 const started = Date.now();
+const GIFTS_ONLY = process.argv.includes('--capacites');
 console.log(`\nLes qualités dans le noyau spatial : ${MATCHES} matchs de ${MINUTES} minutes par valeur, deux équipes jumelles ; qualité à ${LOW} puis ${HIGH} pour toute l'équipe à domicile\n`);
 let failed = 0;
-CHECKS.filter((c) => c.quality.startsWith(ONLY) || c.note.toLowerCase().startsWith(ONLY)).forEach((c, n) => {
+(GIFTS_ONLY ? [] : CHECKS).filter((c) => c.quality.startsWith(ONLY) || c.note.toLowerCase().startsWith(ONLY)).forEach((c, n) => {
   // Les mêmes graines pour les deux valeurs : seule la qualité change.
   const low = measure(c, LOW, 9000 + n * 1000);
   const high = measure(c, HIGH, 9000 + n * 1000);
@@ -94,5 +129,16 @@ CHECKS.filter((c) => c.quality.startsWith(ONLY) || c.note.toLowerCase().startsWi
   if (!ok) failed++;
   console.log(`${ok ? '  ' : '✗ '}${c.note.padEnd(12)} ${low.toFixed(c.digits).padStart(7)} → ${high.toFixed(c.digits).padStart(7)}   ${c.what}`);
 });
-console.log(`\n${failed === 0 ? 'Chaque qualité déplace sa mesure dans le sens attendu.' : `${failed} qualité(s) sans l'effet attendu.`} (${((Date.now() - started) / 1000).toFixed(0)} s)`);
+if (!ONLY || GIFTS_ONLY) {
+  console.log('\nLes capacités spéciales : sans, puis avec, pour tous les joueurs de champ de l’équipe à domicile\n');
+  GIFTS.filter((c) => c.ability.startsWith(ONLY)).forEach((c, n) => {
+    // Les mêmes graines sans et avec : seule la capacité change.
+    const without = measureGift(c, false, 50000 + n * 1000);
+    const withIt = measureGift(c, true, 50000 + n * 1000);
+    const ok = c.order > 0 ? withIt > without : withIt < without;
+    if (!ok) failed++;
+    console.log(`${ok ? '  ' : '✗ '}${c.ability.padEnd(12)} ${without.toFixed(c.digits).padStart(7)} → ${withIt.toFixed(c.digits).padStart(7)}   ${c.what}`);
+  });
+}
+console.log(`\n${failed === 0 ? 'Chaque qualité et chaque capacité déplace sa mesure dans le sens attendu.' : `${failed} sans l'effet attendu.`} (${((Date.now() - started) / 1000).toFixed(0)} s)`);
 if (failed > 0) process.exitCode = 1;
