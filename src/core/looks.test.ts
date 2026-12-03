@@ -1,7 +1,7 @@
 // L'apparence des joueurs : la même pour la vie, vraiment variée, et vraisemblable.
 
 import { describe, expect, it } from 'vitest';
-import { appearanceKey, appearanceOf, BEARDS, BOOT_COLORS, DYED_HAIR, GREY_HAIR, HAIR_COLORS, HAIR_STYLES, heightText, SKIN_TONES, type Looked } from './looks';
+import { appearanceKey, appearanceOf, BEARDS, FACE_TRAITS, BOOT_COLORS, DYED_HAIR, GREY_HAIR, HAIR_COLORS, HAIR_STYLES, heightText, SKIN_TONES, type Looked } from './looks';
 
 const who = (id: number, over: Partial<Looked> = {}): Looked => ({ id, pos: 'M', age: 24, phy: 62, ...over });
 const many = (n: number, over: Partial<Looked> = {}) => Array.from({ length: n }, (_, i) => appearanceOf(who(i + 1, over)));
@@ -28,12 +28,18 @@ describe('l’apparence des joueurs', () => {
     }
     // Bien plus de têtes différentes qu'avant (il n'y en avait que cinq, à la coupe près).
     expect(new Set(all.map((a) => [a.tone, a.hair, a.style, a.beard].join())).size).toBeGreaterThan(120);
-    // Les traits du visage : étalés de −1 à 1, les valeurs moyennes plus fréquentes.
-    for (const k of ['wide', 'long', 'jaw'] as const) {
+    // Les traits du visage : étalés de −1 à 1 ; pour les trois premiers, les valeurs moyennes plus fréquentes ; les autres
+    // (ceux des joueurs MakeHuman), également répartis, pour qu'ils se voient.
+    for (const k of FACE_TRAITS) {
       const v = all.map((a) => a.face[k]);
       expect(Math.min(...v)).toBeLessThan(-0.8);
       expect(Math.max(...v)).toBeGreaterThan(0.8);
-      expect(share(v, (x) => Math.abs(x) < 0.5)).toBeGreaterThan(0.65);
+      const middle = share(v, (x) => Math.abs(x) < 0.5);
+      if (k === 'wide' || k === 'long' || k === 'jaw') expect(middle).toBeGreaterThan(0.65);
+      else {
+        expect(middle).toBeGreaterThan(0.4);
+        expect(middle).toBeLessThan(0.6);
+      }
     }
   });
 

@@ -32,6 +32,21 @@ export type HairStyle = (typeof HAIR_STYLES)[number];
 export const BEARDS = ['barbu', 'trois-jours', 'rase'] as const;
 export type Beard = (typeof BEARDS)[number];
 
+/** Les traits du visage (voir `Appearance.face`). */
+export interface Face {
+  wide: number;
+  long: number;
+  jaw: number;
+  nose: number;
+  noseLong: number;
+  chin: number;
+  cheek: number;
+  lips: number;
+  ears: number;
+}
+/** Les traits du visage, dans l'ordre (les trois premiers servent à tous les modèles, les autres aux joueurs MakeHuman). */
+export const FACE_TRAITS = ['wide', 'long', 'jaw', 'nose', 'noseLong', 'chin', 'cheek', 'lips', 'ears'] as const;
+
 export interface Appearance {
   /** Le teint (rang dans `SKIN_TONES`) et sa couleur. */
   tone: number;
@@ -43,8 +58,12 @@ export interface Appearance {
   grey: boolean;
   style: HairStyle;
   beard: Beard;
-  /** Les traits du visage, chacun de −1 à 1 : étroit ou large, court ou long, menton fin ou mâchoire carrée. */
-  face: { wide: number; long: number; jaw: number };
+  /**
+   * Les traits du visage, chacun de −1 à 1 : étroit ou large, court ou long, menton fin ou mâchoire carrée ; et, pour
+   * les joueurs MakeHuman (voir src/ui/playerModel.ts), le nez petit ou fort, court ou long, le menton fuyant ou
+   * avancé, les pommettes plates ou saillantes, les lèvres fines ou pleines, les oreilles collées ou décollées.
+   */
+  face: Face;
   /** Sa taille (centimètres). */
   height: number;
   /** La largeur de ses épaules, rapportée à la moyenne (1), et sa musculature, de −1 (sec) à 1 (massif). */
@@ -107,7 +126,9 @@ export function appearanceOf(p: Looked): Appearance {
   const style = HAIR_STYLES[weighted(r, tone >= 2 ? STYLE_WEIGHTS_DARK : STYLE_WEIGHTS)];
   // Un jeune est plus souvent rasé de près.
   const beard = BEARDS[weighted(r, p.age <= 21 ? [14, 26, 60] : [32, 30, 38])];
-  const face = { wide: round2(bell(r)), long: round2(bell(r)), jaw: round2(bell(r)) };
+  const wide = round2(bell(r));
+  const long = round2(bell(r));
+  const jaw = round2(bell(r));
   const [lo, mode, hi] = HEIGHTS[p.pos];
   const height = Math.round(triangle(r, lo, mode, hi));
   const shoulders = bell(r);
@@ -123,6 +144,10 @@ export function appearanceOf(p: Looked): Appearance {
   // Tiré en dernier (rien d'autre ne change) : le visage de son modèle, quand le jeu en a plusieurs (le joueur MakeHuman à
   // l'essai, voir src/ui/makehumanVariants.ts).
   const visage = rnd(r);
+  // Tirés après lui, pour la même raison : les traits du visage des joueurs MakeHuman. Également répartis de −1 à 1 (et
+  // non resserrés vers le milieu comme les trois premiers) : un trait à peine marqué ne se voit pas sur un portrait.
+  const even = (): number => round2(rnd(r) * 2 - 1);
+  const face: Face = { wide, long, jaw, nose: even(), noseLong: even(), chin: even(), cheek: even(), lips: even(), ears: even() };
 
   const dyed = dyeRoll < 0.06 && style !== 'rasee';
   const grey = !dyed && p.age >= greyAt;
@@ -153,5 +178,5 @@ export const heightText = (cm: number): string => `${Math.floor(cm / 100)},${Str
 
 /** Une clé qui change dès que l'apparence change : deux joueurs de même clé se dessinent de la même façon. */
 export function appearanceKey(a: Appearance): string {
-  return [a.tone, a.hair, a.style, a.beard, a.face.wide, a.face.long, a.face.jaw, a.height, a.wide, a.bulk, a.boots, a.band ?? '-', a.sleeves ? 1 : 0].join('|');
+  return [a.tone, a.hair, a.style, a.beard, ...FACE_TRAITS.map((t) => a.face[t]), a.height, a.wide, a.bulk, a.boots, a.band ?? '-', a.sleeves ? 1 : 0].join('|');
 }

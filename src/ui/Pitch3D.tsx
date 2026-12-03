@@ -22,7 +22,7 @@ import { createLedBoards, type GoalShow } from './ledBoards';
 import { crowdExcite, GOAL_S, liveCrowd, stadiumPlan, tierLayout, type CrowdUniforms, type StandPlan } from './stands';
 import { clamp, GESTURE_WINDOW, H, hexToRgb, isHeader, keeperKits, KICK_AFTER, KICK_BEFORE, kits, lerp, MID, MOVE_AFTER, MOVE_BEFORE, patternOf, RESULT_AT, runPitch, shotLift, SHOT_AT, W, type PitchProps, type Script, type Sim, type Weather } from './pitchSim';
 import type { MoveName } from './moves';
-import { appearanceOf, BEARDS, HAIR_STYLES, SKIN_TONES as SKIN, type Looked } from '../core/looks';
+import { appearanceOf, BEARDS, FACE_TRAITS, HAIR_STYLES, SKIN_TONES as SKIN, type Looked } from '../core/looks';
 import { carrierOf, newDribble, stepDribble } from './dribble';
 import { armbandOf } from './kit';
 import { freshRig, placeRig, rubOf, type Limbs, type Pose, type Rig } from './rig';
@@ -1128,7 +1128,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       // Sa stature : sa taille rapportée à celle du modèle (1,80 m), et la largeur de ses épaules.
       rig.model.build(a.height / 180, a.wide);
       const sleeves = a.sleeves && !keeper;
-      const key = [s, keeper ? 'g' : 'j', captain ? 'c' : '', pattern, a.tone, a.hair, a.style, a.beard, a.face.wide, a.face.long, a.face.jaw, a.bulk, a.boots, a.band ?? '', sleeves ? 'm' : ''].join('|');
+      const key = [s, keeper ? 'g' : 'j', captain ? 'c' : '', pattern, a.tone, a.hair, a.style, a.beard, ...FACE_TRAITS.map((t) => a.face[t]), a.bulk, a.boots, a.band ?? '', sleeves ? 'm' : ''].join('|');
       rig.model.wear(key, () => ({
         shirt: keeper ? keeperHex[s] : kitHex[s][0],
         trim: keeper ? '#1f2937' : kitHex[s][1],

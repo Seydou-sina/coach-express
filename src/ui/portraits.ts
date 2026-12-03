@@ -9,7 +9,7 @@
 // - en attendant (ou sans 3D), le joueur a une silhouette à ses couleurs (voir Portrait.tsx).
 // Rien ici ne touche au jeu : ce n'est que de l'affichage.
 
-import type { Appearance } from '../core/looks';
+import { FACE_TRAITS, type Appearance } from '../core/looks';
 import { MAKEHUMAN, modelIndexOf, PLAYER_MODEL_NAME, PLAYER_MODEL_URLS } from './playerChoice';
 
 /** Ce qu'il faut pour dessiner un portrait : l'apparence du joueur et son maillot. */
@@ -29,12 +29,12 @@ export interface PortraitAsk {
 const SIZE = 192;
 const FULL_SIZE = 384;
 /** À changer quand le dessin des portraits change : les anciens, gardés dans le navigateur, ne servent plus. */
-const VERSION = 'v7';
+const VERSION = 'v8';
 
 export const portraitKey = (a: PortraitAsk): string =>
   [
     // Le joueur à l'essai (voir playerChoice.ts) a ses propres portraits ; ceux du joueur du jeu gardent leur clé.
-    MAKEHUMAN ? `${VERSION}-${PLAYER_MODEL_NAME}-${modelIndexOf(a.look)}` : VERSION, a.keeper ? 'g' : 'j', a.shirt, a.trim, a.pattern, a.look.tone, a.look.hair, a.look.style, a.look.beard, a.look.face.wide, a.look.face.long, a.look.face.jaw,
+    MAKEHUMAN ? `${VERSION}-${PLAYER_MODEL_NAME}-${modelIndexOf(a.look)}` : VERSION, a.keeper ? 'g' : 'j', a.shirt, a.trim, a.pattern, a.look.tone, a.look.hair, a.look.style, a.look.beard, ...FACE_TRAITS.map((t) => a.look.face[t]),
     a.look.height, a.look.wide, a.look.bulk, a.look.band ?? '', a.look.sleeves ? 'm' : '', a.full ? 'pied' : '', a.armband ?? '',
   ].join('|');
 

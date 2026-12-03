@@ -320,8 +320,19 @@ la bouche est aux deux cinquièmes du menton au nez, à 5 mm près). Un grain fi
 sa teinte moyenne, pour ne pas scintiller. Les joueurs rasés de près gardent enfin leurs lèvres : le rasage du joueur
 d'avant aplatissait le bas du visage, lèvres comprises.
 
-**Ce qui reste** : huit visages pour tout un championnat (chaque teint en a de deux à cinq : des sosies dans une même
-équipe) ; une peau plus lisse que la photo de « Man Player ».
+**Les traits du visage.** Huit modèles pour tout un championnat (chaque teint en a de deux à cinq) donnaient des sosies
+dans une même équipe. En plus des trois traits que le jeu donne à tous (tête plus ou moins large, bas du visage plus ou
+moins long, mâchoire), chaque joueur MakeHuman en a six autres (`Face`, `src/core/looks.ts`) : le nez plus ou moins
+fort et long, le menton fuyant ou avancé, les pommettes, les lèvres, les oreilles. Le programme de dessin déplace pour
+chacun les points d'une petite zone autour des repères du visage (ceux de la barbe), de quelques millimètres à un
+centimètre, en s'effaçant vers son bord (`faceTraits`, `src/ui/playerModel.ts`). Ils sont tirés après tout le reste
+(aucun visage existant ne change : vérifié sur 5 000 joueurs) et également répartis de −1 à 1 : tirés en cloche comme
+les trois premiers, la plupart restaient près de la moyenne et ne se voyaient pas sur un portrait. Les pommettes ne se
+creusent qu'un peu, loin des favoris : creusées, elles laissaient voir les mèches qui passent sous la peau. Le joueur
+d'avant n'a que ses trois traits.
+
+**Ce qui reste** : une peau plus lisse que la photo de « Man Player » ; les yeux et la bouche gardent la forme de leur
+modèle.
 
 **La planche du prototype** (en développement seulement : `?prototype=makehuman`, `src/ui/protoBench.ts`) montre côte à
 côte le joueur du jeu et les joueurs MakeHuman tels que sortis de Blender. À retenir : un modèle MakeHuman se dessine des

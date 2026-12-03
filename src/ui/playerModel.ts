@@ -28,6 +28,7 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { gaitMix, newMix, strideStep, type GaitClip, type GaitSet } from './gait';
 import { loadMoves, type Move, type MoveName } from './moves';
+import type { Face } from '../core/looks';
 
 /** Les couleurs d'un joueur. `gloves` : la couleur des gants, pour un gardien (manches longues). */
 export interface Look {
@@ -47,8 +48,12 @@ export interface Look {
   cut?: number;
   /** La barbe (voir `BEARDS`) : barbu si rien n'est dit. */
   beard?: number;
-  /** Les traits du visage, chacun de −1 à 1 : étroit ou large, court ou long, menton fin ou mâchoire carrée. */
-  face?: { wide: number; long: number; jaw: number };
+  /**
+   * Les traits du visage, chacun de −1 à 1 : étroit ou large, court ou long, menton fin ou mâchoire carrée ; et, sur un
+   * modèle dont le visage a ses repères (le joueur MakeHuman : voir `faceTraits`), le nez, sa longueur, le menton, les
+   * pommettes, les lèvres et les oreilles (voir `Face`, core/looks.ts).
+   */
+  face?: { wide: number; long: number; jaw: number } & Partial<Omit<Face, 'wide' | 'long' | 'jaw'>>;
   /** La musculature, de −1 (sec) à 1 (massif). */
   bulk?: number;
   /** Un bandeau dans les cheveux : sa couleur. */
@@ -534,6 +539,31 @@ const KIT_VERTEX = [
   '  float faceLow = 1.0 - smoothstep( 1.6, 1.69, rest.y );',
   '  transformed += restFrame * ( vec3( fd.x * ( faceShape.x + faceShape.z * faceLow ), fd.y * faceShape.y * faceLow, 0.0 ) * faceOn );',
   '}',
+  // Les traits fins du visage (sur un modèle dont le visage a ses repères, le joueur MakeHuman : `faceTraits`) : le nez
+  // plus ou moins fort et long, le menton fuyant ou avancé, les pommettes, les lèvres, les oreilles. Chaque trait déplace
+  // les points d'une petite zone autour des repères du visage au repos (`kitNose`, `kitFace` : voir la barbe), de quelques
+  // millimètres, en s'effaçant vers son bord.
+  `if ( faceTraits > 0.5 && part > ${PART.head - 0.5} && part < ${PART.head + 0.5} ) {`,
+  '  vec3 td = vec3( 0.0 );',
+  '  float tx = abs( rest.x );',
+  '  float ts = rest.x < 0.0 ? -1.0 : 1.0;',
+  '  vec3 noseMid = vec3( 0.0, kitNose.y - 0.008, kitNose.z - 0.022 );',
+  '  td += ( rest - noseMid ) * 0.4 * faceMore.x * ( 1.0 - smoothstep( 0.012, 0.03, distance( rest, noseMid ) ) );',
+  '  td.z += 0.0075 * faceMore.y * ( 1.0 - smoothstep( 0.006, 0.02, distance( rest, kitNose ) ) );',
+  '  float onChin = ( 1.0 - smoothstep( 0.018, 0.035, tx ) ) * smoothstep( kitFace.y - 0.012, kitFace.y + 0.004, rest.y )',
+  '    * ( 1.0 - smoothstep( kitFace.x - 0.014, kitFace.x - 0.006, rest.y ) ) * smoothstep( kitNose.z - 0.11, kitNose.z - 0.08, rest.z );',
+  '  td.z += 0.012 * faceMore.z * onChin;',
+  // Les pommettes, loin des favoris : creusées, elles laisseraient voir les mèches qui passent sous la peau.
+  '  float onCheek = 1.0 - smoothstep( 0.008, 0.022, distance( vec3( tx, rest.yz ), vec3( 0.046, kitNose.y + 0.01, kitNose.z - 0.055 ) ) );',
+  '  td += vec3( ts * 0.006, 0.0, 0.003 ) * max( faceMore.w, -0.4 ) * onCheek;',
+  '  float onLips = ( 1.0 - smoothstep( 0.016, 0.028, tx ) ) * ( 1.0 - smoothstep( 0.006, 0.014, abs( rest.y - kitFace.x ) ) )',
+  '    * smoothstep( kitNose.z - 0.05, kitNose.z - 0.035, rest.z );',
+  '  td.z += 0.0045 * faceMore2.x * onLips;',
+  '  float onEar = smoothstep( kitFace.w - 0.025, kitFace.w - 0.012, tx ) * ( 1.0 - smoothstep( 0.02, 0.035, abs( rest.y - kitNose.y - 0.01 ) ) )',
+  '    * ( 1.0 - smoothstep( 0.015, 0.03, abs( rest.z - kitFace.z ) ) );',
+  '  td.x += ts * 0.009 * faceMore2.y * onEar;',
+  '  transformed += restFrame * td;',
+  '}',
   // La musculature : le torse, les bras et les cuisses s'étoffent ou s'affinent.
   'if ( rest.y > 0.55 && rest.y < 1.52 ) transformed += normalize( normal ) * bulk;',
 ].join('\n');
@@ -748,6 +778,11 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
   const ownHair = extras?.ownHair === true;
   /** La peau du modèle n'a pas de barbe (le joueur MakeHuman) : le jeu la dessine (voir `kitBeard`). */
   const paintBeard = extras?.paintBeard === true;
+  /**
+   * Les traits fins du visage (nez, menton, pommettes, lèvres, oreilles) ne déforment que les joueurs MakeHuman : leurs
+   * repères du visage ont été mesurés sur eux. Le joueur d'avant garde ses trois traits.
+   */
+  const faceTraits = paintBeard;
   const movesUrl = own ? new URL(own, new URL(url, location.href)).href : undefined;
   const moves = kind === ATHLETE ? await loadMoves(movesUrl) : new Map<MoveName, Move>();
   const clipOf = (name: string): AnimationClip => {
@@ -902,6 +937,8 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
       // Les traits du visage, la musculature, le bandeau et le brassard.
       const f = colors.face ?? { wide: 0, long: 0, jaw: 0 };
       const face = new Vector3(f.wide * FACE.wide, f.long * FACE.long, f.jaw * FACE.jaw);
+      const faceMore = new Vector4(f.nose ?? 0, f.noseLong ?? 0, f.chin ?? 0, f.cheek ?? 0);
+      const faceMore2 = new Vector2(f.lips ?? 0, f.ears ?? 0);
       const muscle = colors.bulk ?? 0;
       const bulk = (muscle > 0 ? muscle * BULK.more : muscle * BULK.less) / unit;
       const band = new Color(colors.band ?? '#ffffff');
@@ -917,6 +954,7 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
           hairCenter: { value: skull }, hairSize: { value: cut.size },
           hairShape: { value: ownHair ? new Vector3(1, 1, 1) : new Vector3(...cut.shape) }, skullRest: { value: skullRest }, restFrame: { value: frame },
           faceCenter: { value: new Vector3(0, EYES, 0) }, faceShape: { value: face }, bulk: { value: bulk },
+          faceTraits: { value: faceTraits ? 1 : 0 }, faceMore: { value: faceMore }, faceMore2: { value: faceMore2 },
           kitBandOn: { value: colors.band ? 1 : 0 }, kitBand: { value: band },
           kitArmOn: { value: colors.armband ? 1 : 0 }, kitArm: { value: armband }, kitLeft: { value: left },
           kitArmAt: { value: new Vector2(sleeve - ARMBAND.from, sleeve - ARMBAND.to) },
@@ -926,7 +964,8 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
           .replace(
             '#include <common>',
             '#include <common>\nattribute float part;\nattribute vec3 rest;\nvarying float vPart;\nvarying vec3 vRest;\nuniform float sockTop;\nuniform float sockPuff;\nuniform vec3 hairCenter;\nuniform float hairSize;' +
-              '\nuniform vec3 hairShape;\nuniform vec3 skullRest;\nuniform mat3 restFrame;\nuniform vec3 faceCenter;\nuniform vec3 faceShape;\nuniform float bulk;',
+              '\nuniform vec3 hairShape;\nuniform vec3 skullRest;\nuniform mat3 restFrame;\nuniform vec3 faceCenter;\nuniform vec3 faceShape;\nuniform float bulk;' +
+              '\nuniform float faceTraits;\nuniform vec4 faceMore;\nuniform vec2 faceMore2;\nuniform vec3 kitNose;\nuniform vec4 kitFace;',
           )
           .replace('#include <begin_vertex>', KIT_VERTEX);
         shader.fragmentShader = shader.fragmentShader
