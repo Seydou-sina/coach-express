@@ -200,7 +200,7 @@ interface Store {
   /** Le contenu du fichier à télécharger et son nom. */
   exportSave: () => { name: string; text: string };
   /** Remplace la partie en cours par celle du fichier. Lève une SaveError si le fichier est illisible. */
-  importSave: (text: string) => void;
+  importSave: (text: string) => Promise<void>;
   quit: () => void;
   /** Défier un ami : le défi dont on joue le match, et ce qu'a apporté le dernier lien ouvert (ou le dernier match joué). */
   friendlyId: string | null;
@@ -224,22 +224,22 @@ interface Store {
   /** Les carrières mises de côté (lues dans le navigateur). */
   careers: CareerMeta[];
   /** Range la carrière en cours et revient à l'accueil. Renvoie un message d'erreur si c'est impossible. */
-  newCareer: () => string | null;
+  newCareer: () => Promise<string | null>;
   /** Range la carrière en cours et reprend celle-ci. */
-  switchCareer: (id: string) => string | null;
+  switchCareer: (id: string) => Promise<string | null>;
   /** Supprime définitivement une carrière mise de côté. */
-  deleteCareer: (id: string) => void;
+  deleteCareer: (id: string) => Promise<void>;
 }
 
 export const useStore = create<Store>()(
   persist(
     (set, get) => {
       /** Range la carrière en cours dans Mes carrières (si elle a commencé). Renvoie un message d'erreur, ou null. */
-      const shelve = (): string | null => {
+      const shelve = async (): Promise<string | null> => {
         const { game, sound, careerId } = get();
         if (!isStarted(game)) return null;
         try {
-          storeCareer(careerId ?? newCareerId(), game, sound);
+          await storeCareer(careerId ?? newCareerId(), game, sound);
           return null;
         } catch (e) {
           return e instanceof Error ? e.message : 'Impossible de ranger la carrière en cours.';
@@ -533,10 +533,10 @@ export const useStore = create<Store>()(
           const { game, sound } = get();
           return { name: saveFileName(game), text: JSON.stringify(toSaveFile({ game, sound }), null, 1) };
         },
-        importSave: (text) => {
+        importSave: async (text) => {
           const { game, sound } = readSaveFile(text);
           // La carrière en cours n'est pas perdue : elle part dans Mes carrières.
-          const err = shelve();
+          const err = await shelve();
           if (err) throw new SaveError(err);
           // Le jeu revient sur l'écran du club ; le message de réussite arrive dans la boîte de réception.
           if (game.userClubId >= 0) {
@@ -549,17 +549,17 @@ export const useStore = create<Store>()(
         quit: () => set({ game: null, screen: 'club' }),
         careerId: null,
         careers: CAPTURE === null ? listCareers() : [],
-        newCareer: () => {
-          const err = shelve();
+        newCareer: async () => {
+          const err = await shelve();
           if (err) return err;
           set({ game: null, screen: 'club', careerId: null, careers: listCareers() });
           return null;
         },
-        switchCareer: (id) => {
-          const err = shelve();
+        switchCareer: async (id) => {
+          const err = await shelve();
           if (err) return err;
           try {
-            const game = takeCareer(id);
+            const game = await takeCareer(id);
             game.notice = null;
             set({ game, screen: 'club', careerId: id, careers: listCareers(), sub: {} });
             return null;
@@ -568,8 +568,8 @@ export const useStore = create<Store>()(
             return e instanceof Error ? e.message : 'Impossible de reprendre cette carrière.';
           }
         },
-        deleteCareer: (id) => {
-          removeCareer(id);
+        deleteCareer: async (id) => {
+          await removeCareer(id);
           set({ careers: listCareers() });
         },
       };

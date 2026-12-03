@@ -18,7 +18,7 @@ export function ImportButton({ label, onDone }: { label: string; onDone?: (messa
     if (!file) return;
     if (hasCareer && !window.confirm(`Reprendre la partie du fichier « ${file.name} » ? Ta partie actuelle sera remplacée.`)) return;
     try {
-      importSave(await file.text());
+      await importSave(await file.text());
       onDone?.(`Partie reprise depuis « ${file.name} ».`, true);
     } catch (err) {
       onDone?.(err instanceof SaveError ? err.message : 'Ce fichier ne peut pas être lu. Choisis le fichier .json créé par le jeu.', false);

@@ -41,35 +41,35 @@ describe('Mes carrières', () => {
     return g;
   };
 
-  it('range une carrière, la liste, puis la reprend telle quelle', () => {
+  it('range une carrière, la liste, puis la reprend telle quelle', async () => {
     const g = career(11, 33);
     expect(isStarted(g)).toBe(true);
     expect(isStarted(createWorld(1))).toBe(false);
-    storeCareer('a', g, true);
+    await storeCareer('a', g, true);
     const list = listCareers();
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ id: 'a', club: g.clubs[33].name, season: 1, round: 1, difficulty: 'normal' });
-    const back = takeCareer('a');
+    const back = await takeCareer('a');
     expect(back.clubs[33].name).toBe(g.clubs[33].name);
     expect(back.round).toBe(1);
     expect(back.cash).toBe(g.cash);
     // Reprise : elle quitte la liste (c'est la carrière en cours).
     expect(listCareers()).toHaveLength(0);
-    expect(() => takeCareer('a')).toThrow(/introuvable/);
+    await expect(takeCareer('a')).rejects.toThrow(/introuvable/);
   });
 
-  it('remplace une carrière déjà rangée, supprime, et refuse au-delà de la limite', () => {
+  it('remplace une carrière déjà rangée, supprime, et refuse au-delà de la limite', async () => {
     const g = career(12, 34);
-    storeCareer('x', g, true);
+    await storeCareer('x', g, true);
     completeRound(g);
-    storeCareer('x', g, true);
+    await storeCareer('x', g, true);
     expect(listCareers()).toHaveLength(1);
     expect(listCareers()[0].round).toBe(2);
-    removeCareer('x');
+    await removeCareer('x');
     expect(listCareers()).toHaveLength(0);
-    for (let i = 0; i < CAREERS_MAX; i++) storeCareer(`c${i}`, g, true);
-    expect(() => storeCareer('trop', g, true)).toThrow(/supprimes-en une/);
+    for (let i = 0; i < CAREERS_MAX; i++) await storeCareer(`c${i}`, g, true);
+    await expect(storeCareer('trop', g, true)).rejects.toThrow(/supprimes-en une/);
     // Ranger à nouveau une carrière déjà présente reste possible.
-    expect(() => storeCareer('c0', g, true)).not.toThrow();
+    await expect(storeCareer('c0', g, true)).resolves.toBeUndefined();
   });
 });

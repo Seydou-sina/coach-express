@@ -179,6 +179,12 @@ Ces fichiers ne sont pas enregistrés dans git.
 **Plusieurs carrières** : « Nouvelle carrière » (en-tête) range la carrière en cours dans « Mes carrières » au lieu de
 l'effacer. On les reprend depuis l'écran d'accueil ou Gestion › Sauvegarde (8 carrières de côté au plus, chacune dans
 son propre emplacement du navigateur ; reprendre une sauvegarde depuis un fichier range aussi la carrière en cours).
+Les carrières de côté sont rangées dans IndexedDB, le grand stockage du navigateur (des centaines de Mo) ; leur liste et
+la carrière en cours restent dans le stockage local, qui se lit tout de suite au démarrage. Une partie pèse environ
+250 Ko (720 joueurs), et près de 1 Mo avec un monde de plusieurs pays : huit carrières de côté ne tiendraient plus dans
+le stockage local (environ 5 Mo pour tout le site). Une carrière rangée avant ce changement est relue à son ancienne
+place, puis déplacée à la prochaine sauvegarde ; sans IndexedDB (navigateur ancien, tests), le stockage local sert de
+secours. Ranger, reprendre et importer une partie prennent donc un instant (`src/careers.ts`).
 
 ## Référence du moteur de match
 

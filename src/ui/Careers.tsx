@@ -53,14 +53,14 @@ export function CareersCard({ title = 'Mes carrières', hideEmpty = false }: { t
                   }
                 />
                 <span className="career-actions">
-                  <button type="button" className="btn btn-small btn-primary" onClick={() => setError(switchCareer(c.id))}>
+                  <button type="button" className="btn btn-small btn-primary" onClick={() => void switchCareer(c.id).then(setError)}>
                     Reprendre
                   </button>
                   <button
                     type="button"
                     className="btn btn-small btn-quiet"
                     onClick={() => {
-                      if (window.confirm(`Supprimer définitivement la carrière avec ${c.club} (saison ${c.season}) ? Elle ne pourra pas être récupérée.`)) deleteCareer(c.id);
+                      if (window.confirm(`Supprimer définitivement la carrière avec ${c.club} (saison ${c.season}) ? Elle ne pourra pas être récupérée.`)) void deleteCareer(c.id);
                     }}
                   >
                     Supprimer
@@ -85,7 +85,7 @@ export function CareersCard({ title = 'Mes carrières', hideEmpty = false }: { t
             className="btn"
             onClick={() => {
               if (!window.confirm(`Commencer une nouvelle carrière ? Celle avec ${current} est rangée dans « Mes carrières » : tu pourras la reprendre.`)) return;
-              setError(newCareer());
+              void newCareer().then(setError);
             }}
           >
             Nouvelle carrière
