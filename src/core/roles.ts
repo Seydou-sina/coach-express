@@ -74,8 +74,15 @@ export interface RoleEffect {
   /** Il ne sort jamais presser le porteur ; ou il y va plus volontiers (le temps qu'il lui faut compte pour tant). */
   noPress?: boolean;
   pressEager?: number;
+  /** Jusqu'où il sort presser le porteur : de combien de mètres plus loin de son but (+) ou plus près (−) que son équipe. */
+  pressReach?: number;
+  /** Sa fatigue, multipliée : celui qui harcèle sans cesse le porteur s'use plus vite. */
+  drain?: number;
   /** La distance (mètres) à laquelle il marque son attaquant, en plus ou en moins. */
   markGap?: number;
+  /** Son goût de la conduite de balle (1,35 : il dribble plus ; 0,7 : moins), et sa crainte de perdre le ballon sur une passe. */
+  carry?: number;
+  care?: number;
 }
 
 export const ROLE_EFFECT: Record<PlayRole, RoleEffect> = {
@@ -108,4 +115,58 @@ export function withRole(t: Tactic, i: number, role: PlayRole | null): Tactic {
   while (list.length < 11) list.push(null);
   list[i] = role;
   return { ...t, roles: { ...t.roles, [f]: list } };
+}
+
+// ---------- Les consignes individuelles ----------
+//
+// Au-delà du rôle de sa place, l'entraîneur peut donner à un joueur quatre consignes, chacune à trois crans (moins,
+// comme d'habitude, plus) : tirer, dribbler, prendre des risques à la passe, presser. Elles suivent le joueur, où qu'il
+// joue (et quand il entre en jeu). Elles se combinent à son rôle : un ailier intérieur à qui l'on demande de tirer plus
+// souvent tire encore plus volontiers.
+
+export type OrderKey = 'shoot' | 'dribble' | 'pass' | 'press';
+/** −1 : moins (passes sûres) ; 1 : plus (passes risquées) ; absent : comme d'habitude. */
+export type PlayerOrders = Partial<Record<OrderKey, -1 | 1>>;
+export const ORDER_KEYS: OrderKey[] = ['shoot', 'dribble', 'pass', 'press'];
+
+export const ORDERS: Record<OrderKey, { label: string; less: string; more: string; text: string }> = {
+  shoot: { label: 'Tirer', less: 'Moins', more: 'Plus', text: 'Plus : il tente sa chance de moins bonnes positions. Moins : il cherche plutôt un coéquipier.' },
+  dribble: { label: 'Dribbler', less: 'Moins', more: 'Plus', text: 'Plus : il garde le ballon et provoque son défenseur, quitte à le perdre. Moins : il le lâche vite.' },
+  pass: { label: 'Passes', less: 'Sûres', more: 'Risquées', text: 'Risquées : il tente la passe qui casse les lignes, quitte à la rater. Sûres : il ne perd pas le ballon.' },
+  press: { label: 'Presser', less: 'Moins', more: 'Plus', text: 'Plus : il sort harceler le porteur, et se fatigue davantage. Moins : il garde sa place.' },
+};
+
+/** Ce que chaque consigne change, selon son cran. */
+const ORDER_EFFECT: Record<OrderKey, Record<-1 | 1, RoleEffect>> = {
+  shoot: { [-1]: { shot: 1.3 }, 1: { shot: 0.78 } },
+  dribble: { [-1]: { carry: 0.7 }, 1: { carry: 1.35 } },
+  pass: { [-1]: { care: 1.3, through: 0.8 }, 1: { care: 0.75, through: 1.25 } },
+  press: { [-1]: { pressEager: 1.4, pressReach: -10, drain: 0.96 }, 1: { pressEager: 0.65, pressReach: 12, drain: 1.08 } },
+};
+
+const MULTIPLY = ['width', 'cross', 'through', 'hold', 'shot', 'pressEager', 'carry', 'care', 'drain'] as const;
+const ADD = ['attack', 'defend', 'markGap', 'pressReach'] as const;
+
+/** Ce que changent ensemble le rôle d'un joueur et ses consignes : les multiplicateurs se multiplient, les écarts s'ajoutent. */
+export function playOf(role: PlayRole | null, orders: PlayerOrders | undefined): RoleEffect {
+  const out: RoleEffect = { ...(role ? ROLE_EFFECT[role] : {}) };
+  for (const k of ORDER_KEYS) {
+    const v = orders?.[k];
+    if (!v) continue;
+    const e = ORDER_EFFECT[k][v];
+    for (const f of MULTIPLY) if (e[f] !== undefined) out[f] = (out[f] ?? 1) * e[f]!;
+    for (const f of ADD) if (e[f] !== undefined) out[f] = (out[f] ?? 0) + e[f]!;
+  }
+  return out;
+}
+
+/** La tactique avec cette consigne donnée à ce joueur (null : comme d'habitude). */
+export function withOrder(t: Tactic, playerId: number, k: OrderKey, v: -1 | 1 | null): Tactic {
+  const mine: PlayerOrders = { ...t.playerOrders?.[playerId] };
+  if (v === null) delete mine[k];
+  else mine[k] = v;
+  const all = { ...t.playerOrders };
+  if (Object.keys(mine).length === 0) delete all[playerId];
+  else all[playerId] = mine;
+  return { ...t, playerOrders: all };
 }

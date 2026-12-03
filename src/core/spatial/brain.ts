@@ -16,7 +16,7 @@ import { stepBall } from './ball';
 import { crossBall, kickTo, pass, passPoint, penaltyKick, pressurePenalty, pressureOn, shoot, throughPass } from './kicks';
 import { benchSpot, depthOf, offsideLine } from './rules';
 import { ABILITY_EFFECT } from '../abilities';
-import { ROLE_EFFECT, type RoleEffect } from '../roles';
+import type { RoleEffect } from '../roles';
 import { TUNE } from './tune';
 import { FOLLOW, GOAL_HALF, H, MID, W } from './pitch';
 import { bodyOf, clamp, dirOf, emit, goalX, len, other, timeOf, type Body, type Option, type Ref, type Spatial } from './world';
@@ -195,7 +195,8 @@ export function options(w: Spatial, r: Ref): Option[] {
       const value = (j === 0 ? threat(at.x, at.y, s) * 0.5 : openThreat(w, at.x, at.y, s) * (space > 5 ? 1.1 : space > 2.5 ? 0.9 : 0.55)) * style;
       // Une passe ratée est le plus souvent coupée près du passeur quand on le presse : c'est là que le ballon serait perdu.
       const near = press < 2 ? 0.25 : 0.5;
-      const u = prob * value - (1 - prob) * lossFor(w, p.x + (at.x - p.x) * near, p.y + (at.y - p.y) * near, s);
+      // Une consigne de passes sûres fait craindre davantage le ballon perdu, une consigne de passes risquées moins.
+      const u = prob * value - (1 - prob) * lossFor(w, p.x + (at.x - p.x) * near, p.y + (at.y - p.y) * near, s) * (roleOf(p).care ?? 1);
       out.push({ kind: 'pass', to: j, high, x: at.x, y: at.y, p: prob, u });
     }
   });
@@ -247,8 +248,11 @@ export function options(w: Spatial, r: Ref): Option[] {
       const prob = clamp(0.45 + margin * 0.45, 0.03, 0.85) * lane * clamp(0.98 - (1 - p.pass) * 0.2 - (high ? 0.1 : 0), 0.5, 1);
       // Un coureur lancé vers le but, avec le ballon devant lui : c'est une vraie occasion. Comme toute passe longue, elle
       // plaît davantage à une équipe qui joue long.
-      const u = (prob * gain * 1.15 * style - (1 - prob) * lossFor(w, tx, ty, s)) * (TUNE.through > 0 ? 1 : 0) - (TUNE.through > 0 ? 0 : 1);
-      if (TUNE.through > 0) out.push({ kind: 'through', to: j, high, x: tx, y: ty, p: prob, u: u * TUNE.through * (0.8 + 0.4 * p.vision) * (1 + 0.6 * rush) * (roleOf(p).through ?? 1) });
+      const u = (prob * gain * 1.15 * style - (1 - prob) * lossFor(w, tx, ty, s) * (roleOf(p).care ?? 1)) * (TUNE.through > 0 ? 1 : 0) - (TUNE.through > 0 ? 0 : 1);
+      // Le goût du joueur pour cette passe la rend plus attirante quand elle vaut la peine, et moins repoussante quand elle
+      // ne la vaut pas (multiplier une valeur négative la rendrait encore pire).
+      const lean = roleOf(p).through ?? 1;
+      if (TUNE.through > 0) out.push({ kind: 'through', to: j, high, x: tx, y: ty, p: prob, u: u * TUNE.through * (0.8 + 0.4 * p.vision) * (1 + 0.6 * rush) * (u > 0 ? lean : 1 / lean) });
     }
   });
   // --- Le centre : d'un côté, près de la surface adverse, par les airs vers un point de la surface ---
@@ -316,7 +320,9 @@ export function options(w: Spatial, r: Ref): Option[] {
       // Un adversaire qui peut couper sa route ne lui prend pas le ballon à coup sûr : il y a duel,
       // d'autant plus souvent perdu que le porteur manque de toucher de balle.
       const keep = clamp(laneSafety(w, s, p.x, p.y, tx, ty, p.top * 0.85, false, false, (0.8 - 0.3 * p.touch) * (p.ability === 'dribbleur' ? 0.8 : 1)), 0.05, 0.95);
-      const u = keep * openThreat(w, tx, ty, s) - (1 - keep) * lost;
+      // Une consigne de dribbler plus (ou moins) rend la conduite plus (ou moins) tentante.
+      const flair = roleOf(p).carry ?? 1;
+      const u = keep * openThreat(w, tx, ty, s) * flair - ((1 - keep) * lost) / flair;
       out.push({ kind: 'carry', to: -1, high: false, x: tx, y: ty, p: keep, u });
     }
   }
@@ -494,9 +500,8 @@ function postInto(a: Aim, w: Spatial, s: 0 | 1, p: Body, phase: Phase, push: num
   a.k = 1;
   return a;
 }
-/** Ce que le rôle d'un joueur change à son jeu (voir roles.ts) ; sans rôle, rien. */
-const NO_ROLE: RoleEffect = {};
-const roleOf = (p: Body): RoleEffect => (p.role ? ROLE_EFFECT[p.role] : NO_ROLE);
+/** Ce que le rôle d'un joueur et ses consignes individuelles changent à son jeu (voir roles.ts) ; sans eux, rien. */
+const roleOf = (p: Body): RoleEffect => p.play;
 
 /**
  * Le joueur qui reste devant quand une équipe de contre-attaque défend : son attaquant le plus avancé dans la formation
@@ -694,7 +699,9 @@ function assignDefence(w: Spatial, s: 0 | 1, o: Body): void {
   // sien) ; sur un pressing à deux, le second joueur le plus proche y va aussi, et un troisième couvre.
   const plan = w.plans[s];
   const ownGoal = s === 0 ? 0 : W;
-  const engage = Math.abs(o.x - ownGoal) <= plan.pressFrom;
+  // Un joueur à qui l'on demande de presser plus sort le chercher plus haut ; moins, il attend qu'il approche.
+  const reach = presser > 0 ? (roleOf(team[presser]).pressReach ?? 0) : 0;
+  const engage = Math.abs(o.x - ownGoal) <= plan.pressFrom + reach;
   roles.presser = engage ? presser : -1;
   roles.presser2 = -1;
   roles.cover = cover;

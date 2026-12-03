@@ -1,5 +1,5 @@
 import type { Spot } from './attributes';
-import type { PlayRole } from './roles';
+import type { PlayerOrders, PlayRole } from './roles';
 
 export type Pos = 'G' | 'D' | 'M' | 'A';
 export type Style = 'possession' | 'contre' | 'pressing';
@@ -31,6 +31,8 @@ export interface Tactic {
    * places. Absents : chacun joue comme le veut son poste.
    */
   roles?: Partial<Record<FormationId, (PlayRole | null)[]>>;
+  /** Les consignes individuelles de chaque joueur (voir roles.ts), par identifiant. Absentes : comme d'habitude. */
+  playerOrders?: Record<number, PlayerOrders>;
 }
 
 export interface Player {

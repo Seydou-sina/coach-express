@@ -1,15 +1,16 @@
-// Mesure en lot des rôles dans le noyau spatial : chacun doit changer ce qu'il promet. L'équipe à domicile joue avec un
-// rôle, puis avec son contraire, aux mêmes places, contre la même équipe jumelle sans rôle ; on compare la mesure.
+// Mesure en lot des rôles et des consignes individuelles dans le noyau spatial : chacun doit changer ce qu'il promet.
+// L'équipe à domicile joue avec un rôle, puis avec son contraire, aux mêmes places (ou bien ses joueurs reçoivent une
+// consigne au cran « moins », puis au cran « plus »), contre la même équipe jumelle sans rôle ni consigne ; on compare.
 //
-//   npm run roles                     8 matchs de 30 minutes par rôle (quelques minutes)
+//   npm run roles                     8 matchs de 30 minutes par valeur (quelques minutes)
 //   npm run roles -- --matches 16     davantage de matchs
-//   npm run roles -- --only lat       un seul duel de rôles (le début du nom de l'un des deux suffit)
+//   npm run roles -- --only lat       un seul duel (le début du nom d'un des deux rôles, ou de la consigne : shoot, tirer…)
 //
-// Code de sortie 1 si un rôle ne déplace pas sa mesure dans le sens attendu.
+// Code de sortie 1 si un rôle ou une consigne ne déplace pas sa mesure dans le sens attendu.
 
 import { playerMap, squadOf } from '../src/core/game';
 import { autoLineup } from '../src/core/ratings';
-import { ROLES, withRole, type PlayRole } from '../src/core/roles';
+import { ORDERS, ROLES, withOrder, withRole, type OrderKey, type PlayRole } from '../src/core/roles';
 import { DT } from '../src/core/spatial/ball';
 import { stepSpatial } from '../src/core/spatial/step';
 import { createSpatial, type Spatial } from '../src/core/spatial/world';
@@ -37,14 +38,24 @@ const A = twin(921000);
 const B = twin(910000);
 
 /** Ce qu'on relève pendant le match : la profondeur et l'écart à l'axe des joueurs observés, quand leur équipe a le ballon ou quand elle défend. */
-interface Seen { depthOn: number; wideOn: number; nOn: number; depthOff: number; nOff: number; throughs: number }
+interface Seen {
+  depthOn: number; wideOn: number; nOn: number; depthOff: number; nOff: number; throughs: number; shots: number; dribbles: number; energy: number;
+  /** Les passes des joueurs observés : jouées, perdues, et les mètres gagnés vers le but par celles qui arrivent. */
+  passes: number; lost: number; gained: number;
+  /** Les ballons repris par l'équipe observée (duel gagné, interception) : la somme des distances à son but, et leur nombre. */
+  winX: number; wins: number;
+}
 type Metric = (w: Spatial, seen: Seen) => number;
 const perMatch = (v: number): number => (v * 90) / MINUTES;
 
 interface Check {
-  /** Le rôle qui doit faire monter la mesure, et celui qui doit la faire baisser. */
-  high: PlayRole;
-  low: PlayRole;
+  /**
+   * Le rôle qui doit faire monter la mesure, et celui qui doit la faire baisser ; ou bien la consigne individuelle, dont
+   * le cran « plus » doit la faire monter par rapport au cran « moins ».
+   */
+  high?: PlayRole;
+  low?: PlayRole;
+  order?: OrderKey;
   formation: FormationId;
   /** Les places (rangs dans la formation) qui reçoivent le rôle. */
   places: number[];
@@ -62,25 +73,38 @@ const CHECKS: Check[] = [
   // Le meneur reculé face à la sentinelle, qui joue aussi bas que lui : face au relayeur, qui monte et fait lui-même des
   // appels, on compterait surtout les coureurs.
   { high: 'meneur_recule', low: 'sentinelle', formation: '4-3-3', places: [6], what: 'passes en profondeur qu’il joue, par match', metric: (_, s) => perMatch(s.throughs), digits: 2 },
-  { high: 'meneur', low: 'second', formation: '4-2-3-1', places: [8], what: 'passes en profondeur qu’il joue, par match', metric: (_, s) => perMatch(s.throughs), digits: 2 },
+  // Le meneur de jeu face au second attaquant : il reste entre les lignes et distribue le jeu. Ses passes en profondeur
+  // (une par match environ) sont trop rares pour départager deux rôles sur quelques matchs : c'était surtout du hasard.
+  { high: 'meneur', low: 'second', formation: '4-2-3-1', places: [8], what: 'passes qu’il joue, par match', metric: (_, s) => perMatch(s.passes), digits: 0 },
   { high: 'second', low: 'meneur', formation: '4-2-3-1', places: [8], what: 'distance de son but au milieu offensif, quand l’équipe a le ballon (m)', metric: (_, s) => s.depthOn / s.nOn, digits: 1 },
   { high: 'profondeur', low: 'pivot', formation: '4-4-2', places: [9, 10], what: 'distance de leur but aux avant-centres, quand l’équipe a le ballon (m)', metric: (_, s) => s.depthOn / s.nOn, digits: 1 },
   { high: 'profondeur', low: 'pivot', formation: '4-4-2', places: [9, 10], what: 'hors-jeu de l’équipe, par match', metric: (w) => perMatch(w.stats.offsides[0]), digits: 2 },
   { high: 'stoppeur', low: 'couverture', formation: '4-4-2', places: [2, 3], what: 'ballons pris dans les pieds de l’adversaire, par match', metric: (w) => perMatch(w.stats.tackles[0]), digits: 1 },
   { high: 'stoppeur', low: 'couverture', formation: '4-4-2', places: [2, 3], what: 'distance de leur but aux défenseurs centraux, quand l’équipe défend (m)', metric: (_, s) => s.depthOff / s.nOff, digits: 1 },
+  // Les consignes individuelles : le cran « moins », puis le cran « plus », donnés aux joueurs des places observées.
+  { order: 'shoot', formation: '4-4-2', places: [9, 10], what: 'tirs des avant-centres, par match', metric: (_, s) => perMatch(s.shots), digits: 2 },
+  { order: 'dribble', formation: '4-4-2', places: [5, 8], what: 'défenseurs dribblés par les milieux de couloir, par match', metric: (_, s) => perMatch(s.dribbles), digits: 1 },
+  { order: 'pass', formation: '4-4-2', places: [6, 7], what: 'passes perdues par les milieux centraux (%)', metric: (_, s) => (100 * s.lost) / s.passes, digits: 1 },
+  { order: 'pass', formation: '4-4-2', places: [6, 7], what: 'mètres gagnés vers le but par passe réussie des milieux centraux', metric: (_, s) => s.gained / (s.passes - s.lost), digits: 1 },
+  { order: 'press', formation: '4-4-2', places: [9, 10], what: 'distance de son but où l’équipe reprend le ballon (m)', metric: (_, s) => s.winX / s.wins, digits: 1 },
+  { order: 'press', formation: '4-4-2', places: [9, 10], what: 'énergie perdue par les avant-centres à la 30e minute (%)', metric: (_, s) => 100 * (1 - s.energy), digits: 1 },
 ];
 
-function measure(c: Check, role: PlayRole, seedBase: number): number {
+/** `value` : le rôle donné aux places observées, ou le cran de la consigne individuelle de leurs joueurs. */
+function measure(c: Check, value: PlayRole | -1 | 1, seedBase: number): number {
   let sum = 0;
   for (let k = 0; k < MATCHES; k++) {
     let tactic: Tactic = { formation: c.formation, style: 'possession', mentality: 'equilibre' };
-    for (const i of c.places) tactic = withRole(tactic, i, role);
+    const on = autoLineup(A, c.formation);
+    for (const i of c.places) tactic = typeof value === 'number' ? withOrder(tactic, on[i], c.order!, value) : withRole(tactic, i, value);
     const plain: Tactic = { formation: c.formation, style: 'possession', mentality: 'equilibre' };
     const w = createSpatial(seedBase + k, [
-      { on: autoLineup(A, c.formation), formation: c.formation, tactic },
+      { on, formation: c.formation, tactic },
       { on: autoLineup(B, c.formation), formation: c.formation, tactic: plain },
     ], pm);
-    const seen: Seen = { depthOn: 0, wideOn: 0, nOn: 0, depthOff: 0, nOff: 0, throughs: 0 };
+    const seen: Seen = { depthOn: 0, wideOn: 0, nOn: 0, depthOff: 0, nOff: 0, throughs: 0, shots: 0, dribbles: 0, energy: 0, passes: 0, lost: 0, gained: 0, winX: 0, wins: 0 };
+    /** La passe d'un joueur observé encore en route : d'où elle est partie. */
+    let sent: number | null = null;
     const ids = new Set(c.places.map((i) => w.teams[0][i].id));
     let read = 0;
     const end = Math.round((MINUTES * 60) / DT);
@@ -90,6 +114,23 @@ function measure(c: Check, role: PlayRole, seedBase: number): number {
       for (; read < w.events.length; read++) {
         const e = w.events[read];
         if (e.type === 'pass' && e.s === 0 && ids.has(e.id) && w.kick?.through) seen.throughs++;
+        // Un tir du pied, ou de la tête (une tête qui n'est qu'un dégagement n'en est pas un).
+        if ((e.type === 'shot' || (e.type === 'header' && w.kick?.header)) && e.s === 0 && ids.has(e.id)) seen.shots++;
+        if (e.type === 'dribble' && e.s === 0 && ids.has(e.id)) seen.dribbles++;
+        if ((e.type === 'tackle' || e.type === 'interception') && e.s === 0) {
+          seen.winX += e.x;
+          seen.wins++;
+        }
+        // Une passe arrive si un coéquipier la contrôle ; elle est perdue si l'adversaire la prend, ou si le ballon sort.
+        if (sent !== null && (e.type === 'control' || e.type === 'interception' || e.type === 'miscontrol' || e.type === 'dead')) {
+          if (e.type === 'control' && e.s === 0) seen.gained += e.x - sent;
+          else seen.lost++;
+          sent = null;
+        }
+        if (e.type === 'pass' && e.s === 0 && ids.has(e.id)) {
+          seen.passes++;
+          sent = e.x;
+        }
       }
       if (w.tick % 25 !== 0 || w.restart || !w.owner) continue;
       for (const i of c.places) {
@@ -105,21 +146,25 @@ function measure(c: Check, role: PlayRole, seedBase: number): number {
         }
       }
     }
+    seen.energy = c.places.reduce((t, i) => t + w.teams[0][i].energy, 0) / c.places.length;
     sum += c.metric(w, seen);
   }
   return sum / MATCHES;
 }
 
 const started = Date.now();
-console.log(`\nLes rôles dans le noyau spatial : ${MATCHES} matchs de ${MINUTES} minutes par rôle, deux équipes jumelles\n`);
+console.log(`\nLes rôles et les consignes individuelles dans le noyau spatial : ${MATCHES} matchs de ${MINUTES} minutes par valeur, deux équipes jumelles\n`);
 let failed = 0;
-CHECKS.filter((c) => !ONLY || c.high.startsWith(ONLY) || c.low.startsWith(ONLY)).forEach((c, n) => {
-  // Les mêmes graines pour les deux rôles : seul le rôle change.
-  const low = measure(c, c.low, 7000 + n * 100);
-  const high = measure(c, c.high, 7000 + n * 100);
+CHECKS.forEach((c, n) => {
+  const names = c.order ? [c.order, ORDERS[c.order].label.toLowerCase()] : [c.high!, c.low!];
+  if (ONLY && !names.some((x) => x.startsWith(ONLY))) return;
+  // Les mêmes graines pour les deux valeurs : seul le rôle, ou le cran de la consigne, change.
+  const low = measure(c, c.order ? -1 : c.low!, 7000 + n * 100);
+  const high = measure(c, c.order ? 1 : c.high!, 7000 + n * 100);
   const ok = high > low;
   if (!ok) failed++;
-  console.log(`${ok ? '  ' : '✗ '}${`${ROLES[c.low].label} → ${ROLES[c.high].label}`.padEnd(48)} ${low.toFixed(c.digits).padStart(6)} → ${high.toFixed(c.digits).padStart(6)}   ${c.what} (${c.formation})`);
+  const label = c.order ? `${ORDERS[c.order].label} : ${ORDERS[c.order].less.toLowerCase()} → ${ORDERS[c.order].more.toLowerCase()}` : `${ROLES[c.low!].label} → ${ROLES[c.high!].label}`;
+  console.log(`${ok ? '  ' : '✗ '}${label.padEnd(48)} ${low.toFixed(c.digits).padStart(6)} → ${high.toFixed(c.digits).padStart(6)}   ${c.what} (${c.formation})`);
 });
-console.log(`\n${failed === 0 ? 'Chaque rôle déplace sa mesure dans le sens attendu.' : `${failed} rôle(s) sans l'effet attendu.`} (${((Date.now() - started) / 1000).toFixed(0)} s)`);
+console.log(`\n${failed === 0 ? 'Chaque rôle et chaque consigne déplace sa mesure dans le sens attendu.' : `${failed} sans l'effet attendu.`} (${((Date.now() - started) / 1000).toFixed(0)} s)`);
 if (failed > 0) process.exitCode = 1;

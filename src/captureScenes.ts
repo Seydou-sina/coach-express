@@ -8,6 +8,7 @@
 import { hire, hireRefusal } from './core/staff';
 import { completeRound, endSeason, squadOf, startCareer } from './core/game';
 import { ovr } from './core/ratings';
+import { withOrder, withRole } from './core/roles';
 import { offersFor, refreshSponsors, signSponsor, SLOTS } from './core/sponsors';
 import type { Game } from './core/types';
 import { createWorld, ROUNDS } from './core/world';
@@ -161,12 +162,24 @@ export const SCENES: Scene[] = [
   on('Équipe', 'equipe.compo', 'Équipe › Composition', 'petit', 'squad', 'compo'),
   // Une formation à quatre rangées : le terrain de composition prend sa forme (deux milieux défensifs, trois offensifs).
   { ...on('Équipe', 'equipe.compo.4231', 'Équipe › Composition en 4-2-3-1', 'petit', 'squad', 'compo'), act: (t) => t.click('4-2-3-1') },
-  // Des rôles choisis : le latéral gauche monte, l'avant-centre prend la profondeur.
+  // Des rôles choisis (le latéral gauche monte, un avant-centre prend la profondeur) et la fiche d'un joueur avec ses
+  // consignes (tirer plus souvent, passes risquées).
   {
-    ...on('Équipe', 'equipe.roles', 'Équipe › Composition, des rôles choisis', 'petit', 'squad', 'compo'),
-    act: async (t) => {
-      await t.click('Latéral offensif');
-      await t.click('Attaquant de profondeur');
+    id: 'equipe.roles', group: 'Équipe', title: 'Équipe › Composition, des rôles choisis', base: 'petit',
+    state: (g) => {
+      const club = g.clubs[g.userClubId];
+      club.tactic = withRole(withRole(club.tactic, 1, 'lat_off'), 9, 'profondeur');
+      return { screen: 'squad', sub: { squad: 'compo' } };
+    },
+  },
+  {
+    id: 'fiche-joueur.consignes', group: 'Équipe', title: 'Fiche d’un joueur, avec ses consignes', base: 'petit', view: 'ecran',
+    state: (g) => {
+      const club = g.clubs[g.userClubId];
+      // Le meilleur attaquant de l'effectif (la composition enregistrée peut être vide : elle est alors automatique).
+      const forward = [...squadOf(g, g.userClubId)].filter((p) => p.pos === 'A').sort((a, b) => ovr(b) - ovr(a) || a.id - b.id)[0];
+      club.tactic = withOrder(withOrder(club.tactic, forward.id, 'shoot', 1), forward.id, 'pass', 1);
+      return { screen: 'squad', sub: { squad: 'compo' }, sheet: forward.id };
     },
   },
   on('Équipe', 'equipe.consignes', 'Équipe › Consignes', 'petit', 'squad', 'consignes'),

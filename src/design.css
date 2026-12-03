@@ -664,6 +664,9 @@ html.capture .ds-screen { animation: none; }
 .sheet-season { display: grid; gap: var(--sp-4); }
 .sheet-season > h3 { margin: 0; font-family: var(--font-display); font-size: var(--fs-md); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c-text-2); }
 .sheet-season .ds-stat-value .motm-star { font-size: 0.7em; }
+.sheet-orders { display: grid; gap: var(--sp-2); }
+.sheet-orders > h3 { margin: 0 0 var(--sp-2); font-family: var(--font-display); font-size: var(--fs-md); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c-text-2); }
+.sheet-orders .seg { margin-bottom: var(--sp-2); }
 .sheet-actions { margin-top: var(--sp-2); }
 .sheet-body.ds-section { gap: var(--sp-5); }
 /* Dans la fiche, les chiffres tiennent à trois par ligne, même sur téléphone. */

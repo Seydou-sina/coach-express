@@ -14,10 +14,11 @@ import { countryOf } from '../core/scout';
 import { BONUS_LABEL, contractEnd } from '../core/contracts';
 import { freeBonus } from '../core/mercato';
 import { STAT_LABEL } from '../core/development';
-import { SeasonRating } from './bits';
-import { DetailNotes, Gauge, Icon, Level, Note, PosBadge, Row, Spark, spotText, Stat, Tag } from './ds';
+import { SeasonRating, Segmented } from './bits';
+import { DetailNotes, Gauge, Icon, Info, Level, Note, PosBadge, Row, Spark, spotText, Stat, Tag } from './ds';
 import { canTalk, moraleOf, moraleWord } from '../core/morale';
 import { ABILITIES, abilityOf } from '../core/abilities';
+import { ORDER_KEYS, ORDERS, withOrder } from '../core/roles';
 import { HIDDEN_KEYS, HIDDEN_LABEL, HIDDEN_TEXT, HIDDEN_WORDS, hiddenOf, knows, matchesToKnow, traitOf, TRAITS } from '../core/character';
 import { isWindowOpen } from '../core/transfers';
 import { DIVISIONS } from '../core/world';
@@ -52,6 +53,7 @@ export function PlayerSheet() {
   const talk = useStore((s) => s.talk);
   const promise = useStore((s) => s.promise);
   const openSwap = useStore((s) => s.openSwap);
+  const setTactic = useStore((s) => s.setTactic);
   const ref = useRef<HTMLDialogElement>(null);
   const found = game && id !== null ? findPlayer(game, id) : null;
 
@@ -146,6 +148,34 @@ export function PlayerSheet() {
                 tone={moraleOf(found.p) >= 60 ? undefined : moraleOf(found.p) >= 40 ? 'warn' : 'bad'}
               />
               {found.p.age > PRIME_AGE && <p className="sheet-small">Récupère moins vite à {found.p.age} ans.</p>}
+            </div>
+          )}
+          {/* Ses consignes individuelles (un joueur de champ du club) : elles comptent dans les matchs joués par le noyau. */}
+          {found.where === 'mine' && game && found.p.pos !== 'G' && (
+            <div className="sheet-orders">
+              <h3>Consignes en match</h3>
+              {ORDER_KEYS.map((k) => {
+                const tactic = game.clubs[game.userClubId].tactic;
+                const v = tactic.playerOrders?.[found.p.id]?.[k] ?? 0;
+                return (
+                  <Segmented<'-1' | '0' | '1'>
+                    key={k}
+                    legend={ORDERS[k].label}
+                    options={['-1', '0', '1']}
+                    label={(o) => (o === '-1' ? ORDERS[k].less : o === '1' ? ORDERS[k].more : 'Normal')}
+                    value={String(v) as '-1' | '0' | '1'}
+                    onChange={(o) => setTactic(withOrder(tactic, found.p.id, k, o === '0' ? null : (Number(o) as -1 | 1)))}
+                  />
+                );
+              })}
+              <Info label="Ce que changent les consignes">
+                {ORDER_KEYS.map((k) => (
+                  <p key={k}>
+                    <strong>{ORDERS[k].label}</strong> : {ORDERS[k].text}
+                  </p>
+                ))}
+                <p>Elles suivent le joueur, où qu'il joue, et s'ajoutent au rôle de sa place.</p>
+              </Info>
             </div>
           )}
           {(found.where === 'mine' || found.p.rn || (found.p.recent?.length ?? 0) > 0) && (

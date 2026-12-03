@@ -11,7 +11,7 @@
 import type { PlayerMap } from '../match';
 import { BEATS, levelAt, slotsOf, spotsOf, trueLevel } from '../ratings';
 import { abilityOf, type AbilityKey } from '../abilities';
-import { roleAt, type PlayRole } from '../roles';
+import { playOf, roleAt, type PlayerOrders, type PlayRole, type RoleEffect } from '../roles';
 import { detailsOf, spotFit, type DetailKey, type Spot } from '../attributes';
 import { dayBonus } from '../morale';
 import { cardFactor, dayNoise, traitLift } from '../character';
@@ -104,6 +104,8 @@ export interface Body {
   ability: AbilityKey | null;
   /** Le rôle demandé à sa place (voir roles.ts), ou null : il joue comme le veut son poste. */
   role: PlayRole | null;
+  /** Ce que changent son rôle et ses consignes individuelles (voir `playOf`, dans roles.ts). */
+  play: RoleEffect;
 }
 
 /** Un joueur sur le terrain : son camp (0 = domicile) et son rang dans la formation. */
@@ -304,6 +306,8 @@ export interface Spatial {
   hot: number[];
   /** Le rôle demandé à chaque place de chaque équipe (voir roles.ts). */
   playRoles: [(PlayRole | null)[], (PlayRole | null)[]];
+  /** Les consignes individuelles des joueurs de chaque équipe, par identifiant. */
+  playerOrders: [Record<number, PlayerOrders>, Record<number, PlayerOrders>];
   /** Un blessé attend la décision de l'entraîneur (le remplacer ou non) au lieu d'être remplacé aussitôt. */
   askInjury: [boolean, boolean];
   /** Risque de blessure de chaque équipe (avec et sans son kiné), sa vitesse de fatigue, et les blessures que le kiné a évitées. */
@@ -459,6 +463,7 @@ export function makeBody(
     edge: 0,
     ability: gifted ? abilityOf(gifted) : null,
     role: null,
+    play: {},
   };
 }
 
@@ -523,6 +528,7 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
     order: null,
     hot: [],
     playRoles: [[], []],
+    playerOrders: [{}, {}],
     askInjury: [false, false],
     injuryRisk: [teams[0].injuryRisk ?? 1, teams[1].injuryRisk ?? 1],
     injuryBase: [teams[0].injuryBase ?? 1, teams[1].injuryBase ?? 1],
@@ -545,12 +551,16 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
 }
 
 /**
- * Les rôles demandés à chaque place (voir roles.ts) : chaque joueur prend celui de la place qu'il occupe. À rappeler
- * quand la tactique change, ou quand un joueur change de place.
+ * Les rôles demandés à chaque place (voir roles.ts) : chaque joueur prend celui de la place qu'il occupe, avec ses
+ * consignes individuelles. À rappeler quand la tactique change, ou quand un joueur change de place.
  */
 export function setRoles(w: Spatial, s: 0 | 1, tactic: Tactic | undefined): void {
   w.playRoles[s] = w.teams[s].map((_, i) => roleAt(tactic, i));
-  w.teams[s].forEach((p, i) => (p.role = w.playRoles[s][i]));
+  w.playerOrders[s] = tactic?.playerOrders ?? {};
+  w.teams[s].forEach((p, i) => {
+    p.role = w.playRoles[s][i];
+    p.play = playOf(p.role, w.playerOrders[s][p.id]);
+  });
 }
 
 /** Les qualités qu'élève l'avantage de style (pas la vitesse : courir ne dépend pas du plan de jeu). */

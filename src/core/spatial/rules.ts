@@ -2,6 +2,7 @@
 // match, fatigue, blessures et remplacements.
 
 import { ABILITY_EFFECT } from '../abilities';
+import { playOf } from '../roles';
 import { dayNoise, frailty, traitLift } from '../character';
 import { levelAt, slotsOf, spotsOf } from '../ratings';
 import { rnd } from '../rng';
@@ -237,6 +238,7 @@ export function substitute(w: Spatial, s: 0 | 1, i: number, inId: number): boole
   w.all = [...w.teams[0], ...w.teams[1]];
   // L'entrant prend le rôle de la place.
   fresh.role = w.playRoles[s][i] ?? null;
+  fresh.play = playOf(fresh.role, w.playerOrders[s][inId]);
   setEdges(w);
   if (w.owner && w.owner.s === s && w.owner.i === i) w.owner = null;
   // Le sortant devait jouer la remise en jeu : le coéquipier le plus proche du ballon la prend.
@@ -300,8 +302,9 @@ function tire(w: Spatial): void {
     for (const p of w.teams[s]) {
       if (p.off) continue;
       const v2 = (p.vx * p.vx + p.vy * p.vy) / (p.topBase * p.topBase);
-      // Un joueur endurant se fatigue un tiers moins vite qu'un joueur qui ne l'est pas.
-      p.energy = Math.max(0, p.energy - DT * (2.5e-5 + 1.7e-4 * v2) * press * w.drain[s] * (1.2 - 0.4 * p.stamina) * (p.ability === 'infatigable' ? ABILITY_EFFECT.infatigable.drain : 1));
+      // Un joueur endurant se fatigue un tiers moins vite qu'un joueur qui ne l'est pas ; celui à qui l'on demande de
+      // presser plus, un peu plus vite.
+      p.energy = Math.max(0, p.energy - DT * (2.5e-5 + 1.7e-4 * v2) * press * w.drain[s] * (1.2 - 0.4 * p.stamina) * (p.ability === 'infatigable' ? ABILITY_EFFECT.infatigable.drain : 1) * (p.play.drain ?? 1));
       if (refresh) {
         p.top = p.topBase * (0.82 + 0.18 * p.energy);
         p.acc = p.accBase * (0.8 + 0.2 * p.energy);
