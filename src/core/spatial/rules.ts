@@ -1,7 +1,7 @@
 // Les règles du noyau spatial (étape 5) : fautes et cartons, coups francs et penalties, hors-jeu, mi-temps et fin du
 // match, fatigue, blessures et remplacements.
 
-import { traitLift } from '../character';
+import { dayNoise, frailty, traitLift } from '../character';
 import { levelAt, slotsOf, spotsOf } from '../ratings';
 import { rnd } from '../rng';
 import type { FormationId, Pos } from '../types';
@@ -103,9 +103,11 @@ export function foul(w: Spatial, fouler: Ref, victim: Ref): void {
   else if (rnd(w.rng) < clamp(0.12 + (toGoal < 30 ? 0.1 : 0) + (1 - q.calm) * 0.1, 0.05, 0.4) * (q.yellow ? TUNE.secondYellow : 1) * (w.hot.includes(q.id) ? 3 : 1) * q.rash) caution(w, fouler);
 
   // Une faute sur quarante environ (`TUNE.hurt`) blesse sa victime ; moins souvent avec un centre médical et un kiné.
+  // Un joueur fragile se blesse plus souvent (sa robustesse, une note cachée : voir character.ts).
   const hurt = rnd(w.rng);
-  if (hurt < TUNE.hurt * w.injuryRisk[a]) injure(w, victim);
-  else if (hurt < TUNE.hurt * w.injuryBase[a]) w.spared.push(v.id);
+  const frail = frailty({ id: v.id });
+  if (hurt < TUNE.hurt * w.injuryRisk[a] * frail) injure(w, victim);
+  else if (hurt < TUNE.hurt * w.injuryBase[a] * frail) w.spared.push(v.id);
   if (box) {
     w.stats.penalties[a]++;
     setRestart(w, 'penalty', a, goalX(a) - dirOf(a) * 11, MID);
@@ -223,7 +225,7 @@ export function substitute(w: Spatial, s: 0 | 1, i: number, inId: number): boole
   const out = team[i];
   if (!out || out.off || w.subs[s] >= w.maxSubs || !w.bench[s].includes(inId)) return false;
   const slots = slotsOf(w.formations[s]);
-  const fresh = makeBody(s, slots, i, inId, w.pm, w.centres, traitLift({ id: inId }, { on: w.teams[s].map((b) => (b.off ? -1 : b.id)), big: w.big[s] }), spotsOf(w.formations[s])[i]);
+  const fresh = makeBody(s, slots, i, inId, w.pm, w.centres, traitLift({ id: inId }, { on: w.teams[s].map((b) => (b.off ? -1 : b.id)), big: w.big[s] }) + dayNoise(inId, w.seed), spotsOf(w.formations[s])[i]);
   fresh.x = W / 2 + (s === 0 ? -2 : 2);
   fresh.y = H - 0.3;
   team[i] = fresh;

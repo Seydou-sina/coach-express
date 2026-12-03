@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { playerMap, squadOf } from '../game';
-import { traitLift } from '../character';
+import { dayNoise, traitLift } from '../character';
 import { detailsOf, spotFit, SPOT_LINE, type Spot } from '../attributes';
 import type { Player } from '../types';
 import { autoLineup, spotsOf, trueLevel } from '../ratings';
@@ -199,7 +199,8 @@ describe('noyau spatial', () => {
       const src = pm.get(p.id)!;
       // Ses notes du jour : un meneur sur le terrain élève toute son équipe (voir character.ts).
       const team = w.teams[0].includes(p) ? w.teams[0] : w.teams[1];
-      const lift = traitLift(src, { on: team.map((b) => b.id) }) / 99;
+      // … et chacun a son jour, selon sa régularité (la graine du match est 1).
+      const lift = (traitLift(src, { on: team.map((b) => b.id) }) + dayNoise(src.id, 1)) / 99;
       // Loin de son poste précis sur sa ligne, il perd une part de son niveau (voir attributes.ts).
       const astray = ((spotFit(src, spotsOf('4-4-2')[team.indexOf(p)]) - 1) * trueLevel(src, p.slot)) / 99;
       const quick = Math.min(0.97, Math.max(0.05, 0.5 + (pace(p.id) + lift + astray - centre) * TUNE.skill + (w.teams[0].includes(p) ? TUNE.home : 0)));

@@ -17,7 +17,7 @@ import { STAT_LABEL } from '../core/development';
 import { SeasonRating } from './bits';
 import { DetailNotes, Gauge, Icon, Level, Note, PosBadge, Row, Spark, spotText, Stat, Tag } from './ds';
 import { canTalk, moraleOf, moraleWord } from '../core/morale';
-import { traitOf, TRAITS } from '../core/character';
+import { HIDDEN_KEYS, HIDDEN_LABEL, HIDDEN_TEXT, HIDDEN_WORDS, hiddenOf, knows, matchesToKnow, traitOf, TRAITS } from '../core/character';
 import { isWindowOpen } from '../core/transfers';
 import { DIVISIONS } from '../core/world';
 import { ProgressGauge } from './gauge';
@@ -184,6 +184,30 @@ export function PlayerSheet() {
                 <Row className="owner-row" lead={<Icon name="heart" />} title={TRAITS[traitOf(found.p)!].label} sub={TRAITS[traitOf(found.p)!].text} wrap />
               </li>
             )}
+            {/* Ses notes cachées : ce que le club en sait (il le découvre en le faisant jouer, ou par un rapport). */}
+            {HIDDEN_KEYS.map((k) => {
+              const known = knows(found.p, k);
+              // Un joueur d'un autre club dont on ne sait rien : la ligne ne dirait rien.
+              if (!known && found.where !== 'mine') return null;
+              const degree = hiddenOf(found.p)[k];
+              const left = matchesToKnow(found.p, k);
+              return (
+                <li key={k}>
+                  <Row
+                    className="owner-row"
+                    lead={<Icon name={known ? 'info' : 'clock'} />}
+                    title={HIDDEN_LABEL[k]}
+                    sub={
+                      known
+                        ? `${HIDDEN_WORDS[k][degree - 1]}. ${HIDDEN_TEXT[k]}`
+                        : `À découvrir : encore ${left} ${k === 'big' ? (left > 1 ? 'grands matchs' : 'grand match') : left > 1 ? 'matchs' : 'match'} sous tes ordres.`
+                    }
+                    end={known ? <Tag tone={degree >= 4 ? 'good' : degree <= 2 ? 'bad' : undefined}>{`${degree}/5`}</Tag> : undefined}
+                    wrap
+                  />
+                </li>
+              );
+            })}
             {found.where === 'mine' && (found.p.focus || found.p.retrain) && (
               <li>
                 <Row

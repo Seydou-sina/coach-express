@@ -8,6 +8,7 @@ import { budgetRefusal } from './finances';
 import { ovr, stars } from './ratings';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from './rng';
 import type { Game, Player, Pos, ScoutBand, ScoutCriteria, ScoutFind, Scouting, StaffMember, StatKey } from './types';
+import { tell } from './character';
 import { credit, fullName, memberById, memberLevel, onMission, scoutsOf, SOLID, staffLevel } from './staff';
 import { makePlayer } from './world';
 import { NEW_CONTRACT, PROMISE_CONTRACT, signOn } from './contracts';
@@ -314,6 +315,11 @@ export function scoutPlayer(g: Game, rng: Rng, countryId: string, pos: Pos | nul
       if (spread > 0) p.hidden = rint(rng, -spread, spread);
     }
   }
+
+  // Ce que le rapport dit de plus (les notes cachées, voir character.ts) : un scout qui connaît bien le pays a vu le
+  // joueur assez souvent pour juger de sa régularité ; un bon analyste a épluché son passé médical.
+  if (know >= 0.5) tell(p, 'reg');
+  if (judge >= SOLID) tell(p, 'rob');
 
   const kind = band === 'pepites' ? 'pepite' : 'recrue';
   const base = valueOf(p) * c.price;

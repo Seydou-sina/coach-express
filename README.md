@@ -907,7 +907,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/progress.ts` — la jauge de progression des joueurs du club et l'intensité de l'entraînement.
 - `src/core/fresh.ts` — la fraîcheur physique entre les matchs : ce qu'un match coûte, ce que le repos rend.
 - `src/core/form.ts`, `src/ui/formMark.tsx` — la forme du moment, tirée des dernières notes, et sa flèche à l'écran.
-- `src/core/character.ts` — le caractère des joueurs : les traits, leurs effets, la patience en tribune.
+- `src/core/character.ts` — le caractère des joueurs : les traits, leurs effets, la patience en tribune ; et ses notes cachées (régularité, grands matchs, robustesse), avec ce que le club en sait.
 - `src/core/finances.ts` — droits télé, maillots des vedettes, budget de salaires de la direction.
 - `src/core/looks.ts` — l'apparence de chaque joueur (teint, cheveux, barbe, visage, taille, carrure), tirée de son identifiant.
 - `src/core/attributes.ts` — le joueur en détail : son poste précis (douze postes, parfois un second) et ses quinze notes
@@ -1580,6 +1580,30 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   - Fidèle (6 %) : ne se plaint jamais de la tribune et ne demande jamais à partir.
   - Les deux moteurs de match en tiennent compte (cartons, meneur, grands soirs). Le trait s'affiche sur la fiche de
     chaque joueur (le tien, ceux du marché et des autres clubs) et dans le tableau de l'effectif.
+- Notes cachées (`src/core/character.ts`) : trois choses qu'on ne lit sur aucune fiche avant d'avoir vu jouer le
+  joueur, chacune sur cinq degrés, tirées une fois pour toutes de son identifiant et accordées à son trait.
+  - Régularité, de « très irrégulier » à « un métronome » : à chaque match, le joueur est au-dessus ou en dessous de
+    son niveau, de 2,4 points au plus pour le plus irrégulier, de 0,2 pour le plus régulier (`dayNoise` : son jour,
+    tiré de la graine du match). Un irrégulier (le trait) l'est toujours, un professionnel est toujours régulier.
+  - Grands matchs, de « se cache dans les grands matchs » à « se sublime dans les grands matchs » : de −2 à +2 points
+    de niveau en coupe, en Coupe d'Europe, contre ton rival et contre les trois premiers. Le joueur des grands soirs
+    (le trait) y garde ses 2 points ; avant, les autres joueurs n'y changeaient pas.
+  - Robustesse, de « très fragile » à « jamais blessé » : le risque de blessure en match, de 1,7 fois celui d'un joueur
+    ordinaire à 0,55 fois. Un professionnel n'est jamais fragile.
+  - En moyenne, ces notes ne changent rien : le jour et les grands matchs s'annulent d'un joueur à l'autre, et le
+    risque de blessure moyen reste celui d'avant. Elles comptent dans les deux moteurs de match.
+  - Ce que le club en sait : il découvre la régularité d'un joueur après 8 matchs joués sous tes ordres, son goût des
+    grands matchs après 3 grands matchs, sa robustesse après 12 matchs. Le rapport d'un scout qui connaît bien le pays
+    dit la régularité du joueur repéré ; un bon analyste, sa robustesse. La fiche du joueur le montre (« Régularité —
+    À découvrir : encore 5 matchs sous tes ordres », puis « Régularité — Régulier », avec son degré, 4/5) ; pour un
+    joueur d'un autre club, seules les notes connues s'affichent.
+  - Mesuré après ces notes : le championnat du noyau tient la référence (420 matchs : 2,34 buts, 22,5 tirs, 7,5
+    cadrés, 2,46 points par match avec 10 points de niveau en plus), et cinq carrières d'essai sur six atteignent la
+    Division 1 en dix saisons (la sixième est troisième de Division 2 ; elles y arrivaient toutes les six avant).
+  - La référence du moteur par temps forts (`npm run reference`) a une mesure juste hors de sa tolérance : les buts de
+    l'équipe relevée de 10 points (2,28 pour 2,40, tolérance 0,12). Cela ne vient pas des notes cachées (2,29 sans
+    elles) mais des équipes jumelles de cette mesure, vraiment jumelles depuis `Player.detailSeed` : elles ne
+    l'étaient plus depuis les postes précis. La référence enregistrée n'a pas été refaite.
 - Finances de vrai club (voir `src/core/finances.ts`) :
   - Droits télé : une part fixe à chaque journée (1 × l'échelle de la division : 1 k€ en Division 4, 6 k€ en Division 1),
     autant de plus quand le match est à l'affiche (contre le rival, contre un des trois premiers, ou quand on y est

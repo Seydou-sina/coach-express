@@ -1,7 +1,10 @@
 // Le caractère des joueurs : sa répartition, ses effets en match et entre les matchs, et les situations qu'il fait naître.
 
 import { describe, expect, it } from 'vitest';
-import { BIG_NIGHT, cardFactor, growthFactor, LEADER_LIFT, PATIENCE_MORE, patienceOf, traitLift, traitOf, TRAIT_KEYS, TRAITS, type TraitKey } from './character';
+import {
+  BIG_NIGHT, bigSwing, cardFactor, dayNoise, frailty, growthFactor, HIDDEN_KEYS, hiddenOf, knows, LEADER_LIFT, matchesToKnow, PATIENCE_MORE, patienceOf, REVEAL_AFTER, tell,
+  traitLift, traitOf, TRAIT_KEYS, TRAITS, watch, type Degree, type HiddenKey, type TraitKey,
+} from './character';
 import { valueOf } from './economy';
 import { formBonus } from './form';
 import { completeCupRound, completeRound, createUserMatch, playerMap, squadOf, startCareer } from './game';
@@ -16,6 +19,10 @@ import { createWorld } from './world';
 /** Le premier identifiant (à partir de `from`) dont le trait est celui demandé. */
 function idWith(t: TraitKey | null, from = 1): number {
   for (let id = from; ; id++) if (traitOf({ id }) === t) return id;
+}
+/** Le premier identifiant sans trait dont cette note cachée a ce degré. */
+function idWithHidden(k: HiddenKey, degree: Degree, from = 1): number {
+  for (let id = from; ; id++) if (traitOf({ id }) === null && hiddenOf({ id })[k] === degree) return id;
 }
 
 describe('le caractère des joueurs', () => {
@@ -35,7 +42,8 @@ describe('le caractère des joueurs', () => {
   it('un meneur sur le terrain élève toute son équipe ; un joueur des grands soirs se sublime les grands soirs', () => {
     const leader = idWith('meneur');
     const big = idWith('grandsoir');
-    const plain = idWith(null);
+    // Un joueur sans trait, et que les grands matchs ne changent pas.
+    const plain = idWithHidden('big', 3);
     expect(traitLift({ id: plain }, { on: [plain, leader] })).toBe(LEADER_LIFT);
     expect(traitLift({ id: plain }, { on: [plain, leader], sentOff: [leader] })).toBe(0);
     expect(traitLift({ id: big }, { on: [big, plain], big: true })).toBe(BIG_NIGHT);
@@ -80,12 +88,18 @@ describe('le caractère des joueurs', () => {
     const p = m.pm.get(id)!;
     const asBig = { ...p, id: idWith('grandsoir', 300000) };
     m.pm.set(asBig.id, asBig);
+    // À la même place, un coéquipier que les grands matchs ne changent pas : la différence entre les deux est le grand soir.
+    const asPlain = { ...p, id: idWithHidden('big', 3, 300000) };
+    m.pm.set(asPlain.id, asPlain);
+    const gain = (who: number): number => {
+      t.on[9] = who;
+      t.big = false;
+      const flat = powers(m.match, side, m.pm).att;
+      t.big = true;
+      return powers(m.match, side, m.pm).att - flat;
+    };
+    expect(gain(asBig.id)).toBeGreaterThan(gain(asPlain.id));
     t.on[9] = asBig.id;
-    t.big = false;
-    const flat = powers(m.match, side, m.pm);
-    t.big = true;
-    const up = powers(m.match, side, m.pm);
-    expect(up.att).toBeGreaterThan(flat.att);
     const body = (big: boolean) => {
       t.big = big;
       return attachSpatial(m.match, m.pm).w.teams[side].find((b) => b.id === asBig.id)!;
@@ -203,5 +217,87 @@ describe('les situations : le temps de jeu et l’ambitieux', () => {
     expect(refused.p.wantsOut).toBeUndefined();
     expect(refused.p.form![0]).toBeLessThan(0);
     expect(ambitiousStar(refused.g)?.id).not.toBe(refused.p.id);
+  });
+});
+
+describe('les notes cachées', () => {
+  const N = 20000;
+  const all = Array.from({ length: N }, (_, i) => ({ id: i + 1, t: traitOf({ id: i + 1 }), h: hiddenOf({ id: i + 1 }) }));
+
+  it('sont tirées une fois pour toutes, sur cinq degrés, autour du milieu', () => {
+    expect(hiddenOf({ id: 4242 })).toEqual(hiddenOf({ id: 4242 }));
+    for (const k of HIDDEN_KEYS) {
+      const share = (d: number) => all.filter((x) => x.h[k] === d).length / N;
+      for (const d of [1, 2, 3, 4, 5]) expect(share(d), `${k} ${d}`).toBeGreaterThan(0.04);
+      expect(share(3)).toBeGreaterThan(share(1));
+      expect(share(3)).toBeGreaterThan(share(5));
+    }
+  });
+
+  it('s’accordent au trait du joueur : un irrégulier l’est, un professionnel est régulier et jamais fragile, un joueur des grands soirs les aime', () => {
+    for (const x of all) {
+      if (x.t === 'irregulier') expect(x.h.reg).toBeLessThanOrEqual(2);
+      if (x.t === 'pro') {
+        expect(x.h.reg).toBeGreaterThanOrEqual(4);
+        expect(x.h.rob).toBeGreaterThanOrEqual(3);
+      }
+      if (x.t === 'grandsoir') expect(x.h.big).toBe(5);
+    }
+  });
+
+  it('la régularité fait le jour du joueur : le même pour un même match, plus ou moins marqué selon elle, nul en moyenne', () => {
+    const spread = (degree: Degree): number => {
+      const id = idWithHidden('reg', degree);
+      expect(dayNoise(id, 77)).toBe(dayNoise(id, 77));
+      const days = Array.from({ length: 2000 }, (_, seed) => dayNoise(id, seed));
+      expect(Math.abs(days.reduce((a, b) => a + b, 0) / days.length)).toBeLessThan(0.12);
+      return Math.max(...days.map(Math.abs));
+    };
+    expect(spread(1)).toBeGreaterThan(2);
+    expect(spread(3)).toBeLessThan(spread(1));
+    expect(spread(5)).toBeLessThan(0.25);
+  });
+
+  it('les grands matchs changent le niveau de −2 à +2 ; en moyenne, ils ne changent rien', () => {
+    expect(bigSwing({ id: idWithHidden('big', 1) })).toBe(-2);
+    expect(bigSwing({ id: idWithHidden('big', 3) })).toBe(0);
+    expect(bigSwing({ id: idWith('grandsoir') })).toBe(BIG_NIGHT);
+    expect(Math.abs(all.reduce((t, x) => t + bigSwing(x), 0) / N)).toBeLessThan(0.05);
+  });
+
+  it('un joueur fragile se blesse bien plus souvent qu’un solide ; en moyenne, le risque est celui d’avant', () => {
+    expect(frailty({ id: idWithHidden('rob', 1) })).toBeGreaterThan(1.5);
+    expect(frailty({ id: idWithHidden('rob', 5) })).toBeLessThan(0.7);
+    expect(Math.abs(all.reduce((t, x) => t + frailty(x), 0) / N - 1)).toBeLessThan(0.06);
+  });
+
+  it('le club découvre ces notes en faisant jouer le joueur, ou par un rapport', () => {
+    const p: Pick<Player, 'seen' | 'seenBig' | 'told'> = {};
+    for (const k of HIDDEN_KEYS) expect(knows(p, k)).toBe(false);
+    expect(matchesToKnow(p, 'reg')).toBe(REVEAL_AFTER.reg);
+    // Huit matchs ordinaires : la régularité se révèle au huitième, pas le goût des grands matchs.
+    let found: HiddenKey[] = [];
+    for (let i = 0; i < REVEAL_AFTER.reg; i++) found = watch(p, false);
+    expect(found).toEqual(['reg']);
+    expect(knows(p, 'big')).toBe(false);
+    expect(matchesToKnow(p, 'rob')).toBe(REVEAL_AFTER.rob - REVEAL_AFTER.reg);
+    // Trois grands matchs : son goût des grands matchs.
+    for (let i = 0; i < REVEAL_AFTER.big; i++) found = watch(p, true);
+    expect(knows(p, 'big')).toBe(true);
+    // Un rapport médical apprend sa robustesse tout de suite.
+    const q: Pick<Player, 'seen' | 'seenBig' | 'told'> = {};
+    tell(q, 'rob');
+    expect(knows(q, 'rob')).toBe(true);
+    expect(knows(q, 'reg')).toBe(false);
+  });
+
+  it('une carrière compte les matchs que chaque joueur du club joue sous tes ordres', () => {
+    const g = createWorld(2024);
+    startCareer(g, 35);
+    completeRound(g);
+    const played = squadOf(g, g.userClubId).filter((p) => (p.seen ?? 0) > 0);
+    expect(played.length).toBeGreaterThanOrEqual(11);
+    // Les joueurs des autres clubs ne sont pas observés.
+    expect(g.players.some((p) => p.clubId !== g.userClubId && (p.seen ?? 0) > 0)).toBe(false);
   });
 });

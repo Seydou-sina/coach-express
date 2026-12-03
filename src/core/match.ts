@@ -9,7 +9,7 @@ import type { Mentality, Player, Pos, Style, Tactic } from './types';
 import { FAST_GAP, orderMods, ordersOf, pressDrain, pressFouls, speedGap } from './orders';
 import { matchLoad } from './fresh';
 import { dayBonus } from './morale';
-import { bigNight, cardFactor, leaderLift } from './character';
+import { bigNight, cardFactor, dayNoise, frailty, leaderLift } from './character';
 import { playerLines, xgOf, type PlayerLine } from './stats';
 
 export type PlayerMap = Map<number, Player>;
@@ -225,6 +225,8 @@ export interface MatchResult {
   spared?: number[];
   /** La charge du match pour chaque joueur entré en jeu (1 = 90 minutes d'un joueur de champ) : elle entame sa fraîcheur. */
   load?: { playerId: number; load: number }[];
+  /** Un grand soir pour l'équipe à domicile, pour l'équipe à l'extérieur (voir character.ts). */
+  big?: [boolean, boolean];
 }
 
 /** L'énergie d'un joueur à son entrée en jeu : sa fraîcheur du jour. */
@@ -321,7 +323,7 @@ export function powers(m: MatchState, side: 0 | 1, pm: PlayerMap): Powers {
     const p = pm.get(t.on[i]);
     if (!p || t.sentOff.includes(p.id)) continue;
     const s = slots[i];
-    let level = levelIn(p, t.tactic.formation, i) - tired(t.energy[p.id] ?? 100) + dayBonus(p) + lift + bigNight(p, t);
+    let level = levelIn(p, t.tactic.formation, i) - tired(t.energy[p.id] ?? 100) + dayBonus(p) + lift + bigNight(p, t) + dayNoise(p.id, m.seed);
     // Un joueur blessé reste sur le terrain mais ne vaut plus grand-chose.
     if (t.hurt.includes(p.id)) level *= 0.65;
     sum[s] += level;
@@ -823,12 +825,13 @@ function incidents(m: MatchState, pm: PlayerMap): void {
       // Sans le kiné, ce joueur se blessait : on retient son nom pour le bilan du staff.
       if (injuryRoll < injuryBase) {
         const cands = live.filter((x) => !t.hurt.includes(x.id));
-        if (cands.length > 0) m.spared.push(cands[weighted(m.rng2, cands.map((x) => (x.i === 0 ? 0.3 : 1.5 - (t.energy[x.id] ?? 100) / 100)))].id);
+        if (cands.length > 0) m.spared.push(cands[weighted(m.rng2, cands.map((x) => (x.i === 0 ? 0.3 : 1.5 - (t.energy[x.id] ?? 100) / 100) * frailty({ id: x.id })))].id);
       }
     } else {
       const cands = live.filter((x) => !t.hurt.includes(x.id));
       if (cands.length === 0) continue;
-      const w = cands.map((x) => (x.i === 0 ? 0.3 : 1.5 - (t.energy[x.id] ?? 100) / 100));
+      // Un joueur fragile se blesse plus souvent qu'un autre (sa robustesse, une note cachée : voir character.ts).
+      const w = cands.map((x) => (x.i === 0 ? 0.3 : 1.5 - (t.energy[x.id] ?? 100) / 100) * frailty({ id: x.id }));
       const { id, i } = cands[weighted(m.rng2, w)];
       const { out, cut } = injuryLength(m, side);
       t.hurt.push(id);
@@ -1032,6 +1035,7 @@ export function resultOf(m: MatchState, pm?: PlayerMap): MatchResult {
     reds: [...m.reds],
     injuries: [...m.injuries],
     spared: [...m.spared],
+    big: [!!h.big, !!a.big],
   };
 }
 

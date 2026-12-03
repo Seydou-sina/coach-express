@@ -12,7 +12,7 @@ import type { PlayerMap } from '../match';
 import { BEATS, levelAt, slotsOf, spotsOf, trueLevel } from '../ratings';
 import { detailsOf, spotFit, type DetailKey, type Spot } from '../attributes';
 import { dayBonus } from '../morale';
-import { cardFactor, traitLift } from '../character';
+import { cardFactor, dayNoise, traitLift } from '../character';
 import { hashSeed, makeRng, type Rng } from '../rng';
 import type { FormationId, Pos, Tactic } from '../types';
 import { DT, newBall, type Ball } from './ball';
@@ -455,8 +455,9 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
   const centres = centresOf(teams, pm);
   const side = (s: 0 | 1): Body[] => {
     const slots = slotsOf(teams[s].formation);
-    // Le caractère : le meneur sur le terrain et les grands soirs (le meneur compte tant qu'il est là au coup d'envoi).
-    return teams[s].on.map((id, i) => makeBody(s, slots, i, id, pm, centres, traitLift({ id }, teams[s]), spotsOf(teams[s].formation)[i]));
+    // Le caractère : le meneur sur le terrain et les grands soirs (le meneur compte tant qu'il est là au coup d'envoi),
+    // et le jour de chacun (sa régularité).
+    return teams[s].on.map((id, i) => makeBody(s, slots, i, id, pm, centres, traitLift({ id }, teams[s]) + dayNoise(id, seed), spotsOf(teams[s].formation)[i]));
   };
   const home = side(0);
   const away = side(1);

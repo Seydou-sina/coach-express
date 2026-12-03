@@ -5,7 +5,7 @@ import { adjointBoost, afterRound, careInMatch, DIFFICULTY, difficultyOf, fmtMon
 import { credit, holders, legendCandidate, staffAfterRound, staffReview } from './staff';
 import { freshOf, MIDWEEK_REST, rest, tire, tiredOnes, WEEK_REST } from './fresh';
 import { recordForm, resetForm } from './form';
-import { restFactor } from './character';
+import { restFactor, watch } from './character';
 import { budgetNote, fixWageBudget, onShowcase, reportNet } from './finances';
 import { awardsNote, playerOfSeason, settleDivisionAwards } from './awards';
 import { refreshSponsors, settleSponsors } from './sponsors';
@@ -383,6 +383,7 @@ export function completeCupRound(g: Game, user?: { idx: number; result: MatchRes
       const p = pm.get(id);
       if (p) p.apps++;
     }
+    observe(g, r, pm, tie.home === g.userClubId ? 0 : tie.away === g.userClubId ? 1 : null);
     recordRatings(r, pm);
     recordPlayerStats(r, pm);
     results.push(r);
@@ -431,6 +432,7 @@ export function completeEuroRound(g: Game, user?: { idx: number; result: MatchRe
       const p = pm.get(id);
       if (p) p.apps++;
     }
+    observe(g, r, pm, tie.home === g.userClubId ? 0 : tie.away === g.userClubId ? 1 : null);
     recordRatings(r, pm);
     recordPlayerStats(r, pm);
     results.push(r);
@@ -457,7 +459,20 @@ export function completeEuroRound(g: Game, user?: { idx: number; result: MatchRe
   }
 }
 
-function applyResult(f: Fixture, r: MatchResult, pm: PlayerMap, played: Set<number>): void {
+/**
+ * Le club a vu jouer ses joueurs une fois de plus : à force, il découvre leurs notes cachées (voir character.ts).
+ * `side` : le camp du club du joueur dans ce match, ou null s'il n'y jouait pas.
+ */
+function observe(g: Game, r: MatchResult, pm: PlayerMap, side: 0 | 1 | null): void {
+  if (side === null) return;
+  for (const id of r.played) {
+    const p = pm.get(id);
+    if (p && p.clubId === g.userClubId) watch(p, !!r.big?.[side]);
+  }
+}
+
+function applyResult(g: Game, f: Fixture, r: MatchResult, pm: PlayerMap, played: Set<number>): void {
+  observe(g, r, pm, f.home === g.userClubId ? 0 : f.away === g.userClubId ? 1 : null);
   f.hg = r.hg;
   f.ag = r.ag;
   for (const id of r.played) played.add(id);
@@ -508,7 +523,7 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
       if (f.round !== g.round || f.hg !== null) return;
       const r = user && user.div === d && user.idx === idx ? user.result : simulate(buildMatch(g, d, idx), pm);
       if (f === mine) mineResult = r;
-      applyResult(f, r, pm, played);
+      applyResult(g, f, r, pm, played);
       results.push(r);
     });
   }

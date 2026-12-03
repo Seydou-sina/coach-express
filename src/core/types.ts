@@ -80,6 +80,13 @@ export interface Player {
    */
   spot?: Spot;
   /**
+   * Ce que ton club sait de ses notes cachées (voir character.ts) : les matchs qu'il a joués sous tes ordres, dont les
+   * grands matchs, et les notes qu'un rapport lui a déjà apprises (un bit par note).
+   */
+  seen?: number;
+  seenBig?: number;
+  told?: number;
+  /**
    * L'identifiant dont sont tirés son poste précis et ses notes détaillées, s'il n'est pas le sien : une copie d'un joueur
    * (les équipes jumelles des outils de mesure) garde ainsi le relief de l'original.
    */
