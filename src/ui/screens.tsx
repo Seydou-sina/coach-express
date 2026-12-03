@@ -7,6 +7,7 @@ import { autoLineup, BENCH_SIZE, levelIn, ovr, POS_LABEL, STYLE_LABEL } from '..
 import { FRESH_LABEL, freshOf, freshState, tiredOnes, TIRED } from '../core/fresh';
 import type { Game, Player, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
+import { COUNTRY, countriesOf, divisionCode, slotOf, tierOf } from '../core/countries';
 import { useStore } from '../store';
 import { Crest, FormDots, ordinal, SeasonRating, shortName, StyleDuel, SubTabs, TacticControls } from './bits';
 import { Head, Icon, Info, Level, Meter, Note, PlayerChip, PlayerRow, Row, Spark, Stat, Tag } from './ds';
@@ -36,7 +37,9 @@ import { subOpen } from '../core/unlocks';
 
 // ---------- Classement ----------
 
-function zoneOf(div: number, pos: number, size: number): string {
+function zoneOf(division: number, pos: number, size: number): string {
+  // La division (de 1 à 4), quel que soit le pays (voir countries.ts).
+  const div = tierOf(division);
   if (pos === 1) return 'zone-champ';
   if (div > 0 && pos <= MOVES) return 'zone-up';
   if (div < DIVISIONS - 1 && pos > size - MOVES) return 'zone-down';
@@ -98,7 +101,8 @@ export function Standings({ game, div, compact }: { game: Game; div: number; com
   );
 }
 
-function Legend({ div }: { div: number }) {
+function Legend({ div: division }: { div: number }) {
+  const div = tierOf(division);
   return (
     <p className="legend">
       <span className="key key-champ" /> Champion
@@ -152,6 +156,7 @@ export function TableScreen() {
         <div className="screen screen-table">
           <section className="card ds-section">
             <Head title="Classement">{divTabs}</Head>
+            <CountryPicker game={game} div={div} onChange={setDiv} />
             {div === game.clubs[me].division && mineRow && (
               <div className="ds-stats table-me">
                 <Stat label="Ta place" icon="chart" value={ordinal(myRow + 1)} tone={zoneTone(div, myRow + 1, table.length)} note={zoneWord(div, myRow + 1, table.length)} />
@@ -171,6 +176,7 @@ export function TableScreen() {
           <div className="col">
             <section className="card fill">
               <Head title="Buteurs">{divTabs}</Head>
+              <CountryPicker game={game} div={div} onChange={setDiv} />
               {scorers.length === 0 ? (
                 <Note icon="ball">Les buteurs apparaîtront après la première journée.</Note>
               ) : (
@@ -270,10 +276,13 @@ export function TableScreen() {
 
 /** Le choix de la division : quatre boutons courts, le nom entier pour les lecteurs d'écran. */
 export function DivPicker({ div, onChange }: { div: number; onChange: (d: number) => void }) {
+  // La division (de 1 à 4) du pays déjà choisi (voir CountryPicker).
+  const slot = Math.max(0, slotOf(div));
+  const tier = tierOf(div);
   return (
     <div className="div-picker" role="group" aria-label="Division">
       {DIV_NAMES.map((n, d) => (
-        <button key={n} type="button" className={d === div ? 'is-on' : undefined} aria-pressed={d === div} aria-label={n} title={n} onClick={() => onChange(d)}>
+        <button key={n} type="button" className={d === tier ? 'is-on' : undefined} aria-pressed={d === tier} aria-label={n} title={n} onClick={() => onChange(divisionCode(slot, d))}>
           D{d + 1}
         </button>
       ))}
@@ -281,15 +290,33 @@ export function DivPicker({ div, onChange }: { div: number; onChange: (d: number
   );
 }
 
+/** Le pays dont on regarde le championnat (voir countries.ts), quand le monde en compte plusieurs. */
+export function CountryPicker({ game, div, onChange }: { game: Game; div: number; onChange: (d: number) => void }) {
+  if (!game.abroad) return null;
+  const slot = Math.max(0, slotOf(div));
+  return (
+    <div className="div-picker country-picker" role="group" aria-label="Pays">
+      {countriesOf(game).map((c, s) => (
+        <button key={c} type="button" className={s === slot ? 'is-on' : undefined} aria-pressed={s === slot} onClick={() => onChange(divisionCode(s, tierOf(div)))}>
+          {COUNTRY[c].name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Ce que vaut une place : titre, montée, descente, ou ventre mou. */
-function zoneWord(div: number, pos: number, size: number): string {
+function zoneWord(division: number, pos: number, size: number): string {
+  const div = tierOf(division);
   if (pos === 1) return 'en tête';
   if (div > 0 && pos <= MOVES) return 'place de montée';
   if (div < DIVISIONS - 1 && pos > size - MOVES) return 'place de descente';
   return 'milieu de tableau';
 }
-const zoneTone = (div: number, pos: number, size: number): 'good' | 'bad' | undefined =>
-  pos === 1 || (div > 0 && pos <= MOVES) ? 'good' : div < DIVISIONS - 1 && pos > size - MOVES ? 'bad' : undefined;
+const zoneTone = (division: number, pos: number, size: number): 'good' | 'bad' | undefined => {
+  const div = tierOf(division);
+  return pos === 1 || (div > 0 && pos <= MOVES) ? 'good' : div < DIVISIONS - 1 && pos > size - MOVES ? 'bad' : undefined;
+};
 
 
 /**
@@ -860,7 +887,7 @@ export function SeasonEnd() {
                   lead={<Crest club={game.clubs[o.clubId]} size={40} />}
                   title={game.clubs[o.clubId].name}
                   wrap
-                  sub={`${o.title} · ${DIV_NAMES[o.nextDivision]} la saison prochaine · onze de niveau ${Math.round(o.level)}`}
+                  sub={`${o.title} · ${DIV_NAMES[o.nextDivision]}${o.country ? ` · ${o.country}` : ''} la saison prochaine · onze de niveau ${Math.round(o.level)}`}
                 />
                 <p className="job-text">{o.text}</p>
                 <button type="button" className="btn btn-small" onClick={() => accept(o.clubId)}>

@@ -4,6 +4,7 @@
 import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from './rng';
 import { ovr } from './ratings';
 import type { BuildingKey, Difficulty, Fixture, Game, Player, Pos, StatKey } from './types';
+import { isAbroadDivision, tierOf } from './countries';
 import { CARE_DISCOUNT, credit, doubt, ensureCandidates, EXTRA_CARE, initStaff, staffLevel, staffNewSeason, staffWages } from './staff';
 import { GROW, INTENSITY, intensityOf, progressAfterRound, type Gain } from './progress';
 import { sponsorPerRound } from './sponsors';
@@ -288,8 +289,13 @@ function maybeOffer(g: Game, rng: Rng): void {
   const target = mine[weighted(rng, mine.map((p) => Math.max(1, ovr(p) - 30)))];
   const div = g.clubs[g.userClubId].division;
   const value = valueOf(target);
+  // Les clubs de ton pays, à ton niveau ou un cran au-dessus ; en Division 1 ou 2, aussi la division correspondante des
+  // autres pays (voir countries.ts), dont la caisse n'est pas comptée.
   const bidders = g.clubs.filter(
-    (c) => c.id !== g.userClubId && c.division <= div && c.division >= div - 1 && spendable(g, c.id) >= value * 0.9,
+    (c) =>
+      c.id !== g.userClubId &&
+      ((c.division <= div && c.division >= div - 1) || (div <= 1 && isAbroadDivision(c.division) && tierOf(c.division) === div)) &&
+      spendable(g, c.id) >= value * 0.9,
   );
   if (bidders.length === 0) return;
   const bidder = pick(rng, bidders);

@@ -7,6 +7,7 @@ import { clubLevel, standings } from './game';
 import { pickRival } from './hooks';
 import type { Game } from './types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from './world';
+import { COUNTRY, countriesOf, divisionCode, slotOf } from './countries';
 import { initScouting } from './scout';
 import { initStaff } from './staff';
 import { resetSponsors } from './sponsors';
@@ -16,13 +17,15 @@ import { reputation } from './coach';
 
 export interface JobOffer {
   clubId: number;
-  kind: 'ambition' | 'defi';
+  kind: 'ambition' | 'defi' | 'etranger';
   title: string;
   text: string;
   /** Division du club la saison prochaine. */
   nextDivision: number;
   /** Niveau moyen de son meilleur onze. */
   level: number;
+  /** Le pays du club, s'il est à l'étranger (voir countries.ts). */
+  country?: string;
 }
 
 /** Division de chaque club la saison prochaine, d'après le classement final (montées et descentes). */
@@ -62,7 +65,10 @@ export function nextDivisions(g: Game): Map<number, number> {
   return out;
 }
 
-/** Les offres reçues en fin de saison : jamais plus de deux, et seulement quand la saison est finie. */
+/**
+ * Les offres reçues en fin de saison, et seulement quand la saison est finie : un club plus ambitieux, un défi, et pour
+ * un entraîneur de Division 1 qui a brillé, un club d'un autre pays (voir countries.ts). Jamais plus de trois.
+ */
 export function jobOffers(g: Game): JobOffer[] {
   if (g.userClubId < 0 || g.round < ROUNDS) return [];
   const next = nextDivisions(g);
@@ -102,6 +108,28 @@ export function jobOffers(g: Game): JobOffer[] {
       nextDivision: lower,
       level: weakest.level,
     });
+  }
+  // Partir à l'étranger : un club de Division 1 d'un autre pays, à peu près de ton niveau (4 points de moins à 10 de plus),
+  // qui ne descend pas.
+  if (myDiv === 0 && g.abroad && (position <= 3 || reputation(g) >= 60)) {
+    const candidates = countriesOf(g).slice(1).flatMap((_, k) => {
+      const table = standings(g, divisionCode(k + 1, 0));
+      return table.slice(0, table.length - MOVES).map((r) => ({ id: r.clubId, level: clubLevel(g, r.clubId) }));
+    });
+    const fit = candidates.filter((c) => c.level >= myLevel - 4 && c.level <= myLevel + 10).sort((a, b) => b.level - a.level)[0];
+    if (fit) {
+      const club = g.clubs[fit.id];
+      const country = COUNTRY[countriesOf(g)[slotOf(club.division)]];
+      offers.push({
+        clubId: fit.id,
+        kind: 'etranger',
+        title: 'Un club étranger',
+        text: `${club.name} te propose de partir ${country.in} : un autre championnat, un autre pays, une Division 1 à conquérir.`,
+        nextDivision: 0,
+        level: fit.level,
+        country: country.name,
+      });
+    }
   }
   return offers;
 }

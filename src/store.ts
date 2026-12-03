@@ -34,7 +34,8 @@ import { setIdentity, type Identity } from './core/identity';
 import { answerCounter, proposeSale, type ProposalResult } from './core/proposals';
 import { ensureForeignClubs } from './core/euro';
 import { isStarted, listCareers, newCareerId, removeCareer, storeCareer, takeCareer, type CareerMeta } from './careers';
-import { createWorld, ROUNDS } from './core/world';
+import { addAbroad, createWorld, ROUNDS } from './core/world';
+import type { CountryId } from './core/countries';
 import type { MatchFile } from './ui/replay';
 import { CAPTURE } from './captureMode';
 
@@ -85,6 +86,8 @@ interface Store {
   goSub: (screen: Screen, sub: string) => void;
   /** Crée un nouveau monde ; le joueur choisit ensuite son club. */
   startCareer: () => void;
+  /** Avant de choisir son club : le pays où commencer (le monde est refait autour de lui). */
+  pickCountry: (country: CountryId) => void;
   chooseClub: (clubId: number, difficulty?: Difficulty) => void;
   setTactic: (t: Tactic) => void;
   setLineup: (ids: number[]) => void;
@@ -278,7 +281,19 @@ export const useStore = create<Store>()(
         go: (screen) => set({ screen }),
         sub: {},
         goSub: (screen, sub) => set({ screen, sub: { ...get().sub, [screen]: sub } }),
-        startCareer: () => set({ game: createWorld(Date.now() & 0x7fffffff), screen: 'club' }),
+        // Une nouvelle carrière : un monde de quatre pays (voir countries.ts), le sien choisi ensuite sur l'écran des clubs.
+        startCareer: () => {
+          // « Générer d'autres clubs » garde le pays déjà choisi.
+          const cur = get().game;
+          const home = cur && cur.userClubId < 0 ? (cur.countries?.[0] ?? 'fr') : 'fr';
+          set({ game: createWorld(Date.now() & 0x7fffffff, home, { abroad: true }), screen: 'club' });
+        },
+        pickCountry: (country) => {
+          const g = get().game;
+          if (!g || g.userClubId >= 0 || (g.countries?.[0] ?? 'fr') === country) return;
+          // Le même monde (même graine), avec ce pays comme le sien.
+          set({ game: createWorld(g.seed, country, { abroad: true }) });
+        },
         chooseClub: (clubId, difficulty = 'normal') => {
           set({ careerId: newCareerId() });
           // Le premier match se joue tout de suite : la gestion viendra après, une partie à la fois.
@@ -331,6 +346,8 @@ export const useStore = create<Store>()(
               // Une Coupe des nations commencée se termine avant de tourner la page de la saison.
               if (nationsRunning(g)) playNations(g, playerMap(g));
               endSeason(g, { newClubId });
+              // Une partie d'avant les autres pays les reçoit à l'intersaison (voir countries.ts).
+              if (!g.abroad) addAbroad(g);
               g.clubs[g.userClubId].lineup = validLineup(g, g.clubs[g.userClubId]);
               g.press = makePress(g);
             },

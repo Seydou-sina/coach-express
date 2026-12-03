@@ -11,6 +11,7 @@ import { ImportButton, OpenMatchButton } from './SaveCard';
 import { InstallButton } from './InstallCard';
 import { CareersCard } from './Careers';
 import { Icon, Info, Level, Note, Tag } from './ds';
+import { COUNTRY, COUNTRY_IDS, countriesOf, homeCountry } from '../core/countries';
 
 /** Le fond animé de l'accueil : téléchargé à part, après l'affichage de la page. */
 const StartBackdrop = lazy(() => import('./StartBackdrop'));
@@ -28,6 +29,7 @@ export function Start() {
   const game = useStore((s) => s.game);
   const startCareer = useStore((s) => s.startCareer);
   const chooseClub = useStore((s) => s.chooseClub);
+  const pickCountry = useStore((s) => s.pickCountry);
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [diff, setDiff] = useState<Difficulty>('normal');
   // Un lien de défi ouvert sans carrière en cours : il attend qu'on en reprenne ou en lance une.
@@ -122,10 +124,23 @@ export function Start() {
   return (
     <main className="start">
       <div className="start-head">
-        <p className="kicker">Division 4 · Saison 1</p>
+        <p className="kicker">Division 4{game.abroad ? ` · ${homeCountry(game).name}` : ''} · Saison 1</p>
         <h1>Choisis ton club</h1>
         <p className="lead">Les clubs sont classés du plus fort au plus faible. Plus le club est faible, plus le défi est grand.</p>
         {dare}
+        {game.abroad && (
+          <fieldset className="seg">
+            <legend>Ton pays</legend>
+            <div className="seg-row">
+              {COUNTRY_IDS.map((c) => (
+                <button key={c} type="button" className={c === countriesOf(game)[0] ? 'seg-btn is-on' : 'seg-btn'} aria-pressed={c === countriesOf(game)[0]} onClick={() => pickCountry(c)}>
+                  {COUNTRY[c].name}
+                </button>
+              ))}
+            </div>
+            <Note icon="info">Les quatre pays ont chacun leur championnat de quatre divisions. Les autres vivent leur saison à côté de la tienne : leurs meilleurs clubs t'attendent en Coupe d'Europe, achètent tes joueurs, et peuvent un jour te proposer un poste.</Note>
+          </fieldset>
+        )}
         <fieldset className="seg difficulty">
           <legend>Difficulté</legend>
           <div className="seg-row">

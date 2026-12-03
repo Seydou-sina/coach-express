@@ -1,6 +1,7 @@
 // Création du monde : 4 divisions de 10 clubs, 18 joueurs par club.
 
-import { CITIES, COLORS, FIRST_NAMES, LAST_NAMES, PREFIXES } from './data';
+import { COLORS, FIRST_NAMES, LAST_NAMES } from './data';
+import { COUNTRY, COUNTRY_IDS, divisionCode, type CountryData, type CountryId } from './countries';
 import { emptyScouting } from './scout';
 import { emptyStaff } from './staff';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, shuffle, type Rng } from './rng';
@@ -118,37 +119,60 @@ export function makeFixtures(clubs: Club[], seed: number, season: number): Fixtu
   return out;
 }
 
-export function createWorld(seed: number): Game {
-  const rng = makeRng(seed);
-  const cities = shuffle(rng, [...CITIES]).slice(0, DIVISIONS * CLUBS_PER_DIV);
-  const clubs: Club[] = [];
-  const players: Player[] = [];
-  let pid = 1;
-  const shorts = new Set<string>();
+/** Le premier identifiant des joueurs des championnats étrangers : une série à part, qui laisse celle du pays du joueur inchangée. */
+export const ABROAD_ID_BASE = 10_000_000;
 
+/** Les calendriers d'un pays (`slot` : son rang, 0 pour celui du joueur), division par division. */
+export function leagueFixtures(clubs: Club[], seed: number, season: number, slot: number): Fixture[][] {
+  return Array.from({ length: DIVISIONS }, (_, tier) => {
+    const code = divisionCode(slot, tier);
+    const ids = clubs.filter((c) => c.division === code).map((c) => c.id);
+    return roundRobin(ids, makeRng(hashSeed(seed, season, code, 77)));
+  });
+}
+
+/** Un joueur aux nom et prénom de ce pays (le tirage de `makePlayer` est celui de la France). */
+export function nameFor(rng: Rng, p: Player, country: CountryData): void {
+  p.first = pick(rng, country.first);
+  p.last = pick(rng, country.last);
+}
+
+/**
+ * Les 4 divisions de 10 clubs d'un pays, ajoutées aux clubs et aux joueurs : `slot` est son rang (0 : le pays du
+ * joueur, aux divisions 0 à 3), `nextId` donne les identifiants des joueurs. Pour la France, le tirage est exactement
+ * celui d'avant les autres pays : le monde d'une graine ne change pas.
+ */
+function buildLeague(rng: Rng, country: CountryData, slot: number, clubs: Club[], players: Player[], nextId: () => number): void {
+  const french = country.id === 'fr';
+  const cities = shuffle(rng, [...country.cities]).slice(0, DIVISIONS * CLUBS_PER_DIV);
+  const shorts = new Set<string>();
+  const first = clubs.length;
   for (let d = 0; d < DIVISIONS; d++) {
     // Dans une division, les clubs vont d'environ -4 à +4 autour du niveau moyen.
     const spread = shuffle(rng, Array.from({ length: CLUBS_PER_DIV }, (_, i) => -4 + (8 * i) / (CLUBS_PER_DIV - 1)));
     for (let i = 0; i < CLUBS_PER_DIV; i++) {
       const id = clubs.length;
-      const city = cities[id];
+      const city = cities[id - first];
       const formation: FormationId = rnd(rng) < 0.5 ? pick(rng, ['4-4-2', '4-3-3'] as const) : pick(rng, FORMATION_IDS);
       clubs.push({
         id,
-        name: `${pick(rng, PREFIXES)} ${city}`,
+        name: `${pick(rng, country.prefixes)} ${city}`,
         short: shortName(city, shorts),
         colors: COLORS[(id * 7 + rint(rng, 0, 2)) % COLORS.length],
-        division: d,
+        division: divisionCode(slot, d),
         tactic: { formation, style: pick(rng, STYLES), mentality: 'equilibre' },
         lineup: [],
+        // Un club d'un autre pays que celui du joueur dit d'où il vient (comme les clubs étrangers de la Coupe d'Europe).
+        ...(slot > 0 ? { country: country.name } : {}),
       });
-      const strength = DIV_BASE[d] + spread[i] + gauss(rng);
+      const strength = DIV_BASE[d] + country.strength + spread[i] + gauss(rng);
       // Pas deux joueurs du même nom dans un club : les commentaires restent clairs.
       const names = new Set<string>();
       for (const [pos, count] of SQUAD) {
         for (let k = 0; k < count; k++) {
-          const p = makePlayer(rng, pid++, id, pos, strength + gauss(rng) * 3.5, rint(rng, 17, 33));
-          for (let tries = 0; names.has(p.last) && tries < 20; tries++) p.last = pick(rng, LAST_NAMES);
+          const p = makePlayer(rng, nextId(), id, pos, strength + gauss(rng) * 3.5, rint(rng, 17, 33));
+          if (!french) nameFor(rng, p, country);
+          for (let tries = 0; names.has(p.last) && tries < 20; tries++) p.last = pick(rng, french ? LAST_NAMES : country.last);
           names.add(p.last);
           players.push(p);
         }
@@ -158,8 +182,36 @@ export function createWorld(seed: number): Game {
       clubs[id].tactic.formation = fittingFormation(players.slice(-SQUAD_SIZE), formation);
     }
   }
+}
 
-  return {
+/**
+ * Les trois autres pays (voir countries.ts) : leurs clubs, leurs joueurs, leurs calendriers. Leur tirage et la série de
+ * leurs identifiants sont à part : le pays du joueur reste exactement celui de sa graine.
+ */
+export function addAbroad(g: Game): void {
+  if (g.countries && g.abroad) return;
+  const home = g.countries?.[0] ?? 'fr';
+  const countries: CountryId[] = [home, ...COUNTRY_IDS.filter((c) => c !== home)];
+  const rng = makeRng(hashSeed(g.seed, 31337, 2024));
+  let aid = g.nextAbroadId ?? ABROAD_ID_BASE;
+  for (let slot = 1; slot < countries.length; slot++) buildLeague(rng, COUNTRY[countries[slot]], slot, g.clubs, g.players, () => aid++);
+  g.nextAbroadId = aid;
+  g.countries = countries;
+  g.abroad = countries.slice(1).map((_, k) => ({ fixtures: leagueFixtures(g.clubs, g.seed, g.season, k + 1) }));
+}
+
+/**
+ * Un monde neuf. `home` : le pays du joueur (ses divisions 0 à 3) ; `abroad` : avec les trois autres pays (une nouvelle
+ * carrière dans le jeu les a toujours ; les outils de mesure et la plupart des tests s'en passent).
+ */
+export function createWorld(seed: number, home: CountryId = 'fr', opts: { abroad?: boolean } = {}): Game {
+  const rng = makeRng(seed);
+  const clubs: Club[] = [];
+  const players: Player[] = [];
+  let pid = 1;
+  buildLeague(rng, COUNTRY[home], 0, clubs, players, () => pid++);
+
+  const g: Game = {
     version: 16,
     seed,
     season: 1,
@@ -194,5 +246,8 @@ export function createWorld(seed: number): Game {
     euro: { round: 4, rounds: [], byes: [], winner: null },
     euroWins: [],
     objectives: [],
+    ...(home !== 'fr' ? { countries: [home] } : {}),
   };
+  if (opts.abroad) addAbroad(g);
+  return g;
 }

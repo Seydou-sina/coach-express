@@ -18,7 +18,8 @@ import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMa
 import { gauss, hashSeed, makeRng, pick, rint, rnd, type Rng } from './rng';
 import { autoBench, autoLineup, available, BENCH_SIZE, levelIn, ovr, repairLineup, slotsOf, STYLES } from './ratings';
 import type { Club, Difficulty, Fixture, Game, Player, SeasonSummary, Tactic } from './types';
-import { DIV_BASE, DIVISIONS, makeFixtures, makePlayer, MOVES, ROUNDS , DIV_NAMES } from './world';
+import { DIV_BASE, DIVISIONS, leagueFixtures, makeFixtures, makePlayer, MOVES, nameFor, ROUNDS , DIV_NAMES } from './world';
+import { COUNTRY, countriesOf, divisionCode, isAbroadDivision, moveHome, slotOf, tierOf } from './countries';
 import { scoutAfterRound } from './scout';
 import { endContracts, fillContracts, contractsReminder } from './contracts';
 import { ABROAD, logMove, mercatoAfterRound, mercatoSeasonEnd } from './mercato';
@@ -150,8 +151,14 @@ export function startCareer(g: Game, clubId: number, difficulty: Difficulty = 'n
 
 const matchSeed = (g: Game, div: number, idx: number): number => hashSeed(g.seed, g.season, div, idx, 13);
 
+/** Les matchs d'une division : celle du pays du joueur (0 à 3), ou celle d'un autre pays (voir countries.ts). */
+export function fixturesOf(g: Game, div: number): Fixture[] {
+  if (!isAbroadDivision(div)) return g.fixtures[div] ?? [];
+  return g.abroad?.[slotOf(div) - 1]?.fixtures[tierOf(div)] ?? [];
+}
+
 function buildMatch(g: Game, div: number, idx: number): MatchState {
-  const f = g.fixtures[div][idx];
+  const f = fixturesOf(g, div)[idx];
   const seed = matchSeed(g, div, idx);
   const rng = makeRng(hashSeed(seed, 5));
   const m = createMatch(
@@ -491,6 +498,71 @@ function applyResult(g: Game, f: Fixture, r: MatchResult, pm: PlayerMap, played:
     recordPlayerStats(r, pm);
 }
 
+/** Les journées des autres pays déjà passées (des pays ajoutés en cours de saison) : jouées d'un résultat calculé. */
+export function playAbroadUpTo(g: Game): void {
+  const pm = playerMap(g);
+  const played = new Set<number>();
+  const xis = new Map<number, Player[]>();
+  for (let slot = 1; slot < countriesOf(g).length && g.abroad; slot++) {
+    for (let tier = 0; tier < DIVISIONS; tier++) {
+      const code = divisionCode(slot, tier);
+      fixturesOf(g, code).forEach((f, idx) => {
+        if (f.round >= g.round || f.hg !== null) return;
+        applyResult(g, f, quickResult(g, f, makeRng(hashSeed(matchSeed(g, code, idx), 41)), xis), pm, played);
+      });
+    }
+  }
+}
+
+/** Le onze d'un club pour un résultat calculé : ses onze meilleurs joueurs disponibles. */
+function quickXI(g: Game, clubId: number, cache: Map<number, Player[]>): Player[] {
+  let xi = cache.get(clubId);
+  if (!xi) {
+    xi = squadOf(g, clubId).filter((p) => !(p.out ?? 0) && !(p.banned ?? 0)).sort((a, b) => ovr(b) - ovr(a) || a.id - b.id).slice(0, 11);
+    cache.set(clubId, xi);
+  }
+  return xi;
+}
+
+/** Un nombre de buts, tiré selon la loi de Poisson (en moyenne `mean`). */
+function poisson(rng: Rng, mean: number): number {
+  const limit = Math.exp(-mean);
+  let k = 0;
+  let p = rnd(rng);
+  while (p > limit && k < 9) {
+    k++;
+    p *= rnd(rng);
+  }
+  return k;
+}
+
+/**
+ * Le résultat d'un match qu'on ne regarde pas (les championnats étrangers) : calculé d'un coup plutôt que minute par
+ * minute (sinon la journée prenait cinq fois plus de temps, deux à trois secondes d'écran figé sur un téléphone).
+ * Chaque équipe marque selon l'écart de niveau moyen des deux onze (dix points d'écart : 2,4 buts contre 0,7), un peu plus
+ * à domicile ; les buteurs sont tirés parmi les titulaires, les attaquants d'abord.
+ */
+export function quickResult(g: Game, f: Fixture, rng: Rng, cache: Map<number, Player[]> = new Map()): MatchResult {
+  const home = quickXI(g, f.home, cache);
+  const away = quickXI(g, f.away, cache);
+  const level = (xi: Player[]): number => xi.reduce((s, p) => s + ovr(p), 0) / Math.max(1, xi.length);
+  const gap = level(home) - level(away);
+  const hg = poisson(rng, 1.2 * Math.exp(0.06 * gap + 0.08));
+  const ag = poisson(rng, 1.0 * Math.exp(-0.06 * gap));
+  const weight = (p: Player): number => (p.pos === 'A' ? 3 : p.pos === 'M' ? 1.5 : p.pos === 'D' ? 0.4 : 0) * Math.max(1, p.att);
+  const scorer = (xi: Player[]): number => {
+    const total = xi.reduce((s, p) => s + weight(p), 0);
+    let x = rnd(rng) * total;
+    for (const p of xi) if ((x -= weight(p)) <= 0) return p.id;
+    return xi[xi.length - 1].id;
+  };
+  const scorers = [
+    ...Array.from({ length: hg }, () => ({ playerId: scorer(home), minute: rint(rng, 1, 90), side: 0 as const })),
+    ...Array.from({ length: ag }, () => ({ playerId: scorer(away), minute: rint(rng, 1, 90), side: 1 as const })),
+  ].sort((a, b) => a.minute - b.minute);
+  return { hg, ag, scorers, played: [...home, ...away].map((p) => p.id), shots: [hg * 3 + 6, ag * 3 + 5], onTarget: [hg + 3, ag + 2], possession: 50, pens: null };
+}
+
 /** Ajoute les notes du match à la moyenne de la saison de chaque joueur, et compte l'homme du match. */
 function recordRatings(r: MatchResult, pm: PlayerMap): void {
   for (const x of r.ratings ?? []) {
@@ -530,8 +602,19 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
       results.push(r);
     });
   }
+  // Les autres pays (voir countries.ts) jouent leur journée en même temps, d'un résultat calculé (voir `quickResult`).
+  const xis = new Map<number, Player[]>();
+  for (let slot = 1; slot < countriesOf(g).length && g.abroad; slot++) {
+    for (let tier = 0; tier < DIVISIONS; tier++) {
+      const code = divisionCode(slot, tier);
+      fixturesOf(g, code).forEach((f, idx) => {
+        if (f.round !== g.round || f.hg !== null) return;
+        applyResult(g, f, quickResult(g, f, makeRng(hashSeed(matchSeed(g, code, idx), 41)), xis), pm, played);
+      });
+    }
+  }
   // Les absences en cours raccourcissent, puis les cartons et blessures du jour sont enregistrés.
-  serveAbsences(g, new Set(g.clubs.filter((c) => c.division < DIVISIONS).map((c) => c.id)));
+  serveAbsences(g, new Set(g.clubs.filter((c) => c.division < DIVISIONS || isAbroadDivision(c.division)).map((c) => c.id)));
   const notes = results.flatMap((r) => applyIncidents(g, r, pm));
   // Le match entame la fraîcheur de ceux qui l'ont joué, puis une semaine de repos passe pour tout le monde.
   for (const r of results) applyLoads(r, pm);
@@ -607,7 +690,7 @@ export function standings(g: Game, div: number): Row[] {
   for (const c of g.clubs) {
     if (c.division === div) rows.set(c.id, { clubId: c.id, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 });
   }
-  for (const f of g.fixtures[div]) {
+  for (const f of fixturesOf(g, div)) {
     if (f.hg === null || f.ag === null) continue;
     const h = rows.get(f.home);
     const a = rows.get(f.away);
@@ -629,9 +712,10 @@ export type FormLetter = 'V' | 'N' | 'D';
 /** Les derniers résultats d'un club, du plus ancien au plus récent. */
 export function form(g: Game, clubId: number, n = 5): FormLetter[] {
   const div = g.clubs[clubId].division;
-  // Un club étranger ne joue pas notre championnat : il n'a pas de forme à afficher.
-  if (div < 0 || div >= DIVISIONS) return [];
-  return g.fixtures[div]
+  // Un club étranger inventé pour la Coupe d'Europe ne joue aucun championnat : il n'a pas de forme à afficher. Un club
+  // d'un autre pays (voir countries.ts) a la sienne.
+  if (div < 0 || (div >= DIVISIONS && !isAbroadDivision(div))) return [];
+  return fixturesOf(g, div)
     .filter((f) => f.hg !== null && (f.home === clubId || f.away === clubId))
     .sort((a, b) => a.round - b.round)
     .slice(-n)
@@ -682,10 +766,15 @@ function agePlayers(g: Game, rng: Rng): Player[] {
       // Départ à la retraite : un jeune du centre de formation prend sa place.
       if (p.clubId === g.userClubId) retired.push({ ...p, age });
       const club = g.clubs[p.clubId];
-      const base = club.division === FOREIGN ? EURO_BASE : DIV_BASE[club.division];
+      const abroad = isAbroadDivision(club.division);
+      const country = abroad ? COUNTRY[countriesOf(g)[slotOf(club.division)]] : null;
+      const base = club.division === FOREIGN ? EURO_BASE : DIV_BASE[tierOf(club.division)] + (country?.strength ?? 0);
       const level = 0.5 * base + 0.5 * (clubLevel.get(club.id) ?? base);
-      const young = makePlayer(rng, g.nextPlayerId++, p.clubId, p.pos, level + gauss(rng) * 3, rint(rng, 17, 19));
+      // Un étranger : un identifiant de la série des autres pays (voir world.ts), un nom de son pays.
+      const id = abroad ? (g.nextAbroadId = (g.nextAbroadId ?? 0) + 1) - 1 : g.nextPlayerId++;
+      const young = makePlayer(rng, id, p.clubId, p.pos, level + gauss(rng) * 3, rint(rng, 17, 19));
       if (club.division === FOREIGN) foreignize(rng, young);
+      if (country) nameFor(rng, young, country);
       return young;
     }
     const delta = age >= 31 ? -rint(rng, 0, 2) : 0;
@@ -758,6 +847,9 @@ export function topClubsRecruit(g: Game, winter = false): string[] {
  */
 export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   const tables = Array.from({ length: DIVISIONS }, (_, d) => standings(g, d));
+  // Les cinq premiers de la Division 1 de chaque pays : ceux des autres pays que celui du joueur seront ses adversaires
+  // en Coupe d'Europe (voir drawEuro) ; s'il change de pays, son ancien pays en fait partie.
+  const topByCountry = new Map(g.abroad ? countriesOf(g).map((c, slot) => [c, standings(g, divisionCode(slot, 0)).slice(0, 5).map((r) => r.clubId)] as const) : []);
   const outcome = g.userClubId >= 0 ? seasonOutcome(g) : null;
   // Les 2 premiers de Division 1 jouent la Coupe d'Europe : y compris le nouveau club du joueur s'il en change.
   const euroClubs = new Set(tables[0].slice(0, EURO_SPOTS).map((r) => r.clubId));
@@ -804,6 +896,14 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
     if (d > 0) table.slice(0, MOVES).forEach((r) => (g.clubs[r.clubId].division = d - 1));
     if (d < DIVISIONS - 1) table.slice(-MOVES).forEach((r) => (g.clubs[r.clubId].division = d + 1));
   });
+  // Les autres pays (voir countries.ts) ont leurs montées et leurs descentes.
+  for (let slot = 1; slot < countriesOf(g).length && g.abroad; slot++) {
+    const abroadTables = Array.from({ length: DIVISIONS }, (_, tier) => standings(g, divisionCode(slot, tier)));
+    abroadTables.forEach((table, tier) => {
+      if (tier > 0) table.slice(0, MOVES).forEach((r) => (g.clubs[r.clubId].division = divisionCode(slot, tier - 1)));
+      if (tier < DIVISIONS - 1) table.slice(-MOVES).forEach((r) => (g.clubs[r.clubId].division = divisionCode(slot, tier + 1)));
+    });
+  }
 
   const retired = agePlayers(g, makeRng(hashSeed(g.seed, g.season, 991)));
   // L'intersaison remet tout le monde sur pied, et la forme repart de zéro.
@@ -816,8 +916,11 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
     delete p.wantsOut;
   }
   if (accepted) {
+    // Un club d'un autre pays : ce pays devient celui du joueur (voir countries.ts), avant de prendre les rênes.
+    const abroad = isAbroadDivision(g.clubs[accepted.clubId].division);
+    if (abroad) moveHome(g, slotOf(g.clubs[accepted.clubId].division));
     tell(g, switchClub(g, accepted.clubId));
-    qualified = euroClubs.has(g.userClubId);
+    qualified = abroad ? (topByCountry.get(countriesOf(g)[0]) ?? []).slice(0, 2).includes(g.userClubId) : euroClubs.has(g.userClubId);
   }
   // Un jeune qui remplace un retraité signe son premier contrat.
   if (g.userClubId >= 0) fillContracts(g);
@@ -835,10 +938,12 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   g.season++;
   g.round = 0;
   g.fixtures = makeFixtures(g.clubs, g.seed, g.season);
+  // Les calendriers des autres pays pour la nouvelle saison (une partie d'avant eux les reçoit dans le jeu, voir store.ts).
+  if (g.abroad) g.abroad = g.abroad.map((_, k) => ({ fixtures: leagueFixtures(g.clubs, g.seed, g.season, k + 1) }));
   if (g.userClubId >= 0) {
     drawCup(g);
     if (qualified) {
-      drawEuro(g);
+      drawEuro(g, [...topByCountry.entries()].filter(([c]) => c !== countriesOf(g)[0]).flatMap(([, ids]) => ids));
       tell(g, "Tu es qualifié pour la Coupe d'Europe : 15 grands clubs étrangers t'attendent !");
     } else g.euro = emptyEuro();
     const recruits = topClubsRecruit(g);

@@ -6,7 +6,7 @@
 // Rien ici ne touche au navigateur à la lecture du fichier : l'outil de captures et les tests le lisent sous Node.
 
 import { hire, hireRefusal } from './core/staff';
-import { completeRound, endSeason, nextUserMatch, squadOf, startCareer } from './core/game';
+import { completeRound, endSeason, nextUserMatch, playAbroadUpTo, squadOf, startCareer } from './core/game';
 import { ovr } from './core/ratings';
 import { withOrder, withRole } from './core/roles';
 import { withCornerAim, withTaker } from './core/setPieces';
@@ -16,7 +16,7 @@ import { shareTeam } from './core/challenge';
 import { identityOf } from './core/identity';
 import { offersFor, refreshSponsors, signSponsor, SLOTS } from './core/sponsors';
 import type { Game } from './core/types';
-import { createWorld, ROUNDS } from './core/world';
+import { addAbroad, createWorld, ROUNDS } from './core/world';
 import type { ChallengeNews, Screen } from './store';
 
 /** Ce qu'une scène règle dans le jeu, en plus de la partie (le reste garde sa valeur de départ). */
@@ -167,6 +167,8 @@ const sheet = (id: string, title: string): Scene => ({
 export const SCENES: Scene[] = [
   { id: 'accueil', group: 'Accueil', title: 'Accueil, sans partie en cours', base: null, state: () => ({}) },
   { id: 'accueil.clubs', group: 'Accueil', title: 'Choisir son club', base: 'monde', state: () => ({ screen: 'club' }) },
+  // Un monde de quatre pays (voir core/countries.ts) : le choix du pays au-dessus des clubs.
+  { id: 'accueil.clubs.pays', group: 'Accueil', title: 'Choisir son club, dans un monde de quatre pays', base: 'monde', state: (g) => (addAbroad(g), { screen: 'club' }) },
   { id: 'design', group: 'Accueil', title: 'Le système de design : toutes les briques', base: 'petit', state: () => ({ screen: 'club' }), board: 'design', view: 'page' },
 
   on('Club', 'club', 'Club : petit club, mi-saison', 'petit', 'club'),
@@ -298,6 +300,16 @@ export const SCENES: Scene[] = [
 
   on('Classements', 'classement.classement', 'Classements › Classement', 'petit', 'table', 'classement'),
   on('Classements', 'classement.buteurs', 'Classements › Buteurs et notes', 'petit', 'table', 'buteurs'),
+  // Le classement d'une division d'un autre pays, à mi-saison (ses journées rattrapées d'un résultat calculé).
+  {
+    id: 'classement.etranger', group: 'Classements', title: 'Classements › Classement d’une division étrangère', base: 'petit',
+    state: (g) => {
+      addAbroad(g);
+      playAbroadUpTo(g);
+      return { screen: 'table', sub: { table: 'classement' } };
+    },
+    act: async (t) => t.click('Espagne'),
+  },
   on('Classements', 'classement.stats', 'Classements › Statistiques', 'petit', 'table', 'stats'),
 
   on('Calendrier', 'calendrier.championnat', 'Calendrier › Championnat', 'petit', 'fixtures', 'championnat'),

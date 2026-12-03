@@ -30,14 +30,14 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
 | `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
-| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (64 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
+| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (66 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, avec `--seulement=…` pour n'accepter que ces écrans, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
 
 ## Captures des écrans
 
 Le filet de sécurité de l'interface : `npm run captures` photographie chaque écran du jeu, toujours dans le même état,
 et dit lesquels ont changé depuis la dernière référence, et où. À lancer avant et après un changement d'interface.
 
-- **Les scènes** (`src/captureScenes.ts`) : 64 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
+- **Les scènes** (`src/captureScenes.ts`) : 66 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
   palmarès, match, fiche d'un joueur, messages, négociations), chacun à partir d'une des quatre parties de départ
   (petit club de Division 4 à mi-saison, club de Division 1 au staff complet, fin de saison, début de la saison 2),
   toujours les mêmes : même graine, mêmes journées jouées. Ajouter un écran au jeu, c'est ajouter sa scène ici.
@@ -181,10 +181,38 @@ l'effacer. On les reprend depuis l'écran d'accueil ou Gestion › Sauvegarde (8
 son propre emplacement du navigateur ; reprendre une sauvegarde depuis un fichier range aussi la carrière en cours).
 Les carrières de côté sont rangées dans IndexedDB, le grand stockage du navigateur (des centaines de Mo) ; leur liste et
 la carrière en cours restent dans le stockage local, qui se lit tout de suite au démarrage. Une partie pèse environ
-250 Ko (720 joueurs), et près de 1 Mo avec un monde de plusieurs pays : huit carrières de côté ne tiendraient plus dans
+250 Ko (720 joueurs), et environ 560 Ko avec les quatre pays (voir « Les autres pays ») : huit carrières de côté ne tiendraient plus dans
 le stockage local (environ 5 Mo pour tout le site). Une carrière rangée avant ce changement est relue à son ancienne
 place, puis déplacée à la prochaine sauvegarde ; sans IndexedDB (navigateur ancien, tests), le stockage local sert de
 secours. Ranger, reprendre et importer une partie prennent donc un instant (`src/careers.ts`).
+
+## Les autres pays
+
+Le monde compte quatre pays inventés : la France, l'Espagne, l'Italie et l'Allemagne, chacun avec son championnat de
+4 divisions de 10 clubs, ses villes, ses noms de club (« Real », « CD », « UD » ; « AC », « Virtus » ; « FC », « VfB »,
+« Borussia »…), ses prénoms et ses noms de joueurs. L'Espagne et l'Italie sont un peu plus fortes (+1 de niveau dans
+chaque division), l'Allemagne vaut la France (`src/core/countries.ts`).
+
+- **Choisir son pays** : l'écran « Choisis ton club » commence par « Ton pays ». En changer refait le monde avec la même
+  graine, autour d'un autre pays d'origine. Le pays est rappelé dans l'en-tête du jeu.
+- **Leurs saisons** : les trois autres championnats jouent leur journée en même temps que le tien. Leurs matchs ne sont
+  pas simulés : le score est tiré des niveaux des deux onze (une loi de Poisson ; sur une saison, 2,41 buts par match et
+  27 % de nuls), si bien qu'une journée des quatre pays prend le même temps qu'une journée d'un seul (environ 0,1 s).
+  Montées, descentes, retraites et jeunes de leur pays suivent les mêmes règles que chez toi. Classements › Classement
+  et Buteurs ont un choix du pays, sous celui de la division.
+- **La Coupe d'Europe** se tire parmi les cinq premiers de chaque Division 1 étrangère (15 clubs, plus le tien) : de
+  vrais clubs, dont on a suivi la saison, à la place des 15 grands clubs étrangers inventés.
+- **Les transferts** : en Division 1 et 2, les clubs étrangers de ta division font aussi des offres pour tes joueurs ;
+  Marché › Proposer à un club liste aussi les 30 clubs des Divisions 1 étrangères.
+- **Les offres d'emploi** : un entraîneur de Division 1 sur le podium (ou avec 60 de réputation) peut recevoir l'offre
+  d'un club étranger de Division 1, le plus fort parmi ceux de son niveau (de 4 de moins à 10 de plus), qui n'est pas
+  descendu. L'accepter change de pays : ses championnats deviennent les tiens, le tien part à l'étranger, avec son nom.
+- **Les numéros de division** : ton pays garde les divisions 0 à 3, comme avant ; tout ce qui concerne ton championnat
+  (classement, coupe, objectifs, direction, récompenses) n'a pas bougé. Les autres pays ont les numéros 10 à 13, 20 à 23
+  et 30 à 33 (le rang du pays, puis la division) ; leurs joueurs, des identifiants à partir de 10 000 000.
+- **Une partie d'avant** reçoit les trois autres pays au début de sa saison suivante, une seule fois. Le pays d'origine
+  est exactement celui de la graine : les outils (`tools/`) et les tests qui créent un monde sans les autres pays
+  donnent les mêmes résultats qu'avant.
 
 ## Référence du moteur de match
 
@@ -900,7 +928,9 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/moments.ts` — les décisions en plein match (causerie, coup franc, fin de match).
 - `src/core/economy.ts` — la caisse, la valeur des joueurs, les bâtiments, le marché, les jeunes, les offres.
 - `src/core/cup.ts` — la Coupe : tirage au sort, tours, vainqueur.
-- `src/core/euro.ts` — la Coupe d'Europe et ses 15 clubs étrangers inventés.
+- `src/core/countries.ts` — les quatre pays : leurs noms, leurs numéros de division, le changement de pays.
+- `src/core/euro.ts` — la Coupe d'Europe : les cinq premiers de chaque Division 1 étrangère (15 clubs inventés pour une
+  partie d'avant les autres pays).
 - `src/core/objectives.ts` — les objectifs de la direction pour chaque saison.
 - `src/core/contracts.ts` — les contrats : durée, demandes de salaire, prolongations, départs libres.
 - `src/core/mercato.ts` — le marché vivant : transferts entre clubs, joueurs libres, journal.
@@ -1199,7 +1229,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 
 - 3 niveaux de difficulté, choisis au début de la carrière : facile (caisse 80 k€, recettes +20 %, adversaires −4 %),
   normal, difficile (caisse 35 k€, recettes −10 %, adversaires +4 %). Rappelés dans Gestion › Sauvegarde.
-- 4 divisions de 10 clubs inventés, 18 joueurs par club au départ. Ton effectif peut monter à 30.
+- 4 pays (France, Espagne, Italie, Allemagne) de 4 divisions de 10 clubs inventés, 18 joueurs par club au départ. Ton effectif peut monter à 30.
 - Chaque joueur a un poste précis parmi douze (gardien ; latéral gauche, défenseur central, latéral droit ; milieu
   défensif, milieu gauche, central, droit, offensif ; ailier gauche, avant-centre, ailier droit), parfois un second,
   quatre notes de famille (attaque, défense, physique, mental) et quinze notes détaillées qui en découlent (finition,
@@ -1416,7 +1446,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   davantage (voir « Le huitième tour »). Le moteur par temps forts, lui, ne connaît que le niveau du joueur à sa place.
 - Feuille de match : 11 titulaires et 7 remplaçants au plus ; les autres joueurs sont en réserve.
 - Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre médical, Centre de formation, Sauvegarde), Marché (Acheter, Libres,
-  Vendre, Scout, Mercato, Offre reçue), Classements (Classement, Buteurs), Calendrier (Championnat, Coupe, Coupe d'Europe), Palmarès (Vitrine,
+  Vendre, Scout, Mercato, Offre reçue), Classements (Classement, Buteurs, avec le choix du pays), Calendrier (Championnat, Coupe, Coupe d'Europe), Palmarès (Vitrine,
   Trophées, Records). L'écran Club résume le reste et renvoie à la bonne page.
 - Ambiance stade : pelouse tondue en bandes sous les projecteurs, ligne médiane et rond central à la craie, en-tête en
   tableau d'affichage, titres et chiffres en police condensée (Barlow Condensed, livrée avec le jeu : elle marche sans
@@ -1601,7 +1631,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   payer), que l'on peut accepter, ou l'on propose un nouveau prix ; un prix plus de deux fois trop haut compte double.
   Après 4 propositions sans accord, le club met fin aux négociations. Une seule négociation par club et par joueur à chaque
   mercato ; elle tient jusqu'au prochain match.
-  Acheteurs : les clubs du pays, les grands clubs étrangers (budget sans limite, mais seulement pour des joueurs à leur
+  Acheteurs : les clubs du pays, ceux de ta division dans les autres pays (en Division 1 et 2), les grands clubs étrangers (budget sans limite, mais seulement pour des joueurs à leur
   niveau ; créés à la première ouverture de la fenêtre) et 5 clubs du bout du monde (budget sans limite, toujours
   preneurs ; leur appétit va de 85 % à 135 % de la valeur, +10 % pour un joueur d'exception, et change d'un club et
   d'un mercato à l'autre : « très intéressé » quand il dépasse la valeur). Un joueur vendu à l'étranger quitte le championnat. Les ventes à ton initiative
@@ -1769,7 +1799,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   joueurs à acheter. Plus il connaît le pays (et plus son flair est grand), meilleurs et moins chers sont les joueurs,
   et plus son avis sur leur potentiel est juste (sinon, gare aux fausses pépites). Chaque mission lui apprend le pays. Un joueur du rapport
   signe ailleurs au bout de 3 journées.
-- Coupe d'Europe : les 2 premiers de Division 1 affrontent la saison suivante 15 grands clubs étrangers (4 tours, grosses primes).
+- Coupe d'Europe : les 2 premiers de Division 1 affrontent la saison suivante les 5 premiers de chaque Division 1
+  étrangère (4 tours, grosses primes).
 - Direction (Gestion › Direction) : sa confiance (0 à 100) bouge à chaque match et avec le bilan de fin de saison
   (objectifs, titre, montée, descente). Ultimatum à la trêve sous 35 ; sous 25 après le bilan, l'entraîneur est remercié
   et repart dans un club en difficulté de la même division. Une demande par saison : budget de transferts ou

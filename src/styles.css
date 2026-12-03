@@ -1603,3 +1603,4 @@ html.capture body::after { top: min(50%, 50vh); }
 .dressing-log li > span:first-child { flex: none; min-width: 3.2em; font-weight: 700; }
 .dressing-log .dressing-when { margin-left: auto; flex: none; white-space: nowrap; }
 .moment-skip { margin-top: 10px; }
+.country-picker { margin: 4px 0 10px; flex-wrap: wrap; }

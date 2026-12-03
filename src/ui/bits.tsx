@@ -268,12 +268,25 @@ export function SubTabs<T extends string>({
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const nav = ref.current;
-    const on = nav?.querySelector<HTMLElement>('.subtab.is-on');
-    if (!nav || !on) return;
-    const a = nav.getBoundingClientRect();
-    const b = on.getBoundingClientRect();
-    if (b.left < a.left) nav.scrollLeft += b.left - a.left - 16;
-    else if (b.right > a.right) nav.scrollLeft += b.right - a.right + 16;
+    if (!nav) return;
+    let live = true;
+    const reveal = () => {
+      const on = nav.querySelector<HTMLElement>('.subtab.is-on');
+      if (!live || !on) return;
+      const a = nav.getBoundingClientRect();
+      const b = on.getBoundingClientRect();
+      if (b.left < a.left) nav.scrollLeft += b.left - a.left - 16;
+      else if (b.right > a.right) nav.scrollLeft += b.right - a.right + 16;
+    };
+    // La largeur des onglets dépend de leur police : on mesure une fois qu'elle est chargée. Sinon, mesurée avec la
+    // police de secours, la barre défile trop ou pas assez (et les captures changent d'un lancement à l'autre).
+    // La mise en page forcée ici demande les polices dont la barre a besoin : `ready` les attend.
+    nav.getBoundingClientRect();
+    if (document.fonts) void document.fonts.ready.then(reveal);
+    else reveal();
+    return () => {
+      live = false;
+    };
   }, [value]);
   return (
     <nav className="subtabs" aria-label={label} ref={ref}>

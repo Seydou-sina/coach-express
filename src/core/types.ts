@@ -4,6 +4,7 @@ import type { SetPieces } from './setPieces';
 import type { ChallengeRecord } from './challenge';
 import type { Press, PressBet } from './press';
 import type { Dressing } from './dressing';
+import type { CountryId } from './countries';
 
 export type Pos = 'G' | 'D' | 'M' | 'A';
 export type Style = 'possession' | 'contre' | 'pressing';
@@ -703,6 +704,14 @@ export interface Game {
   euro: Cup;
   /** Saisons où le joueur a remporté la Coupe d'Europe. */
   euroWins: number[];
+  /**
+   * Les pays de la partie (voir countries.ts), dans l'ordre de leurs numéros de division : le premier est celui du
+   * joueur. Absent : la France seule (une partie d'avant les autres pays). `abroad` : les calendriers des autres pays,
+   * dans le même ordre (le deuxième pays d'abord) ; `nextAbroadId` : le prochain identifiant de leurs joueurs.
+   */
+  countries?: CountryId[];
+  abroad?: { fixtures: Fixture[][] }[];
+  nextAbroadId?: number;
   /** Les défis entre amis (voir challenge.ts) : en cours et terminés, les plus récents d'abord. */
   challenges?: ChallengeRecord[];
   /** La conférence de presse avant le prochain match, s'il compte (voir press.ts), et le pari qu'on y a fait. */

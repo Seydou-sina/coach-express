@@ -105,9 +105,15 @@ function pair(rng: Rng, clubs: number[]): CupTie[] {
 const euroRng = (g: Game, round: number): Rng => makeRng(hashSeed(g.seed, g.season, 800 + round));
 
 /** Tirage des huitièmes : le club du joueur et les 15 clubs étrangers. */
-export function drawEuro(g: Game): void {
-  ensureForeignClubs(g);
-  const field = [g.userClubId, ...g.clubs.filter((c) => c.division === FOREIGN).map((c) => c.id)];
+export function drawEuro(g: Game, abroadTop: number[] = []): void {
+  // Avec les autres pays (voir countries.ts) : les cinq premiers de chaque première division étrangère. Sans eux, les
+  // clubs étrangers inventés pour l'occasion.
+  let field: number[];
+  if (abroadTop.length >= 15) field = [g.userClubId, ...abroadTop.filter((id) => id !== g.userClubId).slice(0, 15)];
+  else {
+    ensureForeignClubs(g);
+    field = [g.userClubId, ...g.clubs.filter((c) => c.division === FOREIGN).map((c) => c.id)];
+  }
   const rng = euroRng(g, 0);
   g.euro = { round: 0, rounds: [pair(rng, shuffle(rng, field))], byes: [], winner: null };
 }

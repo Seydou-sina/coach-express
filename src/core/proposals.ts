@@ -10,6 +10,7 @@ import { quickSalesDone, removePlayer, saleWindow, saturation, sellOnAmount, SQU
 import { tell } from './inbox';
 import { ABROAD, logMove, SELL_ON_PCT, sellToAi, spendable, strip } from './mercato';
 import { ensureForeignClubs, FOREIGN } from './euro';
+import { isAbroadDivision, tierOf } from './countries';
 import { isElite } from './haggle';
 import { ovr, slotsOf } from './ratings';
 import { hashSeed, makeRng, rnd } from './rng';
@@ -71,7 +72,10 @@ const squadOf = (g: Game, clubId: number): Player[] => g.players.filter((p) => p
 
 /** Les clubs du pays à qui l'on peut proposer un joueur. */
 export const proposalClubs = (g: Game): Club[] => [
-  ...g.clubs.filter((c) => c.id !== g.userClubId && ((c.division < DIVISIONS && c.cash !== undefined) || (c.division === FOREIGN && !!c.country))),
+  // Les clubs de ton pays, les clubs étrangers inventés, et les premières divisions des autres pays (voir countries.ts).
+  ...g.clubs.filter(
+    (c) => c.id !== g.userClubId && ((c.division < DIVISIONS && c.cash !== undefined) || (c.division === FOREIGN && !!c.country) || (isAbroadDivision(c.division) && tierOf(c.division) === 0)),
+  ),
   ...WORLD_BUYERS,
 ];
 
