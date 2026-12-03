@@ -571,7 +571,7 @@ toujours comparée à la moyenne des titulaires du match, l'écart amplifié par
 | Centre | centre, vision | la précision de ses centres |
 | Jeu de tête | jeu de tête, force | les duels aériens, en attaque comme en défense, et la précision de ses têtes au but |
 | Tacle | tacle (70 %), force | les ballons qu'il prend au porteur, et les fautes qu'il évite |
-| Marquage | marquage | la distance à laquelle il tient son attaquant (de 1,3 à 1,9 m) |
+| Marquage | marquage | la distance à laquelle il tient son attaquant (de 1,3 à 1,9 m), et la gêne qu'il cause au contrôle de celui qu'il serre (8 points de chance en moins pour le meilleur marqueur) |
 | Placement | placement | la portée à laquelle il coupe une passe (de 0,7 à 1,1 m), les tirs qu'il contre |
 | Force | force | les duels au contact, la protection du ballon |
 | Endurance | endurance | sa fatigue (un tiers plus lente pour le plus endurant) |

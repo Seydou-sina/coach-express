@@ -398,7 +398,21 @@ function touch(w: Spatial): void {
   // toucher de balle ; pour couper une passe adverse, c'est le placement qui compte.
   const rel = Math.sqrt((b.vx - p.vx) ** 2 + (b.vy - p.vy) ** 2 + b.vz * b.vz);
   const deft = kick && kick.to && kick.from.s !== best.s ? p.place : p.touch;
-  if (rnd(w.rng) < clamp(0.97 - Math.max(0, rel - 10) * 0.01 * (1.6 - deft) - (b.z > 0.6 ? 0.1 : 0), 0.3, 0.98)) {
+  // Un marqueur collé au receveur gêne son contrôle, d'autant plus qu'il sait marquer (un marqueur moyen ne change
+  // rien : jusqu'à 8 points de chance en moins, ou en plus, pour le receveur).
+  let marked = 0;
+  if (kick && kick.to && kick.from.s === best.s) {
+    let near = 2.2;
+    for (const q of w.teams[other(best.s)]) {
+      if (q.off) continue;
+      const d = len(q.x - p.x, q.y - p.y);
+      if (d < near) {
+        near = d;
+        marked = (q.mark - 0.5) * 0.16;
+      }
+    }
+  }
+  if (rnd(w.rng) < clamp(0.97 - Math.max(0, rel - 10) * 0.01 * (1.6 - deft) - (b.z > 0.6 ? 0.1 : 0) - marked, 0.3, 0.98)) {
     if (kick && kick.from.s === best.s && kick.to) {
       w.stats.passesOk[best.s]++;
       if (kick.through && best.i === kick.to.i) w.stats.throughsOk[best.s]++;

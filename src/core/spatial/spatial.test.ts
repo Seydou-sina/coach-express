@@ -10,7 +10,7 @@ import { autoLineup, spotsOf, trueLevel } from '../ratings';
 import { createWorld } from '../world';
 import { DT, newBall, stepBall } from './ball';
 import { H, W } from './pitch';
-import { headAway } from './kicks';
+import { headAway, shoot } from './kicks';
 import { runSpatial, stepSpatial } from './step';
 import { TUNE } from './tune';
 import { createSpatial, hashSpatial, makeBody, timeOf, type Spatial } from './world';
@@ -255,16 +255,30 @@ describe('les qualités du noyau suivent les notes détaillées', () => {
   });
 
   it('un meilleur gardien encaisse moins : sa qualité compte vraiment', () => {
+    // Cent vingt tirs pris seul à 14 mètres, face au gardien, les mêmes pour les deux gardiens : seule sa qualité change.
     const conceded = (keep: number): number => {
       let goals = 0;
-      for (let seed = 1; seed <= 6; seed++) {
-        const w = kickOff(700 + seed);
-        w.teams[0][0].keep = keep;
-        runSpatial(w, 45 * 60);
+      for (let n = 0; n < 120; n++) {
+        const w = kickOff(900 + n);
+        w.restart = null;
+        // Tout le monde le long de la touche, loin de l'action.
+        for (const team of w.teams) team.forEach((q, i) => ([q.x, q.y, q.vx, q.vy] = [20 + i * 6, H - 1, 0, 0]));
+        const keeper = w.teams[0][0];
+        [keeper.x, keeper.y] = [1.2, H / 2];
+        keeper.keep = keep;
+        const shooter = w.teams[1][10];
+        [shooter.x, shooter.y] = [14, H / 2];
+        [w.ball.x, w.ball.y] = [13.3, H / 2];
+        w.owner = { s: 1, i: 10 };
+        shoot(w, { s: 1, i: 10 });
+        for (let k = 0; k < 120 && w.score[1] === 0 && !w.restart; k++) stepSpatial(w);
         goals += w.score[1];
       }
       return goals;
     };
-    expect(conceded(0.1)).toBeGreaterThan(conceded(0.9));
-  }, LONG);
+    const weak = conceded(0.05);
+    const strong = conceded(0.95);
+    expect(weak).toBeGreaterThan(strong + 5);
+    expect(strong).toBeGreaterThan(0);
+  });
 });

@@ -59,7 +59,7 @@ const CHECKS: Check[] = [
   { quality: 'crossing', note: 'Centre', what: 'centres repris par un coéquipier, par match', metric: (w) => perMatch(w.stats.crossesOk[0]), order: 1, digits: 1, times: 10 },
   { quality: 'heading', note: 'Jeu de tête', what: 'têtes au but, par match', metric: (w) => perMatch(w.stats.headers[0]), order: 1, digits: 1, times: 3 },
   { quality: 'tackle', note: 'Tacle', what: 'ballons pris dans les pieds de l’adversaire, par match', metric: (w) => perMatch(w.stats.tackles[0]), order: 1, digits: 1 },
-  { quality: 'mark', note: 'Marquage', what: 'part des passes adverses réussies', metric: (w) => ratio(w.stats.passesOk[1], w.stats.passes[1]), order: -1, digits: 3 },
+  { quality: 'mark', note: 'Marquage', what: 'part des passes adverses réussies', metric: (w) => ratio(w.stats.passesOk[1], w.stats.passes[1]), order: -1, digits: 3, times: 2 },
   { quality: 'place', note: 'Placement', what: 'passes adverses coupées, par match', metric: (w) => perMatch(w.stats.interceptions[0]), order: 1, digits: 1 },
   { quality: 'power', note: 'Force', what: 'duels gagnés de plus que l’adversaire, par match', metric: (w) => perMatch(w.stats.tackles[0] - w.stats.tackles[1]), order: 1, digits: 1 },
   {
@@ -67,7 +67,7 @@ const CHECKS: Check[] = [
     metric: (w) => w.teams[0].reduce((t, p) => t + p.energy, 0) / w.teams[0].length, order: 1, digits: 3,
   },
   { quality: 'vision', note: 'Vision', what: 'passes en profondeur tentées, par match', metric: (w) => perMatch(w.stats.throughs[0]), order: 1, digits: 1 },
-  { quality: 'keep', note: 'Réflexes', what: 'buts encaissés, par match', metric: (w) => perMatch(w.score[1]), order: -1, digits: 2 },
+  { quality: 'keep', note: 'Réflexes', what: 'buts encaissés, par match', metric: (w) => perMatch(w.score[1]), order: -1, digits: 2, times: 8 },
 ];
 
 /** Joue les matchs d'une valeur et renvoie la moyenne de la mesure. */
