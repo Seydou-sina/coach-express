@@ -135,7 +135,7 @@ export function attachSpatial(m: MatchState, pm: PlayerMap): SpatialLive {
     const care = t.care?.risk ?? 1;
     return {
       on: [...t.on], formation: t.tactic.formation, tactic: t.tactic, bench: [...t.bench], autoSubs: false,
-      injuryRisk: care * (t.medical?.risk ?? 1), injuryBase: care, drain: t.drain ?? 1, big: t.big,
+      injuryRisk: care * (t.medical?.risk ?? 1), injuryBase: care, drain: t.drain ?? 1, big: t.big, spirit: t.spirit,
     };
   };
   const w = createSpatial(m.seed, [team(0), team(1)], pm);

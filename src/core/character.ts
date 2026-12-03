@@ -84,8 +84,9 @@ export const BIG_NIGHT = 2;
  * Les points de niveau en plus qu'un joueur doit au caractère, le sien et celui de ses coéquipiers : le meneur sur le
  * terrain, le grand soir.
  */
-export function traitLift(p: Pick<Player, 'id'>, team: { on: number[]; sentOff?: number[]; big?: boolean }): number {
-  return leaderLift(team) + bigNight(p, team);
+export function traitLift(p: Pick<Player, 'id'>, team: { on: number[]; sentOff?: number[]; big?: boolean; spirit?: number }): number {
+  // La cohésion du vestiaire (voir dressing.ts) s'y ajoute pour l'équipe du joueur.
+  return leaderLift(team) + bigNight(p, team) + (team.spirit ?? 0);
 }
 
 /** Ce que le meneur présent sur le terrain apporte à chacun (à calculer une fois par équipe). */

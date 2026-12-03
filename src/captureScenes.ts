@@ -6,10 +6,12 @@
 // Rien ici ne touche au navigateur à la lecture du fichier : l'outil de captures et les tests le lisent sous Node.
 
 import { hire, hireRefusal } from './core/staff';
-import { completeRound, endSeason, squadOf, startCareer } from './core/game';
+import { completeRound, endSeason, nextUserMatch, squadOf, startCareer } from './core/game';
 import { ovr } from './core/ratings';
 import { withOrder, withRole } from './core/roles';
 import { withCornerAim, withTaker } from './core/setPieces';
+import { answerPress, makePress } from './core/press';
+import { cadresOf, shiftCohesion } from './core/dressing';
 import { shareTeam } from './core/challenge';
 import { identityOf } from './core/identity';
 import { offersFor, refreshSponsors, signSponsor, SLOTS } from './core/sponsors';
@@ -168,6 +170,21 @@ export const SCENES: Scene[] = [
   { id: 'design', group: 'Accueil', title: 'Le système de design : toutes les briques', base: 'petit', state: () => ({ screen: 'club' }), board: 'design', view: 'page' },
 
   on('Club', 'club', 'Club : petit club, mi-saison', 'petit', 'club'),
+  // Une conférence de presse avant le derby (voir core/press.ts) : la première question répondue, la seconde en attente.
+  {
+    id: 'club.presse', group: 'Club', title: 'Club : une conférence de presse avant le derby', base: 'petit',
+    state: (g) => {
+      const uf = nextUserMatch(g)!;
+      g.rivalId = uf.side === 0 ? uf.fixture.away : uf.fixture.home;
+      g.rewards = null;
+      g.story = null;
+      const slump = [...squadOf(g, g.userClubId)].sort((a, b) => ovr(b) - ovr(a) || a.id - b.id)[0];
+      slump.form = [-1.5, -1.2, -1];
+      g.press = makePress(g);
+      answerPress(g, 0, 1);
+      return { screen: 'club' };
+    },
+  },
   {
     // La récompense d'après-match choisie : l'accueil montre le prochain match.
     id: 'club.aujourdhui', group: 'Club', title: "Club : aujourd'hui, le prochain match", base: 'petit',
@@ -206,6 +223,17 @@ export const SCENES: Scene[] = [
     },
   },
   on('Équipe', 'equipe.consignes', 'Équipe › Consignes', 'petit', 'squad', 'consignes'),
+  // Le vestiaire après quelques semaines : une arrivée, une bagarre sanctionnée, un cadre mécontent.
+  {
+    id: 'equipe.vestiaire', group: 'Équipe', title: 'Équipe › Vestiaire', base: 'petit',
+    state: (g) => {
+      shiftCohesion(g, 6, 'Les résultats et l’humeur des cadres');
+      shiftCohesion(g, -2, 'Arrivée d’un renfort');
+      shiftCohesion(g, 3, 'Bagarre sanctionnée');
+      cadresOf(g)[2].p.morale = 30;
+      return { screen: 'squad', sub: { squad: 'vestiaire' } };
+    },
+  },
   // Des coups de pied arrêtés réglés : le meilleur joueur aux penalties, un milieu aux corners, une combinaison au
   // premier poteau.
   {

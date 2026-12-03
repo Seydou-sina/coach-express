@@ -8,6 +8,8 @@ import { openAll } from './core/unlocks';
 import { completeCupRound, completeEuroRound, completeRound, endSeason, squadOf, startCareer, validLineup, type UserFixture , playerMap } from './core/game';
 import { answerStory, applyReward, refreshBadges } from './core/hooks';
 import type { MatchResult, PlayerMap } from './core/match';
+import { answerPress, makePress, skipPress } from './core/press';
+import { captainChosen, clubCaptain } from './core/dressing';
 import { completeFriendly, decode, encode, LinkError, receive, rememberCode, startChallenge, type ChallengeMessage, type LevelRule, type Received } from './core/challenge';
 import { autoLineup } from './core/ratings';
 import { migrate, readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './core/saveFile';
@@ -213,6 +215,9 @@ interface Store {
   /** Garde le score du match du défi qu'on vient de jouer, et prépare le lien à renvoyer. */
   commitFriendly: (id: string, result: MatchResult, pm: PlayerMap) => Promise<void>;
   clearChallengeNews: () => void;
+  /** Répond à une question de la conférence de presse, ou laisse l'adjoint répondre. */
+  answerPress: (question: number, answer: number) => void;
+  skipPress: () => void;
   /** Identifiant de la carrière en cours (pour la ranger dans Mes carrières). */
   careerId: string | null;
   /** Les carrières mises de côté (lues dans le navigateur). */
@@ -292,8 +297,11 @@ export const useStore = create<Store>()(
               const ids = new Set(validLineup(g, club));
               club.lineup = autoLineup(squadOf(g, club.id).filter((p) => ids.has(p.id)), t.formation);
             }
+            // Le vestiaire réagit au choix d'un nouveau capitaine (voir dressing.ts).
+            const captain = clubCaptain(g);
             // Les consignes restent celles affichées, même si le style change ensuite.
             club.tactic = { ...t, orders: t.orders ?? ordersOf(club.tactic) };
+            if (t.captain !== undefined) captainChosen(g, captain, clubCaptain(g));
           }),
         setLineup: (ids) => update((g) => void (g.clubs[g.userClubId].lineup = [...ids])),
         setMatchSquad: (on, subs) =>
@@ -307,12 +315,13 @@ export const useStore = create<Store>()(
         closeSheet: () => set({ sheet: null }),
         commitRound: (uf, result) =>
           update(
-            (g) =>
-              uf.kind === 'cup'
-                ? completeCupRound(g, { idx: uf.idx, result })
-                : uf.kind === 'euro'
-                  ? completeEuroRound(g, { idx: uf.idx, result })
-                  : completeRound(g, { div: uf.div, idx: uf.idx, result }),
+            (g) => {
+              if (uf.kind === 'cup') completeCupRound(g, { idx: uf.idx, result });
+              else if (uf.kind === 'euro') completeEuroRound(g, { idx: uf.idx, result });
+              else completeRound(g, { div: uf.div, idx: uf.idx, result });
+              // La conférence de presse avant le prochain match, s'il compte.
+              g.press = makePress(g);
+            },
             (g) => (g.round >= ROUNDS ? 'season' : 'club'),
           ),
         nextSeason: (newClubId) =>
@@ -322,6 +331,7 @@ export const useStore = create<Store>()(
               if (nationsRunning(g)) playNations(g, playerMap(g));
               endSeason(g, { newClubId });
               g.clubs[g.userClubId].lineup = validLineup(g, g.clubs[g.userClubId]);
+              g.press = makePress(g);
             },
             () => 'club',
           ),
@@ -407,6 +417,8 @@ export const useStore = create<Store>()(
           set({ ...back, challengeNews: { kind: 'joue', id } });
         },
         clearChallengeNews: () => set({ challengeNews: null }),
+        answerPress: (question, answer) => update((g) => void answerPress(g, question, answer)),
+        skipPress: () => update((g) => skipPress(g)),
         acceptNational: (countryId) => update((g) => void acceptNational(g, countryId)),
         playNations: () => update((g) => void playNations(g, playerMap(g))),
         commitNations: (result) =>

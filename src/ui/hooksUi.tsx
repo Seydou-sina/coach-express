@@ -140,6 +140,58 @@ export function StoryCard() {
   );
 }
 
+/**
+ * La conférence de presse avant un match qui compte (voir core/press.ts) : deux questions au plus. Facultative : on
+ * peut laisser l'adjoint répondre, ou jouer le match sans y répondre.
+ */
+export function PressCard() {
+  const press = useStore((s) => s.game?.press);
+  const answer = useStore((s) => s.answerPress);
+  const skip = useStore((s) => s.skipPress);
+  if (!press) return null;
+  const done = press.questions.every((q) => q.picked !== undefined);
+  return (
+    <section className="card moment press" aria-labelledby="press-title">
+      <p className="kicker">Avant le match · facultatif</p>
+      <h2 id="press-title">Conférence de presse</h2>
+      <p className="muted">{press.why}</p>
+      {press.questions.map((q, i) => (
+        <div key={q.text} className="press-q">
+          <p className="lead">{q.text}</p>
+          {q.picked === undefined ? (
+            <div className="choices">
+              {q.answers.map((a, j) => (
+                <button key={a.label} type="button" className="choice" onClick={() => answer(i, j)}>
+                  <strong>{a.label}</strong>
+                  <span>{a.detail}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="press-said">
+              <Icon name="check" /> <strong>{q.answers[q.picked].label}</strong> <span className="muted">{q.answers[q.picked].detail}</span>
+            </p>
+          )}
+        </div>
+      ))}
+      <div className="press-end">
+        {done ? (
+          <>
+            <span className="muted small">Conférence terminée : place au match.</span>
+            <button type="button" className="btn btn-small" onClick={skip}>
+              Fermer
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn btn-small" onClick={skip}>
+            Laisser l'adjoint répondre
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
 // ---------- Avant le match : ce qui se joue ----------
 
 /** Dit en une phrase où en est le joueur dans la course à la montée, au titre ou au maintien. */

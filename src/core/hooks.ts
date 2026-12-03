@@ -19,6 +19,8 @@ import { openingNote } from './unlocks';
 import { settleTakeover, TAKEOVER_ROUND, takeoverStory } from './owner';
 import { hasTrait } from './character';
 import { makePromise } from './morale';
+import { settlePress } from './press';
+import { shiftCohesion } from './dressing';
 import { DIV_NAMES } from './world';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
@@ -427,8 +429,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
         id, playerId: p.id,
         title: 'Clash dans le vestiaire',
         text: `${full(p)} et ${q ? full(q) : 'un coéquipier'} en sont venus aux mains à l'entraînement.`,
-        a: { label: `Sanctionner ${p.last}`, detail: `${p.last} perd 2 points de mental, mais le groupe apprécie la fermeté : contrôle du jeu +3 % au prochain match.` },
-        b: { label: 'Laisser couler', detail: "L'ambiance reste lourde : contrôle du jeu −4 % au prochain match." },
+        a: { label: `Sanctionner ${p.last}`, detail: `${p.last} perd 2 points de mental, mais le groupe apprécie la fermeté : cohésion +3, contrôle du jeu +3 % au prochain match.` },
+        b: { label: 'Laisser couler', detail: "L'ambiance reste lourde : cohésion −5, contrôle du jeu −4 % au prochain match." },
       };
     }
     case 'agent': {
@@ -563,7 +565,11 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
       if (yes) {
         if (p) p.men = Math.max(1, p.men - 2);
         addBoost(g, { att: 1, def: 1, ctl: 1.03, label: 'Groupe ressoudé : contrôle du jeu +3 %' });
-      } else addBoost(g, { att: 1, def: 1, ctl: 0.96, label: 'Ambiance lourde : contrôle du jeu −4 %' });
+        shiftCohesion(g, 3, 'Bagarre sanctionnée');
+      } else {
+        addBoost(g, { att: 1, def: 1, ctl: 0.96, label: 'Ambiance lourde : contrôle du jeu −4 %' });
+        shiftCohesion(g, -5, 'Bagarre impunie');
+      }
       break;
     case 'agent':
       if (yes) {
@@ -644,6 +650,8 @@ export function hooksAfterRound(
   const oppId = side === 0 ? f.away : f.home;
   const derby = oppId === g.rivalId;
   const fresh: string[] = [];
+  // Le pari fait en conférence de presse avant ce match (voir press.ts).
+  settlePress(g, oppId, cup ? cup.qualified : mine > theirs);
 
   // Supporters : un derby compte double.
   const mood = mine > theirs ? 3 : mine < theirs ? -3 : 0;

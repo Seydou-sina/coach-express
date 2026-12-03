@@ -1591,3 +1591,14 @@ html.capture body::after { top: min(50%, 50vh); }
 .challenge-share textarea { font: inherit; font-size: 0.8rem; font-weight: 400; color: var(--muted); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; width: 100%; resize: none; word-break: break-all; }
 .challenge-share textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .challenge-news .lead { margin: 0 0 6px; }
+
+/* La conférence de presse (écran Club, voir ui/hooksUi.tsx) : chaque question, puis la réponse donnée. */
+.press-q { margin-top: 14px; }
+.press-q .lead { margin: 0 0 8px; font-style: italic; }
+.press-said { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; }
+.press-end { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* Équipe › Vestiaire : ce qui a fait bouger la cohésion (voir ui/dressing.tsx). */
+.dressing-log li { padding: 4px 0; display: flex; align-items: baseline; gap: 10px; }
+.dressing-log li > span:first-child { flex: none; min-width: 3.2em; font-weight: 700; }
+.dressing-log .dressing-when { margin-left: auto; flex: none; white-space: nowrap; }

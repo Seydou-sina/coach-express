@@ -2,6 +2,8 @@ import type { Spot } from './attributes';
 import type { PlayerOrders, PlayRole } from './roles';
 import type { SetPieces } from './setPieces';
 import type { ChallengeRecord } from './challenge';
+import type { Press, PressBet } from './press';
+import type { Dressing } from './dressing';
 
 export type Pos = 'G' | 'D' | 'M' | 'A';
 export type Style = 'possession' | 'contre' | 'pressing';
@@ -701,6 +703,13 @@ export interface Game {
   euroWins: number[];
   /** Les défis entre amis (voir challenge.ts) : en cours et terminés, les plus récents d'abord. */
   challenges?: ChallengeRecord[];
+  /** La conférence de presse avant le prochain match, s'il compte (voir press.ts), et le pari qu'on y a fait. */
+  press?: Press | null;
+  pressBet?: PressBet | null;
+  /** La journée du dernier match précédé d'une conférence de presse (jamais deux de suite, sauf derby ou coupe). */
+  pressRound?: number;
+  /** Le vestiaire : sa cohésion, et ce qu'il retient de l'effectif et de ses cadres (voir dressing.ts). */
+  dressing?: Dressing;
   /** Les objectifs de la direction pour la saison en cours. */
   objectives: Objective[];
   /** Dernières cartes et histoires tirées, pour éviter les répétitions. */

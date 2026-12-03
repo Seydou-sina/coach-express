@@ -30,14 +30,14 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
 | `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
-| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (62 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
+| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (64 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
 
 ## Captures des écrans
 
 Le filet de sécurité de l'interface : `npm run captures` photographie chaque écran du jeu, toujours dans le même état,
 et dit lesquels ont changé depuis la dernière référence, et où. À lancer avant et après un changement d'interface.
 
-- **Les scènes** (`src/captureScenes.ts`) : 62 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
+- **Les scènes** (`src/captureScenes.ts`) : 64 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
   palmarès, match, fiche d'un joueur, messages, négociations), chacun à partir d'une des quatre parties de départ
   (petit club de Division 4 à mi-saison, club de Division 1 au staff complet, fin de saison, début de la saison 2),
   toujours les mêmes : même graine, mêmes journées jouées. Ajouter un écran au jeu, c'est ajouter sa scène ici.
@@ -149,6 +149,9 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
   - **Équipe › Consignes** : le prochain adversaire en ligne et en chiffres clés (pressing, défense, jeu, vitesse),
     ses buteurs avec leur visage, les conseils de l'adjoint en lignes à appliquer ; le capitaine, les tireurs désignés
     et la combinaison sur corner.
+  - **Équipe › Vestiaire** : la cohésion en jauge, avec son effet en match et ce qui l'a fait bouger ; les trois cadres
+    avec leur visage, ce qui fait leur influence et leur humeur ; l'ambiance (moral moyen, heureux, mécontents).
+  - **Club, avant un match qui compte** : la conférence de presse, sous la carte du prochain match.
   - **Équipe › Progression** : l'effectif en lignes avec la jauge de progression de chacun ; le plan du joueur choisi,
     ses notes en jauges et sa reconversion en jauge.
   - **Marché** : les échanges, les prêts et les pourcentages à la revente avec les visages ; le mercato en lignes (d'où
@@ -922,6 +925,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/looks.ts` — l'apparence de chaque joueur (teint, cheveux, barbe, visage, taille, carrure), tirée de son identifiant.
 - `src/core/formations.ts` — les dix formations : leurs rangées de postes précis, d'où viennent la ligne, le poste et la place sur le terrain de chacune de leurs onze places.
 - `src/core/roles.ts`, `src/ui/roles.tsx` — les rôles : ceux de chaque poste, ce que chacun change dans le noyau, où ils se rangent dans la tactique, et la carte où on les choisit ; et les consignes individuelles de chaque joueur (tirer, dribbler, passes, presser), qu'on donne sur sa fiche (`src/ui/PlayerSheet.tsx`).
+- `src/core/press.ts`, `src/core/dressing.ts`, `src/ui/dressing.tsx` — la vie du club : les conférences de presse (quand, quelles questions, ce que font les réponses, le pari) ; le vestiaire (cadres, cohésion, réactions aux décisions) et sa page.
 - `src/core/challenge.ts`, `src/core/origin.ts`, `src/ui/challenges.tsx` — défier un ami : l'équipe qui voyage, le lien (code, empreinte, compression), le match amical et l'historique ; les identifiants des joueurs invités ; l'onglet du Palmarès.
 - `src/core/setPieces.ts` — les coups de pied arrêtés : les tireurs désignés (penalties, coups francs, corners), la combinaison sur corner, et l'ancien tireur unique.
 - `src/core/abilities.ts` — les capacités spéciales : qui en a une (tirée de son identifiant, selon son poste précis), et ce que chacune change dans les deux moteurs de match.
@@ -1326,6 +1330,32 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   - Les sous-onglets ramènent maintenant en vue l'onglet ouvert quand il est caché au bout de la barre (sur téléphone,
     la barre défile) : « Défis entre amis », dernier du Palmarès, n'était pas visible ; « Mercato », « Sauvegarde » ou
     « Progression » non plus.
+- Conférences de presse (`src/core/press.ts`, écran Club) : avant les matchs qui comptent (le derby, une coupe, un choc
+  entre équipes de tête, le leader face à un outsider, la zone de descente à partir de la 6e journée, trois victoires ou
+  trois défaites de suite), deux questions au plus ; jamais deux conférences de suite, sauf derby ou coupe (sans cette
+  règle, sept matchs sur dix en avaient une ; avec, un sur trois environ, sur six saisons jouées). La première question
+  porte sur le match (le derby, la crise, la série, l'outsider, le favori), la seconde sur un joueur : celui qu'on dit sur
+  le départ, une star en méforme, ou une star en feu. Chaque réponse annonce ses effets en clair : le moral du groupe ou
+  du joueur, les supporters, la confiance de la direction, l'équipe au prochain match ; certaines sont des paris
+  (« On va les battre »), réglés après le match. Les caractères comptent : celui qui veut partir n'aime pas entendre qu'il
+  n'est pas à vendre, un fidèle si ; un professionnel critiqué en public répond sur le terrain (en feu au prochain
+  match), un autre boude ; critiquer un cadre froisse tout le groupe. Facultative : on peut laisser l'adjoint répondre
+  (sans effet), ou jouer le match sans y répondre.
+- Le vestiaire (`src/core/dressing.ts`, Équipe › Vestiaire) : une hiérarchie et une cohésion.
+  - Les cadres : les trois joueurs les plus influents (meneur, expérience, matchs au club, brassard, statut de star).
+    Leur humeur déteint sur les autres : des cadres heureux font monter le moral de chacun d'un point par journée, des
+    cadres mécontents le font baisser.
+  - La cohésion (de 0 à 100) va chaque journée d'un cinquième vers sa cible, qui dépend de l'humeur des cadres et de la
+    forme des cinq derniers matchs (une équipe qui gagne, aux cadres heureux, vers 70 ; une équipe en crise vers 30).
+    Par-dessus, des chocs : les arrivées (−2 chacune, −8 au plus), les départs (−1), un cadre qui s'en va (−8, et le moral
+    de tous −3), un capitaine pris parmi les cadres (+2) ou hors d'eux (−3, et les cadres froissés), une bagarre
+    sanctionnée (+3) ou impunie (−5). À l'intersaison, elle se garde aux trois cinquièmes ; un nouveau club repart de 50.
+  - En match, elle vaut de −1 à +1 point de niveau pour chaque joueur de l'équipe (dans les deux moteurs, remplaçants
+    compris) ; les clubs de l'ordinateur n'en ont pas, comme ils n'ont pas de moral : leurs matchs sont identiques au bit
+    près. Sur six saisons jouées sans rien gérer, elle est restée entre 41 et 64 (de −0,2 à +0,5 point en fin de saison).
+    Une première version la faisait monter de 1,5 par journée « passée ensemble » : presque toutes les équipes auraient
+    dépassé 80, un point de niveau offert quoi qu'on fasse.
+
 - Les clubs de l'ordinateur, dans une nouvelle partie, tirent leur formation parmi les dix, puis l'adaptent à leur
   effectif (`fittingFormation`, dans `world.ts`) : l'entraîneur garde son idée, sauf si une formation voisine (trois par
   formation : le 4-2-3-1, le 4-1-4-1 et le 4-3-3 pour un 4-5-1, par exemple) donne un onze meilleur de plus de 0,6

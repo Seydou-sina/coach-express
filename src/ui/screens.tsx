@@ -13,7 +13,7 @@ import { Head, Icon, Info, Level, Meter, Note, PlayerChip, PlayerRow, Row, Spark
 import { ClubNumbers, NextMatchHero, pointsSeries, TodoCard } from './today';
 import { EURO_SPOTS, inEuro } from '../core/euro';
 import { jobOffers } from '../core/jobs';
-import { CupCard, EuroCard, ObjectivesCard, RewardCard, StoryCard } from './hooksUi';
+import { CupCard, EuroCard, ObjectivesCard, PressCard, RewardCard, StoryCard } from './hooksUi';
 import { LineupBoard } from './LineupBoard';
 import { ContractsPage, LastCallCard } from './contracts';
 import { boardMood, boardVerdict } from '../core/board';
@@ -21,6 +21,7 @@ import { moraleOf, moraleWord } from '../core/morale';
 import { firedOffer } from '../core/jobs';
 import { DevelopmentPage } from './progression';
 import { OrdersPage } from './orders';
+import { DressingPage } from './dressing';
 import { StatsPage } from './stats';
 import { NationsCard } from './coach';
 import { delegated } from '../core/assistant';
@@ -347,6 +348,7 @@ export function ClubScreen() {
       {/* Colonne 1 : ce qu'il faut faire maintenant */}
       <div className="col">
         {game.rewards ? <RewardCard /> : game.story ? <StoryCard /> : <NextMatchHero game={game} />}
+        {!game.rewards && !game.story && game.press && <PressCard />}
         <OpeningCard game={game} />
         <TodoCard game={game} />
       </div>
@@ -454,7 +456,7 @@ const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 
 export function SquadScreen() {
   const game = useStore((s) => s.game)!;
-  const tab = (useStore((s) => s.sub.squad) as 'compo' | 'consignes' | 'contrats' | 'progression' | undefined) ?? 'compo';
+  const tab = (useStore((s) => s.sub.squad) as 'compo' | 'consignes' | 'vestiaire' | 'contrats' | 'progression' | undefined) ?? 'compo';
   const goSub = useStore((s) => s.goSub);
   const ending = expiring(game).length;
   return (
@@ -464,6 +466,7 @@ export function SquadScreen() {
           [
             { id: 'compo', label: 'Composition' },
             { id: 'consignes', label: 'Consignes' },
+            { id: 'vestiaire', label: 'Vestiaire' },
             { id: 'contrats', label: ending ? `Contrats (${ending} en fin)` : 'Contrats', dot: ending > 0 && game.round >= WINTER_ROUND },
             { id: 'progression', label: 'Progression' },
           ] as { id: typeof tab; label: string; dot?: boolean }[]
@@ -474,6 +477,7 @@ export function SquadScreen() {
       />
       {tab === 'compo' && <LineupPage />}
       {tab === 'consignes' && <OrdersPage game={game} />}
+      {tab === 'vestiaire' && <DressingPage game={game} />}
       {tab === 'contrats' && <ContractsPage game={game} />}
       {tab === 'progression' && <DevelopmentPage game={game} />}
     </div>

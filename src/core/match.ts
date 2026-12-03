@@ -82,6 +82,8 @@ export interface TeamInit {
   care?: { risk: number; cut: number };
   /** Équipe du joueur : l'adjoint remplace lui-même les joueurs épuisés (tâche déléguée). */
   autoSubs?: boolean;
+  /** Équipe du joueur : la cohésion du vestiaire, en points de niveau pour tous ses joueurs (voir dressing.ts). */
+  spirit?: number;
 }
 
 export interface MatchTeam extends TeamInit {
@@ -319,7 +321,7 @@ export function powers(m: MatchState, side: 0 | 1, pm: PlayerMap): Powers {
   const sum: Record<Pos, number> = { G: 0, D: 0, M: 0, A: 0 };
   const cnt: Record<Pos, number> = { G: 0, D: 0, M: 0, A: 0 };
   // Le caractère : un meneur sur le terrain élève toute l'équipe (voir character.ts).
-  const lift = leaderLift(t);
+  const lift = leaderLift(t) + (t.spirit ?? 0);
 
   for (let i = 0; i < t.on.length; i++) {
     const p = pm.get(t.on[i]);

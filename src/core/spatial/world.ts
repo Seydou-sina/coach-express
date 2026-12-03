@@ -38,6 +38,8 @@ export interface SpatialTeam {
   injuryBase?: number;
   /** Vitesse de fatigue (1 = normale) : un ostéopathe la fait baisser. */
   drain?: number;
+  /** La cohésion du vestiaire de l'équipe du joueur, en points de niveau (voir dressing.ts). */
+  spirit?: number;
   /** Un grand soir : les joueurs des grands soirs s'y subliment (voir character.ts). */
   big?: boolean;
 }
@@ -325,6 +327,8 @@ export interface Spatial {
   drain: [number, number];
   /** Un grand soir pour chaque équipe (les remplaçants qui entrent en profitent aussi). */
   big: [boolean, boolean];
+  /** La cohésion du vestiaire de chaque équipe, en points de niveau (voir dressing.ts) : pour ceux qui entrent en jeu. */
+  spirit: [number, number];
   spared: number[];
   /** La mi-temps est passée ; le match est terminé. */
   half: boolean;
@@ -546,6 +550,7 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
     injuryBase: [teams[0].injuryBase ?? 1, teams[1].injuryBase ?? 1],
     drain: [teams[0].drain ?? 1, teams[1].drain ?? 1],
     big: [!!teams[0].big, !!teams[1].big],
+    spirit: [teams[0].spirit ?? 0, teams[1].spirit ?? 0],
     spared: [],
     half: false,
     finished: false,

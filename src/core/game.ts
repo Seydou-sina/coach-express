@@ -26,6 +26,7 @@ import { developmentAfterRound } from './development';
 import { note, tell, summarize } from './inbox';
 import { boardAfterMatch, boardVerdict, nextSeasonTrust, winterWarning } from './board';
 import { checkPromises, moraleAfterMatch, playingTimeAfterMatch } from './morale';
+import { dressingAfterMatch, dressingSeasonEnd, spiritOf } from './dressing';
 import { endLoans } from './transfers';
 import { recordPlayerStats, recordTeamStats } from './stats';
 import { payBonuses } from './perks';
@@ -93,7 +94,9 @@ export function teamInit(g: Game, clubId: number, ai: boolean, rng?: Rng): TeamI
   const sheet = new Set([...on, ...bench]);
   const fresh: Record<number, number> = {};
   for (const p of squad) if (sheet.has(p.id) && freshOf(p) < 100) fresh[p.id] = freshOf(p);
-  return { clubId, name: club.name, ai, tactic, on, bench, ...(Object.keys(fresh).length > 0 ? { fresh } : {}) };
+  // La cohésion du vestiaire (voir dressing.ts) : l'équipe du joueur seulement.
+  const spirit = !ai && clubId === g.userClubId ? spiritOf(g) : 0;
+  return { clubId, name: club.name, ai, tactic, on, bench, ...(Object.keys(fresh).length > 0 ? { fresh } : {}), ...(spirit !== 0 ? { spirit } : {}) };
 }
 
 /** Le match a entamé la fraîcheur de ceux qui l'ont joué. */
@@ -557,6 +560,8 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
     const position = standings(g, div).findIndex((r) => r.clubId === g.userClubId) + 1;
     notes.push(...boardAfterMatch(g, res, mine.home === g.rivalId || mine.away === g.rivalId, position));
     moraleAfterMatch(g, res, new Set(mr.played), mr.motm ?? null);
+    // Le vestiaire : le temps passé ensemble, le résultat, les arrivées et les départs, l'humeur des cadres.
+    notes.push(...dressingAfterMatch(g, res));
     notes.push(...playingTimeAfterMatch(g, new Set(mr.played)));
     const primes = payBonuses(g, mr, mine.home === g.userClubId ? 0 : 1);
     if (primes > 0 && g.report) g.report.primes = primes;
@@ -854,4 +859,7 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   markValue(g);
   // La direction fixe le budget de salaires de la nouvelle saison.
   if (g.userClubId >= 0) tell(g, budgetNote(g));
+  // Le vestiaire : un nouveau club repart de zéro ; sinon, la cohésion se garde en partie.
+  if (accepted) g.dressing = undefined;
+  else dressingSeasonEnd(g);
 }

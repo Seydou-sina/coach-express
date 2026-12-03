@@ -7,7 +7,7 @@ import type { Game } from './types';
 
 export type FeatureKey =
   | 'market' | 'manage' | 'trophy'
-  | 'progression' | 'contrats'
+  | 'progression' | 'contrats' | 'vestiaire'
   | 'echanges' | 'prets' | 'scout' | 'mercato'
   | 'staff' | 'stade' | 'sponsors';
 
@@ -31,6 +31,7 @@ export const FEATURES: Feature[] = [
   { key: 'staff', at: 2, title: 'Le staff et les bâtiments', text: 'Entraînement, centre médical, centre de formation : engage ton staff et agrandis tes installations.', screen: 'manage', sub: 'entrainement' },
   { key: 'sponsors', at: 3, title: 'Les sponsors', text: 'Trois offres pour ton maillot : un fixe sûr, ou des primes si tu vises haut.', screen: 'manage', sub: 'sponsors' },
   { key: 'stade', at: 3, title: 'Le stade', text: 'Agrandis ton stade, ajoute des places VIP et des loges : plus de recettes à chaque match à domicile.', screen: 'manage', sub: 'stade' },
+  { key: 'vestiaire', at: 3, title: 'Le vestiaire', text: 'Ses cadres, son ambiance et sa cohésion, qui compte en match.', screen: 'squad', sub: 'vestiaire' },
   { key: 'trophy', at: 3, title: 'Le palmarès', text: 'Tes trophées, tes records, l’histoire de tes saisons, et les défis entre amis.', screen: 'trophy' },
   { key: 'scout', at: 4, title: 'Le scout', text: 'Envoie un scout à l’étranger : il revient avec des pépites et des joueurs à recruter.', screen: 'market', sub: 'scout' },
   { key: 'contrats', at: 4, title: 'Les contrats', text: 'Prolonge tes joueurs avant qu’ils ne partent libres, avec primes et clauses.', screen: 'squad', sub: 'contrats' },
@@ -44,7 +45,7 @@ export const ALL_OPEN = Math.max(...FEATURES.map((f) => f.at));
 
 /** Les sous-onglets de chaque écran qui ne s'ouvrent qu'en chemin, et la partie dont ils dépendent. */
 export const SUB_FEATURE: Partial<Record<string, Partial<Record<string, FeatureKey>>>> = {
-  squad: { progression: 'progression', contrats: 'contrats' },
+  squad: { progression: 'progression', contrats: 'contrats', vestiaire: 'vestiaire' },
   market: { echanges: 'echanges', prets: 'prets', scout: 'scout', mercato: 'mercato' },
   manage: { entrainement: 'staff', medical: 'staff', formation: 'staff', stade: 'stade', sponsors: 'sponsors' },
 };
