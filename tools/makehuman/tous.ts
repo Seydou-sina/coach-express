@@ -7,7 +7,7 @@
 // sont transposés une seule fois, sur le premier (public/models/mouvements-makehuman.json) : tous ont la même carrure
 // et la même stature dans leur fichier, et leurs squelettes ne diffèrent que de quelques centimètres (le bilan en fin de
 // course le dit).
-// Il faut Blender et MPFB dans outils-3d/ (voir le README, « L'essai MakeHuman »).
+// Il faut Blender et MPFB dans outils-3d/ (voir le README, « Les joueurs MakeHuman »).
 
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -18,7 +18,7 @@ import { footballer } from '../squelette';
 
 const BLENDER = 'outils-3d/blender-5.2.5-windows-x64/blender.exe';
 if (!existsSync(BLENDER)) {
-  console.error(`Blender absent : ${BLENDER} (voir le README, « L'essai MakeHuman »)`);
+  console.error(`Blender absent : ${BLENDER} (voir le README, « Les joueurs MakeHuman »)`);
   process.exit(1);
 }
 const run = (cmd: string, args: string[], quiet = false): string => {

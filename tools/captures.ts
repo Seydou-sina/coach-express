@@ -181,7 +181,10 @@ async function shoot(browser: Browser, base: string, scene: Scene, size: Size): 
       const state = JSON.parse(r.result.value ?? '{}') as { ready?: boolean; error?: string | null };
       if (state.error) throw new Error(state.error);
       if (state.ready) break;
-      if (Date.now() - t0 > 60_000) throw new Error("l'écran n'a jamais été prêt (60 s)");
+      // Deux minutes : sans carte graphique (--disable-gpu), la 3D des portraits est dessinée par le processeur, et quatre
+      // écrans se prennent à la fois ; avec les huit joueurs MakeHuman, un écran plein de portraits dépassait parfois
+      // une minute (une trentaine de secondes quand il est pris seul).
+      if (Date.now() - t0 > 120_000) throw new Error("l'écran n'a jamais été prêt (120 s)");
       await sleep(100);
     }
     // Une fenêtre ouverte par-dessus l'écran (fiche, messages, négociation) se regarde telle qu'à l'écran.

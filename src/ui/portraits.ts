@@ -181,6 +181,7 @@ async function draw(db: IDBDatabase | null): Promise<void> {
   try {
     while (waiting.size > 0) {
       const [k, ask] = waiting.entries().next().value as [string, PortraitAsk];
+      await studio.prepare(ask);
       const url = studio.shoot(k, ask, ask.full ? FULL_SIZE : SIZE);
       ready.set(k, url);
       waiting.delete(k);

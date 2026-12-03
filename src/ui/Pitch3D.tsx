@@ -72,9 +72,8 @@ const LAMP_GLOW = 22;
  */
 const HALO = { size: 96, strength: 0.9 };
 /**
- * Les modèles des joueurs, servis avec le jeu : un seul d'ordinaire (« Man Player » par RiverofCreative, CC BY 4.0),
- * plusieurs pour les joueurs MakeHuman à l'essai (voir playerChoice.ts) ; et le mannequin Xbot en secours, si aucun ne se
- * charge.
+ * Les modèles des joueurs, servis avec le jeu : les huit joueurs MakeHuman (un seul pour le joueur d'avant, « Man
+ * Player », gardé pour comparer : voir playerChoice.ts) ; et le mannequin Xbot en secours, si aucun ne se charge.
  */
 const PLAYER_MODELS = PLAYER_MODEL_URLS;
 const FALLBACK_MODEL = `${import.meta.env.BASE_URL}models/joueur.glb`;

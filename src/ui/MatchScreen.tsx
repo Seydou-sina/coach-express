@@ -32,6 +32,7 @@ import { shotAtU, SPATIAL_SCENE_MS, spatialDriver } from './spatialLive';
 import { download } from './download';
 import { matchFileName, recordMatch, recordSpatialMatch, type LineupStep, type MatchFile } from './replay';
 import { ReplayScreen } from './ReplayScreen';
+import { PlayerCredits } from './playerCredits';
 import { haptics } from './haptics';
 import { sfx } from './sfx';
 
@@ -1023,19 +1024,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
             )}
             {pitchView !== '2d' && (
               <p className="muted small">
-                Joueurs 3D : « Man Player » par{' '}
-                <a href="https://sketchfab.com/3d-models/man-player-4c7133dbb06e4136891d59231372d818" target="_blank" rel="noopener noreferrer">
-                  RiverofCreative
-                </a>
-                , CC BY 4.0, allégé et recolorisé ; mouvements{' '}
-                <a href="https://www.mixamo.com" target="_blank" rel="noopener noreferrer">
-                  Mixamo
-                </a>{' '}
-                et{' '}
-                <a href="https://vinish.dev/free-3d-models/" target="_blank" rel="noopener noreferrer">
-                  vinish.dev
-                </a>{' '}
-                (CC BY 4.0).
+                <PlayerCredits short />
               </p>
             )}
             {m.minute === 0 && (

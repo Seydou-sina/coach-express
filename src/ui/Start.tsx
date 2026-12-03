@@ -9,6 +9,7 @@ import type { Difficulty } from '../core/types';
 import { ImportButton, OpenMatchButton } from './SaveCard';
 import { InstallButton } from './InstallCard';
 import { CareersCard } from './Careers';
+import { PlayerCredits } from './playerCredits';
 import { Icon, Info, Level, Note, Tag } from './ds';
 import { COUNTRY, COUNTRY_IDS, countriesOf, homeCountry, leagueName } from '../core/countries';
 import { WorldEditor, WorldImportButton } from './editor';
@@ -80,23 +81,7 @@ export function Start() {
           )}
           <Info label="Les modèles 3D et leurs licences">
           <p>
-            Joueurs de la vue 3D : « Man Player » par{' '}
-            <a href="https://sketchfab.com/3d-models/man-player-4c7133dbb06e4136891d59231372d818" target="_blank" rel="noopener noreferrer">
-              RiverofCreative
-            </a>
-            , licence{' '}
-            <a href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank" rel="noopener noreferrer">
-              CC BY 4.0
-            </a>
-            , allégé et recolorisé aux couleurs des équipes ; mouvements captés{' '}
-            <a href="https://www.mixamo.com" target="_blank" rel="noopener noreferrer">
-              Mixamo
-            </a>{' '}
-            (Adobe) ; repos, marche et course du « Footballer » de{' '}
-            <a href="https://vinish.dev/free-3d-models/" target="_blank" rel="noopener noreferrer">
-              vinish.dev
-            </a>{' '}
-            (CC BY 4.0).
+            <PlayerCredits />
           </p>
           </Info>
         </div>

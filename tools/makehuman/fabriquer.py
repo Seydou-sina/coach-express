@@ -13,7 +13,7 @@
 # - les bras en croix, devenus la pose de repos (celle du joueur du jeu) ;
 # - l'export en glb (Blender, sans mouvement) et, avec « --apercu », une image de face et de trois quarts.
 #
-# Les ressources viennent du pack « makehuman_system_assets » (CC0) : voir le README, « L'essai MakeHuman ».
+# Les ressources viennent du pack « makehuman_system_assets » (CC0) : voir le README, « Les joueurs MakeHuman ».
 
 import math
 import os

@@ -5,10 +5,10 @@ import react from '@vitejs/plugin-react';
 /**
  * La liste de tout ce que le jeu peut charger (scripts, styles, polices, et dans public/ le modèle des joueurs, leurs
  * mouvements et la pelouse) : le service hors connexion (public/sw.js) la lit à l'installation et met tout en cache,
- * pour que le match en 3D marche sans connexion même avant d'avoir été vu une fois. Le mannequin de secours
- * (joueur.glb, 3 Mo) n'y est pas : il ne sert que si le footballeur ne se charge pas. Les joueurs MakeHuman à l'essai
- * et leurs mouvements (makehuman-<n>.glb, mouvements-makehuman.json : « ?joueurs=makehuman », voir
- * src/ui/playerChoice.ts) non plus.
+ * pour que le match en 3D marche sans connexion même avant d'avoir été vu une fois : les joueurs MakeHuman et leurs
+ * mouvements (makehuman-<n>.glb, mouvements-makehuman.json, 4,6 Mo). Le mannequin de secours (joueur.glb, 3 Mo) n'y est
+ * pas : il ne sert que si les joueurs ne se chargent pas ; le joueur d'avant et ses mouvements (athlete.glb,
+ * mouvements.json, 3,7 Mo) non plus : il ne sert qu'à comparer (« ?joueurs=athlete », voir src/ui/playerChoice.ts).
  */
 function precache(): Plugin {
   const extra = (dir: string, keep: (f: string) => boolean): string[] =>
@@ -19,7 +19,7 @@ function precache(): Plugin {
     generateBundle(_, bundle) {
       const files = [
         ...Object.keys(bundle).map((f) => `./${f}`),
-        ...extra('models', (f) => f !== 'joueur.glb' && !f.includes('makehuman')),
+        ...extra('models', (f) => !['joueur.glb', 'athlete.glb', 'mouvements.json'].includes(f)),
         ...extra('textures', () => true),
       ];
       this.emitFile({ type: 'asset', fileName: 'precache.json', source: JSON.stringify(files.sort()) });

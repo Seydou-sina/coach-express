@@ -57,8 +57,7 @@ export function clipsOf(file: MovesFile): Map<MoveName, Move> {
   return out;
 }
 
-/** Charge les mouvements ; sans eux (fichier absent, hors connexion), le jeu garde ses gestes faits à la main. */
-export async function loadMoves(url = MOVES_URL): Promise<Map<MoveName, Move>> {
+async function readMoves(url: string): Promise<Map<MoveName, Move>> {
   try {
     const res = await fetch(url);
     if (!res.ok) return new Map();
@@ -66,4 +65,20 @@ export async function loadMoves(url = MOVES_URL): Promise<Map<MoveName, Move>> {
   } catch {
     return new Map();
   }
+}
+/** Les mouvements déjà lus, par fichier : les huit joueurs MakeHuman partagent les leurs (rien ne modifie un mouvement). */
+const read = new Map<string, Promise<Map<MoveName, Move>>>();
+
+/** Charge les mouvements ; sans eux (fichier absent, hors connexion), le jeu garde ses gestes faits à la main. */
+export function loadMoves(url = MOVES_URL): Promise<Map<MoveName, Move>> {
+  let moves = read.get(url);
+  if (!moves) {
+    moves = readMoves(url);
+    read.set(url, moves);
+    // Un échec n'est pas gardé : le prochain modèle réessaiera.
+    void moves.then((m) => {
+      if (m.size === 0) read.delete(url);
+    });
+  }
+  return moves;
 }

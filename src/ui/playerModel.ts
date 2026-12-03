@@ -1,6 +1,10 @@
 // Le modèle de joueur animé de la vue 3D : un corps aux proportions humaines, avec un squelette et ses mouvements.
-// Deux modèles sont reconnus :
-// - le joueur (`public/models/athlete.glb`) : « Man Player » par RiverofCreative
+// Deux sortes de modèles sont reconnues :
+// - les joueurs (`public/models/makehuman-<n>.glb`, fabriqués avec MakeHuman, ressources CC0 : voir tools/makehuman/ et
+//   playerChoice.ts) : ils suivent le contrat du joueur d'avant, décrit ci-dessous (mêmes parties, mêmes dix-sept os),
+//   et leur fichier désigne leurs propres mouvements (`mouvements-makehuman.json`), dit la hauteur de leur col, et que
+//   leur coiffure leur est propre. Le joueur d'avant (`public/models/athlete.glb`, « ?joueurs=athlete ») : « Man Player » par
+//   RiverofCreative
 //   (https://sketchfab.com/3d-models/man-player-4c7133dbb06e4136891d59231372d818), licence CC BY 4.0, préparé par
 //   « npm run joueur » (voir `tools/joueur.ts`) et recolorisé aux couleurs des équipes. Ses dix parties (tête, cou, bras,
 //   jambes, ongles, yeux, maillot, short, chaussures, cheveux) partagent une seule image et sont fondues en un seul

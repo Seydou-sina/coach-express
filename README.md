@@ -244,19 +244,28 @@ carrière, la première retouche de l'âge, du poste, des notes ou du potentiel 
 départ, comme une base de données qu'on se serait faite ; l'écran des clubs dit seulement « monde personnalisé », et
 « Générer d'autres clubs » demande confirmation avant de le remplacer.
 
-## L'essai MakeHuman
+## Les joueurs MakeHuman
 
 Le chantier « 3D réaliste » : des joueurs tous différents, d'aspect humain, au lieu d'un seul modèle (« Man Player ») pour
-tous. Ils sont fabriqués avec MakeHuman (son module pour Blender, MPFB), dont les personnages et les ressources de base
+tous. Ce sont les joueurs du jeu depuis le 3 décembre 2026 (vue 3D, portraits, planches du banc d'essai). Ils sont fabriqués avec MakeHuman (son module pour Blender, MPFB), dont les personnages et les ressources de base
 sont en **CC0** : utilisables même dans un jeu payant, sans crédit obligé (FAQ de MPFB, « Can I sell models made with
 MPFB? » : « Yes. »). Les packs en CC BY (coiffures Hair 02 et 03, vêtements 02 et 03, yeux 03…) ne sont pas utilisés.
 Écartés au repérage : Ready Player Me (fermé le 31 janvier 2026), Reallusion (ses fichiers ne doivent pas pouvoir être
 extraits, ce qu'un jeu web ne peut pas garantir), MetaHuman (trop lourd pour un téléphone).
 
-**À l'essai, pas encore par défaut** : ajouter `?joueurs=makehuman` à l'adresse du jeu (`src/ui/playerChoice.ts`) remplace
-le joueur de la vue 3D, des portraits (gardés à part) et des planches du banc d'essai par les huit joueurs MakeHuman ;
-`?joueurs=makehuman-3` les remplace tous par le troisième, pour l'examiner. Sans ce réglage, rien ne change ; leurs
-fichiers ne sont pas mis en cache hors connexion (`vite.config.ts`).
+**Par défaut** (`src/ui/playerChoice.ts`), après un essai d'une journée sur téléphone : ils ne coûtent pas plus que
+« Man Player » en vue normale, et nettement moins de près (plan serré, même match : 60 images par seconde contre 50 sans
+flou, 49 contre 29 avec). Deux réglages de l'adresse, pour comparer : `?joueurs=athlete` rend le joueur d'avant
+(et ses crédits), `?joueurs=makehuman-3` remplace tous les joueurs par le troisième MakeHuman, pour l'examiner. Les
+portraits de chacun sont gardés à part. Le cache hors connexion (`vite.config.ts`) garde les huit joueurs et leurs
+mouvements (4,6 Mo) ; le joueur d'avant et ses mouvements (3,7 Mo) n'y sont plus, puisqu'ils ne servent qu'à comparer,
+et le nom du cache a changé (`public/sw.js`) pour que les téléphones s'en défassent. Le fichier des mouvements n'est lu qu'une fois pour les huit
+(`loadMoves`), et le studio des portraits ne charge que les modèles des joueurs qu'il photographie : un écran qui ne
+montre qu'un portrait n'attend qu'un modèle. Les crédits (accueil, sous le terrain) disent le modèle dessiné
+(`src/ui/playerCredits.tsx`). Les captures de référence ont été refaites (67 écrans sur 120 changent, par leurs seuls
+portraits) ; l'outil de captures attend désormais deux minutes un écran plein de portraits (sans carte graphique, la 3D
+des portraits y est dessinée par le processeur). Les planches de mouvements des captures, qui suivent le premier joueur
+MakeHuman, n'ont pas été refaites.
 
 **Huit visages** (`src/ui/makehumanVariants.ts`) : quatre origines (africaine, européenne, asiatique, mélangée), quatre
 peaux, quatre coiffures, des sourcils et une douzaine de traits du visage tirés de la graine. Chacun dit les teints du jeu
@@ -302,9 +311,9 @@ tient 58 à 60 images par seconde avec l'un comme avec l'autre ; la part des jou
 passe d'environ 3,9 ms à 2,0 ms.
 
 **Ce qui reste** : huit visages pour tout un championnat (chaque teint en a de deux à cinq : des sosies dans une même
-équipe) ; une peau plus lisse que la photo de « Man Player » ; et le compteur en direct est descendu à 33-35 images par
-seconde pendant un ralenti de but et sous la pluie des effets 4D, à comparer avec le joueur du jeu dans les mêmes
-conditions.
+équipe) ; une peau plus lisse que la photo de « Man Player » ; et pas de barbe : celle de « Man Player » était dans
+l'image de sa peau, que le jeu rasait plus ou moins (« barbu », « trois-jours », « rasé ») ; la peau MakeHuman n'en a
+pas, et tous paraissent rasés.
 
 **La planche du prototype** (en développement seulement : `?prototype=makehuman`, `src/ui/protoBench.ts`) montre côte à
 côte le joueur du jeu et les joueurs MakeHuman tels que sortis de Blender. À retenir : un modèle MakeHuman se dessine des
@@ -1131,12 +1140,14 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   dessiner ; `Pitch2D.tsx` le dessine vu du dessus, `Pitch3D.tsx` le filme en 3D (three.js) ; `Pitch.tsx` choisit la vue.
   Les deux vues partagent le même terrain : on change de vue en plein match sans que le jeu reparte de zéro.
   `replay.ts` rejoue ce terrain hors de l'écran pour fabriquer le fichier de match rejouable (voir plus bas).
-- Les joueurs de la vue 3D : `src/ui/playerModel.ts` charge le joueur `public/models/athlete.glb` (3 Mo,
-  37 082 triangles, 17 os, sans mouvement à lui : tous viennent du fichier des mouvements) et le peint aux couleurs
-  des équipes. Ce modèle est « Man Player » par RiverofCreative
+- Les joueurs de la vue 3D : ce sont les huit joueurs MakeHuman (voir « Les joueurs MakeHuman »), qui suivent le
+  contrat du joueur d'avant, décrit ici. `src/ui/playerModel.ts` charge le joueur d'avant `public/models/athlete.glb`
+  (avec `?joueurs=athlete` : 3 Mo, 37 082 triangles, 17 os, sans mouvement à lui : tous viennent du fichier des
+  mouvements) et le peint aux couleurs des équipes. Ce modèle est « Man Player » par RiverofCreative
   (https://sketchfab.com/3d-models/man-player-4c7133dbb06e4136891d59231372d818), sous licence CC BY 4.0
   (https://creativecommons.org/licenses/by/4.0/) : utilisation commerciale permise, à condition de citer l'auteur ; il
-  est ici allégé et recolorisé. Le crédit figure sur l'écran d'accueil, sous le terrain et dans le fichier lui-même.
+  est ici allégé et recolorisé. Son crédit figure dans le fichier lui-même et, quand il est dessiné, sur l'écran
+  d'accueil et sous le terrain (`?joueurs=athlete`).
   - **La préparation** (`npm run joueur`, `tools/joueur.ts`) : le modèle brut (11,6 Mo, 102 os) perd ce qu'on ne voit
     jamais (dents, langue, cornée, cils) ; les textures de ses dix parties sont regroupées en deux images de
     2048 × 1024 (les couleurs, le relief) ; son squelette est réduit aux dix-sept os que le jeu anime. Les autres

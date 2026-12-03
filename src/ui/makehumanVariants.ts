@@ -1,6 +1,6 @@
-// Les joueurs MakeHuman du jeu (voir tools/makehuman/ et le README, « L'essai MakeHuman ») : de quoi fabriquer chacun
-// (sa graine, sa peau, sa coiffure, son origine), et les teints du jeu (rangs dans SKIN_TONES, core/looks.ts) auxquels
-// il convient. Un joueur du jeu prend toujours le même d'entre eux, parmi ceux qui vont à son teint (voir `variantOf`).
+// Les joueurs MakeHuman du jeu (voir tools/makehuman/ et le README, « Les joueurs MakeHuman ») : de quoi fabriquer
+// chacun (sa graine, sa peau, sa coiffure, son origine), et les teints du jeu (rangs dans SKIN_TONES, core/looks.ts)
+// auxquels il convient. Un joueur du jeu prend toujours le même d'entre eux, parmi ceux qui vont à son teint (voir `variantOf`).
 //
 // Tous ont la même carrure et la même stature (1,80 m) dans leur fichier : leurs squelettes ne diffèrent que de très peu,
 // et un seul fichier de mouvements sert à tous. La taille et la carrure de chaque joueur viennent ensuite du jeu (`build`).

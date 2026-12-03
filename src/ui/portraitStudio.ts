@@ -4,21 +4,26 @@
 
 import { DirectionalLight, HemisphereLight, NoToneMapping, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
 import { BEARDS, HAIR_STYLES, type Appearance } from '../core/looks';
-import { loadPlayerModel, type Body } from './playerModel';
+import { loadPlayerModel, type Body, type PlayerModel } from './playerModel';
 import type { PortraitAsk } from './portraits';
 
 export interface Studio {
-  /** Photographie un joueur : son image (adresse « data: »), de `side` points de côté. */
+  /** Charge le modèle d'un joueur, s'il ne l'est pas : à attendre avant de le photographier. */
+  prepare: (ask: PortraitAsk) => Promise<void>;
+  /** Photographie un joueur (son modèle préparé) : son image (adresse « data: »), de `side` points de côté. */
   shoot: (key: string, ask: PortraitAsk, side: number) => string;
   close: () => void;
 }
 
 /**
  * Ouvre le studio. `pick` : le modèle d'un joueur (son rang dans `modelUrls`), quand il y en a plusieurs (voir
- * playerChoice.ts) ; chaque modèle n'a son corps qu'au premier joueur qui le demande.
+ * playerChoice.ts). Chaque modèle n'est chargé, et n'a son corps, qu'au premier joueur qui le demande : un écran qui ne
+ * montre qu'un portrait n'attend qu'un modèle, et non les huit.
  */
 export async function openStudio(modelUrls: string[], pick: (a: Appearance) => number = () => 0): Promise<Studio> {
-  const models = await Promise.all(modelUrls.map((url) => loadPlayerModel(url)));
+  const indexOf = (a: Appearance): number => Math.min(modelUrls.length - 1, Math.max(0, pick(a)));
+  const loading = new Map<number, Promise<PlayerModel>>();
+  const models = new Map<number, PlayerModel>();
   const canvas = document.createElement('canvas');
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
@@ -44,7 +49,9 @@ export async function openStudio(modelUrls: string[], pick: (a: Appearance) => n
   const bodyOf = (k: number): Body => {
     let b = bodies.get(k);
     if (!b) {
-      b = models[k].create();
+      const model = models.get(k);
+      if (!model) throw new Error(`Modèle ${k} non préparé`);
+      b = model.create();
       // De trois quarts : on voit le visage et la coupe.
       b.group.rotation.y = 0.42;
       bodies.set(k, b);
@@ -59,9 +66,19 @@ export async function openStudio(modelUrls: string[], pick: (a: Appearance) => n
   const camera = new PerspectiveCamera(22, 1, 0.1, 20);
 
   return {
+    prepare: async (ask) => {
+      const k = indexOf(ask.look);
+      if (models.has(k)) return;
+      let load = loading.get(k);
+      if (!load) {
+        load = loadPlayerModel(modelUrls[k]);
+        loading.set(k, load);
+      }
+      models.set(k, await load);
+    },
     shoot: (k, ask, side) => {
       const a = ask.look;
-      const body = bodyOf(Math.min(models.length - 1, pick(a)));
+      const body = bodyOf(indexOf(a));
       const tall = a.height / 180;
       body.build(tall, a.wide);
       body.wear(k, () => ({
@@ -98,7 +115,7 @@ export async function openStudio(modelUrls: string[], pick: (a: Appearance) => n
     close: () => {
       renderer.dispose();
       renderer.forceContextLoss();
-      for (const model of models) model.dispose();
+      for (const model of models.values()) model.dispose();
     },
   };
 }
