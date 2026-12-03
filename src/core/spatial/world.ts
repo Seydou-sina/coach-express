@@ -417,11 +417,12 @@ function dayNotes(n: Centres, pm: PlayerMap, id: number, slot: Pos, lift = 0, sp
  * terrain pour l'équipe à domicile.
  */
 export function makeBody(
-  s: 0 | 1, slots: readonly Pos[], i: number, id: number, pm: PlayerMap, centres: Centres = MIDDLE, lift = 0, spot?: Spot,
+  s: 0 | 1, formation: FormationId, i: number, id: number, pm: PlayerMap, centres: Centres = MIDDLE, lift = 0, spot?: Spot,
 ): Body {
+  const slots = slotsOf(formation);
   const bonus = s === 0 ? TUNE.home : 0;
   const gifted = pm.get(id);
-  const a = anchorOf(s, slots, i);
+  const a = anchorOf(s, formation, i);
   const n = dayNotes(notesOf(pm, id), pm, id, slots[i], lift, spot);
   const c = centres;
   // D'un joueur lent (6 m/s) à un sprinteur (8,6 m/s) ; l'accélération suit.
@@ -459,10 +460,9 @@ export function makeBody(
 export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], pm: PlayerMap): Spatial {
   const centres = centresOf(teams, pm);
   const side = (s: 0 | 1): Body[] => {
-    const slots = slotsOf(teams[s].formation);
     // Le caractère : le meneur sur le terrain et les grands soirs (le meneur compte tant qu'il est là au coup d'envoi),
     // et le jour de chacun (sa régularité).
-    return teams[s].on.map((id, i) => makeBody(s, slots, i, id, pm, centres, traitLift({ id }, teams[s]) + dayNoise(id, seed), spotsOf(teams[s].formation)[i]));
+    return teams[s].on.map((id, i) => makeBody(s, teams[s].formation, i, id, pm, centres, traitLift({ id }, teams[s]) + dayNoise(id, seed), spotsOf(teams[s].formation)[i]));
   };
   const home = side(0);
   const away = side(1);

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { rowsOf } from '../core/formations';
 import { FRESH_LABEL, freshOf, freshState } from '../core/fresh';
 import type { PlayerMap } from '../core/match';
 import { secondSpotOf, SPOT_LABEL, spotFit, spotOf } from '../core/attributes';
@@ -184,12 +185,12 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
           : `${pm.get(sel) ? shortName(pm.get(sel)!) : ''} : touche le joueur à échanger avec lui.`}
       </p>
       <div className="pitch">
-        {ROWS.map((row) => (
-          <div className="pitch-row" key={row}>
-            {slots.map((s, i) => {
-              if (s !== row) return null;
+        {/* Les rangées de la formation, de l'attaque vers le gardien : le terrain a la forme de l'équipe. */}
+        {rowsOf(formation).map((row) => (
+          <div className="pitch-row" key={row[0]}>
+            {row.map((i) => {
               const p = pm.get(on[i]);
-              return p ? chip(p, s, i) : null;
+              return p ? chip(p, slots[i], i) : null;
             })}
           </div>
         ))}

@@ -1,28 +1,12 @@
 import { spotFit, type Spot } from './attributes';
+import { FORMATION_DEFS, FORMATION_IDS, placesOf } from './formations';
 import { restNeed } from './fresh';
 import { formBonus } from './form';
 import type { FormationId, Mentality, Player, Pos, Style } from './types';
 
-export interface FormationDef {
-  d: number;
-  m: number;
-  a: number;
-  /** Effet de la formation sur l'attaque, la défense et le contrôle du jeu. */
-  att: number;
-  def: number;
-  ctl: number;
-  label: string;
-}
-
-export const FORMATIONS: Record<FormationId, FormationDef> = {
-  '4-4-2': { d: 4, m: 4, a: 2, att: 1.0, def: 1.0, ctl: 1.0, label: 'Équilibrée' },
-  '4-3-3': { d: 4, m: 3, a: 3, att: 1.07, def: 0.96, ctl: 0.96, label: 'Offensive' },
-  '3-5-2': { d: 3, m: 5, a: 2, att: 1.02, def: 0.93, ctl: 1.07, label: 'Maîtrise du milieu' },
-  '5-3-2': { d: 5, m: 3, a: 2, att: 0.94, def: 1.12, ctl: 0.96, label: 'Défensive' },
-  '4-5-1': { d: 4, m: 5, a: 1, att: 0.91, def: 1.04, ctl: 1.07, label: 'Prudente' },
-};
-
-export const FORMATION_IDS = Object.keys(FORMATIONS) as FormationId[];
+// Les formations elles-mêmes (leurs rangées de postes, leur forme sur le terrain) sont décrites dans formations.ts.
+export const FORMATIONS = FORMATION_DEFS;
+export { FORMATION_IDS };
 export const STYLES: Style[] = ['possession', 'contre', 'pressing'];
 export const MENTALITIES: Mentality[] = ['defensif', 'equilibre', 'offensif'];
 
@@ -45,33 +29,17 @@ export const BEATS: Record<Style, Style> = {
   contre: 'pressing',
 };
 
-/** Les 11 postes d'une formation, dans l'ordre : gardien, défenseurs, milieux, attaquants. */
+/** La ligne de chacune des 11 places d'une formation, dans leur ordre : gardien, puis les rangées de la défense vers l'attaque. */
 export function slotsOf(f: FormationId): readonly Pos[] {
-  return (SLOTS[f] ??= buildSlots(f));
+  return (SLOTS[f] ??= placesOf(f).map((p) => p.line));
 }
 const SLOTS: Partial<Record<FormationId, readonly Pos[]>> = {};
-function buildSlots(f: FormationId): Pos[] {
-  const def = FORMATIONS[f];
-  return [
-    'G',
-    ...Array<Pos>(def.d).fill('D'),
-    ...Array<Pos>(def.m).fill('M'),
-    ...Array<Pos>(def.a).fill('A'),
-  ];
-}
 
-/**
- * Le poste précis de chaque place d'une formation, dans le même ordre que `slotsOf` : sur chaque ligne, de la gauche vers
- * la droite.
- */
-const SPOT_PLAN: Record<FormationId, readonly Spot[]> = {
-  '4-4-2': ['GB', 'DG', 'DC', 'DC', 'DD', 'MG', 'MC', 'MC', 'MD', 'BU', 'BU'],
-  '4-3-3': ['GB', 'DG', 'DC', 'DC', 'DD', 'MC', 'MDC', 'MC', 'AG', 'BU', 'AD'],
-  '3-5-2': ['GB', 'DC', 'DC', 'DC', 'MG', 'MC', 'MDC', 'MC', 'MD', 'BU', 'BU'],
-  '5-3-2': ['GB', 'DG', 'DC', 'DC', 'DC', 'DD', 'MC', 'MDC', 'MC', 'BU', 'BU'],
-  '4-5-1': ['GB', 'DG', 'DC', 'DC', 'DD', 'MG', 'MC', 'MOC', 'MC', 'MD', 'BU'],
-};
-export const spotsOf = (f: FormationId): readonly Spot[] => SPOT_PLAN[f];
+/** Le poste précis de chaque place d'une formation, dans le même ordre que `slotsOf`. */
+export function spotsOf(f: FormationId): readonly Spot[] {
+  return (SPOT_PLAN[f] ??= placesOf(f).map((p) => p.spot));
+}
+const SPOT_PLAN: Partial<Record<FormationId, readonly Spot[]>> = {};
 
 /** À quel point un joueur est à l'aise loin de sa ligne. */
 const FIT: Record<Pos, Record<Pos, number>> = {
@@ -91,7 +59,7 @@ export const FIRE_BONUS = 4;
 export const levelAt = (p: Player, pos: Pos, spot?: Spot): number => trueLevel(p, pos, spot) + (p.fire ? FIRE_BONUS * FIT[p.pos][pos] : 0);
 
 /** Le niveau d'un joueur à une place d'une formation (son rang dans `slotsOf`), poste précis compris. */
-export const levelIn = (p: Player, f: FormationId, i: number): number => levelAt(p, slotsOf(f)[i], SPOT_PLAN[f][i]);
+export const levelIn = (p: Player, f: FormationId, i: number): number => levelAt(p, slotsOf(f)[i], spotsOf(f)[i]);
 
 /** Niveau d'un joueur à un poste donné, calculé à partir de ses 4 notes seulement. */
 export function trueLevel(p: Player, pos: Pos, spot?: Spot): number {
@@ -205,11 +173,13 @@ function arrangeSpots(squad: Player[], formation: FormationId, lineup: number[],
       }
     }
     const players = idx.map((i) => byId.get(lineup[i])!);
+    // Ce que vaut chaque joueur à chaque place de la ligne, calculé une fois : les essais ne font plus qu'additionner.
+    const worth = players.map((q) => idx.map((i) => level(q, i)));
     let best = permsOf(idx.length)[0];
     let top = -Infinity;
     for (const perm of permsOf(idx.length)) {
       let sum = 0;
-      for (let k = 0; k < idx.length; k++) sum += level(players[perm[k]], idx[k]);
+      for (let k = 0; k < idx.length; k++) sum += worth[perm[k]][k];
       if (sum > top + 1e-9) {
         top = sum;
         best = perm;
@@ -258,7 +228,7 @@ export function autoLineup(squad: Player[], formation: FormationId, exclude?: It
     }
   });
 
-  const spots = SPOT_PLAN[formation];
+  const spots = spotsOf(formation);
   arrangeSpots(squad, formation, out, used, (p, i) => fitLevel(p, slots[i], spots[i]));
   return out;
 }

@@ -13,6 +13,7 @@ import { createMatch, simulate, type MatchState, type PlayerMap, type TeamInit }
 import { autoLineup, MENTALITIES, STYLES } from '../src/core/ratings';
 import type { Game, Mentality, Player, Style } from '../src/core/types';
 import { createWorld } from '../src/core/world';
+import { pinReferenceLeague, REFERENCE_SEED } from './league';
 
 /** Un moteur de match, vu d'ici : deux équipes et une graine en entrée, un match joué en sortie. */
 type Engine = (seed: number, home: TeamInit, away: TeamInit, pm: PlayerMap) => MatchState;
@@ -53,7 +54,7 @@ function teamOf(clubId: number, squad: Player[], over: { style?: Style; mentalit
 
 // ---------- 1. Un championnat type : les dix clubs d'une même division ----------
 {
-  const g = createWorld(4242);
+  const g = pinReferenceLeague(createWorld(REFERENCE_SEED));
   const pm = playerMap(g);
   const N = 3000;
   let n = 0, goals = 0, shots = 0, onTarget = 0, xg = 0, yellows = 0, reds = 0, injuries = 0, home = 0, draw = 0, nilNil = 0, four = 0, poss = 0;

@@ -17,6 +17,7 @@ import { TUNE } from '../src/core/spatial/tune';
 import { createSpatial, type Spatial, type SpatialTeam } from '../src/core/spatial/world';
 import type { Player, Style, Tactic } from '../src/core/types';
 import { createWorld } from '../src/core/world';
+import { pinReferenceLeague, REFERENCE_SEED } from './league';
 
 const argOf = (name: string): string | undefined => {
   const i = process.argv.indexOf(`--${name}`);
@@ -31,7 +32,7 @@ for (const part of set ? set.split(',') : []) {
 }
 
 // Le championnat type de la référence : les dix clubs d'une division, avec leur tactique, en état d'esprit équilibré.
-const g = createWorld(4242);
+const g = pinReferenceLeague(createWorld(REFERENCE_SEED));
 const pm = playerMap(g);
 const CLUBS = Array.from({ length: 10 }, (_, k) => 30 + k);
 const styleOf = (id: number): Style => g.clubs[id].tactic.style;

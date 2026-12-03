@@ -159,6 +159,8 @@ export const SCENES: Scene[] = [
   { id: 'messages', group: 'Club', title: 'Messages', base: 'petit', view: 'ecran', state: () => ({ screen: 'club', inboxOpen: true }) },
 
   on('Équipe', 'equipe.compo', 'Équipe › Composition', 'petit', 'squad', 'compo'),
+  // Une formation à quatre rangées : le terrain de composition prend sa forme (deux milieux défensifs, trois offensifs).
+  { ...on('Équipe', 'equipe.compo.4231', 'Équipe › Composition en 4-2-3-1', 'petit', 'squad', 'compo'), act: (t) => t.click('4-2-3-1') },
   on('Équipe', 'equipe.consignes', 'Équipe › Consignes', 'petit', 'squad', 'consignes'),
   on('Équipe', 'equipe.contrats', 'Équipe › Contrats', 'petit', 'squad', 'contrats'),
   on('Équipe', 'equipe.progression', 'Équipe › Progression', 'petit', 'squad', 'progression'),

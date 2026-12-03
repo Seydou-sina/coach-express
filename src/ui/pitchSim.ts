@@ -771,7 +771,7 @@ export function createSim(L: PitchProps, rnd: () => number = Math.random, now = 
     rewinding: false,
     acts: [],
     touch: null,
-    pos: start.teams.map((t, s) => t.on.map((_, i) => basePos(s as 0 | 1, slotsOf(t.tactic.formation), i))),
+    pos: start.teams.map((t, s) => t.on.map((_, i) => basePos(s as 0 | 1, t.tactic.formation, i))),
     ball: centre(),
     z: 0,
     from: centre(),
@@ -1068,7 +1068,7 @@ export function stepSim(sim: Sim, L: PitchProps, now: number, calm: boolean): { 
   for (const s of [0, 1] as const) {
     const team = L.m.teams[s];
     const slots = slotsOf(team.tactic.formation);
-    while (sim.pos[s].length < team.on.length) sim.pos[s].push(basePos(s, slots, sim.pos[s].length));
+    while (sim.pos[s].length < team.on.length) sim.pos[s].push(basePos(s, team.tactic.formation, sim.pos[s].length));
     let presser = -1;
     let pressDist = Infinity;
     const hasBall = sc ? sc.side === s : sim.carrier.side === s;
@@ -1085,7 +1085,7 @@ export function stepSim(sim: Sim, L: PitchProps, now: number, calm: boolean): { 
         p.y = lerp(p.y, H + 1, out);
         return;
       }
-      const base = basePos(s, slots, i);
+      const base = basePos(s, team.tactic.formation, i);
       const path = scripted.get(i);
       let tx: number;
       let ty: number;

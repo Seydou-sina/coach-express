@@ -3,7 +3,7 @@ import type { Spot } from './attributes';
 export type Pos = 'G' | 'D' | 'M' | 'A';
 export type Style = 'possession' | 'contre' | 'pressing';
 export type Mentality = 'defensif' | 'equilibre' | 'offensif';
-export type FormationId = '4-4-2' | '4-3-3' | '3-5-2' | '5-3-2' | '4-5-1';
+export type FormationId = '4-4-2' | '4-3-3' | '3-5-2' | '5-3-2' | '4-5-1' | '4-2-3-1' | '4-1-4-1' | '4-3-1-2' | '3-4-3' | '5-4-1';
 
 /** Les consignes d'équipe (voir orders.ts). */
 export interface Instructions {

@@ -193,7 +193,7 @@ export function reform(w: Spatial, s: 0 | 1, formation: FormationId, order: read
   const slots = slotsOf(formation);
   order.forEach((id, i) => {
     const p = byId.get(id)!;
-    const a = anchorOf(s, slots, i);
+    const a = anchorOf(s, formation, i);
     p.slot = slots[i];
     p.ax = a.x;
     p.ay = a.y;
@@ -225,8 +225,7 @@ export function substitute(w: Spatial, s: 0 | 1, i: number, inId: number): boole
   const team = w.teams[s];
   const out = team[i];
   if (!out || out.off || w.subs[s] >= w.maxSubs || !w.bench[s].includes(inId)) return false;
-  const slots = slotsOf(w.formations[s]);
-  const fresh = makeBody(s, slots, i, inId, w.pm, w.centres, traitLift({ id: inId }, { on: w.teams[s].map((b) => (b.off ? -1 : b.id)), big: w.big[s] }) + dayNoise(inId, w.seed), spotsOf(w.formations[s])[i]);
+  const fresh = makeBody(s, w.formations[s], i, inId, w.pm, w.centres, traitLift({ id: inId }, { on: w.teams[s].map((b) => (b.off ? -1 : b.id)), big: w.big[s] }) + dayNoise(inId, w.seed), spotsOf(w.formations[s])[i]);
   fresh.x = W / 2 + (s === 0 ? -2 : 2);
   fresh.y = H - 0.3;
   team[i] = fresh;

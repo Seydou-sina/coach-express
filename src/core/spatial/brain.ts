@@ -494,12 +494,19 @@ function postInto(a: Aim, w: Spatial, s: 0 | 1, p: Body, phase: Phase, push: num
  */
 function isOutlet(w: Spatial, s: 0 | 1, i: number): boolean {
   if (!w.plans[s].stayUp) return false;
+  // Le plus avancé dans la formation (l'avant-centre plutôt qu'un ailier) ; à égalité, le dernier de la formation.
   const team = w.teams[s];
-  for (let k = team.length - 1; k > 0; k--) {
+  let pick = -1;
+  let top = -Infinity;
+  for (let k = 1; k < team.length; k++) {
     if (team[k].off || team[k].slot !== 'A') continue;
-    return k === i;
+    const depth = depthOf(team[k].ax, s);
+    if (depth >= top) {
+      top = depth;
+      pick = k;
+    }
   }
-  return false;
+  return pick === i;
 }
 
 /**

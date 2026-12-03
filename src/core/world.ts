@@ -4,7 +4,7 @@ import { CITIES, COLORS, FIRST_NAMES, LAST_NAMES, PREFIXES } from './data';
 import { emptyScouting } from './scout';
 import { emptyStaff } from './staff';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, shuffle, type Rng } from './rng';
-import { FORMATION_IDS, ovr, STYLES } from './ratings';
+import { autoLineup, FORMATION_IDS, levelIn, ovr, STYLES } from './ratings';
 import { roundRobin } from './schedule';
 import type { Club, Fixture, FormationId, Game, Player, Pos } from './types';
 
@@ -19,6 +19,47 @@ export const MOVES = 2;
 
 export const SQUAD: [Pos, number][] = [['G', 2], ['D', 6], ['M', 6], ['A', 4]];
 const clampStat = (x: number): number => Math.max(5, Math.min(99, Math.round(x)));
+
+/** Le nombre de joueurs d'un effectif de départ. */
+const SQUAD_SIZE = SQUAD.reduce((t, [, count]) => t + count, 0);
+/** Ce qu'une autre formation doit apporter de plus au niveau du onze (points) pour qu'un entraîneur renonce à son idée. */
+const FORMATION_SWITCH = 0.6;
+
+/** Les formations voisines de chacune : celles qu'un entraîneur essaie quand la sienne ne convient pas à ses joueurs. */
+const COUSINS: Record<FormationId, readonly FormationId[]> = {
+  '4-4-2': ['4-3-1-2', '4-2-3-1', '4-3-3'],
+  '4-3-3': ['3-4-3', '4-2-3-1', '4-4-2'],
+  '3-5-2': ['3-4-3', '5-3-2', '4-3-1-2'],
+  '5-3-2': ['5-4-1', '3-5-2', '4-3-1-2'],
+  '4-5-1': ['4-2-3-1', '4-1-4-1', '4-3-3'],
+  '4-2-3-1': ['4-5-1', '4-3-3', '4-1-4-1'],
+  '4-1-4-1': ['4-5-1', '4-2-3-1', '4-4-2'],
+  '4-3-1-2': ['4-4-2', '4-3-3', '3-5-2'],
+  '3-4-3': ['4-3-3', '3-5-2', '4-4-2'],
+  '5-4-1': ['5-3-2', '4-5-1', '4-4-2'],
+};
+
+/**
+ * La formation qui convient à un effectif : celle que l'entraîneur avait en tête, sauf si une formation voisine donne un
+ * onze nettement meilleur.
+ */
+export function fittingFormation(squad: Player[], wanted: FormationId): FormationId {
+  const byId = new Map(squad.map((p) => [p.id, p]));
+  const level = (f: FormationId): number => {
+    const on = autoLineup(squad, f);
+    return on.reduce((t, id, i) => t + (byId.has(id) ? levelIn(byId.get(id)!, f, i) : 0), 0) / Math.max(1, on.length);
+  };
+  let best = wanted;
+  let top = level(wanted) + FORMATION_SWITCH;
+  for (const f of COUSINS[wanted]) {
+    const v = level(f);
+    if (v > top) {
+      top = v;
+      best = f;
+    }
+  }
+  return best;
+}
 
 export function makePlayer(rng: Rng, id: number, clubId: number, pos: Pos, level: number, age: number): Player {
   const L = level + (age <= 19 ? -6 : age <= 21 ? -3 : age >= 32 ? -2 : 0);
@@ -112,6 +153,9 @@ export function createWorld(seed: number): Game {
           players.push(p);
         }
       }
+      // L'entraîneur adapte son idée à son effectif : il garde la formation tirée, sauf si une autre convient nettement
+      // mieux à ses joueurs (trois défenseurs centraux de métier, deux milieux défensifs, des ailiers…).
+      clubs[id].tactic.formation = fittingFormation(players.slice(-SQUAD_SIZE), formation);
     }
   }
 

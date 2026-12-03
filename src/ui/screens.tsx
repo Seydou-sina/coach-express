@@ -1,7 +1,8 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { fmtMoney, seasonPrize } from '../core/economy';
 import { availableSquad, form, nextUserMatch, playerMap, seasonOutcome, squadOf, standings, topScorers, validBench, validLineup, type Row as TableRow } from '../core/game';
-import { autoLineup, BENCH_SIZE, levelIn, ovr, POS_LABEL, slotsOf, STYLE_LABEL } from '../core/ratings';
+import { rowsOf } from '../core/formations';
+import { autoLineup, BENCH_SIZE, levelIn, ovr, POS_LABEL, STYLE_LABEL } from '../core/ratings';
 import { FRESH_LABEL, freshOf, freshState, tiredOnes, TIRED } from '../core/fresh';
 import type { Game, Player, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
@@ -301,7 +302,6 @@ function StartingEleven({ game, clubId, title, toLineup, compact }: { game: Game
   const on = validLineup(game, club);
   // Un club étranger n'a pas d'effectif en dehors de ses matchs : rien à montrer.
   if (on.length < 11) return null;
-  const slots = slotsOf(club.tactic.formation);
   const level = Math.round(on.reduce((s, id, i) => s + (pm.get(id) ? levelIn(pm.get(id)!, club.tactic.formation, i) : 0), 0) / Math.max(1, on.length));
   return (
     <section className={compact ? "card eleven eleven-compact" : "card eleven"} aria-label={title} style={{ "--club-1": club.colors[0], "--club-2": club.colors[1] } as CSSProperties}>
@@ -317,10 +317,9 @@ function StartingEleven({ game, clubId, title, toLineup, compact }: { game: Game
         {toLineup ? "" : `${club.name} · `}{club.tactic.formation} · {STYLE_LABEL[club.tactic.style]} · niveau moyen <strong>{level}</strong>
       </p>
       <div className="pitch pitch-view">
-        {(['A', 'M', 'D', 'G'] as Pos[]).map((row) => (
-          <div className="pitch-row" key={row}>
-            {slots.map((s, i) => {
-              if (s !== row) return null;
+        {rowsOf(club.tactic.formation).map((row) => (
+          <div className="pitch-row" key={row[0]}>
+            {row.map((i) => {
               const p = pm.get(on[i]);
               if (!p) return null;
               return (

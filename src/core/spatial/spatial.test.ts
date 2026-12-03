@@ -218,10 +218,9 @@ describe('noyau spatial', () => {
 });
 
 describe('les qualités du noyau suivent les notes détaillées', () => {
-  const slots = ['G', 'D', 'D', 'D', 'D', 'M', 'M', 'M', 'M', 'A', 'A'] as const;
   const mk = (id: number, pos: Player['pos'], spot: Spot, over: Partial<Player> = {}): Player =>
     ({ id, clubId: 0, first: 'A', last: `J${id}`, age: 25, pos, spot, att: 60, def: 60, phy: 60, men: 60, pot: 80, goals: 0, apps: 0, ...over }) as Player;
-  const bodyOf = (p: Player, i: number) => makeBody(1, slots, i, p.id, new Map([[p.id, p]]));
+  const bodyOf = (p: Player, i: number) => makeBody(1, '4-4-2', i, p.id, new Map([[p.id, p]]));
 
   it('à notes de famille égales, le poste précis fait le joueur : l’avant-centre frappe mieux, l’ailier court plus vite', () => {
     // Mille joueurs de chaque poste : ce que chacun a de propre s'efface, le relief du poste reste.
@@ -257,10 +256,13 @@ describe('les qualités du noyau suivent les notes détaillées', () => {
 
   it('un meilleur gardien encaisse moins : sa qualité compte vraiment', () => {
     // Cent vingt tirs pris seul à 14 mètres, face au gardien, les mêmes pour les deux gardiens : seule sa qualité change.
+    const g = createWorld(2024);
+    const pm = playerMap(g);
+    const side = (clubId: number) => ({ on: autoLineup(squadOf(g, clubId), '4-4-2'), formation: '4-4-2' as const });
     const conceded = (keep: number): number => {
       let goals = 0;
       for (let n = 0; n < 120; n++) {
-        const w = kickOff(900 + n);
+        const w = createSpatial(900 + n, [side(30), side(31)], pm);
         w.restart = null;
         // Tout le monde le long de la touche, loin de l'action.
         for (const team of w.teams) team.forEach((q, i) => ([q.x, q.y, q.vx, q.vy] = [20 + i * 6, H - 1, 0, 0]));

@@ -28,14 +28,14 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
 | `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
-| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (47 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
+| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (48 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
 
 ## Captures des écrans
 
 Le filet de sécurité de l'interface : `npm run captures` photographie chaque écran du jeu, toujours dans le même état,
 et dit lesquels ont changé depuis la dernière référence, et où. À lancer avant et après un changement d'interface.
 
-- **Les scènes** (`src/captureScenes.ts`) : 47 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
+- **Les scènes** (`src/captureScenes.ts`) : 48 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
   palmarès, match, fiche d'un joueur, messages, négociations), chacun à partir d'une des quatre parties de départ
   (petit club de Division 4 à mi-saison, club de Division 1 au staff complet, fin de saison, début de la saison 2),
   toujours les mêmes : même graine, mêmes journées jouées. Ajouter un écran au jeu, c'est ajouter sa scène ici.
@@ -910,6 +910,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/character.ts` — le caractère des joueurs : les traits, leurs effets, la patience en tribune ; et ses notes cachées (régularité, grands matchs, robustesse), avec ce que le club en sait.
 - `src/core/finances.ts` — droits télé, maillots des vedettes, budget de salaires de la direction.
 - `src/core/looks.ts` — l'apparence de chaque joueur (teint, cheveux, barbe, visage, taille, carrure), tirée de son identifiant.
+- `src/core/formations.ts` — les dix formations : leurs rangées de postes précis, d'où viennent la ligne, le poste et la place sur le terrain de chacune de leurs onze places.
 - `src/core/abilities.ts` — les capacités spéciales : qui en a une (tirée de son identifiant, selon son poste précis), et ce que chacune change dans les deux moteurs de match.
 - `src/core/attributes.ts` — le joueur en détail : son poste précis (douze postes, parfois un second) et ses quinze notes
   détaillées (avec trois notes de gardien), tirés de son identifiant et de sa ligne, comme l'apparence. Les quatre notes
@@ -1180,6 +1181,33 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   quatre notes de famille (attaque, défense, physique, mental) et quinze notes détaillées qui en découlent (finition,
   passe, dribble, centre, jeu de tête ; tacle, marquage, placement ; vitesse, endurance, force ; sang-froid, vision,
   activité ; pour le gardien : réflexes, sorties, jeu au pied).
+- Dix formations (`src/core/formations.ts`), chacune décrite par ses rangées de postes précis, de la défense vers
+  l'attaque : les cinq d'origine (4-4-2, 4-3-3, 3-5-2, 5-3-2, 4-5-1) et cinq nouvelles, le 4-2-3-1 (« moderne » : deux
+  milieux défensifs, trois offensifs, une pointe), le 4-1-4-1 (« compacte »), le 4-3-1-2 (« en losange »), le 3-4-3
+  (« très offensive ») et le 5-4-1 (« très défensive »). Une formation a sa vraie forme sur le terrain : chaque poste
+  joue à sa profondeur (le milieu défensif à 37 m de son but, le milieu central à 43 m, le milieu offensif à 50 m, les
+  ailiers à 60 m, l'avant-centre à 63 m), et les places d'une rangée se répartissent dans la largeur. Avant, toute une
+  ligne jouait à la même hauteur : un 4-2-3-1 aurait été un 4-5-1. Le 4-4-2 n'a pas bougé d'un mètre ; l'ordre des
+  places des cinq formations d'origine non plus (les compositions enregistrées restent justes). Le terrain de
+  composition et le onze de l'écran Club se dessinent rangée par rangée, à la forme de l'équipe. Dans le moteur par
+  temps forts, chacune a son effet sur l'attaque, la défense et le contrôle du jeu, comme les cinq premières.
+- Les clubs de l'ordinateur, dans une nouvelle partie, tirent leur formation parmi les dix, puis l'adaptent à leur
+  effectif (`fittingFormation`, dans `world.ts`) : l'entraîneur garde son idée, sauf si une formation voisine (trois par
+  formation : le 4-2-3-1, le 4-1-4-1 et le 4-3-3 pour un 4-5-1, par exemple) donne un onze meilleur de plus de 0,6
+  point de niveau (il a des ailiers, deux milieux défensifs de métier…). Sans cela, un club tombait sur une formation
+  sans avoir les joueurs pour, et le jeu devenait plus facile. Sur 320 clubs : 4-3-3 plus d'un sur trois, 4-4-2 plus
+  d'un sur quatre, puis 4-3-1-2, 4-2-3-1, 5-3-2, 4-5-1, 3-4-3, 4-1-4-1, 3-5-2 et 5-4-1. Un monde se crée en 19 ms
+  (essayer les dix formations pour chaque club en demandait 100).
+- Le championnat type des outils de mesure garde ses formations d'origine (`tools/league.ts`) : l'étalon ne doit pas
+  bouger quand le monde change. Tirées parmi dix, elles donnaient trois 5-4-1 et un 4-1-4-1 sur dix clubs, et 2,1
+  buts par match dans les deux moteurs.
+- Dans le noyau, la nouvelle forme des formations fermait un peu le jeu (2,07 buts par match : un milieu défensif plus
+  bas, des ailiers un cran sous l'avant-centre). Recalé : tirs plus précis et gardiens plus sûrs (`shotSpread` 0,82,
+  `saveBase` 0,995), second jaune un peu plus fréquent (`secondYellow` 0,32). Sur 420 matchs, le championnat tient la
+  référence (2,41 buts, 23,4 tirs, 8,9 cadrés, 41 / 29 / 29 % de victoires à domicile, nuls et à l'extérieur) ; avec
+  10 points de niveau en plus, 2,55 points par match (2,44 dans la référence), et l'équipe de possession relevée de 10
+  points marque 1,9 but (2,4 dans la référence, 1,4 il y a trois tours). Sur douze carrières d'essai de dix saisons,
+  dix finissent en Division 1, comme avant les nouvelles formations.
 - Chaque place d'une formation a son poste précis (`spotsOf`, dans `ratings.ts` ; en 4-4-2 : latéral gauche, deux
   défenseurs centraux, latéral droit, milieu gauche, deux milieux centraux, milieu droit, deux avant-centres ; le 4-3-3
   a ses ailiers et un milieu défensif, le 3-5-2 et le 5-3-2 leur milieu défensif, le 4-5-1 son milieu offensif). Un

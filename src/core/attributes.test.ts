@@ -2,7 +2,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { DETAILS, detailOf, detailsOf, familiesOf, secondSpotOf, SPOT_FIT, spotFit, SPOT_LINE, SPOTS, spotOf, strengthsOf, type DetailKey, type Spot } from './attributes';
+import { FORMATION_DEFS, placesOf, rowsOf } from './formations';
+import { squadOf } from './game';
 import { autoLineup, FORMATION_IDS, levelAt, levelIn, slotsOf, spotsOf } from './ratings';
+import { anchorOf } from './spatial/pitch';
+import { createWorld } from './world';
 import type { FormationId, Player, Pos } from './types';
 
 type Who = Pick<Player, 'id' | 'pos' | 'spot' | 'att' | 'def' | 'phy' | 'men'>;
@@ -166,5 +170,62 @@ describe('les copies d’un joueur', () => {
     // Sans lui, une copie a d'autres identifiants, donc un autre relief.
     const p = who(77, 'A');
     expect(DETAILS.map((k) => detailOf({ ...p, id: 500077 }, k)).join()).not.toBe(DETAILS.map((k) => detailOf(p, k)).join());
+  });
+});
+
+describe('les formations', () => {
+  it('ont onze places, un gardien d’abord, et les lignes qu’annonce leur nom', () => {
+    for (const f of FORMATION_IDS) {
+      const places = placesOf(f);
+      expect(places).toHaveLength(11);
+      expect(places[0].spot).toBe('GB');
+      // « 4-2-3-1 » : quatre défenseurs, puis des rangées de deux, trois et un.
+      expect(FORMATION_DEFS[f].rows.map((r) => r.length).join('-')).toBe(f);
+      // Chaque rangée va de gauche à droite, et tient sur le terrain.
+      for (const row of FORMATION_DEFS[f].rows) expect(row.length).toBeLessThanOrEqual(5);
+      for (const p of places) {
+        expect(p.y).toBeGreaterThan(0);
+        expect(p.y).toBeLessThan(68);
+      }
+      // Les rangées à dessiner : toutes les places, une fois chacune, le gardien en dernier.
+      const drawn = rowsOf(f);
+      expect(drawn.flat().sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      expect(drawn[drawn.length - 1]).toEqual([0]);
+    }
+    expect(FORMATION_IDS).toHaveLength(10);
+  });
+
+  it('les cinq formations d’origine gardent l’ordre de leurs places : les compositions enregistrées restent justes', () => {
+    expect([...spotsOf('4-4-2')]).toEqual(['GB', 'DG', 'DC', 'DC', 'DD', 'MG', 'MC', 'MC', 'MD', 'BU', 'BU']);
+    expect([...spotsOf('4-3-3')]).toEqual(['GB', 'DG', 'DC', 'DC', 'DD', 'MC', 'MDC', 'MC', 'AG', 'BU', 'AD']);
+    expect([...spotsOf('3-5-2')]).toEqual(['GB', 'DC', 'DC', 'DC', 'MG', 'MC', 'MDC', 'MC', 'MD', 'BU', 'BU']);
+    expect([...spotsOf('5-3-2')]).toEqual(['GB', 'DG', 'DC', 'DC', 'DC', 'DD', 'MC', 'MDC', 'MC', 'BU', 'BU']);
+    expect([...spotsOf('4-5-1')]).toEqual(['GB', 'DG', 'DC', 'DC', 'DD', 'MG', 'MC', 'MOC', 'MC', 'MD', 'BU']);
+  });
+
+  it('ont leur vraie forme : le milieu défensif devant la défense, le milieu offensif derrière l’attaquant, les ailiers sous l’avant-centre', () => {
+    const depth = (f: FormationId, spot: Spot): number => placesOf(f).find((p) => p.spot === spot)!.x;
+    expect(depth('4-2-3-1', 'MDC')).toBeGreaterThan(depth('4-2-3-1', 'DC') + 8);
+    expect(depth('4-2-3-1', 'MOC')).toBeGreaterThan(depth('4-2-3-1', 'MDC') + 8);
+    expect(depth('4-2-3-1', 'BU')).toBeGreaterThan(depth('4-2-3-1', 'MOC') + 8);
+    expect(depth('4-3-3', 'BU')).toBeGreaterThan(depth('4-3-3', 'AG'));
+    // Sur le terrain du noyau : l'équipe à l'extérieur est retournée.
+    const home = anchorOf(0, '4-3-1-2', 8);
+    const away = anchorOf(1, '4-3-1-2', 8);
+    expect(spotsOf('4-3-1-2')[8]).toBe('MOC');
+    expect(home.x + away.x).toBeCloseTo(105, 9);
+    expect(home.y + away.y).toBeCloseTo(68, 9);
+    // En 4-4-2, rien n'a bougé : deux lignes de quatre, les couloirs trois mètres plus haut.
+    expect(placesOf('4-4-2').map((p) => p.x)).toEqual([5, 25, 22, 22, 25, 46, 43, 43, 46, 63, 63]);
+  });
+
+  it('la composition automatique remplit chaque nouvelle formation', () => {
+    const g = createWorld(2024);
+    for (const f of FORMATION_IDS) {
+      const on = autoLineup(squadOf(g, 30), f);
+      expect(on).toHaveLength(11);
+      expect(new Set(on).size).toBe(11);
+      expect(on).not.toContain(-1);
+    }
   });
 });
