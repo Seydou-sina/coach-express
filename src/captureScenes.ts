@@ -9,6 +9,7 @@ import { hire, hireRefusal } from './core/staff';
 import { completeRound, endSeason, squadOf, startCareer } from './core/game';
 import { ovr } from './core/ratings';
 import { withOrder, withRole } from './core/roles';
+import { withCornerAim, withTaker } from './core/setPieces';
 import { offersFor, refreshSponsors, signSponsor, SLOTS } from './core/sponsors';
 import type { Game } from './core/types';
 import { createWorld, ROUNDS } from './core/world';
@@ -183,6 +184,18 @@ export const SCENES: Scene[] = [
     },
   },
   on('Équipe', 'equipe.consignes', 'Équipe › Consignes', 'petit', 'squad', 'consignes'),
+  // Des coups de pied arrêtés réglés : le meilleur joueur aux penalties, un milieu aux corners, une combinaison au
+  // premier poteau.
+  {
+    id: 'equipe.coups-de-pied', group: 'Équipe', title: 'Équipe › Consignes, des coups de pied arrêtés réglés', base: 'petit',
+    state: (g) => {
+      const club = g.clubs[g.userClubId];
+      const squad = [...squadOf(g, g.userClubId)].filter((p) => p.pos !== 'G').sort((a, b) => ovr(b) - ovr(a) || a.id - b.id);
+      const mid = squad.find((p) => p.pos === 'M') ?? squad[1];
+      club.tactic = withCornerAim(withTaker(withTaker(club.tactic, 'penalty', squad[0].id), 'corner', mid.id), 'near');
+      return { screen: 'squad', sub: { squad: 'consignes' } };
+    },
+  },
   on('Équipe', 'equipe.contrats', 'Équipe › Contrats', 'petit', 'squad', 'contrats'),
   on('Équipe', 'equipe.progression', 'Équipe › Progression', 'petit', 'squad', 'progression'),
   {

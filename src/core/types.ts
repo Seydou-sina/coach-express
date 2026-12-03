@@ -1,5 +1,6 @@
 import type { Spot } from './attributes';
 import type { PlayerOrders, PlayRole } from './roles';
+import type { SetPieces } from './setPieces';
 
 export type Pos = 'G' | 'D' | 'M' | 'A';
 export type Style = 'possession' | 'contre' | 'pressing';
@@ -24,8 +25,13 @@ export interface Tactic {
   orders?: Instructions;
   /** Capitaine choisi ; absent = le joueur au meilleur mental. */
   captain?: number;
-  /** Tireur des penaltys et des coups francs ; absent = le meilleur. */
+  /**
+   * Ancien réglage : un seul tireur pour les penaltys et les coups francs (absent = le meilleur). Il vaut encore tant que
+   * `setPieces` ne désigne pas les siens (voir setPieces.ts, `takerOf`) ; choisir un tireur le remplace.
+   */
   taker?: number;
+  /** Les coups de pied arrêtés : tireurs désignés et combinaison sur corner (voir setPieces.ts). */
+  setPieces?: SetPieces;
   /**
    * Les rôles demandés à chaque place, pour chaque formation (voir roles.ts) : onze rôles (ou null) dans l'ordre des
    * places. Absents : chacun joue comme le veut son poste.

@@ -166,6 +166,7 @@ export function crossBall(w: Spatial, from: Ref, to: Ref, tx: number, ty: number
   if (w.kick) {
     w.kick.cross = true;
     if (offside) w.kick.offside = true;
+    if (exempt) w.kick.corner = true;
   }
   w.stats.passes[from.s]++;
   w.stats.crosses[from.s]++;
@@ -301,13 +302,27 @@ export function setRestart(w: Spatial, kind: RestartKind, s: 0 | 1, x: number, y
     }
     return pick;
   };
+  /**
+   * Le tireur désigné par l'entraîneur (voir setPieces.ts), s'il est sur le terrain et à moins de `reach` mètres du
+   * ballon : il ne traverse pas tout le terrain pour un corner ou un coup franc. Sinon -1.
+   */
+  const named = (id: number | undefined, reach: number): number => {
+    if (id === undefined) return -1;
+    for (let i = 1; i < team.length; i++) if (team[i].id === id) return !team[i].off && len(team[i].x - x, team[i].y - y) <= reach ? i : -1;
+    return -1;
+  };
+  const sp = w.setPieces[s];
+  const near = kind === 'freekick' && Math.abs(goalX(s) - x) < 32;
+  const chosen = kind === 'penalty' ? named(sp.penalty, Infinity) : near ? named(sp.freekick, TAKER_REACH) : kind === 'corner' ? named(sp.corner, TAKER_REACH) : -1;
   let taker = 0;
   // L'engagement : l'avant-centre (le dernier de la formation) ; le penalty : le plus calme et le plus adroit ; un coup
-  // franc près du but : le plus adroit ; la touche, le corner et les autres coups francs : le plus proche.
-  if (kind === 'kickoff') taker = best((i) => i);
+  // franc près du but : le plus adroit ; la touche, le corner et les autres coups francs : le plus proche. Le tireur
+  // désigné passe avant tout cela.
+  if (chosen > 0) taker = chosen;
+  else if (kind === 'kickoff') taker = best((i) => i);
   // Un spécialiste passe devant les autres : le tireur de penalties, le tireur de coups francs, le centreur au corner.
   else if (kind === 'penalty') taker = best((i) => team[i].calm + team[i].finish + (team[i].ability === 'penalty' ? 2 : 0));
-  else if (kind === 'freekick' && Math.abs(goalX(s) - x) < 32) taker = best((i) => team[i].finish + (team[i].ability === 'coupfranc' ? 2 : 0));
+  else if (near) taker = best((i) => team[i].finish + (team[i].ability === 'coupfranc' ? 2 : 0));
   // (Le centreur ne traverse pas tout le terrain pour un corner : il le tire s'il est à moins de quarante mètres.)
   else if (kind === 'corner') {
     taker = best((i) => {
@@ -320,7 +335,35 @@ export function setRestart(w: Spatial, kind: RestartKind, s: 0 | 1, x: number, y
   else if (kind === 'corner') w.stats.corners++;
   else if (kind === 'goalkick') w.stats.goalKicks++;
   w.restart = { kind, s, x, y, taker, wait: kind === 'kickoff' || kind === 'penalty' ? 2.5 : kind === 'freekick' ? 1.8 : 1.6, age: 0 };
+  // Un corner joué à deux : le joueur de champ le plus proche de la place près du drapeau (ni le tireur, ni un attaquant,
+  // qui va dans la surface) vient l'y recevoir.
+  if (kind === 'corner' && sp.aim === 'short') {
+    const [mx, my] = shortSpot(s, x, y);
+    const mate = best((i) => (i === taker || team[i].slot === 'A' ? -1000 : 0) - len(team[i].x - mx, team[i].y - my));
+    if (mate > 0 && mate !== taker) w.restart.mate = mate;
+  }
 }
+
+/** Où vient se placer le coéquipier d'un corner joué à deux : à une dizaine de mètres du drapeau, vers le but. */
+export function shortSpot(s: 0 | 1, x: number, y: number): [number, number] {
+  return [x - dirOf(s) * 6, y + (y < MID ? 7 : -7)];
+}
+
+/**
+ * La chance qu'un tireur tente sa chance au but sur un coup franc : à moins de 28 mètres du but et dans l'axe (à moins de
+ * 12 mètres de lui), d'autant plus qu'il est adroit et proche, et presque toujours s'il en a fait sa spécialité. Sinon 0 :
+ * le coup franc se joue comme une remise en jeu. Une frappe directe finit au fond deux à trois fois sur cent pour un
+ * tireur moyen. Avant, le noyau ne frappait jamais un coup franc de lui-même : seul l'entraîneur pouvait le demander.
+ */
+export function directChance(w: Spatial, r: Ref): number {
+  const p = bodyOf(w, r);
+  const d = len(goalX(r.s) - p.x, MID - p.y);
+  if (r.i === 0 || d > 28 || Math.abs(p.y - MID) > 12) return 0;
+  return clamp(0.1 + 0.9 * (p.finish - 0.45) + (28 - d) * 0.015 + (p.ability === 'coupfranc' ? 0.45 : 0), 0.03, 0.9);
+}
+
+/** La distance (mètres) au-delà de laquelle un tireur désigné laisse un corner ou un coup franc au choix automatique. */
+export const TAKER_REACH = 50;
 
 /**
  * Le ballon a franchi une ligne. Entre les poteaux et sous la barre : but. Sur un montant : il revient en jeu.

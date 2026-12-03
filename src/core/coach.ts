@@ -323,6 +323,8 @@ export function createNationsMatch(g: Game, pm: PlayerMap, opts: { ai?: boolean 
   const tactic = { ...g.clubs[g.userClubId].tactic };
   delete tactic.captain;
   delete tactic.taker;
+  // Ses tireurs non plus ; la combinaison sur corner, elle, reste.
+  tactic.setPieces = tactic.setPieces?.aim ? { aim: tactic.setPieces.aim } : undefined;
   const auto = teamOf(nation.name, squad, tactic);
   const mine: TeamInit = opts.ai ? auto : { ...auto, ai: false, tactic: { ...tactic } };
   const level = squadLevel(autoNationalSquad(g));

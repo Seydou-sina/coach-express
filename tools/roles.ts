@@ -39,7 +39,7 @@ const B = twin(910000);
 
 /** Ce qu'on relève pendant le match : la profondeur et l'écart à l'axe des joueurs observés, quand leur équipe a le ballon ou quand elle défend. */
 interface Seen {
-  depthOn: number; wideOn: number; nOn: number; depthOff: number; nOff: number; throughs: number; shots: number; dribbles: number; energy: number;
+  depthOn: number; wideOn: number; nOn: number; depthOff: number; nOff: number; throughs: number; shots: number; dribbles: number; crosses: number; energy: number;
   /** Les passes des joueurs observés : jouées, perdues, et les mètres gagnés vers le but par celles qui arrivent. */
   passes: number; lost: number; gained: number;
   /** Les ballons repris par l'équipe observée (duel gagné, interception) : la somme des distances à son but, et leur nombre. */
@@ -67,7 +67,9 @@ interface Check {
 const CHECKS: Check[] = [
   { high: 'lat_off', low: 'lat_def', formation: '4-4-2', places: [1, 4], what: 'distance de leur but aux latéraux, quand l’équipe a le ballon (m)', metric: (_, s) => s.depthOn / s.nOn, digits: 1 },
   { high: 'debordant', low: 'interieur', formation: '4-3-3', places: [8, 10], what: 'écart à l’axe des ailiers, quand l’équipe a le ballon (m)', metric: (_, s) => s.wideOn / s.nOn, digits: 1 },
-  { high: 'debordant', low: 'interieur', formation: '4-3-3', places: [8, 10], what: 'centres de l’équipe, par match', metric: (w) => perMatch(w.stats.crosses[0]), digits: 1 },
+  // Les centres des ailiers eux-mêmes : ceux de toute l'équipe départageaient mal les deux rôles (les ailiers n'en font
+  // qu'une partie ; sur 24 matchs, 9,5 contre 9,9).
+  { high: 'debordant', low: 'interieur', formation: '4-3-3', places: [8, 10], what: 'centres des ailiers dans le jeu, par match', metric: (_, s) => perMatch(s.crosses), digits: 1 },
   { high: 'relayeur', low: 'sentinelle', formation: '4-3-3', places: [6], what: 'distance de son but au milieu défensif, quand l’équipe a le ballon (m)', metric: (_, s) => s.depthOn / s.nOn, digits: 1 },
   { high: 'relayeur', low: 'meneur_recule', formation: '4-4-2', places: [6, 7], what: 'distance de leur but aux milieux centraux, quand l’équipe a le ballon (m)', metric: (_, s) => s.depthOn / s.nOn, digits: 1 },
   // Le meneur reculé face à la sentinelle, qui joue aussi bas que lui : face au relayeur, qui monte et fait lui-même des
@@ -102,7 +104,7 @@ function measure(c: Check, value: PlayRole | -1 | 1, seedBase: number): number {
       { on, formation: c.formation, tactic },
       { on: autoLineup(B, c.formation), formation: c.formation, tactic: plain },
     ], pm);
-    const seen: Seen = { depthOn: 0, wideOn: 0, nOn: 0, depthOff: 0, nOff: 0, throughs: 0, shots: 0, dribbles: 0, energy: 0, passes: 0, lost: 0, gained: 0, winX: 0, wins: 0 };
+    const seen: Seen = { depthOn: 0, wideOn: 0, nOn: 0, depthOff: 0, nOff: 0, throughs: 0, shots: 0, dribbles: 0, crosses: 0, energy: 0, passes: 0, lost: 0, gained: 0, winX: 0, wins: 0 };
     /** La passe d'un joueur observé encore en route : d'où elle est partie. */
     let sent: number | null = null;
     const ids = new Set(c.places.map((i) => w.teams[0][i].id));
@@ -117,6 +119,8 @@ function measure(c: Check, value: PlayRole | -1 | 1, seedBase: number): number {
         // Un tir du pied, ou de la tête (une tête qui n'est qu'un dégagement n'en est pas un).
         if ((e.type === 'shot' || (e.type === 'header' && w.kick?.header)) && e.s === 0 && ids.has(e.id)) seen.shots++;
         if (e.type === 'dribble' && e.s === 0 && ids.has(e.id)) seen.dribbles++;
+        // Un centre dans le jeu (pas celui d'un corner, que tire souvent un ailier, quel que soit son rôle).
+        if (e.type === 'cross' && e.s === 0 && ids.has(e.id) && !w.kick?.corner) seen.crosses++;
         if ((e.type === 'tackle' || e.type === 'interception') && e.s === 0) {
           seen.winX += e.x;
           seen.wins++;

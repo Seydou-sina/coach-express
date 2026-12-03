@@ -5,7 +5,7 @@ import { ABILITY_EFFECT } from '../abilities';
 import { rnd } from '../rng';
 import { DT, stepBall, type Ball } from './ball';
 import { act, aims, foresee, shotChance } from './brain';
-import { ballOut, headAway, headerShot, setRestart, shoot } from './kicks';
+import { ballOut, directChance, headAway, headerShot, setRestart, shoot } from './kicks';
 import { foul, foulChance, HALF_TIME, referee } from './rules';
 import { TUNE } from './tune';
 import { GOAL_HALF, H, W } from './pitch';
@@ -176,7 +176,8 @@ function stepRestart(w: Spatial): void {
   const taker = w.teams[r.s][r.taker];
   const there = len(taker.x - r.x, taker.y - r.y) <= 0.9;
   if (there && r.at === undefined) r.at = r.age;
-  if (r.age > 10 && r.at === undefined) {
+  // Le tireur d'un penalty peut venir de loin (un tireur désigné qui jouait en défense) : il a plus de temps.
+  if (r.age > (r.kind === 'penalty' ? 20 : 10) && r.at === undefined) {
     // Il n'arrive pas au ballon : on l'y pose, et on le note. Cela ne doit jamais arriver.
     w.stats.stalls++;
     taker.x = r.x;
@@ -201,6 +202,10 @@ function stepRestart(w: Spatial): void {
   if (w.spellStart === w.tick) w.spellRestart = true;
   w.mustPass = true;
   w.taken = r.kind;
+  w.takenMate = r.mate ?? -1;
+  // Un coup franc bien placé : le tireur décide une fois pour toutes s'il tente sa chance au but.
+  const chance = r.kind === 'freekick' ? directChance(w, ref) : 0;
+  w.direct = chance > 0 && rnd(w.rng) < chance;
 }
 
 /** Le porteur a le ballon dans les pieds : un adversaire au contact peut le lui prendre. */

@@ -17,6 +17,7 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run calibrate` | Rejoue avec le noyau spatial le championnat type et l'effet du niveau de la référence, sur 4 processus, et compare chaque mesure à `tools/reference.json` (6 minutes environ ; `-- --set skill=3,home=0.03` pour essayer d'autres réglages ; `-- --league 0 --levels 0,5,10,20 --level 400` pour l'effet du niveau seul, sur plusieurs écarts, comme la référence) |
 | `npm run tactics` | Vérifie que chaque consigne tactique déplace sa mesure dans le noyau spatial (quelques minutes ; `-- --only pressing` pour une seule consigne, `-- --matches 24` pour plus de matchs) |
 | `npm run styles` | Vérifie que les styles se battent comme pierre-feuille-ciseaux dans le noyau spatial : les six duels entre deux équipes jumelles (dix minutes environ ; `-- --matches 48` pour plus de matchs, `-- --plus 10` pour voir l'effet du niveau selon le style, `-- --set wary=0.3` pour essayer un réglage) |
+| `npm run coups-de-pied` | Rejoue des centaines de penalties, coups francs et corners pour vérifier les tireurs désignés et chaque combinaison sur corner (deux minutes environ ; `-- --essais 1500` pour plus d'essais, `-- --seulement tireurs` ou `combinaisons`) |
 | `npm run roles` | Vérifie que chaque rôle (latéral offensif, ailier intérieur, attaquant de profondeur…) et chaque consigne individuelle (tirer, dribbler, passes, presser) change ce qu'il promet dans le noyau spatial (quelques minutes ; `-- --only lat` pour un seul duel de rôles, `-- --only press` pour une seule consigne, `-- --matches 16` pour plus de matchs) |
 | `npm run notes` | Vérifie que chaque qualité des joueurs (passe, dribble, finition, tacle, réflexes du gardien…) déplace sa mesure dans le noyau spatial (un quart d'heure environ ; `-- --only finish` pour une seule qualité, `-- --matches 16` pour plus de matchs, `-- --capacites` pour les capacités spéciales seulement) |
 | `npm run affiches` | Joue chaque rencontre de deux styles dans le noyau spatial et dit d'où viennent les buts et les tirs (quelques minutes ; `-- --only contre/possession` pour une seule affiche, `-- --matches 16` pour plus de matchs) |
@@ -29,14 +30,14 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
 | `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
-| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (59 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
+| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (60 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
 
 ## Captures des écrans
 
 Le filet de sécurité de l'interface : `npm run captures` photographie chaque écran du jeu, toujours dans le même état,
 et dit lesquels ont changé depuis la dernière référence, et où. À lancer avant et après un changement d'interface.
 
-- **Les scènes** (`src/captureScenes.ts`) : 59 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
+- **Les scènes** (`src/captureScenes.ts`) : 60 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
   palmarès, match, fiche d'un joueur, messages, négociations), chacun à partir d'une des quatre parties de départ
   (petit club de Division 4 à mi-saison, club de Division 1 au staff complet, fin de saison, début de la saison 2),
   toujours les mêmes : même graine, mêmes journées jouées. Ajouter un écran au jeu, c'est ajouter sa scène ici.
@@ -140,7 +141,8 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
     ses notes en jauges sur 5, ce qu'elle apporte ; les candidats dans un volet qui se déplie. Le bâtiment de chaque
     service avec son niveau en jauge ; l'infirmerie, les suspensions et les disponibles avec les visages.
   - **Équipe › Consignes** : le prochain adversaire en ligne et en chiffres clés (pressing, défense, jeu, vitesse),
-    ses buteurs avec leur visage, les conseils de l'adjoint en lignes à appliquer ; le capitaine et le tireur choisis.
+    ses buteurs avec leur visage, les conseils de l'adjoint en lignes à appliquer ; le capitaine, les tireurs désignés
+    et la combinaison sur corner.
   - **Équipe › Progression** : l'effectif en lignes avec la jauge de progression de chacun ; le plan du joueur choisi,
     ses notes en jauges et sa reconversion en jauge.
   - **Marché** : les échanges, les prêts et les pourcentages à la revente avec les visages ; le mercato en lignes (d'où
@@ -244,7 +246,8 @@ moteur actuel et ne change rien au jeu tant qu'il ne tient pas la référence ci
   coup franc direct à l'endroit de la faute, ou penalty dans la surface. Carton jaune selon le danger de l'action et le
   sang-froid du fautif ; second jaune (l'arbitre hésite davantage) ou dernier défenseur qui fauche un attaquant lancé
   vers le but : rouge, et l'expulsé va se ranger le long de la touche, son équipe joue à dix. Sur un coup franc proche du
-  but, trois défenseurs font le mur à 9,15 m ; le tireur peut tirer directement. Le penalty : tout le monde hors de la
+  but, trois défenseurs font le mur à 9,15 m ; bien placé (à moins de 28 m, dans l'axe), le tireur tente sa chance
+  directement, d'autant plus souvent qu'il est adroit (voir « Coups de pied arrêtés »). Le penalty : tout le monde hors de la
   surface, le gardien sur sa ligne, but environ trois fois sur quatre (un peu plus pour un tireur calme). Le hors-jeu se
   juge quand le ballon part (pas sur une touche, un corner ni un six mètres) et se siffle quand le joueur hors jeu touche
   le ballon : coup franc indirect. Mi-temps à la 45e minute (chacun récupère un peu, l'équipe à l'extérieur engage), fin à
@@ -913,6 +916,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/looks.ts` — l'apparence de chaque joueur (teint, cheveux, barbe, visage, taille, carrure), tirée de son identifiant.
 - `src/core/formations.ts` — les dix formations : leurs rangées de postes précis, d'où viennent la ligne, le poste et la place sur le terrain de chacune de leurs onze places.
 - `src/core/roles.ts`, `src/ui/roles.tsx` — les rôles : ceux de chaque poste, ce que chacun change dans le noyau, où ils se rangent dans la tactique, et la carte où on les choisit ; et les consignes individuelles de chaque joueur (tirer, dribbler, passes, presser), qu'on donne sur sa fiche (`src/ui/PlayerSheet.tsx`).
+- `src/core/setPieces.ts` — les coups de pied arrêtés : les tireurs désignés (penalties, coups francs, corners), la combinaison sur corner, et l'ancien tireur unique.
 - `src/core/abilities.ts` — les capacités spéciales : qui en a une (tirée de son identifiant, selon son poste précis), et ce que chacune change dans les deux moteurs de match.
 - `src/core/attributes.ts` — le joueur en détail : son poste précis (douze postes, parfois un second) et ses quinze notes
   détaillées (avec trois notes de gardien), tirés de son identifiant et de sa ligne, comme l'apparence. Les quatre notes
@@ -1209,16 +1213,20 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   formation rend les siens). Seul le noyau en tient compte, le moteur par temps forts ne connaissant pas les positions.
   Les clubs de l'ordinateur n'en choisissent pas : sans rôle, un match est identique, au bit près, à ce qu'il était.
   `npm run roles` (`tools/roles.ts`) vérifie que chaque rôle change ce qu'il promet, entre deux équipes jumelles (8
-  matchs de 30 minutes par rôle) : un latéral offensif joue à 35,6 m de son but quand l'équipe a le ballon (20 m pour
-  un défensif) ; un ailier débordant à 21,9 m de l'axe (11,7 m pour un intérieur) ; un relayeur à 47,3 m (34,5 m pour
-  une sentinelle) ; un attaquant de profondeur à 67,2 m (58,8 m pour un point d'appui), et un hors-jeu par match
-  (aucun) ; deux stoppeurs prennent 24,8 ballons par match et jouent 4,3 m plus haut (23,3 pour deux défenseurs de
-  couverture) ; un meneur de jeu, qui reste entre les lignes, joue 143 passes par match (121 pour un second attaquant,
-  monté au contact de l'avant-centre) ; un meneur reculé joue 4,5 passes en profondeur par match (aucune pour une
-  sentinelle). Le meneur reculé a demandé un réglage : décroché de 6 m, il ne trouvait plus aucun coureur ; il décroche
-  maintenant de 3 m et voit les appels lancés de plus loin. Le meneur de jeu se mesurait d'abord à ses passes en
-  profondeur, comme le meneur reculé : une par match environ, trop peu pour départager deux rôles sur quelques matchs
-  (sur les mêmes graines, 8 matchs le donnaient perdant, 12 gagnant, 24 à égalité) ; on compte maintenant ses passes.
+  matchs de 30 minutes par rôle) : un latéral offensif joue à 35,8 m de son but quand l'équipe a le ballon (20,2 m
+  pour un défensif) ; un ailier débordant à 21,8 m de l'axe (11,8 m pour un intérieur), et deux débordants centrent
+  6,4 fois par match dans le jeu (1,9 pour deux intérieurs) ; un relayeur à 46,9 m (34,8 m pour une sentinelle) ; un
+  attaquant de profondeur à 66,7 m (58,3 m pour un point d'appui), et 1,5 hors-jeu par match (aucun) ; deux stoppeurs
+  prennent 26,6 ballons par match et jouent 4,4 m plus haut (18,8 pour deux défenseurs de couverture) ; un meneur de
+  jeu, qui reste entre les lignes, joue 134 passes par match (113 pour un second attaquant, monté au contact de
+  l'avant-centre) ; un meneur reculé joue 4,5 passes en profondeur par match (aucune pour une sentinelle). Le meneur
+  reculé a demandé un réglage : décroché de 6 m, il ne trouvait plus aucun coureur ; il décroche maintenant de 3 m et
+  voit les appels lancés de plus loin. Deux mesures départageaient mal leurs rôles, et ont changé. Le meneur de jeu se
+  mesurait à ses passes en profondeur, comme le meneur reculé : une par match environ, trop peu pour départager deux
+  rôles sur quelques matchs (sur les mêmes graines, 8 matchs le donnaient perdant, 12 gagnant, 24 à égalité) ; on
+  compte maintenant ses passes. Les ailiers se mesuraient aux centres de toute l'équipe, corners compris : les ailiers,
+  quel que soit leur rôle, tirent beaucoup de corners (sur 24 matchs, 9,5 centres contre 9,9) ; on compte maintenant
+  les centres des ailiers eux-mêmes, dans le jeu.
 - Consignes individuelles (`src/core/roles.ts`, sur la fiche d'un joueur de son onze, bloc « Consignes en match ») : au
   delà du rôle de sa place, l'entraîneur peut demander quatre choses à chacun de ses joueurs de champ, chacune à trois
   crans (moins, comme d'habitude, plus).
@@ -1235,15 +1243,55 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   les écarts s'ajoutent (un ailier intérieur à qui l'on demande de tirer plus souvent tire encore plus volontiers).
   Seul le noyau en tient compte ; sans consigne, un match est identique, au bit près, à ce qu'il était. `npm run roles`
   les vérifie avec les rôles, au cran « moins » puis au cran « plus » (8 matchs de 30 minutes) : deux avant-centres
-  tirent 9 fois par match au lieu de 3,4 ; deux milieux de couloir dribblent 9,4 défenseurs par match au lieu de 4,1 ;
-  deux milieux centraux aux passes risquées perdent 18,7 % de leurs passes au lieu de 16,5 %, mais gagnent 2,9 m vers
-  le but par passe réussie au lieu de 2,7 ; avec deux avant-centres qui pressent plus, l'équipe reprend le ballon à
-  44,8 m de son but au lieu de 42,5, et eux perdent 15,1 % de leur énergie en 30 minutes au lieu de 11,3 %.
+  tirent 7,9 fois par match au lieu de 3,8 ; deux milieux de couloir dribblent 11,6 défenseurs par match au lieu de
+  4,1 ; deux milieux centraux aux passes risquées perdent 17,2 % de leurs passes au lieu de 16,6 %, mais gagnent 3,3 m
+  vers le but par passe réussie au lieu de 2,9 ; avec deux avant-centres qui pressent plus, l'équipe reprend le ballon
+  à 44,7 m de son but au lieu de 43,6, et eux perdent 14,9 % de leur énergie en 30 minutes au lieu de 11,4 %.
   Deux corrections en chemin. La consigne de pressing ne décidait d'abord que qui sort presser, pas jusqu'où : les deux
   avant-centres pressaient 39 % du temps où l'adversaire avait le ballon au lieu de 7 %, sans que l'équipe récupère le
   ballon plus haut ni qu'ils s'usent davantage ; elle a maintenant sa portée et son coût, comme le pressing haut d'une
   équipe. Et le goût d'un joueur pour la passe en profondeur multipliait aussi la valeur d'une passe qui n'en valait
   pas la peine, la rendant plus repoussante encore : il ne joue plus que dans le bon sens.
+- Coups de pied arrêtés (`src/core/setPieces.ts`, Équipe › Consignes, carte « Capitaine et coups de pied arrêtés ») :
+  un tireur pour les penalties, un pour les coups francs, un pour les corners, et une combinaison sur corner. Chaque
+  tireur désigné frappe s'il est sur le terrain ; sorti, expulsé, ou à plus de 50 m du ballon pour un corner ou un coup
+  franc, le choix automatique prend le relais (le plus calme et le plus adroit pour un penalty, le meilleur finisseur
+  pour un coup franc, le plus proche ou un centreur de métier pour un corner). L'ancien tireur unique (penalties et
+  coups francs) vaut encore pour les deux tant qu'on n'en a pas choisi d'autres. Le moteur spatial ignorait ce tireur
+  désigné : il prenait toujours le plus adroit.
+
+  | Combinaison sur corner | Ce qu'elle change dans le noyau |
+  |---|---|
+  | Au choix du tireur | comme avant : le tireur choisit à chaque corner où son centre a le plus de chances, chacun va à sa place habituelle |
+  | Premier poteau, point de penalty, second poteau | le meilleur joueur de tête de ceux qui montent se poste sur ce point, et le centre ne va que là (le point de penalty vise 10 m : de 11 m, une tête n'a pas assez de chances pour être tentée, et le joueur l'amortissait) |
+  | Joué à deux | un milieu ou un défenseur vient à une dizaine de mètres du drapeau, et le tireur le sert |
+
+  Seul le noyau joue la combinaison ; les clubs de l'ordinateur n'en choisissent pas, ni de tireurs. `npm run
+  coups-de-pied` (`tools/setpieces.ts`) rejoue directement des centaines de coups de pied arrêtés entre deux équipes
+  jumelles placées comme sur une attaque (sur un match, il n'y a qu'une dizaine de corners : trop peu pour juger). Sur
+  400 essais par réglage : le meilleur tireur marque 72 penalties sur 100, le moins bon 61 ; le meilleur centreur fait
+  reprendre 61 corners sur 100, le moins bon 57. Les combinaisons, sur 100 corners :
+
+  | Combinaison | Buts | Tirs | Têtes au but (du meilleur joueur de tête) | Centre repris à |
+  |---|---|---|---|---|
+  | Au choix du tireur | 6,3 | 50 | 42 (aucune) | 5,9 m du but |
+  | Premier poteau | 8,3 | 62 | 52 (52) | 5,7 m du but, du côté du tireur |
+  | Point de penalty | 4,5 | 51 | 31 (18) | 9,4 m du but, dans l'axe |
+  | Second poteau | 5,3 | 45 | 38 (38) | 8,8 m du but, de l'autre côté |
+  | Joué à deux | 4,5 | 34 | 22 | 6,2 m du but (centre parti de 26 m au lieu de 33) |
+
+  Laissé à lui-même, le tireur ne cherche presque jamais le meilleur joueur de tête, qui monte d'ordinaire en dernier
+  (un défenseur central, à l'entrée de la surface) : une combinaison vers un point le met au bon endroit. Pour cette
+  équipe, le premier poteau est le meilleur choix ; une autre, avec d'autres joueurs, face à une autre défense, peut
+  préférer autre chose. Le centre en l'air, chacun garde maintenant la place de la combinaison (avant, les places
+  habituelles revenaient pendant le vol du ballon).
+  Les coups francs directs : le noyau ne frappait jamais un coup franc de lui-même (sur 300 coups francs à 22 m, 300
+  passes ; seul l'entraîneur pouvait le demander, pendant le match). Bien placé, le tireur décide maintenant une fois
+  pour toutes s'il tente sa chance, d'autant plus souvent qu'il est adroit et proche, et presque toujours s'il en a fait
+  sa spécialité (`directChance`, dans kicks.ts) : sur 100 coups francs à 22 m, le moins bon finisseur frappe 6 fois, le
+  meilleur 64 (15 tirs cadrés au lieu de 3). Il y en a environ quatre par match, toutes équipes confondues. Une frappe
+  directe finit au fond deux à trois fois sur cent : c'est peu (cinq à sept dans le vrai football), mais le noyau tient
+  la référence (2,47 buts par match pour 2,37, dans la marge d'erreur).
 - Les clubs de l'ordinateur, dans une nouvelle partie, tirent leur formation parmi les dix, puis l'adaptent à leur
   effectif (`fittingFormation`, dans `world.ts`) : l'entraîneur garde son idée, sauf si une formation voisine (trois par
   formation : le 4-2-3-1, le 4-1-4-1 et le 4-3-3 pour un 4-5-1, par exemple) donne un onze meilleur de plus de 0,6
@@ -1364,10 +1412,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - Cartons et blessures : environ 4 cartons et une blessure tous les deux matchs. 3 jaunes = 1 match de suspension,
   rouge direct = 2. Les blessés et suspendus ne peuvent pas être alignés ; le kiné réduit les blessures, le médecin chef les absences.
 - Sons fabriqués par le navigateur (sifflet, frappe, foule), avec un bouton pour les couper.
-- 5 formations, 3 styles qui se battent comme pierre-feuille-ciseaux, 3 états d'esprit.
+- 10 formations, 3 styles qui se battent comme pierre-feuille-ciseaux, 3 états d'esprit.
 - Consignes d'équipe (Équipe › Consignes, et pendant le match) : pressing, hauteur de la défense, largeur, jeu court ou
   long, piège du hors-jeu. Chaque consigne a un prix et un contre (jeu long contre un pressing haut, jeu large contre un
-  bloc bas, prudence face à des attaquants plus rapides). Capitaine (maîtrise, moins de cartons) et tireur désigné.
+  bloc bas, prudence face à des attaquants plus rapides). Capitaine (maîtrise, moins de cartons), tireurs désignés et
+  combinaison sur corner (voir « Coups de pied arrêtés »).
   Rapport sur le prochain adversaire avec les conseils de l'adjoint, à appliquer d'un clic. Les clubs de l'ordinateur
   ont des consignes qui suivent leur style.
 - 5 changements par match ; les joueurs se fatiguent.

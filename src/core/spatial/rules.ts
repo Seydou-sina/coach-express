@@ -215,7 +215,11 @@ export function reform(w: Spatial, s: 0 | 1, formation: FormationId, order: read
     follow(w.kick.from);
     follow(w.kick.to);
   }
-  if (w.restart && w.restart.s === s) w.restart.taker = moved(w.restart.taker);
+  if (w.restart && w.restart.s === s) {
+    w.restart.taker = moved(w.restart.taker);
+    if (w.restart.mate !== undefined) w.restart.mate = moved(w.restart.mate);
+  }
+  if (w.takenMate >= 0 && w.owner?.s === s) w.takenMate = moved(w.takenMate);
   const chase = w.chase[s];
   if (chase) chase.i = moved(chase.i);
   w.roles[s].marks.length = 0;

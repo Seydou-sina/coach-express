@@ -9,6 +9,7 @@ import {
   type MatchState, type PlayerMap,
 } from './match';
 import { hasAbility, playBoost } from './abilities';
+import { takerOf } from './setPieces';
 import { rnd } from './rng';
 import { BEATS, ovr, slotsOf, STYLE_LABEL, STYLES } from './ratings';
 import type { Player } from './types';
@@ -55,14 +56,16 @@ export function freeKick(m: MatchState, side: 0 | 1, pm: PlayerMap): FreeKick {
   const field = t.on.map((id, i) => ({ p: pm.get(id)!, slot: slots[i] })).filter((x) => x.p && x.slot !== 'G');
   const keeper = powers(m, side === 0 ? 1 : 0, pm).gk;
 
-  const chosen = field.find((x) => x.p.id === t.tactic.taker);
+  const chosen = field.find((x) => x.p.id === takerOf(t.tactic, 'freekick'));
   // Sans tireur désigné : le tireur de coups francs s'il y en a un sur le terrain, sinon le meilleur attaquant.
   const kicker = (p: Player): number => p.att + (hasAbility(p, 'coupfranc') ? 30 : 0);
   const striker = chosen ? chosen.p : [...field].sort((a, b) => kicker(b.p) - kicker(a.p))[0].p;
   const others = field.filter((x) => x.p.id !== striker.id);
   const target = [...others].sort((a, b) => b.p.phy - a.p.phy)[0].p;
+  // Le centre : le tireur de corners désigné s'il est sur le terrain (et n'est pas celui qu'on cherche), sinon le plus lucide.
+  const named = others.find((x) => x.p.id === takerOf(t.tactic, 'corner') && x.p.id !== target.id);
   const crosser =
-    [...others].filter((x) => x.p.id !== target.id).sort((a, b) => b.p.men - a.p.men)[0]?.p ?? striker;
+    named?.p ?? [...others].filter((x) => x.p.id !== target.id).sort((a, b) => b.p.men - a.p.men)[0]?.p ?? striker;
 
   return {
     striker,

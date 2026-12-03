@@ -12,6 +12,7 @@ import type { PlayerMap } from '../match';
 import { BEATS, levelAt, slotsOf, spotsOf, trueLevel } from '../ratings';
 import { abilityOf, type AbilityKey } from '../abilities';
 import { playOf, roleAt, type PlayerOrders, type PlayRole, type RoleEffect } from '../roles';
+import { setPiecesOf, type SetPieces } from '../setPieces';
 import { detailsOf, spotFit, type DetailKey, type Spot } from '../attributes';
 import { dayBonus } from '../morale';
 import { cardFactor, dayNoise, traitLift } from '../character';
@@ -168,6 +169,8 @@ export interface Restart {
   age: number;
   /** Le temps écoulé quand le tireur est arrivé au ballon (absent tant qu'il n'y est pas). */
   at?: number;
+  /** Sur un corner joué à deux (voir setPieces.ts) : le coéquipier qui vient près du drapeau recevoir le ballon. */
+  mate?: number;
 }
 
 export type SpatialEventType =
@@ -225,9 +228,13 @@ export interface Spatial {
    * jeu quand le ballon est parti. `penalty` : l'issue décidée d'un penalty. `cross` : c'est un centre ; `header` : un
    * tir de la tête.
    */
-  kick: { from: Ref; to: Ref | null; shot: boolean; offside?: boolean; penalty?: 'goal' | 'save' | 'miss'; through?: boolean; cross?: boolean; header?: boolean } | null;
+  kick: { from: Ref; to: Ref | null; shot: boolean; offside?: boolean; penalty?: 'goal' | 'save' | 'miss'; through?: boolean; cross?: boolean; header?: boolean; corner?: boolean } | null;
   /** La remise en jeu que le porteur est en train de jouer (null en jeu courant). */
   taken: RestartKind | null;
+  /** Sur un corner joué à deux en train d'être joué : le coéquipier venu près du drapeau (-1 sinon). */
+  takenMate: number;
+  /** Sur un coup franc direct en train d'être joué : le tireur a décidé de tenter sa chance au but. */
+  direct: boolean;
   restart: Restart | null;
   /** Secondes pendant lesquelles personne ne peut toucher le ballon qui vient d'être frappé. */
   free: number;
@@ -308,6 +315,8 @@ export interface Spatial {
   playRoles: [(PlayRole | null)[], (PlayRole | null)[]];
   /** Les consignes individuelles des joueurs de chaque équipe, par identifiant. */
   playerOrders: [Record<number, PlayerOrders>, Record<number, PlayerOrders>];
+  /** Les coups de pied arrêtés de chaque équipe : tireurs désignés et combinaison sur corner (voir setPieces.ts). */
+  setPieces: [SetPieces, SetPieces];
   /** Un blessé attend la décision de l'entraîneur (le remplacer ou non) au lieu d'être remplacé aussitôt. */
   askInjury: [boolean, boolean];
   /** Risque de blessure de chaque équipe (avec et sans son kiné), sa vitesse de fatigue, et les blessures que le kiné a évitées. */
@@ -493,6 +502,8 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
     last: null,
     kick: null,
     taken: null,
+    takenMate: -1,
+    direct: false,
     // L'équipe à domicile donne le coup d'envoi.
     restart: { kind: 'kickoff', s: 0, x: W / 2, y: MID, taker: home.length - 1, wait: 1.5, age: 0 },
     free: 0,
@@ -529,6 +540,7 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
     hot: [],
     playRoles: [[], []],
     playerOrders: [{}, {}],
+    setPieces: [{}, {}],
     askInjury: [false, false],
     injuryRisk: [teams[0].injuryRisk ?? 1, teams[1].injuryRisk ?? 1],
     injuryBase: [teams[0].injuryBase ?? 1, teams[1].injuryBase ?? 1],
@@ -552,11 +564,13 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
 
 /**
  * Les rôles demandés à chaque place (voir roles.ts) : chaque joueur prend celui de la place qu'il occupe, avec ses
- * consignes individuelles. À rappeler quand la tactique change, ou quand un joueur change de place.
+ * consignes individuelles ; et les coups de pied arrêtés de l'équipe. À rappeler quand la tactique change, ou quand un
+ * joueur change de place.
  */
 export function setRoles(w: Spatial, s: 0 | 1, tactic: Tactic | undefined): void {
   w.playRoles[s] = w.teams[s].map((_, i) => roleAt(tactic, i));
   w.playerOrders[s] = tactic?.playerOrders ?? {};
+  w.setPieces[s] = setPiecesOf(tactic);
   w.teams[s].forEach((p, i) => {
     p.role = w.playRoles[s][i];
     p.play = playOf(p.role, w.playerOrders[s][p.id]);

@@ -10,6 +10,7 @@ import { FAST_GAP, orderMods, ordersOf, pressDrain, pressFouls, speedGap } from 
 import { matchLoad } from './fresh';
 import { dayBonus } from './morale';
 import { keeperBoost, playBoost } from './abilities';
+import { takerOf } from './setPieces';
 import { bigNight, cardFactor, dayNoise, frailty, leaderLift } from './character';
 import { playerLines, xgOf, type PlayerLine } from './stats';
 
@@ -481,7 +482,7 @@ export function captainOf(t: MatchTeam, pm: PlayerMap): number | undefined {
 export function penaltyTakers(m: MatchState, side: 0 | 1, pm: PlayerMap): { player: Player; chance: number }[] {
   const t = m.teams[side];
   const keeper = powers(m, side === 0 ? 1 : 0, pm).gk;
-  const taker = t.tactic.taker;
+  const taker = takerOf(t.tactic, 'penalty');
   return t.on
     .slice(1)
     .filter((id) => !t.sentOff.includes(id))
