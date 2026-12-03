@@ -5,12 +5,12 @@ import { useEffect, useRef, useState } from 'react';
 import { DIVISION_FORMATION, divisionAwards, seasonAwards } from '../core/awards';
 import { latestFeats, nextSteps, STEP_GROUP_LABEL } from '../core/milestones';
 import type { Game } from '../core/types';
-import { DIV_NAMES } from '../core/world';
 import { useStore } from '../store';
 import { sfx } from './sfx';
 import { Note, PosBadge } from './ds';
 import { Portrait } from './Portrait';
 import type { Player } from '../core/types';
+import { leagueName } from '../core/countries';
 
 /** Le visage d'un lauréat, s'il est encore dans le jeu ; sinon l'étoile. */
 function Winner({ game, id, size = 44 }: { game: Game; id?: number; size?: number }) {
@@ -231,7 +231,7 @@ export function DivisionAwardsCard({ game }: { game: Game }) {
   return (
     <section className="card">
       <p className="kicker">Tes joueurs face aux autres clubs</p>
-      <h2>Les prix de la {DIV_NAMES[division]}</h2>
+      <h2>Les prix de la {leagueName(game, division)}</h2>
       <Note tone={ours + won > 0 ? 'good' : undefined} icon={ours + won > 0 ? 'star' : 'info'}>
         {ours + won === 0
           ? 'Aucun de tes joueurs n’est récompensé cette saison.'

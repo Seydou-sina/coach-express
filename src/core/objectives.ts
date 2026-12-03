@@ -9,7 +9,8 @@ import { clubLevel, standings } from './game';
 import { ambitionOf } from './owner';
 import { hashSeed, makeRng, pick } from './rng';
 import type { Game, Objective, ObjectiveId } from './types';
-import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from './world';
+import { DIVISIONS, MOVES, ROUNDS } from './world';
+import { leagueName } from './countries';
 
 export type ObjectiveState = 'ok' | 'ko' | 'pending';
 
@@ -43,12 +44,12 @@ export function makeObjectives(g: Game): Objective[] {
   target = Math.min(target, 10 - MOVES);
   const leagueText =
     target === 1
-      ? `Finir champion de ${DIV_NAMES[div]}`
+      ? `Finir champion de ${leagueName(g, div)}`
       : div > 0 && target <= MOVES
         ? `Monter en division supérieure (finir dans les ${MOVES} premiers)`
         : div < DIVISIONS - 1 && target === 10 - MOVES
-          ? `Se maintenir en ${DIV_NAMES[div]} (finir au moins ${target}e)`
-          : `Finir dans les ${target} premiers de ${DIV_NAMES[div]}`;
+          ? `Se maintenir en ${leagueName(g, div)} (finir au moins ${target}e)`
+          : `Finir dans les ${target} premiers de ${leagueName(g, div)}`;
   out.push({ id: 'league', text: leagueText, target, reward: Math.round(12 * S) });
 
   // 2. La coupe nationale.

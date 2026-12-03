@@ -8,6 +8,7 @@
 // tout de suite. Sans IndexedDB (un navigateur ancien, des tests), les emplacements vont dans le stockage local. Une
 // carrière rangée avant ce changement est relue à son ancienne place, puis déplacée à la prochaine sauvegarde.
 
+import { leagueName } from './core/countries';
 import { readSaveFile, toSaveFile } from './core/saveFile';
 import type { Difficulty, Game } from './core/types';
 
@@ -28,6 +29,10 @@ export interface CareerMeta {
   /** Titres de champion et coupes gagnées. */
   titles: number;
   savedAt: string;
+  /** Le nom de sa division (celui que lui a peut-être donné l'éditeur). Absent dans une carrière rangée avant l'éditeur. */
+  league?: string;
+  /** Retouchée dans le bac à sable de l'éditeur : « monde modifié » (voir editor.ts). */
+  edited?: boolean;
 }
 
 function storage(): Storage | null {
@@ -125,6 +130,8 @@ function metaOf(id: string, g: Game): CareerMeta {
     difficulty: g.difficulty ?? 'normal',
     titles: g.history.filter((h) => h.outcome === 'champion').length + g.cupWins.length + g.euroWins.length,
     savedAt: new Date().toISOString(),
+    league: leagueName(g, club.division),
+    ...(g.edited ? { edited: true } : {}),
   };
 }
 

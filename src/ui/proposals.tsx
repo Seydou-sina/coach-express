@@ -8,10 +8,10 @@ import { alreadyTried, clubView, INTEREST_LABEL, MAX_TRIES, pendingCounter, prop
 import type { Game } from '../core/types';
 import { ovr, POS_LABEL } from '../core/ratings';
 import type { Club, Player } from '../core/types';
-import { DIV_NAMES } from '../core/world';
 import { useStore } from '../store';
 import { Gauge, Note, PlayerRow, Stat } from './ds';
 import { Crest } from './bits';
+import { leagueName } from '../core/countries';
 
 const ORDER: Interest[] = ['fort', 'moyen', 'faible', 'aucun'];
 const TAG: Record<Interest, string> = { fort: 'tag tag-good', moyen: 'tag tag-mid', faible: 'tag tag-mid', aucun: 'tag tag-bad' };
@@ -159,6 +159,7 @@ function SaleForm(props: {
   onSubmit: () => void;
 }) {
   const { player, clubs, clubId, setClubId, price, setPrice, sellOn, setSellOn, priceId, quick, onSubmit } = props;
+  const game = useStore((s) => s.game)!;
   const value = Math.round(valueOf(player));
   const chosen = clubs.find((x) => x.c.id === clubId);
   const blocked = !chosen || chosen.tried || chosen.view.interest === 'aucun' || !(price >= 1);
@@ -182,7 +183,7 @@ function SaleForm(props: {
               <span className="sale-club">
                 <span className="sale-club-name">{c.name}</span>
                 <span className="muted small">
-                  {c.country ?? DIV_NAMES[c.division]} · {tried ? 'déjà sollicité pendant ce mercato' : view.reason}
+                  {c.country ?? leagueName(game, c.division)} · {tried ? 'déjà sollicité pendant ce mercato' : view.reason}
                 </span>
               </span>
               <span className={TAG[view.interest]}>{INTEREST_LABEL[view.interest]}</span>

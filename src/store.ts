@@ -31,11 +31,13 @@ import { negotiateSwap, proposeSwap } from './core/swaps';
 import { acceptSellerPrice, negotiateBuy, negotiateOffer } from './core/economy';
 import type { HaggleOutcome } from './core/haggle';
 import { setIdentity, type Identity } from './core/identity';
+import { editPlayer, renameLeagues, type PlayerEdit } from './core/editor';
+import { readWorldFile, toWorldFile, worldGame, worldOf, WorldError } from './core/worldFile';
 import { answerCounter, proposeSale, type ProposalResult } from './core/proposals';
 import { ensureForeignClubs } from './core/euro';
 import { isStarted, listCareers, newCareerId, removeCareer, storeCareer, takeCareer, type CareerMeta } from './careers';
 import { addAbroad, createWorld, ROUNDS } from './core/world';
-import type { CountryId } from './core/countries';
+import { countriesOf, moveHome, type CountryId } from './core/countries';
 import type { MatchFile } from './ui/replay';
 import { CAPTURE } from './captureMode';
 
@@ -194,6 +196,14 @@ interface Store {
   answerCounter: (accept: boolean) => void;
   /** Change le nom, l'abréviation, les couleurs et le blason du club. */
   setIdentity: (id: Identity) => void;
+  /** L'éditeur (voir editor.ts) : l'identité de n'importe quel club, un joueur, les noms des divisions d'un pays. */
+  editClub: (clubId: number, id: Identity) => void;
+  editPlayer: (playerId: number, edit: PlayerEdit) => void;
+  renameLeagues: (country: CountryId, names: string[]) => void;
+  /** Le fichier monde de la partie (voir worldFile.ts) : son contenu et son nom. */
+  exportWorld: () => { name: string; text: string };
+  /** Repart du monde du fichier, à l'écran « Choisis ton club » ; une carrière en cours part dans Mes carrières. Lève une WorldError si le fichier est illisible. */
+  importWorld: (text: string) => Promise<void>;
   /** Marque un message comme lu (et le retire des messages à traiter). */
   readMessage: (id: number) => void;
   /** Marque tous les messages comme lus, y compris ceux à traiter. */
@@ -290,9 +300,10 @@ export const useStore = create<Store>()(
         },
         pickCountry: (country) => {
           const g = get().game;
-          if (!g || g.userClubId >= 0 || (g.countries?.[0] ?? 'fr') === country) return;
-          // Le même monde (même graine), avec ce pays comme le sien.
-          set({ game: createWorld(g.seed, country, { abroad: true }) });
+          const slot = g && g.userClubId < 0 ? countriesOf(g).indexOf(country) : -1;
+          if (slot <= 0) return;
+          // Le même monde, retouches comprises (voir l'éditeur), avec ce pays comme le sien.
+          update((w) => moveHome(w, slot));
         },
         chooseClub: (clubId, difficulty = 'normal') => {
           set({ careerId: newCareerId() });
@@ -505,6 +516,22 @@ export const useStore = create<Store>()(
         },
         readMessage: (id) => update((g) => markRead(g, id)),
         setIdentity: (id) => update((g) => void setIdentity(g, g.userClubId, id)),
+        // Avant la carrière, une retouche fait du monde de départ un monde fait à la main (voir Start.tsx).
+        editClub: (clubId, id) => update((g) => void (setIdentity(g, clubId, id) && g.userClubId < 0 && (g.custom = true))),
+        editPlayer: (playerId, edit) => update((g) => void (editPlayer(g, playerId, edit) && g.userClubId < 0 && (g.custom = true))),
+        renameLeagues: (country, names) => update((g) => void (renameLeagues(g, country, names) && g.userClubId < 0 && (g.custom = true))),
+        exportWorld: () => {
+          const g = get().game!;
+          const day = new Date().toISOString().slice(0, 10);
+          return { name: `coach-express-monde-${day}.json`, text: JSON.stringify(toWorldFile(worldOf(g)), null, 1) };
+        },
+        importWorld: async (text) => {
+          const game = worldGame(readWorldFile(text));
+          // Une carrière en cours n'est pas perdue : elle part dans Mes carrières (un monde pas encore joué est remplacé).
+          const err = await shelve();
+          if (err) throw new WorldError(err);
+          set({ game, screen: 'club', careerId: null, careers: listCareers(), sub: {} });
+        },
         negotiateOffer: (ask, sellOn) => {
           let res = null as HaggleOutcome | null;
           update((g) => {

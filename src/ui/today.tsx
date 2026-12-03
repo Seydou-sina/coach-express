@@ -13,13 +13,14 @@ import { WINTER_ROUND } from '../core/hooks';
 import { moraleOf, moraleWord } from '../core/morale';
 import { STYLE_LABEL } from '../core/ratings';
 import type { Game } from '../core/types';
-import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
+import { DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { delegated } from '../core/assistant';
 import { useStore } from '../store';
 import { assistantBrief } from './assistant';
 import { FormDots, ordinal, shortName, StyleDuel } from './bits';
 import { Head, Icon, Spark, Stat, Todo, Versus, type IconName } from './ds';
 import { MatchHype } from './hooksUi';
+import { leagueName } from '../core/countries';
 
 /** Les points du club, journée après journée, en championnat (cumulés). */
 export function pointsSeries(game: Game, clubId: number): number[] {
@@ -69,7 +70,7 @@ export function NextMatchHero({ game }: { game: Game }) {
   // Sous chaque club : sa place (ou son pays, sa division en coupe) et sa forme.
   const note = (id: number) => {
     const c = game.clubs[id];
-    const where = c.country ?? (cup || euro ? DIV_NAMES[c.division] : ordinal(rank(id)));
+    const where = c.country ?? (cup || euro ? leagueName(game, c.division) : ordinal(rank(id)));
     return (
       <>
         {where}
@@ -220,7 +221,7 @@ export function ClubNumbers({ game }: { game: Game }) {
   const points = pointsSeries(game, club.id);
   return (
     <div className="ds-stats today-numbers">
-      <Stat label="Classement" icon="chart" value={ordinal(place)} note={game.round > 0 ? placeNote(game) : DIV_NAMES[club.division]} onClick={() => go('table')}>
+      <Stat label="Classement" icon="chart" value={ordinal(place)} note={game.round > 0 ? placeNote(game) : leagueName(game, club.division)} onClick={() => go('table')}>
         {points.length > 2 && <Spark values={points} label={`Les points du club, journée après journée : ${points[points.length - 1]} aujourd'hui`} />}
       </Stat>
       <Stat

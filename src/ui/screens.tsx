@@ -7,7 +7,7 @@ import { autoLineup, BENCH_SIZE, levelIn, ovr, POS_LABEL, STYLE_LABEL } from '..
 import { FRESH_LABEL, freshOf, freshState, tiredOnes, TIRED } from '../core/fresh';
 import type { Game, Player, Pos } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
-import { COUNTRY, countriesOf, divisionCode, slotOf, tierOf } from '../core/countries';
+import { COUNTRY, countriesOf, divisionCode, slotOf, tierOf, leagueName } from '../core/countries';
 import { useStore } from '../store';
 import { Crest, FormDots, ordinal, SeasonRating, shortName, StyleDuel, SubTabs, TacticControls } from './bits';
 import { Head, Icon, Info, Level, Meter, Note, PlayerChip, PlayerRow, Row, Spark, Stat, Tag } from './ds';
@@ -208,7 +208,7 @@ export function TableScreen() {
           </div>
           <div className="col">
             <section className="card fill">
-              <Head title={`Meilleures notes · ${DIV_NAMES[div]}`} />
+              <Head title={`Meilleures notes · ${leagueName(game, div)}`} />
               {best.length === 0 ? (
                 <Note icon="star">Les notes apparaîtront après la première journée.</Note>
               ) : (
@@ -384,7 +384,7 @@ export function ClubScreen() {
       <div className="col">
         <ClubNumbers game={game} />
         <section className="card">
-          <h2>{DIV_NAMES[div]}</h2>
+          <h2>{leagueName(game, div)}</h2>
           <Standings game={game} div={div} compact />
           <Legend div={div} />
         </section>
@@ -731,7 +731,7 @@ export function FixturesScreen() {
       <section className="card ds-section">
         <Head title="Ta saison" />
         <div className="ds-stats">
-          <Stat label="Place" icon="chart" value={ordinal(pos)} note={DIV_NAMES[div]}>
+          <Stat label="Place" icon="chart" value={ordinal(pos)} note={leagueName(game, div)}>
             {points.length > 2 && <Spark values={points} label={`Les points du club, journée après journée : ${row.pts} aujourd'hui`} />}
           </Stat>
           <Stat label="Points" icon="star" value={row.pts} note={`en ${row.p} match${row.p > 1 ? 's' : ''}`} />
@@ -740,7 +740,7 @@ export function FixturesScreen() {
         </div>
       </section>
       <section className="card">
-        <Head title={DIV_NAMES[div]} />
+        <Head title={leagueName(game, div)} />
         <Standings game={game} div={div} compact />
         <Legend div={div} />
       </section>
@@ -786,7 +786,7 @@ export function SeasonEnd() {
       <section className={`card ds-hero season-hero is-${out.outcome}`}>
         <p className="ds-hero-kicker">
           <span>Fin de la saison {game.season}</span>
-          <span>{DIV_NAMES[div]}</span>
+          <span>{leagueName(game, div)}</span>
         </p>
         <div className="season-verdict">
           <Crest club={game.clubs[game.userClubId]} size={64} />
@@ -797,7 +797,7 @@ export function SeasonEnd() {
           </p>
         </div>
         <div className="ds-stats season-stats">
-          <Stat label="Place" icon="chart" value={ordinal(out.position)} note={DIV_NAMES[div]} />
+          <Stat label="Place" icon="chart" value={ordinal(out.position)} note={leagueName(game, div)} />
           <Stat label="Points" icon="star" value={out.points} />
           <Stat label="Prime" icon="euro" value={`+${fmtMoney(seasonPrize(game, out.position))}`} tone="good" note="de classement" />
           <Stat
@@ -887,7 +887,7 @@ export function SeasonEnd() {
                   lead={<Crest club={game.clubs[o.clubId]} size={40} />}
                   title={game.clubs[o.clubId].name}
                   wrap
-                  sub={`${o.title} · ${DIV_NAMES[o.nextDivision]}${o.country ? ` · ${o.country}` : ''} la saison prochaine · onze de niveau ${Math.round(o.level)}`}
+                  sub={`${o.title} · ${leagueName(game, o.nextDivision)}${o.country ? ` · ${o.country}` : ''} la saison prochaine · onze de niveau ${Math.round(o.level)}`}
                 />
                 <p className="job-text">{o.text}</p>
                 <button type="button" className="btn btn-small" onClick={() => accept(o.clubId)}>

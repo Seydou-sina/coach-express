@@ -8,13 +8,14 @@ import { objectiveStatus } from '../core/objectives';
 import { standings, targetBoost } from '../core/game';
 import { BADGES } from '../core/hooks';
 import type { Game } from '../core/types';
-import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from '../core/world';
+import { DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
 import { Crest, ordinal, SubTabs } from './bits';
 import { boardMood, trustOf } from '../core/board';
 import { CareerCard } from './coach';
 import { ChallengesPage } from './challenges';
 import { Head, Icon, Info, Meter, Note, Ring, Row, Stat, Tag, type IconName } from './ds';
+import { leagueName } from '../core/countries';
 
 /**
  * Le parcours du club, saison après saison : une seule courbe, du bas de la Division 4 (40e) au sommet de la
@@ -43,7 +44,7 @@ function SeasonPath({ game }: { game: Game }) {
   const every = n > 12 ? 2 : 1;
   return (
     <figure className="season-path">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Parcours du club : ${done.map((d) => `saison ${d.season}, ${ordinal(d.position)} de ${DIV_NAMES[d.division]}`).join(' ; ')}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Parcours du club : ${done.map((d) => `saison ${d.season}, ${ordinal(d.position)} de ${leagueName(game, d.division)}`).join(' ; ')}`}>
         {Array.from({ length: DIVISIONS }, (_, d) => (
           <g key={d}>
             <rect x={L} y={T + d * band} width={W - L - R} height={band} fill={d % 2 ? 'rgba(255,255,255,0.025)' : 'rgba(255,255,255,0.055)'} />
@@ -56,7 +57,7 @@ function SeasonPath({ game }: { game: Game }) {
         <line x1={last.x} y1={last.y} x2={cur.x} y2={cur.y} stroke="var(--accent)" strokeWidth="2" strokeDasharray="4 4" opacity="0.7" />
         {pts.map((p, i) => (
           <g key={p.season} className="sp-point">
-            <title>{`Saison ${p.season} : ${ordinal(p.position)} de ${DIV_NAMES[p.division]}, ${p.points} points${p.outcome === 'champion' ? ' · champion' : p.outcome === 'promu' ? ' · montée' : p.outcome === 'relegue' ? ' · descente' : ''}`}</title>
+            <title>{`Saison ${p.season} : ${ordinal(p.position)} de ${leagueName(game, p.division)}, ${p.points} points${p.outcome === 'champion' ? ' · champion' : p.outcome === 'promu' ? ' · montée' : p.outcome === 'relegue' ? ' · descente' : ''}`}</title>
             <circle cx={p.x} cy={p.y} r="12" fill="transparent" />
             <circle cx={p.x} cy={p.y} r={p.outcome === 'champion' ? 6 : 4.5} fill={p.outcome === 'champion' ? 'var(--warn)' : 'var(--accent)'} stroke="#0e1c16" strokeWidth="2" />
             {i % every === 0 && (
@@ -67,7 +68,7 @@ function SeasonPath({ game }: { game: Game }) {
           </g>
         ))}
         <g className="sp-point">
-          <title>{`Saison ${now.season}, en cours : ${ordinal(now.position)} de ${DIV_NAMES[now.division]}`}</title>
+          <title>{`Saison ${now.season}, en cours : ${ordinal(now.position)} de ${leagueName(game, now.division)}`}</title>
           <circle cx={cur.x} cy={cur.y} r="12" fill="transparent" />
           <circle cx={cur.x} cy={cur.y} r="4.5" fill="#0e1c16" stroke="var(--accent)" strokeWidth="2" />
           <text x={cur.x} y={H - 6} textAnchor="middle" className="sp-axis">
@@ -509,6 +510,11 @@ export function TrophyScreen() {
       <div className="col">
       <section className="card ds-section">
         <Head title="La vitrine">{won > 0 && <Tag tone="warn">{won} trophée{won > 1 ? 's' : ''}</Tag>}</Head>
+        {game.edited && (
+          <Note tone="warn" icon="alert">
+            Monde modifié : des joueurs ont été retouchés dans l’éditeur depuis la saison {game.edited.season}, journée {game.edited.round + 1}.
+          </Note>
+        )}
         {titles.length === 0 && game.cupWins.length === 0 && game.euroWins.length === 0 && !(game.national?.wins.length) ? (
           <Note icon="trophy">La vitrine est vide pour l'instant. Ta première montée ou ton premier titre viendra s'y ranger.</Note>
         ) : (
@@ -533,7 +539,7 @@ export function TrophyScreen() {
             ))}
             {titles.map((h) => (
               <li key={h.season} className={`${h.outcome === 'champion' ? 'cup cup-gold' : 'cup'}${drop(h.season)}`}>
-                <strong>{h.outcome === 'champion' ? `Champion de ${DIV_NAMES[h.division]}` : `Montée en ${DIV_NAMES[h.division - 1]}`}</strong>
+                <strong>{h.outcome === 'champion' ? `Champion de ${leagueName(game, h.division)}` : `Montée en ${leagueName(game, h.division - 1)}`}</strong>
                 <span className="muted">
                   Saison {h.season} · {h.points} points
                 </span>
@@ -573,7 +579,7 @@ export function TrophyScreen() {
                   lead={<span className="season-num">S{h.season}</span>}
                   title={
                     <>
-                      {ordinal(h.position)} de {DIV_NAMES[h.division]} <span className="season-pts">· {h.points} pts</span>
+                      {ordinal(h.position)} de {leagueName(game, h.division)} <span className="season-pts">· {h.points} pts</span>
                     </>
                   }
                   wrap
@@ -636,7 +642,7 @@ export function TrophyScreen() {
           <Stat label="Victoires" icon="star" value={rec.wins} note={`en ${matches(rec.played)}`} />
           <Stat label="Série" icon="bolt" value={rec.bestStreak} note="victoires de suite" />
           <Stat label="Invaincu" icon="check" value={rec.bestUnbeaten} note="matchs sans défaite" />
-          <Stat label="Meilleure saison" icon="trophy" value={best ? ordinal(best.position) : '–'} note={best ? `${DIV_NAMES[best.division]}, saison ${best.season}` : 'première saison en cours'} />
+          <Stat label="Meilleure saison" icon="trophy" value={best ? ordinal(best.position) : '–'} note={best ? `${leagueName(game, best.division)}, saison ${best.season}` : 'première saison en cours'} />
         </div>
         <Row className="owner-row" lead={<Icon name="ball" />} title="Plus large victoire" sub={rec.bigWin ? rec.bigWin.text : 'Aucune encore'} wrap />
       </section>

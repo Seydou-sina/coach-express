@@ -4,10 +4,10 @@
 import { fmtMoney } from '../core/economy';
 import { loanedIn, loanedOut } from '../core/transfers';
 import type { Game } from '../core/types';
-import { DIV_NAMES } from '../core/world';
 import { useStore } from '../store';
 import { Crest, SeasonRating } from './bits';
 import { Gauge, Head, Info, Note, PlayerRow, Tag } from './ds';
+import { leagueName } from '../core/countries';
 
 export function LoansPage({ game }: { game: Game }) {
   const openSheet = useStore((s) => s.openSheet);
@@ -34,7 +34,7 @@ export function LoansPage({ game }: { game: Game }) {
                       <>
                         <Crest club={game.clubs[p.clubId]} size={16} />
                         <span>
-                          {game.clubs[p.clubId].name} ({DIV_NAMES[game.clubs[p.clubId].division]})
+                          {game.clubs[p.clubId].name} ({leagueName(game, game.clubs[p.clubId].division)})
                         </span>
                       </>
                     }

@@ -6,8 +6,8 @@ import { fixWageBudget } from './finances';
 import { clubLevel, standings } from './game';
 import { pickRival } from './hooks';
 import type { Game } from './types';
-import { DIV_NAMES, DIVISIONS, MOVES, ROUNDS } from './world';
-import { COUNTRY, countriesOf, divisionCode, slotOf } from './countries';
+import { DIVISIONS, MOVES, ROUNDS } from './world';
+import { COUNTRY, countriesOf, divisionCode, slotOf, leagueName } from './countries';
 import { initScouting } from './scout';
 import { initStaff } from './staff';
 import { resetSponsors } from './sponsors';
@@ -45,7 +45,7 @@ export function firedOffer(g: Game): JobOffer | undefined {
     clubId: pick.id,
     kind: 'defi',
     title: 'Un nouveau départ',
-    text: `${g.clubs[pick.id].name} cherche un entraîneur pour se relever en ${DIV_NAMES[pick.div]}.`,
+    text: `${g.clubs[pick.id].name} cherche un entraîneur pour se relever en ${leagueName(g, pick.div)}.`,
     nextDivision: pick.div,
     level: pick.level,
   };
@@ -89,7 +89,7 @@ export function jobOffers(g: Game): JobOffer[] {
         clubId: best.id,
         kind: 'ambition',
         title: 'Un club plus ambitieux',
-        text: `${g.clubs[best.id].name} te veut pour viser le titre en ${DIV_NAMES[best.div]}. Effectif plus fort, budget plus gros.`,
+        text: `${g.clubs[best.id].name} te veut pour viser le titre en ${leagueName(g, best.div)}. Effectif plus fort, budget plus gros.`,
         nextDivision: best.div,
         level: best.level,
       });
@@ -104,7 +104,7 @@ export function jobOffers(g: Game): JobOffer[] {
       clubId: weakest.id,
       kind: 'defi',
       title: 'Un défi à relever',
-      text: `${g.clubs[weakest.id].name} est au plus mal en ${DIV_NAMES[lower]}. Sa direction compte sur toi pour tout reconstruire.`,
+      text: `${g.clubs[weakest.id].name} est au plus mal en ${leagueName(g, lower)}. Sa direction compte sur toi pour tout reconstruire.`,
       nextDivision: lower,
       level: weakest.level,
     });
@@ -175,5 +175,5 @@ export function switchClub(g: Game, clubId: number): string {
   g.story = null;
   g.nextBoost = null;
   g.rivalId = pickRival(g);
-  return `Tu quittes ${old.name} et prends les rênes de ${club.name}, en ${DIV_NAMES[div]}. Nouveau départ !`;
+  return `Tu quittes ${old.name} et prends les rênes de ${club.name}, en ${leagueName(g, div)}. Nouveau départ !`;
 }

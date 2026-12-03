@@ -1604,3 +1604,15 @@ html.capture body::after { top: min(50%, 50vh); }
 .dressing-log .dressing-when { margin-left: auto; flex: none; white-space: nowrap; }
 .moment-skip { margin-top: 10px; }
 .country-picker { margin: 4px 0 10px; flex-wrap: wrap; }
+
+/* L'éditeur du monde (Gestion › Éditeur, et « Modifier ce monde » avant la carrière). */
+.editor-page { display: grid; gap: 12px; align-content: start; min-width: 0; width: 100%; max-width: 1000px; margin: 0 auto; }
+.editor-back { margin: 0; }
+.editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 0 12px; }
+.editor-notes { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+.editor-level { align-content: start; }
+.editor-page .field input[type='text'], .editor-page .field select { width: 100%; min-width: 0; box-sizing: border-box; }
+.editor-player .sub { margin: 14px 0 0; }
+.editor-page .field input[type='number'] { font: inherit; font-weight: 400; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-height: 38px; width: 100%; }
+.editor-page .field input[type='number']:focus-visible, .editor-page .field select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.start-world { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }

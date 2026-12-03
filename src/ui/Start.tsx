@@ -11,7 +11,8 @@ import { ImportButton, OpenMatchButton } from './SaveCard';
 import { InstallButton } from './InstallCard';
 import { CareersCard } from './Careers';
 import { Icon, Info, Level, Note, Tag } from './ds';
-import { COUNTRY, COUNTRY_IDS, countriesOf, homeCountry } from '../core/countries';
+import { COUNTRY, COUNTRY_IDS, countriesOf, homeCountry, leagueName } from '../core/countries';
+import { WorldEditor, WorldImportButton } from './editor';
 
 /** Le fond animé de l'accueil : téléchargé à part, après l'affichage de la page. */
 const StartBackdrop = lazy(() => import('./StartBackdrop'));
@@ -32,6 +33,8 @@ export function Start() {
   const pickCountry = useStore((s) => s.pickCountry);
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [diff, setDiff] = useState<Difficulty>('normal');
+  // L'éditeur du monde de départ, ouvert à la place de la liste des clubs.
+  const [editing, setEditing] = useState(false);
   // Un lien de défi ouvert sans carrière en cours : il attend qu'on en reprenne ou en lance une.
   const incoming = useStore((s) => s.incoming);
   const dare = incoming && <Note icon="users">Un ami te défie ! Reprends ta carrière, ou lances-en une : son défi t'attendra dans le Palmarès.</Note>;
@@ -73,6 +76,7 @@ export function Start() {
             </button>
             <div className="start-more">
               <ImportButton label="Reprendre une sauvegarde" onDone={(text, ok) => setImportMsg(ok ? null : text)} />
+              <WorldImportButton label="Commencer avec un monde" onDone={(text, ok) => setImportMsg(ok ? null : text)} />
               <OpenMatchButton label="Revoir un match exporté" onError={setImportMsg} />
               <InstallButton className="btn" />
             </div>
@@ -121,10 +125,37 @@ export function Start() {
   const standing = (rank: number): { label: string; tone: 'good' | 'warn' | 'bad' } =>
     rank < 3 ? { label: 'favori', tone: 'good' } : rank < 7 ? { label: 'milieu de tableau', tone: 'warn' } : { label: 'outsider', tone: 'bad' };
 
+  const kicker = `${leagueName(game, DIVISIONS - 1)}${game.abroad ? ` · ${homeCountry(game).name}` : ''} · Saison 1${game.custom ? ' · monde personnalisé' : ''}`;
+  const alert = importMsg && (
+    <div role="alert">
+      <Note tone="bad" icon="alert">
+        {importMsg}
+      </Note>
+    </div>
+  );
+
+  if (editing) {
+    return (
+      <main className="start start-editor">
+        <div className="start-head">
+          <p className="kicker">{kicker}</p>
+          <h1>Modifier ce monde</h1>
+          <p className="lead">Clubs, joueurs, divisions : tout se retouche avant de commencer.</p>
+          <p>
+            <button type="button" className="btn btn-primary" onClick={() => setEditing(false)}>
+              ← Choisir mon club
+            </button>
+          </p>
+        </div>
+        <WorldEditor game={game} />
+      </main>
+    );
+  }
+
   return (
     <main className="start">
       <div className="start-head">
-        <p className="kicker">Division 4{game.abroad ? ` · ${homeCountry(game).name}` : ''} · Saison 1</p>
+        <p className="kicker">{kicker}</p>
         <h1>Choisis ton club</h1>
         <p className="lead">Les clubs sont classés du plus fort au plus faible. Plus le club est faible, plus le défi est grand.</p>
         {dare}
@@ -174,11 +205,22 @@ export function Start() {
           );
         })}
       </ul>
-      <p className="center">
-        <button type="button" className="btn" onClick={startCareer}>
+      <div className="center start-world">
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            if (!game.custom || window.confirm('Générer un autre monde ? Celui-ci, retouché à la main, sera perdu (exporte-le d’abord depuis « Modifier ce monde » pour le garder).')) startCareer();
+          }}
+        >
           Générer d'autres clubs
         </button>
-      </p>
+        <button type="button" className="btn" onClick={() => setEditing(true)}>
+          Modifier ce monde
+        </button>
+        <WorldImportButton label="Reprendre un monde" onDone={(text, ok) => setImportMsg(ok ? null : text)} />
+      </div>
+      {alert}
     </main>
   );
 }

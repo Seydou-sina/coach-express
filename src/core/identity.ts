@@ -2,6 +2,7 @@
 // Le joueur les choisit librement (Gestion › Identité), avec deux règles : être reconnaissable (nom et abréviation
 // uniques) et lisible (deux couleurs assez contrastées pour que le sigle se lise sur le blason).
 
+import { slotOf } from './countries';
 import { tell } from './inbox';
 import type { Club, CrestPattern, Game } from './types';
 
@@ -80,7 +81,9 @@ export function identityRefusal(g: Game, clubId: number, raw: Identity): string 
   }
   const others = g.clubs.filter((c) => c.id !== clubId);
   if (others.some((c) => c.name.toLowerCase() === id.name.toLowerCase())) return 'Un autre club porte déjà ce nom.';
-  if (others.some((c) => c.short === id.short && !c.country)) return 'Un autre club du pays utilise déjà cette abréviation.';
+  // L'abréviation ne se partage pas dans un même pays (celui du club : voir countries.ts).
+  const slot = slotOf(g.clubs[clubId]?.division ?? 0);
+  if (others.some((c) => c.short === id.short && slotOf(c.division) === slot)) return 'Un autre club du pays utilise déjà cette abréviation.';
   if (!HEX.test(id.colors[0]) || !HEX.test(id.colors[1])) return 'Choisis deux couleurs.';
   if (contrast(id.colors[0], id.colors[1]) < MIN_CONTRAST) return 'Les deux couleurs se ressemblent trop : le sigle serait illisible sur le blason.';
   return null;
@@ -97,7 +100,8 @@ export function setIdentity(g: Game, clubId: number, raw: Identity): boolean {
   club.short = id.short;
   club.colors = id.colors;
   club.pattern = id.pattern;
-  if (renamed) tell(g, `${before} s'appelle désormais ${id.name} (${id.short}).`);
+  // Avant la carrière (l'éditeur du monde de départ), personne à prévenir.
+  if (renamed && g.userClubId >= 0) tell(g, `${before} s'appelle désormais ${id.name} (${id.short}).`);
   return true;
 }
 

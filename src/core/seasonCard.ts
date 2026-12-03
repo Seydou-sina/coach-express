@@ -5,7 +5,7 @@ import { divisionAwards, seasonAwards } from './awards';
 import { seasonOutcome, standings } from './game';
 import { clubValue, valueGain } from './owner';
 import type { Club, Game, SeasonSummary } from './types';
-import { DIV_NAMES } from './world';
+import { leagueName } from './countries';
 
 export interface SeasonCard {
   club: Pick<Club, 'name' | 'short' | 'colors' | 'pattern'>;
@@ -39,7 +39,7 @@ export function seasonCard(g: Game): SeasonCard {
   const division = divisionAwards(g);
 
   const honours: string[] = [];
-  if (out.outcome === 'champion') honours.push(`Champion de ${DIV_NAMES[club.division]}`);
+  if (out.outcome === 'champion') honours.push(`Champion de ${leagueName(g, club.division)}`);
   if (g.cupWins.includes(g.season)) honours.push('Vainqueur de la Coupe');
   if (g.euroWins.includes(g.season)) honours.push("Vainqueur de la Coupe d'Europe");
   const elected = division.awards.find((a) => a.id === 'best' && a.mine);
@@ -68,7 +68,7 @@ export function seasonCard(g: Game): SeasonCard {
   return {
     club: { name: club.name, short: club.short, colors: club.colors, pattern: club.pattern },
     season: g.season,
-    division: DIV_NAMES[club.division],
+    division: leagueName(g, club.division),
     title: TITLE[out.outcome],
     outcome: out.outcome,
     place: `${out.position === 1 ? '1er' : `${out.position}e`} sur ${table.length} · ${plural(out.points, 'point')}`,

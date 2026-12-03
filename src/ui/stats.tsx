@@ -6,10 +6,10 @@ import { squadOf } from '../core/game';
 import { POS_LABEL } from '../core/ratings';
 import { finishingWord } from '../core/stats';
 import type { Game, Player } from '../core/types';
-import { DIV_NAMES } from '../core/world';
 import { useStore } from '../store';
 import { Crest, SeasonRating } from './bits';
 import { Duel, Head, Info, Note, PlayerRow, Stat } from './ds';
+import { leagueName } from '../core/countries';
 
 const n1 = (x: number): string => x.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 type Sort = 'goals' | 'assists' | 'xg' | 'shots' | 'rating';
@@ -146,7 +146,7 @@ export function StatsPage({ game }: { game: Game }) {
 
       <div className="col">
         <section className="card fill">
-          <Head title={`Meilleurs passeurs · ${DIV_NAMES[div]}`} />
+          <Head title={`Meilleurs passeurs · ${leagueName(game, div)}`} />
           {passers.length === 0 ? (
             <Note icon="users">Les passeurs apparaîtront après la première journée.</Note>
           ) : (

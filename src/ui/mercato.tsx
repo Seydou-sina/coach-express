@@ -7,11 +7,11 @@ import { squadOf } from '../core/game';
 import { ABROAD, budgets, FREE, freeBonus, freeWage, freeYears, movesOf } from '../core/mercato';
 import { ovr } from '../core/ratings';
 import type { Game, MercatoMove } from '../core/types';
-import { DIV_NAMES } from '../core/world';
 import { useStore } from '../store';
 import { Crest } from './bits';
 import { MarketFacts } from './manage';
 import { Gauge, Head, Icon, Info, Note, PlayerFull, PosBadge, Row, Tag } from './ds';
+import { leagueName } from '../core/countries';
 
 export function FreeAgentsPage({ game }: { game: Game }) {
   const sign = useStore((s) => s.signFree);
@@ -82,7 +82,7 @@ export function MercatoPage({ game }: { game: Game }) {
     filter === 'all' ? true : filter === 'ex' ? m.ex || m.scout : inDiv(m.from) || inDiv(m.to) || m.ex || m.scout,
   );
   const views: [Filter, string][] = [
-    ['division', `${DIV_NAMES[div]} et toi`],
+    ['division', `${leagueName(game, div)} et toi`],
     ['ex', 'Tes anciens joueurs'],
     ['all', `Tout (${all.length})`],
   ];
@@ -145,7 +145,7 @@ export function MercatoPage({ game }: { game: Game }) {
         )}
       </section>
       <section className="card fill ds-section">
-        <Head title={`Budgets · ${DIV_NAMES[div]}`} />
+        <Head title={`Budgets · ${leagueName(game, div)}`} />
         <ol className="budgets">
           {money.map((b) => {
             const c = game.clubs[b.clubId];

@@ -21,12 +21,13 @@ import { hasTrait } from './character';
 import { makePromise } from './morale';
 import { settlePress } from './press';
 import { shiftCohesion } from './dressing';
-import { DIV_BASE, DIV_NAMES } from './world';
+import { DIV_BASE } from './world';
 import { agentOf, agentText } from './agents';
 import { isWindowOpen } from './transfers';
 import { budgetRefusal } from './finances';
 import { POS_LABEL } from './ratings';
 import { marketWage } from './economy';
+import { leagueName } from './countries';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const MAIN_STAT: Record<Pos, StatKey> = { G: 'def', D: 'def', M: 'att', A: 'att' };
@@ -354,7 +355,7 @@ export function makeStory(g: Game, rng: Rng): Story | null {
       const div = g.clubs[g.userClubId].division;
       const richer = g.clubs.filter((c) => c.id !== g.userClubId && c.division < div && c.division < 4);
       const clubId = richer.length > 0 ? pick(rng, richer).id : ABROAD;
-      const where = clubId === ABROAD ? 'un grand club étranger' : `${g.clubs[clubId].name} (${DIV_NAMES[g.clubs[clubId].division]})`;
+      const where = clubId === ABROAD ? 'un grand club étranger' : `${g.clubs[clubId].name} (${leagueName(g, g.clubs[clubId].division)})`;
       const amount = Math.round(valueOf(p) * 1.25);
       const cost = round1(wageOf(p) * 6);
       return {

@@ -46,9 +46,10 @@ export function CareersCard({ title = 'Mes carrières', hideEmpty = false }: { t
                   wrap
                   sub={
                     <>
-                      Saison {c.season} · {DIV_NAMES[c.division]} · {c.round >= ROUNDS ? 'fin de saison' : `journée ${c.round + 1}`} ·{' '}
+                      Saison {c.season} · {c.league ?? DIV_NAMES[c.division]} · {c.round >= ROUNDS ? 'fin de saison' : `journée ${c.round + 1}`} ·{' '}
                       {DIFFICULTY_LABEL[c.difficulty]}
-                      {c.titles > 0 ? ` · ${c.titles} titre${c.titles > 1 ? 's' : ''}` : ''} · rangée le {date(c.savedAt)}
+                      {c.titles > 0 ? ` · ${c.titles} titre${c.titles > 1 ? 's' : ''}` : ''}
+                      {c.edited ? ' · monde modifié' : ''} · rangée le {date(c.savedAt)}
                     </>
                   }
                 />

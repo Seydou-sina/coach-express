@@ -9,7 +9,8 @@ import { logMove, releaseToFree } from './mercato';
 import { autoLineup, levelAt, ovr, slotsOf } from './ratings';
 import { gauss, hashSeed, makeRng, rint } from './rng';
 import type { Game, Player } from './types';
-import { DIV_NAMES, DIVISIONS, makePlayer, ROUNDS } from './world';
+import { DIVISIONS, makePlayer, ROUNDS } from './world';
+import { leagueName } from './countries';
 
 // ---------- Les périodes de transfert ----------
 
@@ -81,7 +82,7 @@ export function lendPlayer(g: Game, playerId: number): boolean {
   p.loanOut = { owner: g.userClubId, season: g.season };
   p.morale = Math.min(100, (p.morale ?? 60) + 8);
   g.clubs[dest].lineup = [];
-  tell(g, `${p.first} ${p.last} est prêté à ${g.clubs[dest].name} (${DIV_NAMES[g.clubs[dest].division]}) jusqu'à la fin de la saison.`);
+  tell(g, `${p.first} ${p.last} est prêté à ${g.clubs[dest].name} (${leagueName(g, g.clubs[dest].division)}) jusqu'à la fin de la saison.`);
   return true;
 }
 

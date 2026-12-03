@@ -169,6 +169,11 @@ export const SCENES: Scene[] = [
   { id: 'accueil.clubs', group: 'Accueil', title: 'Choisir son club', base: 'monde', state: () => ({ screen: 'club' }) },
   // Un monde de quatre pays (voir core/countries.ts) : le choix du pays au-dessus des clubs.
   { id: 'accueil.clubs.pays', group: 'Accueil', title: 'Choisir son club, dans un monde de quatre pays', base: 'monde', state: (g) => (addAbroad(g), { screen: 'club' }) },
+  {
+    id: 'accueil.editeur', group: 'Accueil', title: 'Modifier le monde avant de choisir son club', base: 'monde',
+    state: (g) => (addAbroad(g), { screen: 'club' }),
+    act: async (t) => t.click('Modifier ce monde'),
+  },
   { id: 'design', group: 'Accueil', title: 'Le système de design : toutes les briques', base: 'petit', state: () => ({ screen: 'club' }), board: 'design', view: 'page' },
 
   on('Club', 'club', 'Club : petit club, mi-saison', 'petit', 'club'),
@@ -295,6 +300,18 @@ export const SCENES: Scene[] = [
   on('Gestion', 'gestion.medical', 'Gestion › Centre médical', 'grand', 'manage', 'medical'),
   on('Gestion', 'gestion.formation', 'Gestion › Centre de formation', 'grand', 'manage', 'formation'),
   on('Gestion', 'gestion.identite', 'Gestion › Identité', 'grand', 'manage', 'identite'),
+  // L'éditeur du monde (voir core/editor.ts) : la liste des clubs, puis un joueur ouvert dans le bac à sable.
+  on('Gestion', 'gestion.editeur', 'Gestion › Éditeur', 'petit', 'manage', 'editeur'),
+  {
+    id: 'gestion.editeur.joueur', group: 'Gestion', title: 'Gestion › Éditeur : un joueur dans le bac à sable', base: 'petit',
+    state: () => ({ screen: 'manage', sub: { manage: 'editeur' } }),
+    act: async (t) => {
+      document.querySelector<HTMLButtonElement>('.editor-clubs button')?.click();
+      await t.until('.identity-form');
+      document.querySelector<HTMLButtonElement>('button.ds-pc-row[aria-label^="Modifier"]')?.click();
+      await t.until('.editor-player');
+    },
+  },
   on('Gestion', 'gestion.sauvegarde', 'Gestion › Sauvegarde', 'grand', 'manage', 'sauvegarde'),
   on('Gestion', 'gestion.finances.petit', 'Gestion › Finances, petit club', 'petit', 'manage', 'finances'),
 

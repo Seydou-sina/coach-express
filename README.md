@@ -30,14 +30,14 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
 | `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
-| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (66 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, avec `--seulement=…` pour n'accepter que ces écrans, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
+| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (69 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, avec `--seulement=…` pour n'accepter que ces écrans, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
 
 ## Captures des écrans
 
 Le filet de sécurité de l'interface : `npm run captures` photographie chaque écran du jeu, toujours dans le même état,
 et dit lesquels ont changé depuis la dernière référence, et où. À lancer avant et après un changement d'interface.
 
-- **Les scènes** (`src/captureScenes.ts`) : 66 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
+- **Les scènes** (`src/captureScenes.ts`) : 69 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
   palmarès, match, fiche d'un joueur, messages, négociations), chacun à partir d'une des quatre parties de départ
   (petit club de Division 4 à mi-saison, club de Division 1 au staff complet, fin de saison, début de la saison 2),
   toujours les mêmes : même graine, mêmes journées jouées. Ajouter un écran au jeu, c'est ajouter sa scène ici.
@@ -193,8 +193,9 @@ Le monde compte quatre pays inventés : la France, l'Espagne, l'Italie et l'Alle
 « Borussia »…), ses prénoms et ses noms de joueurs. L'Espagne et l'Italie sont un peu plus fortes (+1 de niveau dans
 chaque division), l'Allemagne vaut la France (`src/core/countries.ts`).
 
-- **Choisir son pays** : l'écran « Choisis ton club » commence par « Ton pays ». En changer refait le monde avec la même
-  graine, autour d'un autre pays d'origine. Le pays est rappelé dans l'en-tête du jeu.
+- **Choisir son pays** : l'écran « Choisis ton club » commence par « Ton pays ». En changer garde le même monde (et ses
+  retouches, voir « L'éditeur du monde ») : ce pays devient le tien, le tien part à l'étranger. Le pays est rappelé dans
+  l'en-tête du jeu.
 - **Leurs saisons** : les trois autres championnats jouent leur journée en même temps que le tien. Leurs matchs ne sont
   pas simulés : le score est tiré des niveaux des deux onze (une loi de Poisson ; sur une saison, 2,41 buts par match et
   27 % de nuls), si bien qu'une journée des quatre pays prend le même temps qu'une journée d'un seul (environ 0,1 s).
@@ -213,6 +214,35 @@ chaque division), l'Allemagne vaut la France (`src/core/countries.ts`).
 - **Une partie d'avant** reçoit les trois autres pays au début de sa saison suivante, une seule fois. Le pays d'origine
   est exactement celui de la graine : les outils (`tools/`) et les tests qui créent un monde sans les autres pays
   donnent les mêmes résultats qu'avant.
+
+## L'éditeur du monde
+
+Gestion › Éditeur pendant une carrière, et « Modifier ce monde » sur l'écran « Choisis ton club » avant
+(`src/core/editor.ts`, `src/core/worldFile.ts`, `src/ui/editor.tsx`). Trois parties :
+
+- **Clubs et joueurs** : on choisit un pays et une division, puis un club (son nom, son abréviation, ses couleurs, son
+  blason : le formulaire de Gestion › Identité, pour n'importe quel club), puis un de ses joueurs : son prénom et son nom,
+  et dans le **bac à sable** son âge (15 à 45 ans), son poste précis, ses quatre notes (5 à 99 ; ses notes détaillées
+  suivent) et son potentiel (jamais sous son niveau à son poste). Son visage et son caractère, tirés de son identifiant,
+  ne changent pas. Changer de poste refait la composition de son club.
+- **Noms des divisions** : les quatre divisions de chaque pays (« Ligue des Étoiles » au lieu de « Division 1 ») ; un nom
+  vide garde le nom d'origine. Les nouveaux noms remplacent « Division n » partout (`leagueName`, dans countries.ts), et
+  suivent leur pays quand l'entraîneur en change.
+- **Fichier monde** : « Exporter ce monde » télécharge un fichier `.json` avec les 160 clubs (identité, division,
+  formation, style), les noms des divisions et tous les joueurs (nom, âge, poste, notes, potentiel, identifiant), sans la
+  carrière (ni caisse, ni contrats, ni statistiques, ni palmarès). Exporté en cours de carrière, c'est le monde du
+  moment. « Reprendre un monde » (aussi « Commencer avec un monde » sur l'accueil) en refait un monde neuf, saison 1, à
+  l'écran « Choisis ton club » ; une carrière en cours part d'abord dans Mes carrières. Le fichier est relu avec
+  méfiance : chaque champ est vérifié (dix clubs par division, de 14 à 40 joueurs par club dont un gardien, notes de 5 à
+  99, identifiants uniques…), et un fichier abîmé ou mal retouché est refusé avec la raison. On peut le retoucher dans un
+  éditeur de texte.
+
+**La marque « monde modifié »** : renommer ne change rien au jeu et ne marque jamais. Le bac à sable, si : pendant une
+carrière, la première retouche de l'âge, du poste, des notes ou du potentiel d'un joueur la marque pour de bon
+(`Game.edited`, avec la saison et la journée). La mention apparaît dans l'éditeur, dans Mes carrières, au Palmarès
+(Vitrine), et chez l'ami d'un défi (l'équipe envoyée la porte). Avant la carrière, rien n'est marqué : c'est le monde de
+départ, comme une base de données qu'on se serait faite ; l'écran des clubs dit seulement « monde personnalisé », et
+« Générer d'autres clubs » demande confirmation avant de le remplacer.
 
 ## Référence du moteur de match
 
@@ -929,6 +959,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/economy.ts` — la caisse, la valeur des joueurs, les bâtiments, le marché, les jeunes, les offres.
 - `src/core/cup.ts` — la Coupe : tirage au sort, tours, vainqueur.
 - `src/core/countries.ts` — les quatre pays : leurs noms, leurs numéros de division, le changement de pays.
+- `src/core/editor.ts` — l'éditeur : renommer les joueurs et les divisions, le bac à sable et la marque « monde modifié ».
+- `src/core/worldFile.ts` — les fichiers monde : exporter le monde d'une partie, le relire et le vérifier, en refaire un monde neuf.
 - `src/core/euro.ts` — la Coupe d'Europe : les cinq premiers de chaque Division 1 étrangère (15 clubs inventés pour une
   partie d'avant les autres pays).
 - `src/core/objectives.ts` — les objectifs de la direction pour chaque saison.
@@ -1445,7 +1477,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   adroit devant le but cadre plus souvent, un ailier rapide prend son défenseur de vitesse, un bon gardien arrête
   davantage (voir « Le huitième tour »). Le moteur par temps forts, lui, ne connaît que le niveau du joueur à sa place.
 - Feuille de match : 11 titulaires et 7 remplaçants au plus ; les autres joueurs sont en réserve.
-- Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre médical, Centre de formation, Sauvegarde), Marché (Acheter, Libres,
+- Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre médical, Centre de formation, Identité, Éditeur, Sauvegarde), Marché (Acheter, Libres,
   Vendre, Scout, Mercato, Offre reçue), Classements (Classement, Buteurs, avec le choix du pays), Calendrier (Championnat, Coupe, Coupe d'Europe), Palmarès (Vitrine,
   Trophées, Records). L'écran Club résume le reste et renvoie à la bonne page.
 - Ambiance stade : pelouse tondue en bandes sous les projecteurs, ligne médiane et rond central à la craie, en-tête en

@@ -179,7 +179,8 @@ function ChallengeRow({ rec }: { rec: ChallengeRecord }) {
         sub={
           <span>
             {STATUS[status].text}
-            {rec.friend && rec.friend.division >= 0 ? ` · ${DIV_NAMES[rec.friend.division]}` : ''} · {LEVEL_RULE_LABEL[rec.rule].label.toLowerCase()}
+            {rec.friend && rec.friend.division >= 0 ? ` · ${DIV_NAMES[rec.friend.division]}` : ''}
+            {rec.friend?.edited ? ' · monde modifié' : ''} · {LEVEL_RULE_LABEL[rec.rule].label.toLowerCase()}
             {rec.leg1 ? ` · ${scoreText(rec)}` : ''}
           </span>
         }

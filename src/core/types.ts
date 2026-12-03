@@ -712,6 +712,15 @@ export interface Game {
   countries?: CountryId[];
   abroad?: { fixtures: Fixture[][] }[];
   nextAbroadId?: number;
+  /** Les noms donnés aux divisions de chaque pays, de la première à la quatrième ('' : le nom d'origine). Voir editor.ts. */
+  leagueNames?: Partial<Record<CountryId, string[]>>;
+  /**
+   * La carrière a été retouchée dans le bac à sable de l'éditeur (âge, poste, notes ou potentiel d'un joueur) : quand,
+   * pour la première fois. Elle porte alors la mention « monde modifié ». Voir editor.ts.
+   */
+  edited?: { season: number; round: number };
+  /** Un monde fait à la main avant la carrière : retouché dans l'éditeur, ou repris d'un fichier monde (voir worldFile.ts). */
+  custom?: boolean;
   /** Les défis entre amis (voir challenge.ts) : en cours et terminés, les plus récents d'abord. */
   challenges?: ChallengeRecord[];
   /** La conférence de presse avant le prochain match, s'il compte (voir press.ts), et le pari qu'on y a fait. */

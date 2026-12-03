@@ -46,6 +46,8 @@ export interface SharedTeam {
   on: number[];
   bench: number[];
   players: SharedPlayer[];
+  /** L'équipe d'une carrière retouchée dans le bac à sable de l'éditeur (voir editor.ts) : son ami le saura. */
+  edited?: boolean;
 }
 
 /** Un match du défi, en peu de mots : les buts de celui qui a lancé le défi (`c`) et de celui qui l'a reçu (`r`), et les buteurs. */
@@ -69,7 +71,7 @@ export interface ChallengeRecord {
   mine: boolean;
   rule: LevelRule;
   /** Le club de l'ami (inconnu tant qu'il n'a pas répondu à un défi que j'ai lancé). */
-  friend?: Identity & { division: number };
+  friend?: Identity & { division: number; edited?: boolean };
   /** Son équipe, le temps de jouer mon match contre elle. */
   team?: SharedTeam;
   /** L'aller (chez celui qui a reçu le défi) et le retour (chez celui qui l'a lancé). */
@@ -123,6 +125,7 @@ export function shareTeam(g: Game): SharedTeam {
     on,
     bench,
     players: players.map((p): SharedPlayer => [p.id, p.first, p.last, p.age, p.pos, p.att, p.def, p.phy, p.men, p.spot ?? 0, p.detailSeed ?? p.id, p.nation ?? 0]),
+    ...(g.edited ? { edited: true } : {}),
   };
 }
 
@@ -280,7 +283,7 @@ export function receive(g: Game, msg: ChallengeMessage): Received {
   if (msg.kind === 'defi') {
     if (old?.mine) return { what: 'mien', rec: old };
     if (old) return { what: 'deja', rec: old };
-    const rec: ChallengeRecord = { id: msg.id, mine: false, rule: msg.rule, friend: { ...msg.c.club, division: msg.c.division }, team: msg.c, season: g.season, round: g.round };
+    const rec: ChallengeRecord = { id: msg.id, mine: false, rule: msg.rule, friend: { ...msg.c.club, division: msg.c.division, ...(msg.c.edited ? { edited: true } : {}) }, team: msg.c, season: g.season, round: g.round };
     keep(g, rec);
     return { what: 'defi', rec };
   }
@@ -288,7 +291,7 @@ export function receive(g: Game, msg: ChallengeMessage): Received {
     if (old && !old.mine) return { what: 'mien', rec: old };
     if (old?.leg1) return { what: 'deja', rec: old };
     // Un défi lancé depuis une autre partie (ou un autre appareil) : on le reprend ici.
-    const rec: ChallengeRecord = { ...(old ?? { id: msg.id, mine: true, rule: msg.rule, season: g.season, round: g.round }), friend: { ...msg.r.club, division: msg.r.division }, team: msg.r, leg1: msg.leg1 };
+    const rec: ChallengeRecord = { ...(old ?? { id: msg.id, mine: true, rule: msg.rule, season: g.season, round: g.round }), friend: { ...msg.r.club, division: msg.r.division, ...(msg.r.edited ? { edited: true } : {}) }, team: msg.r, leg1: msg.leg1 };
     delete rec.code;
     keep(g, rec);
     return { what: 'reponse', rec };

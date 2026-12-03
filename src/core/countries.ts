@@ -111,11 +111,21 @@ export const countriesOf = (g: Game): CountryId[] => g.countries ?? ['fr'];
 /** Le pays du joueur. */
 export const homeCountry = (g: Game): CountryData => COUNTRY[countriesOf(g)[0]];
 
-/** Le nom d'une division, avec son pays quand ce n'est pas celui du joueur : « Division 2 · Espagne ». */
-export function divisionName(g: Game, division: number): string {
+/** Le nom d'origine d'une division (0 : la première). */
+export const defaultLeagueName = (tier: number): string => `Division ${tier + 1}`;
+
+/** Le nom d'une division, celui que lui a donné l'éditeur s'il y en a un (voir editor.ts) : « Division 2 ». */
+export function leagueName(g: Game, division: number): string {
   const tier = tierOf(division);
   const slot = slotOf(division);
-  const base = `Division ${tier + 1}`;
+  const country = slot >= 0 ? countriesOf(g)[slot] : undefined;
+  return (country && g.leagueNames?.[country]?.[tier]) || defaultLeagueName(tier);
+}
+
+/** Le nom d'une division, avec son pays quand ce n'est pas celui du joueur : « Division 2 · Espagne ». */
+export function divisionName(g: Game, division: number): string {
+  const slot = slotOf(division);
+  const base = leagueName(g, division);
   return slot > 0 ? `${base} · ${COUNTRY[countriesOf(g)[slot]].name}` : base;
 }
 

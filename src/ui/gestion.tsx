@@ -35,9 +35,10 @@ import { capacityOf, crowdOf } from '../core/stadium';
 import { STAT_LABEL, STATS } from '../core/development';
 import type { Player, Pos, StatKey } from '../core/types';
 import { IdentityPage } from './identity';
+import { WorldEditor } from './editor';
 import { boardAnswer, canAsk, REQUEST_COST, REQUEST_TRUST, trustOf, wageRaise } from '../core/board';
 
-type Tab = 'direction' | 'finances' | 'sponsors' | 'stade' | 'entrainement' | 'medical' | 'formation' | 'identite' | 'sauvegarde';
+type Tab = 'direction' | 'finances' | 'sponsors' | 'stade' | 'entrainement' | 'medical' | 'formation' | 'identite' | 'editeur' | 'sauvegarde';
 
 export function ManageScreen() {
   const game = useStore((s) => s.game)!;
@@ -52,6 +53,7 @@ export function ManageScreen() {
     { id: 'medical', label: 'Centre médical', dot: canTreat(game) },
     { id: 'formation', label: 'Centre de formation', dot: game.youth.length > 0 },
     { id: 'identite', label: 'Identité' },
+    { id: 'editeur', label: 'Éditeur' },
     { id: 'sauvegarde', label: 'Sauvegarde' },
   ];
   return (
@@ -66,6 +68,7 @@ export function ManageScreen() {
       {tab === 'formation' && <Academy game={game} />}
       {/* Une page neuve à chaque club (après un changement de club, le formulaire repart de son identité). */}
       {tab === 'identite' && <IdentityPage key={game.userClubId} game={game} />}
+      {tab === 'editeur' && <WorldEditor game={game} />}
       {tab === 'sauvegarde' && (
         <div className="screen screen-save">
           <div className="col">

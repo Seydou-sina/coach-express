@@ -12,11 +12,12 @@ import { HaggleBox, outcomeText } from './haggle';
 import { aiWageBill } from '../core/rivals';
 import { isWindowOpen, windowText } from '../core/transfers';
 import type { Game, Player, Pos } from '../core/types';
-import { DIV_NAMES, DIVISIONS } from '../core/world';
+import { DIVISIONS } from '../core/world';
 import { useStore } from '../store';
 import { Crest } from './bits';
 import { Head, Icon, Info, Note, PlayerRow, Row, Tag } from './ds';
 import { Portrait } from './Portrait';
+import { leagueName } from '../core/countries';
 
 const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 const byPos = (a: Player, b: Player): number => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a);
@@ -49,7 +50,7 @@ export function SwapsPage({ game }: { game: Game }) {
               <span className="sr-only">Club</span>
               <select value={clubId} onChange={(e) => setClubId(Number(e.target.value))}>
                 {Array.from({ length: DIVISIONS }, (_, d) => (
-                  <optgroup key={d} label={DIV_NAMES[d]}>
+                  <optgroup key={d} label={leagueName(game, d)}>
                     {clubs
                       .filter((c) => c.division === d)
                       .map((c) => (
@@ -66,7 +67,7 @@ export function SwapsPage({ game }: { game: Game }) {
             className="opp-row"
             lead={<Crest club={club} size={40} />}
             title={club.name}
-            sub={`${DIV_NAMES[club.division]} · caisse ${fmtMoney(club.cash ?? 0)} · salaires ${fmtMoney(aiWageBill(game, club.id))}/j.`}
+            sub={`${leagueName(game, club.division)} · caisse ${fmtMoney(club.cash ?? 0)} · salaires ${fmtMoney(aiWageBill(game, club.id))}/j.`}
           />
           {!open && <Note tone="warn" icon="clock">{windowText(game)} : les échanges se font pendant le mercato.</Note>}
           <ul className="ds-list">

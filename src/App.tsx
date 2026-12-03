@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { fmtMoney } from './core/economy';
 import { standings } from './core/game';
-import { DIV_NAMES, ROUNDS } from './core/world';
+import { ROUNDS } from './core/world';
 import { useStore, type Screen } from './store';
 import { CountUp, Crest, ordinal } from './ui/bits';
 import { TrophyScreen } from './ui/hooksUi';
@@ -22,7 +22,7 @@ import { BuyHaggleDialog } from './ui/haggle';
 import { clubTheme } from './core/identity';
 import { screenOpen } from './core/unlocks';
 import { codeIn } from './core/challenge';
-import { homeCountry } from './core/countries';
+import { homeCountry, leagueName } from './core/countries';
 
 /**
  * Un lien de défi ouvert (voir challenge.ts) : son code est retiré de l'adresse (pour ne pas le relire en rechargeant
@@ -194,7 +194,7 @@ export default function App() {
         <div className="top-text">
           <h1>{club.name}</h1>
           <p className="muted small">
-            Saison {game.season} · {DIV_NAMES[club.division]}{game.abroad ? ` · ${homeCountry(game).name}` : ''} · {ordinal(position)} · journée {Math.min(game.round + 1, ROUNDS)}/{ROUNDS}
+            Saison {game.season} · {leagueName(game, club.division)}{game.abroad ? ` · ${homeCountry(game).name}` : ''} · {ordinal(position)} · journée {Math.min(game.round + 1, ROUNDS)}/{ROUNDS}
           </p>
         </div>
         <nav className="nav" aria-label="Sections du jeu">

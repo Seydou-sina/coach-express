@@ -18,8 +18,8 @@ import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMa
 import { gauss, hashSeed, makeRng, pick, rint, rnd, type Rng } from './rng';
 import { autoBench, autoLineup, available, BENCH_SIZE, levelIn, ovr, repairLineup, slotsOf, STYLES } from './ratings';
 import type { Club, Difficulty, Fixture, Game, Player, SeasonSummary, Tactic } from './types';
-import { DIV_BASE, DIVISIONS, leagueFixtures, makeFixtures, makePlayer, MOVES, nameFor, ROUNDS , DIV_NAMES } from './world';
-import { COUNTRY, countriesOf, divisionCode, isAbroadDivision, moveHome, slotOf, tierOf } from './countries';
+import { DIV_BASE, DIVISIONS, leagueFixtures, makeFixtures, makePlayer, MOVES, nameFor, ROUNDS } from './world';
+import { COUNTRY, countriesOf, divisionCode, isAbroadDivision, moveHome, slotOf, tierOf, leagueName } from './countries';
 import { scoutAfterRound } from './scout';
 import { endContracts, fillContracts, contractsReminder } from './contracts';
 import { ABROAD, logMove, mercatoAfterRound, mercatoSeasonEnd } from './mercato';
@@ -879,7 +879,7 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
     g.history.push(outcome);
     // Les actualités : les champions des autres divisions et le vainqueur de la coupe.
     tables.forEach((table, d) => {
-      if (table[0] && table[0].clubId !== g.userClubId) note(g, `Actualité : ${g.clubs[table[0].clubId].name} est champion de ${DIV_NAMES[d]}.`);
+      if (table[0] && table[0].clubId !== g.userClubId) note(g, `Actualité : ${g.clubs[table[0].clubId].name} est champion de ${leagueName(g, d)}.`);
     });
     if (g.cup.winner !== null && g.cup.winner !== g.userClubId) note(g, `Actualité : ${g.clubs[g.cup.winner].name} remporte la Coupe.`);
     // Les primes d'objectifs comptent avant la vérification de la caisse en fin de saison.

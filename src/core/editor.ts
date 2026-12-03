@@ -1,0 +1,140 @@
+// L'éditeur du monde : renommer tout (les clubs, voir identity.ts ; les joueurs ; les divisions de chaque pays) et le bac
+// à sable (l'âge, le poste, les notes et le potentiel d'un joueur).
+//
+// Renommer ne change rien au jeu. Le bac à sable, si : pendant une carrière, la première retouche la marque « monde
+// modifié » (Game.edited), une mention qu'on retrouve dans Mes carrières, au Palmarès et sur les défis entre amis. Avant
+// la carrière (le monde de l'écran « Choisis ton club », ou celui d'un fichier monde : voir worldFile.ts), rien n'est
+// marqué : c'est le monde de départ, comme une base de données qu'on se serait faite.
+
+import { SPOT_LINE, spotOf, type Spot } from './attributes';
+import { COUNTRY, defaultLeagueName, type CountryId } from './countries';
+import { tell } from './inbox';
+import { ovr } from './ratings';
+import type { Game, Player } from './types';
+import { DIVISIONS } from './world';
+
+export const FIRST_MAX = 20;
+export const LAST_MAX = 24;
+export const AGE_MIN = 15;
+export const AGE_MAX = 45;
+/** Les notes vont de 5 à 99, comme celles que tire la création du monde. */
+export const NOTE_MIN = 5;
+export const NOTE_MAX = 99;
+export const LEAGUE_MIN = 3;
+export const LEAGUE_MAX = 24;
+
+/** Ce qu'on peut changer d'un joueur : son nom, et dans le bac à sable, le reste. */
+export interface PlayerEdit {
+  first: string;
+  last: string;
+  age: number;
+  spot: Spot;
+  att: number;
+  def: number;
+  phy: number;
+  men: number;
+  pot: number;
+}
+
+export const playerEditOf = (p: Player): PlayerEdit => ({
+  first: p.first, last: p.last, age: p.age, spot: spotOf(p), att: p.att, def: p.def, phy: p.phy, men: p.men, pot: p.pot,
+});
+
+const cleanText = (s: string): string => s.replace(/\s+/g, ' ').trim();
+/** Des lettres, des espaces, des tirets, des apostrophes et des points (« J.-P. », « D'Angelo ») ; une lettre d'abord. */
+const PERSON = /^\p{L}[\p{L} '’.-]*$/u;
+
+/** La modification telle qu'elle sera gardée : espaces superflus retirés. */
+export const cleanEdit = (e: PlayerEdit): PlayerEdit => ({ ...e, first: cleanText(e.first), last: cleanText(e.last) });
+
+/** Le joueur tel qu'il serait après la modification (pour montrer son niveau avant d'enregistrer). */
+export const editedPlayer = (p: Player, raw: PlayerEdit): Player => {
+  const e = cleanEdit(raw);
+  return { ...p, ...e, pos: SPOT_LINE[e.spot] ?? p.pos };
+};
+
+/** La modification change-t-elle le jeu (tout, sauf le nom) ? Pendant une carrière, elle la marque. */
+export function changesPlay(p: Player, raw: PlayerEdit): boolean {
+  const e = cleanEdit(raw);
+  return e.age !== p.age || e.spot !== spotOf(p) || e.att !== p.att || e.def !== p.def || e.phy !== p.phy || e.men !== p.men || e.pot !== p.pot;
+}
+
+const isInt = (x: number, lo: number, hi: number): boolean => Number.isInteger(x) && x >= lo && x <= hi;
+
+/** Pourquoi cette modification n'est pas possible (null si elle l'est). */
+export function playerEditRefusal(g: Game, playerId: number, raw: PlayerEdit): string | null {
+  const p = g.players.find((x) => x.id === playerId);
+  if (!p) return 'Ce joueur n’est plus là.';
+  const e = cleanEdit(raw);
+  if (e.first.length < 1 || e.first.length > FIRST_MAX || !PERSON.test(e.first)) return `Le prénom doit faire de 1 à ${FIRST_MAX} lettres (espaces, tirets et apostrophes permis).`;
+  if (e.last.length < 1 || e.last.length > LAST_MAX || !PERSON.test(e.last)) return `Le nom doit faire de 1 à ${LAST_MAX} lettres (espaces, tirets et apostrophes permis).`;
+  if (!(e.spot in SPOT_LINE)) return 'Choisis un poste.';
+  if (!isInt(e.age, AGE_MIN, AGE_MAX)) return `L’âge va de ${AGE_MIN} à ${AGE_MAX} ans.`;
+  for (const k of ['att', 'def', 'phy', 'men'] as const) if (!isInt(e[k], NOTE_MIN, NOTE_MAX)) return `Les notes vont de ${NOTE_MIN} à ${NOTE_MAX}.`;
+  if (!isInt(e.pot, NOTE_MIN, NOTE_MAX)) return `Le potentiel va de ${NOTE_MIN} à ${NOTE_MAX}.`;
+  const level = ovr(editedPlayer(p, e));
+  if (e.pot < level) return `Le potentiel ne peut pas être sous son niveau à ce poste (${level}).`;
+  return null;
+}
+
+/** Modifie un joueur. Renvoie false si la modification n'est pas possible. */
+export function editPlayer(g: Game, playerId: number, raw: PlayerEdit): boolean {
+  if (playerEditRefusal(g, playerId, raw)) return false;
+  const p = g.players.find((x) => x.id === playerId)!;
+  const e = cleanEdit(raw);
+  if (changesPlay(p, e)) {
+    // Pendant une carrière, la première retouche la marque, une fois pour toutes.
+    if (g.userClubId >= 0 && !g.edited) {
+      g.edited = { season: g.season, round: g.round };
+      tell(g, 'Tu as retouché un joueur dans l’éditeur : ta carrière porte désormais la mention « monde modifié ».');
+    }
+    if (e.spot !== spotOf(p)) {
+      p.pos = SPOT_LINE[e.spot];
+      p.spot = e.spot;
+      delete p.retrain;
+      // Sa place dans la composition ne lui va peut-être plus : la composition est refaite.
+      const club = g.clubs[p.clubId];
+      if (club?.lineup.includes(p.id)) club.lineup = [];
+    }
+    p.age = e.age;
+    p.att = e.att;
+    p.def = e.def;
+    p.phy = e.phy;
+    p.men = e.men;
+    p.pot = e.pot;
+    // Son potentiel est désormais connu exactement.
+    delete p.hidden;
+  }
+  p.first = e.first;
+  p.last = e.last;
+  return true;
+}
+
+/** Les noms des divisions d'un pays, de la première à la quatrième ('' : le nom d'origine). */
+export const leagueNamesOf = (g: Game, country: CountryId): string[] =>
+  Array.from({ length: DIVISIONS }, (_, tier) => g.leagueNames?.[country]?.[tier] ?? '');
+
+/** Pourquoi ces noms de divisions ne sont pas possibles (null s'ils le sont). Un nom vide rend le nom d'origine. */
+export function leagueNamesRefusal(raw: string[]): string | null {
+  const names = raw.map(cleanText);
+  for (const n of names) {
+    if (n === '') continue;
+    if (n.length < LEAGUE_MIN || n.length > LEAGUE_MAX) return `Un nom de division fait de ${LEAGUE_MIN} à ${LEAGUE_MAX} caractères.`;
+    if (!/^[\p{L}\p{N}][\p{L}\p{N} '’.-]*$/u.test(n)) return 'Un nom de division ne peut contenir que des lettres, des chiffres, des espaces, des tirets et des apostrophes.';
+  }
+  const shown = names.map((n, tier) => (n || defaultLeagueName(tier)).toLowerCase());
+  if (new Set(shown).size < shown.length) return 'Deux divisions du pays porteraient le même nom.';
+  return null;
+}
+
+/** Renomme les divisions d'un pays. Renvoie false si ces noms ne sont pas possibles. */
+export function renameLeagues(g: Game, country: CountryId, raw: string[]): boolean {
+  if (raw.length !== DIVISIONS || !(country in COUNTRY) || leagueNamesRefusal(raw)) return false;
+  const names = raw.map(cleanText);
+  const all = { ...(g.leagueNames ?? {}) };
+  if (names.every((n) => n === '')) delete all[country];
+  else all[country] = names;
+  if (Object.keys(all).length > 0) g.leagueNames = all;
+  else delete g.leagueNames;
+  return true;
+}

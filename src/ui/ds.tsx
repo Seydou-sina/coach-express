@@ -370,8 +370,10 @@ export function playerAlert(p: Player): { text: string; tone: 'bad' | 'warn' | '
  * La carte de joueur, en ligne : son visage, son nom, une précision (son âge, par défaut), et à droite son niveau.
  * Avec `onOpen`, toute la ligne ouvre sa fiche. `level` : son niveau à un poste donné (son niveau général sinon).
  */
-export function PlayerRow({ p, level, sub, end, onOpen, dim, full, size = 40 }: {
+export function PlayerRow({ p, level, sub, end, onOpen, dim, full, size = 40, label }: {
   p: Player; level?: number; sub?: ReactNode; end?: ReactNode; onOpen?: () => void; dim?: boolean; full?: boolean; size?: number;
+  /** Ce que fait le clic, pour les lecteurs d'écran (par défaut : ouvrir sa fiche). */
+  label?: string;
 }) {
   const body = (
     <>
@@ -388,7 +390,7 @@ export function PlayerRow({ p, level, sub, end, onOpen, dim, full, size = 40 }: 
   );
   const cls = `ds-pc ds-pc-row pos-${p.pos}${dim ? ' is-dim' : ''}`;
   return onOpen ? (
-    <button type="button" className={cls} onClick={onOpen} aria-label={`${p.first} ${p.last} : voir sa fiche`}>
+    <button type="button" className={cls} onClick={onOpen} aria-label={label ?? `${p.first} ${p.last} : voir sa fiche`}>
       {body}
     </button>
   ) : (

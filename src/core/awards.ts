@@ -7,9 +7,9 @@ import { seasonRating } from './contracts';
 import { grantBadges } from './hooks';
 import { clubValue, valueGain } from './owner';
 import { slotsOf } from './ratings';
-import { DIV_NAMES } from './world';
 import { DEPT_KEYS, DEPT_LABEL, fullName, membersOf, powerOf, ROLE_LABEL, seasonTally, tallyParts } from './staff';
 import type { DeptKey, FormationId, Game, Player, Pos } from './types';
+import { leagueName } from './countries';
 
 export type AwardId = 'best' | 'scorer' | 'assists' | 'young' | 'motm' | 'keeper' | 'match' | 'staff';
 
@@ -264,7 +264,7 @@ export function settleDivisionAwards(g: Game): { note: string | null; divisionBe
       ? 'aucun de tes joueurs dans le onze type'
       : `${plural(ours.length, 'de tes joueurs', 'de tes joueurs')} dans le onze type (${ours.map((x) => x.name).join(', ')})`,
   );
-  return { note: `Prix de la ${DIV_NAMES[division]} : ${parts.join(' ; ')}.`, divisionBest: best?.mine ? best.name : undefined, inEleven: ours.length };
+  return { note: `Prix de la ${leagueName(g, division)} : ${parts.join(' ; ')}.`, divisionBest: best?.mine ? best.name : undefined, inEleven: ours.length };
 }
 
 /** Le joueur de la saison, pour l'historique des saisons. */
