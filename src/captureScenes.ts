@@ -330,6 +330,8 @@ export const SCENES: Scene[] = [
     act: async (t) => {
       await t.until('.tunnel');
       await t.click('Entrer sur le terrain');
+      // La causerie d'avant-match : ne rien dire, pour aller vite.
+      await t.click('Ne rien dire');
       await t.click('Aller au coup de sifflet final');
       await t.see('Voir le résumé');
     },

@@ -13,9 +13,10 @@ import { takerOf } from './setPieces';
 import { rnd } from './rng';
 import { BEATS, ovr, slotsOf, STYLE_LABEL, STYLES } from './ratings';
 import type { Player } from './types';
+import { hasTrait } from './character';
 
 export type MomentId =
-  | 'half' | 'freekick' | 'late' | 'momentum' | 'oppswitch' | 'lastcorner'
+  | 'talk' | 'half' | 'freekick' | 'late' | 'momentum' | 'oppswitch' | 'lastcorner'
   | 'penalty' | 'injury' | 'hot' | 'oppred' | 'extratime';
 
 /** Au plus 3 décisions par match (la prolongation en ajoute une, toujours proposée). */
@@ -33,6 +34,8 @@ export interface Moment {
   title: string;
   text: string;
   choices: Choice[];
+  /** Une réponse rapide, sans effet (la causerie : « Ne rien dire ») : pour qui veut aller vite. */
+  skip?: { id: string; label: string };
 }
 
 /** Minute de la décision de fin de match. */
@@ -92,7 +95,20 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
   const t = m.teams[side];
   const other = m.teams[side === 0 ? 1 : 0];
   const asked = (id: MomentId): boolean => m.asked.includes(id);
-  const full = m.asked.length >= MAX_MOMENTS;
+  // La causerie d'avant-match ne compte pas parmi les trois décisions du match.
+  const full = m.asked.filter((x) => x !== 'talk').length >= MAX_MOMENTS;
+
+  // --- Avant le coup d'envoi : la causerie, toujours proposée ---
+  if (m.minute === 0 && !asked('talk')) {
+    const ctx = talkContext(m, side, pm);
+    return {
+      id: 'talk',
+      title: 'Causerie d’avant-match',
+      text: `${ctx.text} Que dis-tu à tes joueurs avant d'entrer sur le terrain ?`,
+      choices: TALKS.map((k) => ({ id: `talk_${k}`, label: TALK_LABEL[k], detail: talkDetail(talkEffect(k, ctx), ctx.leader) })),
+      skip: { id: 'talk_none', label: 'Ne rien dire' },
+    };
+  }
   const name = (id: number): string => pm.get(id)?.last ?? '?';
 
   // --- Ce qui vient d'arriver sur le terrain ---
@@ -265,6 +281,19 @@ function restAll(m: MatchState, side: 0 | 1, points: number): void {
 /** Applique le choix de l'entraîneur. Le match est modifié et le fil du match raconte ce qui se passe. */
 export function applyChoice(m: MatchState, side: 0 | 1, momentId: MomentId, choiceId: string, pm: PlayerMap): void {
   if (m.asked.includes(momentId)) return;
+  if (momentId === 'talk') {
+    m.asked.push('talk');
+    const k = choiceId.replace('talk_', '') as TalkKind;
+    if (!TALKS.includes(k)) return;
+    const ctx = talkContext(m, side, pm);
+    const e = talkEffect(k, ctx);
+    const bad = e.risk && rnd(m.rng) < e.risk.chance;
+    const b = bad ? e.risk!.boost : e.boost;
+    const lift = !bad && ctx.leader ? LEADER_TALK : 0;
+    m.teams[side].boosts.push({ att: b.att + (b.att > 1 ? lift : 0), def: b.def + (b.def > 1 ? lift : 0), ctl: b.ctl + (b.ctl > 1 ? lift : 0), until: b.until });
+    info(m, side, `Causerie : ${bad ? e.risk!.said : e.said}`);
+    return;
+  }
   if (momentId === 'penalty') {
     m.asked.push('penalty');
     takePenalty(m, pm, Number(choiceId.split(':')[1]));
@@ -526,4 +555,85 @@ export function applyChoice(m: MatchState, side: 0 | 1, momentId: MomentId, choi
       break;
     }
   }
+}
+
+// ---------- La causerie d'avant-match ----------
+//
+// Avant le coup d'envoi, un mot au groupe : rester calmes, exiger beaucoup, ou libérer les joueurs. L'effet dépend du
+// contexte (favori, outsider, ou à peu près à égalité : l'écart de niveau moyen des deux onze), et des caractères : un
+// meneur titulaire ajoute 2 points à ce que la causerie apporte. Exiger d'un outsider, c'est risquer de le crisper ;
+// libérer un favori, de le relâcher. Toujours proposée, elle ne compte pas parmi les trois décisions du match.
+
+export type TalkKind = 'calm' | 'demand' | 'free';
+const TALKS: TalkKind[] = ['calm', 'demand', 'free'];
+const TALK_LABEL: Record<TalkKind, string> = { calm: 'Rester calmes', demand: 'Exiger beaucoup', free: 'Les libérer' };
+/** Ce qu'un meneur titulaire ajoute à ce que la causerie apporte (multiplicateur : 0,02 = 2 points). */
+const LEADER_TALK = 0.02;
+
+interface TalkContext {
+  /** Écart de niveau moyen des deux onze (le mien moins le sien). */
+  gap: number;
+  role: 'favori' | 'outsider' | 'egal';
+  leader: boolean;
+  text: string;
+}
+
+interface TalkBoost { att: number; def: number; ctl: number; until: number }
+interface TalkEffect {
+  boost: TalkBoost;
+  said: string;
+  /** Le risque : sa chance, et ce qu'il donne à la place. */
+  risk?: { chance: number; boost: TalkBoost; said: string };
+}
+
+function talkContext(m: MatchState, side: 0 | 1, pm: PlayerMap): TalkContext {
+  const level = (s: 0 | 1): number => {
+    const on = m.teams[s].on.map((id) => pm.get(id)).filter((p): p is Player => !!p);
+    return on.reduce((t, p) => t + ovr(p), 0) / Math.max(1, on.length);
+  };
+  const gap = Math.round(level(side) - level(side === 0 ? 1 : 0));
+  const role = gap >= 3 ? 'favori' : gap <= -3 ? 'outsider' : 'egal';
+  const leader = m.teams[side].on.some((id) => hasTrait({ id }, 'meneur'));
+  const text =
+    role === 'favori' ? `Ton équipe est favorite (${gap} points de niveau de plus).` : role === 'outsider' ? `Ton équipe part outsider (${-gap} points de niveau de moins).` : 'Les deux équipes se valent.';
+  return { gap, role, leader, text: leader ? `${text} Ton meneur est titulaire : il relaiera ton message.` : text };
+}
+
+function talkEffect(k: TalkKind, c: TalkContext): TalkEffect {
+  if (k === 'calm') return { boost: { att: 1, def: 1, ctl: 1.06, until: 30 }, said: 'tu demandes du calme. L’équipe entre dans le match posément.' };
+  if (k === 'demand') {
+    const boost = { att: c.role === 'favori' ? 1.1 : 1.07, def: 1, ctl: 1, until: 45 };
+    const said = 'tu exiges beaucoup de tes joueurs. Ils entrent le couteau entre les dents !';
+    if (c.role === 'favori') return { boost, said };
+    return { boost, said, risk: { chance: c.role === 'outsider' ? 1 / 3 : 1 / 5, boost: { att: 1, def: 0.94, ctl: 1, until: 45 }, said: 'tu exiges beaucoup… et l’équipe entre crispée sur le terrain.' } };
+  }
+  if (c.role === 'outsider') return { boost: { att: 1.05, def: 1.05, ctl: 1, until: 45 }, said: 'tu libères tes joueurs : rien à perdre. Ils jouent sans pression.' };
+  const boost = { att: 1, def: 1, ctl: 1.03, until: 90 };
+  const said = 'tu libères tes joueurs. Ils prennent du plaisir.';
+  if (c.role === 'egal') return { boost, said };
+  return { boost, said, risk: { chance: 1 / 4, boost: { att: 1, def: 0.95, ctl: 1, until: 30 }, said: 'tu libères tes joueurs… qui se relâchent un peu trop.' } };
+}
+
+/** Ce que fait une causerie, en clair. */
+function talkDetail(e: TalkEffect, leader: boolean): string {
+  const pct = (x: number): string => `${x > 1 ? '+' : '−'}${Math.round(Math.abs(x - 1) * 100 + (leader && x > 1 ? LEADER_TALK * 100 : 0))} %`;
+  const parts = (b: TalkBoost): string => {
+    const out: string[] = [];
+    if (b.att !== 1) out.push(`attaque ${pct(b.att)}`);
+    if (b.def !== 1) out.push(`défense ${pct(b.def)}`);
+    if (b.ctl !== 1) out.push(`contrôle du jeu ${pct(b.ctl)}`);
+    return `${out.join(', ')} ${b.until >= 90 ? 'jusqu’à la fin du match' : `jusqu’à la ${b.until}e`}`;
+  };
+  const main = parts(e.boost);
+  const text = `${main[0].toUpperCase()}${main.slice(1)}.`;
+  if (!e.risk) return `${text} Aucun risque.`;
+  const r = e.risk;
+  const odds = r.chance >= 0.33 ? '1 fois sur 3' : r.chance >= 0.25 ? '1 fois sur 4' : '1 fois sur 5';
+  const neg = (b: TalkBoost): string => {
+    const out: string[] = [];
+    if (b.def !== 1) out.push(`défense −${Math.round((1 - b.def) * 100)} %`);
+    if (b.att !== 1) out.push(`attaque −${Math.round((1 - b.att) * 100)} %`);
+    return `${out.join(', ')} jusqu’à la ${b.until}e`;
+  };
+  return `${text} Risque : ${odds}, l’équipe ${r.said.includes('crispée') ? 'se crispe' : 'se relâche'} (${neg(r.boost)}).`;
 }

@@ -164,7 +164,7 @@ export interface Reward {
 export interface Story {
   id:
     | 'star' | 'press' | 'friendly' | 'bonus' | 'patron' | 'tv' | 'charity' | 'dressing'
-    | 'agent' | 'provoc' | 'rush' | 'rumor' | 'winter' | 'takeover' | 'ambition';
+    | 'agent' | 'provoc' | 'rush' | 'rumor' | 'winter' | 'takeover' | 'ambition' | 'client';
   title: string;
   text: string;
   a: { label: string; detail: string };
@@ -176,6 +176,8 @@ export interface Story {
   cost?: number;
   /** Le club qui appelle (histoire « ambition ») ; ABROAD pour un club étranger. */
   clubId?: number;
+  /** Le joueur qu'un agent propose (histoire « client »), déjà créé pour que l'histoire annonce son niveau exact. */
+  client?: Player;
 }
 
 /** Un effet sur ton équipe pour le prochain match seulement. */

@@ -1602,3 +1602,4 @@ html.capture body::after { top: min(50%, 50vh); }
 .dressing-log li { padding: 4px 0; display: flex; align-items: baseline; gap: 10px; }
 .dressing-log li > span:first-child { flex: none; min-width: 3.2em; font-weight: 700; }
 .dressing-log .dressing-when { margin-left: auto; flex: none; white-space: nowrap; }
+.moment-skip { margin-top: 10px; }

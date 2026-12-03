@@ -958,6 +958,11 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
               </button>
             ))}
           </div>
+          {moment.skip && (
+            <button type="button" className="btn btn-quiet moment-skip" onClick={() => choose(moment.skip!.id)}>
+              {moment.skip.label}
+            </button>
+          )}
         </section>
       ) : (
         <section className="card controls">

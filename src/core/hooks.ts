@@ -21,7 +21,12 @@ import { hasTrait } from './character';
 import { makePromise } from './morale';
 import { settlePress } from './press';
 import { shiftCohesion } from './dressing';
-import { DIV_NAMES } from './world';
+import { DIV_BASE, DIV_NAMES } from './world';
+import { agentOf, agentText } from './agents';
+import { isWindowOpen } from './transfers';
+import { budgetRefusal } from './finances';
+import { POS_LABEL } from './ratings';
+import { marketWage } from './economy';
 
 const STAT_LABEL: Record<StatKey, string> = { att: 'Attaque', def: 'Défense', phy: 'Physique', men: 'Mental' };
 const MAIN_STAT: Record<Pos, StatKey> = { G: 'def', D: 'def', M: 'att', A: 'att' };
@@ -338,6 +343,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
   // Un ambitieux parmi les cinq joueurs les plus chers : un club plus huppé l'appelle (deux fois plus souvent que le reste).
   const ambitious = ambitiousStar(g);
   if (mine.length > SQUAD_MIN && ambitious) kinds.push('ambition', 'ambition');
+  // Un agent propose un client : pendant le mercato, s'il y a de la place dans l'effectif.
+  if (isWindowOpen(g) && mine.length < SQUAD_MAX) kinds.push('client');
   const fresh = kinds.filter((k) => !isRecent(g, `s:${k}`));
   const id = pick(rng, fresh.length > 0 ? fresh : kinds);
   remember(g, `s:${id}`);
@@ -434,14 +441,40 @@ export function makeStory(g: Game, rng: Rng): Story | null {
       };
     }
     case 'agent': {
-      const p = [...mine].sort((a, b) => valueOf(b) - valueOf(a))[Math.min(1, mine.length - 1)];
+      // Un des meilleurs joueurs, de préférence avec un agent requin ou carriériste (voir agents.ts).
+      const best = [...mine].filter((x) => agentOf(x).style !== 'famille').sort((a, b) => valueOf(b) - valueOf(a)).slice(0, 5);
+      if (best.length === 0) return null;
+      const p = best.find((x) => ['requin', 'carrieriste'].includes(agentOf(x).style)) ?? best[Math.min(1, best.length - 1)];
+      const agent = agentOf(p);
       const cost = round1(wageOf(p) * 6);
       return {
         id, playerId: p.id, cost,
-        title: "Un agent gourmand",
-        text: `L'agent de ${full(p)} réclame une revalorisation, sinon son joueur « réfléchira à son avenir ».`,
+        title: agent.style === 'requin' ? 'Un agent gourmand' : agent.style === 'carrieriste' ? 'Un agent qui fait monter les enchères' : 'Un agent réclame',
+        text:
+          agent.style === 'carrieriste'
+            ? `${agent.name}, agent de ${full(p)}, laisse entendre que de grands clubs s'intéressent à son client, et demande une revalorisation.`
+            : `${agentText(agent)[0].toUpperCase()}${agentText(agent).slice(1)}, agent de ${full(p)}, réclame une revalorisation, sinon son joueur « réfléchira à son avenir ».`,
         a: { label: 'Payer', detail: `−${fmtMoney(cost)}. ${p.last} est rassuré : +2 en mental.` },
         b: { label: 'Refuser net', detail: `${p.last} boude : défense −3 % au prochain match.` },
+      };
+    }
+    case 'client': {
+      // Un joueur au poste où l'équipe est la plus faible, un peu au-dessus du niveau de la division.
+      const div = g.clubs[g.userClubId].division;
+      const posts: Pos[] = ['D', 'M', 'A'];
+      const bestAt = (pos: Pos): number => Math.max(0, ...mine.filter((x) => x.pos === pos).map(ovr));
+      const pos = [...posts].sort((a, b) => bestAt(a) - bestAt(b))[0];
+      const p = makePlayer(rng, g.nextPlayerId++, -1, pos, DIV_BASE[div] + 4 + rnd(rng) * 4, rint(rng, 22, 29));
+      const agent = agentOf(p);
+      const amount = Math.max(1, Math.round(valueOf(p) * 0.92));
+      const cost = round1(amount * (agent.style === 'requin' ? 0.1 : agent.style === 'conciliant' ? 0.03 : 0.05));
+      if (g.cash < amount + cost || budgetRefusal(g, marketWage(p))) return null;
+      return {
+        id, client: p, amount, cost,
+        title: 'Un agent propose son client',
+        text: `${agentText(agent)[0].toUpperCase()}${agentText(agent).slice(1)} te propose ${full(p)}, ${POS_LABEL[p.pos].toLowerCase()} de ${p.age} ans (niveau ${ovr(p)}) : libre de signer chez toi pour ${fmtMoney(amount)}, un peu moins que sa valeur.`,
+        a: { label: 'Le faire signer', detail: `−${fmtMoney(amount + cost)}, dont ${fmtMoney(cost)} de commission pour l'agent. Salaire : ${fmtMoney(marketWage(p))} par journée.` },
+        b: { label: 'Décliner', detail: 'Aucun effet.' },
       };
     }
     case 'provoc':
@@ -569,6 +602,19 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
       } else {
         addBoost(g, { att: 1, def: 1, ctl: 0.96, label: 'Ambiance lourde : contrôle du jeu −4 %' });
         shiftCohesion(g, -5, 'Bagarre impunie');
+      }
+      break;
+    case 'client':
+      if (yes && s.client) {
+        const total = round1((s.amount ?? 0) + (s.cost ?? 0));
+        const refusal = !isWindowOpen(g) ? 'le mercato est fermé' : squad(g).length >= SQUAD_MAX ? 'ton effectif est complet' : g.cash < total ? 'ta caisse ne suffit plus' : budgetRefusal(g, marketWage(s.client));
+        if (refusal) {
+          tell(g, `Le transfert de ${full(s.client)} ne se fait pas : ${refusal}.`);
+          break;
+        }
+        g.cash = round1(g.cash - total);
+        g.players.push(signOn({ ...s.client, clubId: g.userClubId }));
+        tell(g, `${full(s.client)} signe au club pour ${fmtMoney(s.amount ?? 0)}, plus ${fmtMoney(s.cost ?? 0)} de commission pour son agent.`);
       }
       break;
     case 'agent':

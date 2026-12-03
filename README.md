@@ -123,8 +123,8 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
   - **Gestion › Stade** : le plan du stade, les places, l'affluence et la recette en chiffres clés ; chaque chantier
     avec son niveau en jauge ; les supporters dans un anneau.
   - **Équipe › Contrats** : l'effectif en trois groupes (fin de contrat cette saison, peuvent prolonger, sous
-    contrat), avec le visage de chacun et ce qu'il demande ; toucher un joueur ouvre la négociation, avec ses raisons
-    fléchées et son salaire actuel et demandé en chiffres clés.
+    contrat), avec le visage de chacun et ce qu'il demande ; toucher un joueur ouvre la négociation, avec son agent et sa
+    commission, ses raisons fléchées et son salaire actuel et demandé en chiffres clés.
   - **Marché › Scout** : les missions en lignes, le pays choisi et le conseil du scout en bandeaux, le départ en gros
     bouton, les explications à la demande.
   - **Classements** : la division en quatre boutons courts ; ta place, tes points, tes buts et ta forme en chiffres
@@ -925,6 +925,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/looks.ts` — l'apparence de chaque joueur (teint, cheveux, barbe, visage, taille, carrure), tirée de son identifiant.
 - `src/core/formations.ts` — les dix formations : leurs rangées de postes précis, d'où viennent la ligne, le poste et la place sur le terrain de chacune de leurs onze places.
 - `src/core/roles.ts`, `src/ui/roles.tsx` — les rôles : ceux de chaque poste, ce que chacun change dans le noyau, où ils se rangent dans la tactique, et la carte où on les choisit ; et les consignes individuelles de chaque joueur (tirer, dribbler, passes, presser), qu'on donne sur sa fiche (`src/ui/PlayerSheet.tsx`).
+- `src/core/agents.ts` — les agents : qui ils sont (nom et profil, tirés de l'identifiant d'origine du joueur), leur commission.
 - `src/core/press.ts`, `src/core/dressing.ts`, `src/ui/dressing.tsx` — la vie du club : les conférences de presse (quand, quelles questions, ce que font les réponses, le pari) ; le vestiaire (cadres, cohésion, réactions aux décisions) et sa page.
 - `src/core/challenge.ts`, `src/core/origin.ts`, `src/ui/challenges.tsx` — défier un ami : l'équipe qui voyage, le lien (code, empreinte, compression), le match amical et l'historique ; les identifiants des joueurs invités ; l'onglet du Palmarès.
 - `src/core/setPieces.ts` — les coups de pied arrêtés : les tireurs désignés (penalties, coups francs, corners), la combinaison sur corner, et l'ancien tireur unique.
@@ -1355,6 +1356,27 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
     près. Sur six saisons jouées sans rien gérer, elle est restée entre 41 et 64 (de −0,2 à +0,5 point en fin de saison).
     Une première version la faisait monter de 1,5 par journée « passée ensemble » : presque toutes les équipes auraient
     dépassé 80, un point de niveau offert quoi qu'on fasse.
+- Les agents (`src/core/agents.ts`) : chaque joueur a le sien, tiré de son identifiant d'origine (le même d'une partie à
+  l'autre, et chez un ami) ; jusqu'à 19 ans, c'est sa famille qui le conseille. Un agent a un nom et un profil, qui
+  pèsent sur les prolongations : requin (un quart des agents : +8 % sur la demande, une offre plus basse passe 15 points
+  moins souvent, commission de 4 journées du nouveau salaire), classique (deux sur cinq : commission de 2 journées),
+  conciliant (une offre plus basse passe 15 points plus souvent, commission d'une journée), carriériste (sans clause
+  libératoire, la demande monte de 10 % ; commission de 2 journées) ; la famille ne prend rien. La commission se paie à
+  la signature ; la négociation la montre, avec le profil de l'agent parmi les raisons de la demande. Pendant le
+  mercato, un agent propose parfois un client (une petite histoire) : un joueur au poste où l'équipe est la plus faible,
+  un peu au-dessus du niveau de la division, à 92 % de sa valeur, plus la commission de l'agent (5 % ; 10 % pour un
+  requin, 3 % pour un conciliant) ; il ne vient que si l'effectif a de la place, la caisse de quoi payer et le budget de
+  salaires de quoi l'accueillir. L'histoire de l'agent gourmand a maintenant un vrai agent (de préférence un requin ou un
+  carriériste), avec son nom. Les achats ordinaires (marché, scout, joueurs libres, échanges, prêts) restent sans
+  commission : l'équilibre des finances ne bouge pas.
+- La causerie d'avant-match (`src/core/moments.ts`) : avant le coup d'envoi, rester calmes (contrôle du jeu +6 %
+  jusqu'à la 30e), exiger beaucoup (attaque +10 % jusqu'à la mi-temps pour un favori ; +7 % sinon, avec le risque, une
+  fois sur trois pour un outsider, une fois sur cinq à égalité, de crisper l'équipe : défense −6 %), ou libérer les
+  joueurs (pour un outsider, attaque et défense +5 % jusqu'à la mi-temps ; sinon contrôle du jeu +3 % jusqu'à la fin,
+  avec pour un favori le risque, une fois sur quatre, de se relâcher : défense −5 % jusqu'à la 30e). Favori ou outsider :
+  3 points de niveau moyen d'écart entre les deux onze. Un meneur titulaire relaie le message : 2 points de plus à ce que
+  la causerie apporte. Toujours proposée, elle ne compte pas parmi les trois décisions du match ; « Ne rien dire » la
+  passe d'un clic, sans effet.
 
 - Les clubs de l'ordinateur, dans une nouvelle partie, tirent leur formation parmi les dix, puis l'adaptent à leur
   effectif (`fittingFormation`, dans `world.ts`) : l'entraîneur garde son idée, sauf si une formation voisine (trois par

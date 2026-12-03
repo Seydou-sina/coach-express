@@ -4,9 +4,10 @@
 
 import { useState } from 'react';
 import {
-  BONUS_LABEL, bonusAmount, bonusKinds, canHaggle, canRenew, CLAUSES, contractEnd, demandOf, maxYears, RENEW_FROM, wageWith,
+  askOf, BONUS_LABEL, bonusAmount, bonusKinds, canHaggle, canRenew, CLAUSES, contractEnd, demandOf, maxYears, RENEW_FROM,
   type BonusKind, type RenewOptions,
 } from '../core/contracts';
+import { agentFee, agentOf, agentText, AGENT_STYLE } from '../core/agents';
 import { fmtMoney, round1, wageBill, wageOf } from '../core/economy';
 import { squadOf } from '../core/game';
 import { ovr, POS_LABEL } from '../core/ratings';
@@ -51,7 +52,7 @@ export function ContractsPage({ game }: { game: Game }) {
                 </h3>
                 <ul className="ds-list">
                   {g.players.map((p) => {
-                    const ask = canRenew(p) ? demandOf(game, p).wage : null;
+                    const ask = canRenew(p) ? askOf(demandOf(game, p)) : null;
                     return (
                       <li key={p.id} className={p.id === selected?.id ? 'contract-picked' : undefined}>
                         <PlayerRow
@@ -99,7 +100,9 @@ function Negotiation({ game, p }: { game: Game; p: Player }) {
   const opts: RenewOptions = { promise, bonus: bonus || undefined, clause: clause === '' ? undefined : clause };
   const y = Math.min(years, max);
   const base = demandOf(game, p);
-  const d = { ...base, wage: wageWith(base.wage, opts) };
+  const d = { ...base, wage: askOf(base, opts) };
+  const agent = agentOf(p);
+  const fee = agentFee(p, d.wage);
   const lower = round1(d.wage * 0.85);
   const now = wageOf(p);
   const rise = now > 0 ? Math.round((100 * (d.wage - now)) / now) : 0;
@@ -143,6 +146,10 @@ function Negotiation({ game, p }: { game: Game; p: Player }) {
         </Note>
       ) : (
         <>
+          <p className="nego-note">
+            {agent.style === 'famille' ? AGENT_STYLE.famille.text : `Son agent : ${agentText(agent)}. ${AGENT_STYLE[agent.style].text}`}
+            {fee > 0 ? ` Sa commission : ${fmtMoney(fee)} à la signature (${fmtMoney(agentFee(p, lower))} si ton offre plus basse passe).` : ''}
+          </p>
           {d.reasons.length > 0 && (
             <ul className="nego-reasons">
               {d.reasons.map((r) => (
@@ -245,7 +252,7 @@ export function LastCallCard({ game }: { game: Game }) {
       <ul className="ds-list">
         {ending.map((p) => {
           const years = Math.min(2, maxYears(p));
-          const ask = demandOf(game, p).wage;
+          const ask = askOf(demandOf(game, p));
           return (
             <li key={p.id} className="lastcall">
               <PlayerRow p={p} onOpen={() => openSheet(p.id)} sub={<span>{p.age} ans · niveau {ovr(p)}</span>} end={<span className="fin-wage">{fmtMoney(ask)}/j.</span>} />

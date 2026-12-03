@@ -10,6 +10,7 @@ import { answerStory, applyReward, refreshBadges } from './core/hooks';
 import type { MatchResult, PlayerMap } from './core/match';
 import { answerPress, makePress, skipPress } from './core/press';
 import { captainChosen, clubCaptain } from './core/dressing';
+import { agentFee } from './core/agents';
 import { completeFriendly, decode, encode, LinkError, receive, rememberCode, startChallenge, type ChallengeMessage, type LevelRule, type Received } from './core/challenge';
 import { autoLineup } from './core/ratings';
 import { migrate, readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './core/saveFile';
@@ -443,7 +444,7 @@ export const useStore = create<Store>()(
             tell(
               g,
               res === 'signed'
-                ? `${p.first} ${p.last} prolonge jusqu'à la fin de la saison ${contractEnd(g, p)}, pour ${fmtMoney(p.wage ?? 0)} par journée.`
+                ? `${p.first} ${p.last} prolonge jusqu'à la fin de la saison ${contractEnd(g, p)}, pour ${fmtMoney(p.wage ?? 0)} par journée${agentFee(p, p.wage ?? 0) > 0 ? ` ; commission de son agent : ${fmtMoney(agentFee(p, p.wage ?? 0))}` : ''}.`
                 : `${p.first} ${p.last} refuse ton offre et se vexe : il demande davantage. Tu pourras refaire une offre après le prochain match.`,
             );
           }),

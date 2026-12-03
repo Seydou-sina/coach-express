@@ -8,6 +8,7 @@ import type { Game, Player } from './types';
 import { FREE, logMove, releaseToFree } from './mercato';
 import { makePromise } from './morale';
 import { FAMOUS_REP, reputation, reputationWord } from './coach';
+import { agentFee, agentOf, AGENT_STYLE } from './agents';
 
 /** Durée d'un contrat signé avec un joueur acheté, un jeune du centre, une recrue du scout. */
 export const NEW_CONTRACT = 3;
@@ -76,6 +77,8 @@ export interface Demand {
   reasons: { text: string; up: boolean }[];
   /** Chance qu'il accepte une offre 15 % plus basse. */
   haggle: number;
+  /** Son agent, un carriériste, veut une clause libératoire : sans elle, la demande monte de 10 % (voir `askOf`). */
+  clauseWanted?: boolean;
 }
 
 /** Ce que demande le joueur pour prolonger, et pourquoi. */
@@ -125,6 +128,23 @@ export function demandOf(g: Game, p: Player): Demand {
     f -= 0.05;
     reasons.push({ text: "Il aime l'ambiance du stade", up: false });
   }
+  // Son agent (voir agents.ts) : un requin pousse la demande et discute peu, un conciliant discute volontiers, un
+  // carriériste veut une clause libératoire ; sans agent, la famille discute volontiers elle aussi.
+  const agent = agentOf(p);
+  const style = AGENT_STYLE[agent.style];
+  let clauseWanted = false;
+  if (agent.style === 'requin') {
+    f += style.wage;
+    reasons.push({ text: `Son agent (${agent.name}, profil requin) pousse la demande et discute peu`, up: true });
+  } else if (agent.style === 'conciliant') {
+    reasons.push({ text: `Son agent (${agent.name}, profil conciliant) discute volontiers`, up: false });
+  } else if (agent.style === 'carrieriste') {
+    clauseWanted = true;
+    reasons.push({ text: `Son agent (${agent.name}, profil carriériste) veut une clause libératoire : sans elle, +10 %`, up: true });
+  } else if (agent.style === 'famille') {
+    reasons.push({ text: 'Pas encore d’agent : sa famille le conseille, sans commission', up: false });
+  }
+  haggle += style.haggle;
   const snub = snubs(g, p);
   if (snub > 0) {
     f += 0.1 * snub;
@@ -133,7 +153,7 @@ export function demandOf(g: Game, p: Player): Demand {
   }
   // Un joueur ne baisse pas son salaire, sauf un vétéran (jusqu'à 20 %).
   const floor = (p.wage ?? 0) * (p.age >= 31 ? 0.8 : 1);
-  return { wage: round1(Math.max(marketWage(p) * f, floor)), reasons, haggle: Math.max(0.05, Math.min(0.9, haggle)) };
+  return { wage: round1(Math.max(marketWage(p) * f, floor)), reasons, haggle: Math.max(0.05, Math.min(0.9, haggle)), ...(clauseWanted ? { clauseWanted } : {}) };
 }
 
 export type RenewResult = 'signed' | 'refused' | 'impossible';
@@ -175,6 +195,12 @@ export function wageWith(base: number, o: RenewOptions): number {
   return round1(w);
 }
 
+/** Le salaire fixe demandé avec ces options, la clause qu'exige un agent carriériste comprise. */
+export function askOf(d: Demand, o: RenewOptions = {}): number {
+  const w = wageWith(d.wage, o);
+  return d.clauseWanted && (o.clause === undefined || !CLAUSES[o.clause]) ? round1(w * 1.1) : w;
+}
+
 /**
  * Prolonge un joueur de `years` saisons après celle-ci. `accept` : au salaire demandé ;
  * `haggle` : 15 % de moins, qu'il peut refuser (il est alors vexé et demande plus).
@@ -186,8 +212,8 @@ export function renew(g: Game, playerId: number, years: number, mode: 'accept' |
   if (!p || !canRenew(p) || years < 1 || years > maxYears(p)) return 'impossible';
   if (mode === 'haggle' && !canHaggle(g, p)) return 'impossible';
   const d = demandOf(g, p);
-  // Promesse, prime et clause font baisser le salaire fixe demandé.
-  d.wage = wageWith(d.wage, o);
+  // Promesse, prime et clause font baisser le salaire fixe demandé (un agent carriériste veut la clause).
+  d.wage = askOf(d, o);
   if (mode === 'haggle') {
     const rng = makeRng(hashSeed(g.seed, g.season, g.round, p.id, 777));
     if (rnd(rng) >= d.haggle) {
@@ -199,6 +225,9 @@ export function renew(g: Game, playerId: number, years: number, mode: 'accept' |
   p.wage = mode === 'haggle' ? round1(d.wage * 0.85) : d.wage;
   p.contract = p.contract! + years;
   delete p.talks;
+  // La commission de son agent, payée à la signature.
+  const fee = agentFee(p, p.wage);
+  if (fee > 0) g.cash = round1(g.cash - fee);
   if (promise) makePromise(g, p);
   if (o.bonus && bonusKinds(p).includes(o.bonus)) p.bonus = { kind: o.bonus, amount: bonusAmount(p.wage, o.bonus) };
   else delete p.bonus;
