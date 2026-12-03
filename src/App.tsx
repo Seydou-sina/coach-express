@@ -21,11 +21,40 @@ import { SaleDialog } from './ui/proposals';
 import { BuyHaggleDialog } from './ui/haggle';
 import { clubTheme } from './core/identity';
 import { screenOpen } from './core/unlocks';
+import { codeIn } from './core/challenge';
+
+/**
+ * Un lien de défi ouvert (voir challenge.ts) : son code est retiré de l'adresse (pour ne pas le relire en rechargeant
+ * la page), et mis de côté jusqu'à ce qu'une carrière soit en cours. Si le jeu est déjà ouvert, ouvrir un autre lien
+ * ne change que la fin de l'adresse : on l'écoute aussi.
+ */
+function useChallengeLinks(ready: boolean): void {
+  const incoming = useStore((s) => s.incoming);
+  const setIncoming = useStore((s) => s.setIncoming);
+  const openChallengeCode = useStore((s) => s.openChallengeCode);
+  useEffect(() => {
+    const read = (): void => {
+      const code = codeIn(window.location.hash);
+      if (!code) return;
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      setIncoming(code);
+    };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, [setIncoming]);
+  useEffect(() => {
+    if (!incoming || !ready) return;
+    setIncoming(null);
+    void openChallengeCode(incoming);
+  }, [incoming, ready, setIncoming, openChallengeCode]);
+}
 
 // Le match (son écran, le noyau spatial, le terrain) et la relecture ne sont téléchargés qu'à leur première ouverture :
 // le jeu démarre plus vite. Une fois l'application installée, ils sont déjà dans le cache (voir public/sw.js).
 const MatchScreen = lazy(() => import('./ui/MatchScreen').then((m) => ({ default: m.MatchScreen })));
 const NationsMatchScreen = lazy(() => import('./ui/MatchScreen').then((m) => ({ default: m.NationsMatchScreen })));
+const FriendlyMatchScreen = lazy(() => import('./ui/MatchScreen').then((m) => ({ default: m.FriendlyMatchScreen })));
 const ReplayScreen = lazy(() => import('./ui/ReplayScreen').then((m) => ({ default: m.ReplayScreen })));
 
 /** En attendant qu'un écran téléchargé à la demande arrive. */
@@ -98,6 +127,8 @@ export default function App() {
   const round = game?.round;
   const mainRef = useRef<HTMLElement>(null);
   useClubColors(game && game.userClubId >= 0 ? game.clubs[game.userClubId].colors : undefined);
+  // Un défi se relève pendant la saison : pas avant d'avoir choisi son club, ni pendant le bilan de fin de saison.
+  useChallengeLinks(!!game && game.userClubId >= 0 && game.round < ROUNDS);
 
   // Chaque nouvel écran s'ouvre en haut.
   useEffect(() => {
@@ -131,6 +162,13 @@ export default function App() {
         <SeasonEnd />
         <CoachTip where="seasonEnd" />
       </>
+    );
+  }
+  if (screen === 'friendly') {
+    return (
+      <Loading>
+        <FriendlyMatchScreen />
+      </Loading>
     );
   }
   if (screen === 'match') {

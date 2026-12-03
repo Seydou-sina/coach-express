@@ -13,6 +13,7 @@ import { useStore } from '../store';
 import { Crest, ordinal, SubTabs } from './bits';
 import { boardMood, trustOf } from '../core/board';
 import { CareerCard } from './coach';
+import { ChallengesPage } from './challenges';
 import { Head, Icon, Info, Meter, Note, Ring, Row, Stat, Tag, type IconName } from './ds';
 
 /**
@@ -439,12 +440,13 @@ export function TrophyScreen() {
   // Le nom du club n'apparaît dans la liste des saisons que si l'entraîneur en a dirigé plusieurs.
   const manyClubs = new Set(game.history.map((h) => h.club).filter(Boolean)).size > 1;
 
-  const tab = (useStore((s) => s.sub.trophy) as 'vitrine' | 'trophees' | 'records' | undefined) ?? 'vitrine';
+  const tab = (useStore((s) => s.sub.trophy) as 'vitrine' | 'trophees' | 'records' | 'defis' | undefined) ?? 'vitrine';
   const goSub = useStore((s) => s.goSub);
   const items = [
     { id: 'vitrine' as const, label: 'Vitrine et saisons' },
     { id: 'trophees' as const, label: `Trophées (${game.badges.length}/${BADGES.length})` },
     { id: 'records' as const, label: 'Records et légendes' },
+    { id: 'defis' as const, label: 'Défis entre amis' },
   ];
 
   return (
@@ -572,6 +574,7 @@ export function TrophyScreen() {
       </div>
       )}
 
+      {tab === 'defis' && <ChallengesPage game={game} />}
       {tab === 'records' && (
       <div className="screen screen-two">
       <div className="col">

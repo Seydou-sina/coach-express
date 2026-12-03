@@ -30,19 +30,23 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
 | `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
-| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (60 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
+| `npm run captures` | Photographie chaque écran du jeu dans un état fixe (62 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
 
 ## Captures des écrans
 
 Le filet de sécurité de l'interface : `npm run captures` photographie chaque écran du jeu, toujours dans le même état,
 et dit lesquels ont changé depuis la dernière référence, et où. À lancer avant et après un changement d'interface.
 
-- **Les scènes** (`src/captureScenes.ts`) : 60 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
+- **Les scènes** (`src/captureScenes.ts`) : 62 écrans (accueil, système de design, club, équipe, marché, gestion, classements, calendrier,
   palmarès, match, fiche d'un joueur, messages, négociations), chacun à partir d'une des quatre parties de départ
   (petit club de Division 4 à mi-saison, club de Division 1 au staff complet, fin de saison, début de la saison 2),
   toujours les mêmes : même graine, mêmes journées jouées. Ajouter un écran au jeu, c'est ajouter sa scène ici.
   S'y ajoutent neuf planches du banc d'essai des mouvements (groupe « Mouvement », à la taille ordinateur seulement,
   la page entière) : voir « Le mouvement des joueurs en 3D ».
+- **Si le navigateur « se ferme tout de suite »** : sur certaines machines, Edge lancé depuis un terminal Bash (Git Bash)
+  passe la main à un navigateur détaché et s'arrête aussitôt ; l'outil croit qu'il a échoué, et le navigateur détaché
+  reste ouvert. Lancé depuis PowerShell, tout marche. Les planches de mouvements peuvent alors rester bloquées : on
+  les écarte en nommant les groupes d'écrans du jeu (`-- --seulement=accueil,design,club,…,match`).
 - **Le mode capture** (`src/captureMode.ts`, `src/capture.ts`) : l'adresse `?capture=<scène>` affiche une scène
   (`?capture=` en donne la liste). Dans ce mode, le jeu ne lit ni n'écrit la vraie sauvegarde, n'installe pas le service
   hors connexion, coupe toutes ses animations, arrête l'horloge du terrain 2D et cache ce qui dépend du moment ou de la
@@ -130,7 +134,9 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
     droite, le prochain en avant ; la saison en chiffres clés avec la courbe des points ; la Coupe et la Coupe
     d'Europe sur le même modèle.
   - **Palmarès** : les saisons en lignes (la plus récente en haut, colorée selon le titre, la montée ou la descente) ;
-    les trophées en tuiles et leur avancée en jauge ; les records en chiffres clés ; la réputation dans un anneau.
+    les trophées en tuiles et leur avancée en jauge ; les records en chiffres clés ; la réputation dans un anneau. Les
+    défis entre amis : lancer un défi et l'envoyer, les défis en cours avec leur bouton de match, les défis terminés et
+    leur bilan.
   - **La fiche d'un joueur** : son visage, son niveau, son poste précis (et son second poste) et son potentiel en tête ;
     son état en étiquettes ; ses quinze notes détaillées en jauges, famille par famille (la note de la famille en tête,
     ses deux points forts étoilés ; pour un gardien, son métier d'abord) ; sa valeur, son salaire et son contrat en chiffres clés ; sa fraîcheur et son moral en jauges ; sa
@@ -916,6 +922,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/looks.ts` — l'apparence de chaque joueur (teint, cheveux, barbe, visage, taille, carrure), tirée de son identifiant.
 - `src/core/formations.ts` — les dix formations : leurs rangées de postes précis, d'où viennent la ligne, le poste et la place sur le terrain de chacune de leurs onze places.
 - `src/core/roles.ts`, `src/ui/roles.tsx` — les rôles : ceux de chaque poste, ce que chacun change dans le noyau, où ils se rangent dans la tactique, et la carte où on les choisit ; et les consignes individuelles de chaque joueur (tirer, dribbler, passes, presser), qu'on donne sur sa fiche (`src/ui/PlayerSheet.tsx`).
+- `src/core/challenge.ts`, `src/core/origin.ts`, `src/ui/challenges.tsx` — défier un ami : l'équipe qui voyage, le lien (code, empreinte, compression), le match amical et l'historique ; les identifiants des joueurs invités ; l'onglet du Palmarès.
 - `src/core/setPieces.ts` — les coups de pied arrêtés : les tireurs désignés (penalties, coups francs, corners), la combinaison sur corner, et l'ancien tireur unique.
 - `src/core/abilities.ts` — les capacités spéciales : qui en a une (tirée de son identifiant, selon son poste précis), et ce que chacune change dans les deux moteurs de match.
 - `src/core/attributes.ts` — le joueur en détail : son poste précis (douze postes, parfois un second) et ses quinze notes
@@ -1292,6 +1299,33 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   meilleur 64 (15 tirs cadrés au lieu de 3). Il y en a environ quatre par match, toutes équipes confondues. Une frappe
   directe finit au fond deux à trois fois sur cent : c'est peu (cinq à sept dans le vrai football), mais le noyau tient
   la référence (2,47 buts par match pour 2,37, dans la marge d'erreur).
+- Défier un ami (`src/core/challenge.ts`, Palmarès › Défis entre amis), sans serveur ni compte : un défi en
+  aller-retour qui voyage dans des liens à envoyer (par message). Celui qui le lance envoie un lien avec son équipe
+  (son onze, son banc, toute sa tactique : rôles, consignes, coups de pied arrêtés) ; son ami l'ouvre et joue l'aller
+  chez lui, en direct, contre cette équipe menée par l'ordinateur avec sa tactique ; il renvoie un lien avec sa propre
+  équipe et le score ; le premier joue le retour chez lui, et les deux scores s'additionnent ; un dernier lien porte le
+  score du retour à l'ami. Celui qui lance le défi choisit le niveau : les équipes telles quelles, ou à niveau égal
+  (dans chaque match, l'équipe invitée est ramenée au niveau moyen du onze qui la reçoit). Un défi est un match
+  amical : il ne compte pas pour la carrière (ni fatigue, ni blessure, ni carton, ni argent), et chacun y joue à ses
+  notes (ni fraîcheur, ni forme, ni moral, ni « en feu ») ; il reste dans l'historique des défis (30 au plus).
+  - Chaque match se joue sur un seul appareil, et seul son résultat voyage : le même match, rejoué sur un autre
+    navigateur (Safari et Chrome, par exemple), pourrait finir autrement, car le calcul n'y est pas identique au bit
+    près et le moindre écart grossit en 270 000 pas.
+  - Le lien porte ses données après le « # » (le navigateur ne les envoie à aucun serveur), compressées : un peu moins
+    de 1 000 caractères pour un défi. Une empreinte reconnaît un lien abîmé ou retouché (ce n'est pas une protection,
+    seulement une vérification), et un lien d'une version plus récente du jeu demande de le mettre à jour. Ouvert sans
+    carrière en cours, le défi attend qu'on en reprenne ou en lance une. Le lien mène à la page du jeu d'où il est
+    parti : pour un ami, la version en ligne, qui doit donc contenir les défis.
+  - Deux parties numérotent leurs joueurs de la même façon : les joueurs de l'ami reçoivent un identifiant d'invité
+    (`src/core/origin.ts`), et tout ce qui se tire de l'identifiant (caractère, notes cachées, visage, jour du
+    joueur) passe par leur identifiant d'origine : chez l'ami, ce sont les mêmes joueurs. Sans invité, rien ne change
+    (les empreintes des matchs du banc d'essai sont identiques).
+  - Le match se joue dans l'écran habituel, chez soi, avec un bandeau « Défi entre amis · match aller » (ou retour),
+    le score de l'aller et le niveau dans l'avant-match ; les échanges avec le banc y sont libres. À la fin, le lien à
+    renvoyer s'affiche, avec les boutons « Envoyer » (le partage du téléphone) et « Copier le lien ».
+  - Les sous-onglets ramènent maintenant en vue l'onglet ouvert quand il est caché au bout de la barre (sur téléphone,
+    la barre défile) : « Défis entre amis », dernier du Palmarès, n'était pas visible ; « Mercato », « Sauvegarde » ou
+    « Progression » non plus.
 - Les clubs de l'ordinateur, dans une nouvelle partie, tirent leur formation parmi les dix, puis l'adaptent à leur
   effectif (`fittingFormation`, dans `world.ts`) : l'entraîneur garde son idée, sauf si une formation voisine (trois par
   formation : le 4-2-3-1, le 4-1-4-1 et le 4-3-3 pour un 4-5-1, par exemple) donne un onze meilleur de plus de 0,6

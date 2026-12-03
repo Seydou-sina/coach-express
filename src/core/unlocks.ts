@@ -31,7 +31,7 @@ export const FEATURES: Feature[] = [
   { key: 'staff', at: 2, title: 'Le staff et les bâtiments', text: 'Entraînement, centre médical, centre de formation : engage ton staff et agrandis tes installations.', screen: 'manage', sub: 'entrainement' },
   { key: 'sponsors', at: 3, title: 'Les sponsors', text: 'Trois offres pour ton maillot : un fixe sûr, ou des primes si tu vises haut.', screen: 'manage', sub: 'sponsors' },
   { key: 'stade', at: 3, title: 'Le stade', text: 'Agrandis ton stade, ajoute des places VIP et des loges : plus de recettes à chaque match à domicile.', screen: 'manage', sub: 'stade' },
-  { key: 'trophy', at: 3, title: 'Le palmarès', text: 'Tes trophées, tes records et l’histoire de tes saisons.', screen: 'trophy' },
+  { key: 'trophy', at: 3, title: 'Le palmarès', text: 'Tes trophées, tes records, l’histoire de tes saisons, et les défis entre amis.', screen: 'trophy' },
   { key: 'scout', at: 4, title: 'Le scout', text: 'Envoie un scout à l’étranger : il revient avec des pépites et des joueurs à recruter.', screen: 'market', sub: 'scout' },
   { key: 'contrats', at: 4, title: 'Les contrats', text: 'Prolonge tes joueurs avant qu’ils ne partent libres, avec primes et clauses.', screen: 'squad', sub: 'contrats' },
   { key: 'echanges', at: 5, title: 'Les échanges', text: 'Échange un de tes joueurs contre celui d’un autre club, avec un complément si besoin.', screen: 'market', sub: 'echanges' },

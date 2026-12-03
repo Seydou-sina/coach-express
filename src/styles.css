@@ -1584,3 +1584,10 @@ html.capture body::after { top: min(50%, 50vh); }
 .roles-place { margin: 0; font-weight: 400; }
 .roles-place > span { font-size: 0.85rem; color: var(--muted); }
 .roles-spot { color: var(--text); font-weight: 700; }
+
+/* Palmarès › Défis entre amis : le panneau pour envoyer un lien (voir ui/challenges.tsx). */
+.challenge-share { display: grid; gap: 10px; margin-top: 6px; }
+.challenge-share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.challenge-share textarea { font: inherit; font-size: 0.8rem; font-weight: 400; color: var(--muted); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; width: 100%; resize: none; word-break: break-all; }
+.challenge-share textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.challenge-news .lead { margin: 0 0 6px; }

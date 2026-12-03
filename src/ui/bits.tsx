@@ -264,8 +264,19 @@ export function SubTabs<T extends string>({
   /** Un élément affiché au bout de la barre (un état, une info). */
   extra?: React.ReactNode;
 }) {
+  // L'onglet ouvert, s'il est caché au bout de la barre (sur téléphone, la barre défile), revient en vue.
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = ref.current;
+    const on = nav?.querySelector<HTMLElement>('.subtab.is-on');
+    if (!nav || !on) return;
+    const a = nav.getBoundingClientRect();
+    const b = on.getBoundingClientRect();
+    if (b.left < a.left) nav.scrollLeft += b.left - a.left - 16;
+    else if (b.right > a.right) nav.scrollLeft += b.right - a.right + 16;
+  }, [value]);
   return (
-    <nav className="subtabs" aria-label={label}>
+    <nav className="subtabs" aria-label={label} ref={ref}>
       {items.map((t) => (
         <button
           key={t.id}

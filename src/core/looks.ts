@@ -10,6 +10,7 @@
 //
 // Rien ici ne dessine : la vue 3D (src/ui/Pitch3D.tsx) et les portraits (src/ui/portraits.ts) lisent ce module.
 
+import { originOf } from './origin';
 import { hashSeed, makeRng, rnd, weighted, type Rng } from './rng';
 import type { Player } from './types';
 
@@ -96,7 +97,8 @@ const round2 = (x: number): number => Math.round(x * 100) / 100;
  * changer la tête de personne, il faut la tirer en dernier.
  */
 export function appearanceOf(p: Looked): Appearance {
-  const r = makeRng(hashSeed(p.id, 90210));
+  // Un joueur invité (voir origin.ts) garde le visage de son identifiant d'origine.
+  const r = makeRng(hashSeed(originOf(p.id), 90210));
   rnd(r);
   const tone = weighted(r, [24, 20, 20, 18, 18]);
   const natural = weighted(r, HAIR_BY_TONE[tone]);

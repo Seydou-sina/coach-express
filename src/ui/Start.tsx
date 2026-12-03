@@ -30,6 +30,9 @@ export function Start() {
   const chooseClub = useStore((s) => s.chooseClub);
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [diff, setDiff] = useState<Difficulty>('normal');
+  // Un lien de défi ouvert sans carrière en cours : il attend qu'on en reprenne ou en lance une.
+  const incoming = useStore((s) => s.incoming);
+  const dare = incoming && <Note icon="users">Un ami te défie ! Reprends ta carrière, ou lances-en une : son défi t'attendra dans le Palmarès.</Note>;
 
   if (!game) {
     return (
@@ -41,6 +44,7 @@ export function Start() {
           <p className="kicker">Jeu de manager de football</p>
           <h1>Coach Express</h1>
           <p className="lead">Prends un petit club de Division 4 et mène-le jusqu'au sommet.</p>
+          {dare}
           <ul className="start-points">
             <li>
               <Icon name="chart" />
@@ -121,6 +125,7 @@ export function Start() {
         <p className="kicker">Division 4 · Saison 1</p>
         <h1>Choisis ton club</h1>
         <p className="lead">Les clubs sont classés du plus fort au plus faible. Plus le club est faible, plus le défi est grand.</p>
+        {dare}
         <fieldset className="seg difficulty">
           <legend>Difficulté</legend>
           <div className="seg-row">

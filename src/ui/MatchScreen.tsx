@@ -8,6 +8,7 @@ import {
   type MatchEvent, type MatchResult, type MatchState, type PlayerMap,
 } from '../core/match';
 import { applyChoice, nextMoment } from '../core/moments';
+import { aggregate, createFriendly, LEVEL_RULE_LABEL, outcomeText } from '../core/challenge';
 import { levelIn, STYLE_LABEL, slotsOf } from '../core/ratings';
 import { crowdOf, matchStadium, type MatchStadium } from '../core/stadium';
 import { MatchHype } from './hooksUi';
@@ -252,6 +253,71 @@ export function NationsMatchScreen() {
         onDone: commitNations,
         backLabel: 'Revenir au bilan de la saison',
         onBack: () => go('season'),
+      }}
+    />
+  );
+}
+
+/**
+ * Le match d'un défi entre amis (voir challenge.ts) : chez moi, contre l'équipe de mon ami, menée par l'ordinateur avec
+ * sa tactique. Un match amical : rien n'en reste dans la carrière, seul son score part dans le défi.
+ */
+export function FriendlyMatchScreen() {
+  const game = useStore((s) => s.game)!;
+  const id = useStore((s) => s.friendlyId);
+  const goSub = useStore((s) => s.goSub);
+  const commitFriendly = useStore((s) => s.commitFriendly);
+  const rec = game.challenges?.find((r) => r.id === id) ?? null;
+  const [init] = useState(() => (rec ? createFriendly(game, rec) : null));
+  const back = (): void => goSub('trophy', 'defis');
+  if (!init || !rec) return <NoMatch label="Revenir aux défis" onBack={back} />;
+  const mine = game.clubs[game.userClubId];
+  const legName = init.leg === 1 ? 'aller' : 'retour';
+  const first = rec.leg1 && init.leg === 2 ? aggregate({ ...rec, leg2: undefined }) : null;
+  return (
+    <LiveMatch
+      setup={{
+        match: init.match,
+        pm: init.pm,
+        me: 0,
+        clubs: [mine, init.guest],
+        title: `Défi entre amis · match ${legName}`,
+        derby: false,
+        stadium: matchStadium(game, mine.id, false),
+        knockout: false,
+        final: false,
+        winter: false,
+        tunnelInfo: (
+          <>
+            <p className="tunnel-crowd">
+              Un match amical : il ne compte pas pour ta saison (ni fatigue, ni blessure, ni carton).
+            </p>
+            <div className="hype">
+              <p className="hype-tags">
+                <span className="tag tag-mid">{LEVEL_RULE_LABEL[rec.rule].label}</span>
+                {first && (
+                  <span className="tag tag-mid">
+                    Aller : {outcomeText(first)}, chez lui
+                  </span>
+                )}
+              </p>
+              <p className="muted small">
+                {init.leg === 1
+                  ? `Le match aller, chez toi. Le retour se jouera chez ${init.guest.name}, et les deux scores s'additionneront.`
+                  : `Le match retour, chez toi : il s'ajoute au score de l'aller.`}{' '}
+                {rec.rule === 'egal' && init.shift !== 0
+                  ? `À niveau égal : l'équipe de ${init.guest.name} est ${init.shift > 0 ? 'relevée' : 'abaissée'} de ${Math.abs(init.shift)} point${Math.abs(init.shift) > 1 ? 's' : ''}, au niveau de ton onze.`
+                  : ''}
+              </p>
+              <p className="muted small">L'équipe de ton ami est menée par l'ordinateur, avec sa tactique. Avant le coup d'envoi, les échanges avec le banc sont libres.</p>
+            </div>
+          </>
+        ),
+        freeLineup: true,
+        doneLabel: 'Voir le défi',
+        onDone: (result) => void commitFriendly(rec.id, result, init.pm),
+        backLabel: 'Revenir aux défis',
+        onBack: back,
       }}
     />
   );

@@ -10,10 +10,12 @@ import { completeRound, endSeason, squadOf, startCareer } from './core/game';
 import { ovr } from './core/ratings';
 import { withOrder, withRole } from './core/roles';
 import { withCornerAim, withTaker } from './core/setPieces';
+import { shareTeam } from './core/challenge';
+import { identityOf } from './core/identity';
 import { offersFor, refreshSponsors, signSponsor, SLOTS } from './core/sponsors';
 import type { Game } from './core/types';
 import { createWorld, ROUNDS } from './core/world';
-import type { Screen } from './store';
+import type { ChallengeNews, Screen } from './store';
 
 /** Ce qu'une scène règle dans le jeu, en plus de la partie (le reste garde sa valeur de départ). */
 export interface SceneState {
@@ -27,6 +29,8 @@ export interface SceneState {
   swapTarget?: number | null;
   pitchView?: '2d' | '3d' | '3d-wide';
   engine?: 'classic' | 'spatial';
+  /** Ce qu'a apporté le dernier lien de défi ouvert (voir core/challenge.ts). */
+  challengeNews?: ChallengeNews | null;
 }
 
 /** Ce qu'une scène peut faire une fois l'écran affiché : attendre un élément, presser un bouton. */
@@ -134,6 +138,24 @@ const on = (group: string, id: string, title: string, base: BaseName, screen: Sc
 });
 
 const MATCH: SceneState = { screen: 'match', pitchView: '2d', engine: 'classic' };
+
+/**
+ * Des défis entre amis dans la partie (voir core/challenge.ts) : un défi reçu d'un club de Division 1, à jouer ; un
+ * défi envoyé, sans réponse encore ; un défi gagné contre un autre club. Les équipes des amis sont celle du joueur,
+ * sous d'autres couleurs : seule la liste se photographie.
+ */
+function withChallenges(g: Game, news: ChallengeNews | null): SceneState {
+  const friend = (clubId: number) => ({ ...identityOf(g.clubs[clubId]), division: g.clubs[clubId].division });
+  const top = g.clubs.find((c) => c.division === 0)!;
+  const other = g.clubs.find((c) => c.division === 1)!;
+  const team = { ...shareTeam(g), club: identityOf(top), division: top.division };
+  g.challenges = [
+    { id: 'recu', mine: false, rule: 'egal', friend: friend(top.id), team, season: g.season, round: g.round },
+    { id: 'envoye', mine: true, rule: 'tel', code: 'zCAPTURE', season: g.season, round: g.round },
+    { id: 'gagne', mine: true, rule: 'tel', friend: friend(other.id), leg1: { c: 1, r: 2, goals: [] }, leg2: { c: 3, r: 0, goals: [] }, season: g.season, round: g.round },
+  ];
+  return { screen: 'trophy', sub: { trophy: 'defis' }, challengeNews: news };
+}
 
 /** Une planche du banc d'essai des mouvements : le joueur en 3D, photographié à intervalles réguliers. */
 const sheet = (id: string, title: string): Scene => ({
@@ -257,6 +279,9 @@ export const SCENES: Scene[] = [
   on('Palmarès', 'palmares.vitrine', 'Palmarès › Vitrine et saisons', 'reprise', 'trophy', 'vitrine'),
   on('Palmarès', 'palmares.trophees', 'Palmarès › Trophées', 'reprise', 'trophy', 'trophees'),
   on('Palmarès', 'palmares.records', 'Palmarès › Records et légendes', 'reprise', 'trophy', 'records'),
+  // Les défis entre amis : un défi reçu à jouer, un défi envoyé en attente de réponse, un défi gagné.
+  { id: 'palmares.defis', group: 'Palmarès', title: 'Palmarès › Défis entre amis', base: 'petit', state: (g) => withChallenges(g, null) },
+  { id: 'palmares.defis.recu', group: 'Palmarès', title: 'Palmarès › Défis entre amis, un défi reçu', base: 'petit', state: (g) => withChallenges(g, { kind: 'defi', id: 'recu' }) },
 
   {
     id: 'match.avant', group: 'Match', title: 'Match : les deux onze, avant le coup d’envoi', base: 'petit',

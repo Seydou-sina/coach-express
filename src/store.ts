@@ -7,7 +7,8 @@ import { negotiateSponsor, signSponsor, type SponsorHaggle } from './core/sponso
 import { openAll } from './core/unlocks';
 import { completeCupRound, completeEuroRound, completeRound, endSeason, squadOf, startCareer, validLineup, type UserFixture , playerMap } from './core/game';
 import { answerStory, applyReward, refreshBadges } from './core/hooks';
-import type { MatchResult } from './core/match';
+import type { MatchResult, PlayerMap } from './core/match';
+import { completeFriendly, decode, encode, LinkError, receive, rememberCode, startChallenge, type ChallengeMessage, type LevelRule, type Received } from './core/challenge';
 import { autoLineup } from './core/ratings';
 import { migrate, readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './core/saveFile';
 import type { BuildingKey, DelegateKey, Difficulty, Game, Pos, ScoutBand, ScoutCriteria, StatKey, Tactic } from './core/types';
@@ -39,7 +40,15 @@ export type PitchView = '2d' | '3d' | '3d-wide';
 /** Le moteur du match du joueur : le noyau spatial, qui joue chaque joueur (par défaut), ou le moteur par temps forts. */
 export type EngineChoice = 'classic' | 'spatial';
 
-export type Screen = 'club' | 'squad' | 'market' | 'manage' | 'table' | 'fixtures' | 'trophy' | 'match' | 'season' | 'nations';
+export type Screen = 'club' | 'squad' | 'market' | 'manage' | 'table' | 'fixtures' | 'trophy' | 'match' | 'season' | 'nations' | 'friendly';
+
+/** Ce qu'a apporté le dernier lien de défi ouvert, ou le match du défi qu'on vient de jouer (voir challenge.ts). */
+export interface ChallengeNews {
+  kind: Received['what'] | 'joue' | 'lance' | 'erreur';
+  id?: string;
+  /** Pour une erreur : ce qui n'allait pas dans le lien. */
+  text?: string;
+}
 
 interface Store {
   game: Game | null;
@@ -190,6 +199,20 @@ interface Store {
   /** Remplace la partie en cours par celle du fichier. Lève une SaveError si le fichier est illisible. */
   importSave: (text: string) => void;
   quit: () => void;
+  /** Défier un ami : le défi dont on joue le match, et ce qu'a apporté le dernier lien ouvert (ou le dernier match joué). */
+  friendlyId: string | null;
+  challengeNews: ChallengeNews | null;
+  /** Le code d'un lien de défi ouvert alors qu'aucune carrière n'était en cours : il attend qu'il y en ait une. */
+  incoming: string | null;
+  setIncoming: (code: string | null) => void;
+  /** Lance un défi : son code, à mettre dans un lien. */
+  launchChallenge: (rule: LevelRule) => Promise<string>;
+  /** Lit le code d'un lien de défi et range ce qu'il apporte dans la partie, puis ouvre les défis. */
+  openChallengeCode: (code: string) => Promise<void>;
+  playFriendly: (id: string) => void;
+  /** Garde le score du match du défi qu'on vient de jouer, et prépare le lien à renvoyer. */
+  commitFriendly: (id: string, result: MatchResult, pm: PlayerMap) => Promise<void>;
+  clearChallengeNews: () => void;
   /** Identifiant de la carrière en cours (pour la ranger dans Mes carrières). */
   careerId: string | null;
   /** Les carrières mises de côté (lues dans le navigateur). */
@@ -344,6 +367,46 @@ export const useStore = create<Store>()(
             if (p && promiseTime(g, playerId)) tell(g, `Tu promets du temps de jeu à ${p.first} ${p.last} : il patiente, rassuré.`);
           }),
         askBoard: (what) => update((g) => void askBoard(g, what)),
+        friendlyId: null,
+        challengeNews: null,
+        incoming: null,
+        setIncoming: (incoming) => set({ incoming }),
+        launchChallenge: async (rule) => {
+          const box: { msg: ChallengeMessage | null } = { msg: null };
+          update((g) => void (box.msg = startChallenge(g, rule)));
+          if (!box.msg) throw new Error('Aucune carrière en cours.');
+          const sent = box.msg;
+          const code = await encode(sent);
+          update((g) => rememberCode(g, sent.id, code));
+          set({ challengeNews: { kind: 'lance', id: sent.id } });
+          return code;
+        },
+        openChallengeCode: async (code) => {
+          const defis = (): Partial<Store> => ({ screen: 'trophy', sub: { ...get().sub, trophy: 'defis' } });
+          try {
+            const msg = await decode(code);
+            const box: { got: Received } = { got: { what: 'inconnu' } };
+            update((g) => void (box.got = receive(g, msg)));
+            set({ ...defis(), challengeNews: { kind: box.got.what, id: box.got.rec?.id } });
+          } catch (e) {
+            set({ ...defis(), challengeNews: { kind: 'erreur', text: e instanceof LinkError ? e.message : 'Ce lien de défi n’a pas pu être lu.' } });
+          }
+        },
+        playFriendly: (id) => set({ friendlyId: id, screen: 'friendly', challengeNews: null }),
+        commitFriendly: async (id, result, pm) => {
+          const box: { msg: ChallengeMessage | null } = { msg: null };
+          update((g) => void (box.msg = completeFriendly(g, id, result, pm)));
+          const msg = box.msg;
+          const back: Partial<Store> = { screen: 'trophy', sub: { ...get().sub, trophy: 'defis' }, friendlyId: null };
+          if (!msg) {
+            set(back);
+            return;
+          }
+          const code = await encode(msg);
+          update((g) => rememberCode(g, id, code));
+          set({ ...back, challengeNews: { kind: 'joue', id } });
+        },
+        clearChallengeNews: () => set({ challengeNews: null }),
         acceptNational: (countryId) => update((g) => void acceptNational(g, countryId)),
         playNations: () => update((g) => void playNations(g, playerMap(g))),
         commitNations: (result) =>

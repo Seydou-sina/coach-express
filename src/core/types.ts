@@ -1,6 +1,7 @@
 import type { Spot } from './attributes';
 import type { PlayerOrders, PlayRole } from './roles';
 import type { SetPieces } from './setPieces';
+import type { ChallengeRecord } from './challenge';
 
 export type Pos = 'G' | 'D' | 'M' | 'A';
 export type Style = 'possession' | 'contre' | 'pressing';
@@ -698,6 +699,8 @@ export interface Game {
   euro: Cup;
   /** Saisons où le joueur a remporté la Coupe d'Europe. */
   euroWins: number[];
+  /** Les défis entre amis (voir challenge.ts) : en cours et terminés, les plus récents d'abord. */
+  challenges?: ChallengeRecord[];
   /** Les objectifs de la direction pour la saison en cours. */
   objectives: Objective[];
   /** Dernières cartes et histoires tirées, pour éviter les répétitions. */

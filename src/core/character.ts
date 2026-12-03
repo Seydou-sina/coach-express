@@ -5,6 +5,7 @@
 // Deux situations en naissent dans le club du joueur : un bon joueur laissé trop longtemps en tribune réclame du temps
 // de jeu, puis son transfert ; un ambitieux appelé par un club plus huppé veut partir (voir hooks.ts).
 
+import { originOf } from './origin';
 import { hashSeed, makeRng, rnd, weighted } from './rng';
 import type { Player } from './types';
 
@@ -58,13 +59,15 @@ const WEIGHTS = [NONE_WEIGHT, ...TRAIT_KEYS.map((k) => TRAITS[k].weight)];
 
 /** Le trait d'un joueur : tiré de son identifiant, toujours le même. */
 export function traitOf(p: Pick<Player, 'id'>): Trait {
-  let t = drawn.get(p.id);
+  // Un joueur invité (voir origin.ts) garde le trait de son identifiant d'origine.
+  const id = originOf(p.id);
+  let t = drawn.get(id);
   if (t === undefined) {
-    const rng = makeRng(hashSeed(p.id, 47110));
+    const rng = makeRng(hashSeed(id, 47110));
     rnd(rng);
     const i = weighted(rng, WEIGHTS);
     t = i === 0 ? null : TRAIT_KEYS[i - 1];
-    drawn.set(p.id, t);
+    drawn.set(id, t);
   }
   return t;
 }
@@ -166,10 +169,11 @@ const hiddenDrawn = new Map<number, Record<HiddenKey, Degree>>();
 
 /** Les trois notes cachées d'un joueur : tirées de son identifiant, toujours les mêmes. */
 export function hiddenOf(p: Pick<Player, 'id'>): Record<HiddenKey, Degree> {
-  let h = hiddenDrawn.get(p.id);
+  const id = originOf(p.id);
+  let h = hiddenDrawn.get(id);
   if (!h) {
-    const rng = makeRng(hashSeed(p.id, 61803));
-    const t = traitOf(p);
+    const rng = makeRng(hashSeed(id, 61803));
+    const t = traitOf({ id });
     const draw = (odds: number[]): Degree => (weighted(rng, odds) + 1) as Degree;
     const reg = draw(DEGREE_ODDS);
     const big = draw(BIG_ODDS);
@@ -181,7 +185,7 @@ export function hiddenOf(p: Pick<Player, 'id'>): Record<HiddenKey, Degree> {
       // Un professionnel s'entretient : jamais fragile.
       rob: t === 'pro' && rob < 3 ? 3 : rob,
     };
-    hiddenDrawn.set(p.id, h);
+    hiddenDrawn.set(id, h);
   }
   return h;
 }
@@ -200,7 +204,7 @@ export function dayNoise(id: number, matchSeed: number): number {
   }
   let day = days.get(id);
   if (day === undefined) {
-    day = (rnd(makeRng(hashSeed(id, matchSeed, 9091))) * 2 - 1) * DAY_SWING[hiddenOf({ id }).reg];
+    day = (rnd(makeRng(hashSeed(originOf(id), matchSeed, 9091))) * 2 - 1) * DAY_SWING[hiddenOf({ id }).reg];
     days.set(id, day);
   }
   return day;
