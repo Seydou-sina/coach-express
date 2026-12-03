@@ -966,16 +966,22 @@ la même scène 40 fois d'affilée : la version d'avant coûtait 23 ms par image
   gauche du terrain, deux fois par seconde : les images par seconde, la part d'images lentes (plus de 20 ms), la finesse
   tenue et la définition de l'image, et ce que le jeu a coupé pour tenir le rythme (« sans flou », « sans ombres ») ; il
   signale aussi les plans serrés. De quoi juger la fluidité en plein jeu, sur n'importe quel appareil, sans outil.
-- **Le test de l'image** (bouton « Tester l'image », sous le compteur) : pendant 12 secondes, la même scène est dessinée
-  avec cinq réglages, 2,5 secondes chacun (tout ; sans le stade ; sans les joueurs ; sans les ombres ; finesse à 60 %),
-  et le terrain affiche pour chacun les images par seconde, la part d'images lentes et le temps de préparation du dessin
-  par le processeur, ainsi que la taille du terrain et la densité de l'écran. Ce qui fait gagner le plus d'images sur un
-  téléphone donné dit ce qu'il faut alléger en premier. L'allègement automatique est suspendu pendant le test et
-  repart de zéro après. Sur un ordinateur de bureau, tout tient 60 images par seconde (3 à 6 ms de dessin).
+- **Le test de l'image** (bouton « Tester l'image », sous le compteur) : pendant une vingtaine de secondes, la même
+  scène est dessinée avec sept réglages, deux secondes mesurées chacun (tout ; sans le stade ; sans les joueurs ; sans
+  les ombres ; finesse à 60 % ; puis un plan serré imposé derrière le ballon, comme pour un coup franc, sans puis avec
+  le flou d'arrière-plan), et le terrain affiche pour chacun les images par seconde, la part d'images lentes et le temps
+  de préparation du dessin par le processeur, ainsi que la taille du terrain et la densité de l'écran. Ce qui fait
+  gagner le plus d'images sur un téléphone donné dit ce qu'il faut alléger en premier. L'allègement automatique est
+  suspendu pendant le test et repart de zéro après. Sur un ordinateur de bureau, tout tient 60 images par seconde (3 à
+  6 ms de dessin). Chaque réglage commence par une demi-seconde de mise en route qui ne compte pas, et la mesure attend
+  que les programmes de dessin soient compilés : couper les ombres oblige three.js à les recompiler tous (jusqu'à une
+  seconde sur un téléphone), et cette image comptait avant dans la mesure — « sans les ombres » sortait alors plus lent
+  que « tout ». Le flou des plans serrés redessine toute la scène une seconde fois (pour mesurer les distances) : c'est
+  la ligne à comparer avec « plan serré » sur un téléphone.
   Pour l'essayer sur un téléphone du même réseau Wi-Fi : la configuration `coach-express-telephone` de
   `.claude/launch.json` sert la version construite (`npm run build`) sur le port 4174, visible depuis le réseau local
-  (adresse de l'ordinateur, par exemple `http://192.168.1.6:4174/?ips`) ; ou, une fois publié, le jeu en ligne avec
-  `?ips` à la fin de l'adresse.
+  (adresse de l'ordinateur, par exemple `http://192.168.1.11:4174/?ips` ; la box peut la changer, à relire dans les
+  réglages Wi-Fi de l'ordinateur) ; ou, une fois publié, le jeu en ligne avec `?ips` à la fin de l'adresse.
 - **Le calcul du match entre deux images** : une minute du noyau se calcule par tranches de 5 ms (au lieu de 12), et
   l'écran du match (score, statistiques, fil) ne se met à jour qu'une fois la minute finie : entre deux tranches, seul
   le terrain se redessine.

@@ -579,6 +579,13 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   let raised = Infinity;
   /** Le test de l'image est en cours (voir `bench`) : le match continue, mais c'est le test qui dessine. */
   let testing = false;
+  /**
+   * Le test de l'image impose un plan serré (derrière le ballon, comme pour un coup franc), avec ou sans le flou, pour
+   * mesurer le moment le plus coûteux du match sans attendre qu'il arrive.
+   */
+  let benchTight = false;
+  let benchBlur = false;
+  const benchSpot = new Vector3();
 
   // --- La lumière des projecteurs ---
   // Le reflet du stade : une petite scène de lumière (le ciel de nuit, quatre rampes de projecteurs, la pelouse), dont la
@@ -1483,7 +1490,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       if (setKind === 'flag' && (setSeen ? away > FLAG_UNTIL : u > 0.5)) setKind = null;
     }
     /** Le plan : 0, la caméra habituelle ; 1, derrière le ballon arrêté ; 2, du poteau de corner ; 3, serré sur le buteur. */
-    const plan = !sc || wide || rewind || calm ? 0 : partyFor > HUG_AFTER ? 3 : setKind === 'spot' ? 1 : setKind === 'flag' ? 2 : 0;
+    const plan = benchTight ? 1 : !sc || wide || rewind || calm ? 0 : partyFor > HUG_AFTER ? 3 : setKind === 'spot' ? 1 : setKind === 'flag' ? 2 : 0;
     const tight = rewind || plan > 0;
     const scale = tight ? SCALE_CLOSE : wide ? SCALE_WIDE : close ? SCALE_CINEMA : SCALE_TV;
     dressTeams(L.colors);
@@ -1908,18 +1915,20 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       wantAim.set(p.x, 1.5 * scale, p.z);
       wantFov = lerp(26, 21, clamp((partyFor - HUG_AFTER) / 2, 0, 1));
     } else if (plan === 1) {
-      // Penalty, coup franc : derrière le ballon, dans l'axe du but, un peu décalée pour que le tireur ne cache rien.
+      // Penalty, coup franc : derrière le ballon, dans l'axe du but, un peu décalée pour que le tireur ne cache rien. (Le
+      // test de l'image s'y place aussi, derrière le ballon où qu'il soit.)
+      const spot = benchTight ? benchSpot.copy(ball.position).setY(0) : setFrom;
       const gx = (dir * W) / 2;
-      const ax = setFrom.x - gx;
-      const az = setFrom.z;
+      const ax = spot.x - gx;
+      const az = spot.z;
       const al = Math.hypot(ax, az) || 1;
-      const off = setFrom.z >= 0 ? -1.8 : 1.8;
+      const off = spot.z >= 0 ? -1.8 : 1.8;
       wantEye.set(
-        clamp(setFrom.x + (ax / al) * 9 - (az / al) * off, -W / 2 - 3, W / 2 + 3),
+        clamp(spot.x + (ax / al) * 9 - (az / al) * off, -W / 2 - 3, W / 2 + 3),
         2.6,
-        clamp(setFrom.z + (az / al) * 9 + (ax / al) * off, -H / 2 - 3, H / 2 + 3),
+        clamp(spot.z + (az / al) * 9 + (ax / al) * off, -H / 2 - 3, H / 2 + 3),
       );
-      const from = setSeen ? ball.position : setFrom;
+      const from = setSeen && !benchTight ? ball.position : spot;
       wantAim.set(lerp(from.x, gx, 0.5), 1.3, lerp(from.z, 0, 0.5));
       wantFov = 28;
     } else if (plan === 2) {
@@ -1981,7 +1990,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     cam.fov = fov;
     cam.updateProjectionMatrix();
     // La mise au point des plans serrés : sur le buteur qui fête son but, sinon sur le ballon.
-    focus.enabled = tight && blurOk && quality > 0;
+    focus.enabled = tight && (benchTight ? benchBlur : blurOk && quality > 0);
     if (focus.enabled) {
       const far = cam.position.distanceTo(plan === 3 && star ? star.root.position : ball.position);
       focusAt = jumped ? far : lerp(focusAt, far, 1 - Math.exp(-dt * 6));
@@ -2005,7 +2014,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       for (const rig of team) if (rig.model && rig.root.visible) rig.model.detail(tall / cam.position.distanceTo(rig.root.position) > DETAIL_PX);
     }
 
-    if (testing && canvas.clientWidth > 0) benchFrame();
+    if (testing && canvas.clientWidth > 0) benchFrame(dt);
     // L'écran est caché (tunnel, pause tactique) : le terrain continue de vivre, sans être dessiné.
     if (canvas.clientWidth > 0 && !testing) {
       // Le post-traitement ne sert qu'au flou des plans serrés ; sinon l'image se dessine directement.
@@ -2078,41 +2087,81 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
 
   /**
    * Le test de l'image, pour savoir ce qui coûte sur un appareil donné (un téléphone, surtout) : la même scène dessinée
-   * avec chaque réglage pendant 2,5 secondes (la première demi-seconde laisse la carte graphique s'installer, et ne
-   * compte pas). Pour chacun : les images par seconde (plafonnées par l'écran, souvent à 60) et le temps de calcul du
-   * dessin côté processeur (ce que le téléphone passe à préparer l'image, avant que la carte graphique la peigne). Le
-   * match continue pendant le test : la caméra peut changer de plan d'un réglage à l'autre.
+   * avec chaque réglage pendant deux secondes, après une demi-seconde de mise en route qui ne compte pas (la carte
+   * graphique s'installe, les programmes de dessin se compilent). Pour chacun : les images par seconde (plafonnées par
+   * l'écran, souvent à 60) et le temps de calcul du dessin côté processeur (ce que le téléphone passe à préparer l'image,
+   * avant que la carte graphique la peigne). Le match continue pendant le test : la caméra peut changer de plan d'un
+   * réglage à l'autre, sauf pour les deux derniers, qui imposent un plan serré derrière le ballon (les joueurs en grand
+   * et détaillés), sans puis avec le flou.
    */
-  const BENCH: { name: string; stadium: boolean; players: boolean; shadows: boolean; res: number }[] = [
+  const BENCH: {
+    name: string;
+    stadium: boolean;
+    players: boolean;
+    shadows: boolean;
+    res: number;
+    tight?: boolean;
+    blur?: boolean;
+  }[] = [
     { name: 'Tout', stadium: true, players: true, shadows: true, res: 1 },
     { name: 'Sans le stade', stadium: false, players: true, shadows: true, res: 1 },
     { name: 'Sans les joueurs', stadium: true, players: false, shadows: true, res: 1 },
     { name: 'Sans les ombres', stadium: true, players: true, shadows: false, res: 1 },
     { name: 'Finesse 60 %', stadium: true, players: true, shadows: true, res: 0.6 },
+    { name: 'Plan serré', stadium: true, players: true, shadows: true, res: 1, tight: true },
+    { name: 'Plan serré avec flou', stadium: true, players: true, shadows: true, res: 1, tight: true, blur: true },
   ];
-  const bench = { step: 0, t: 0, at: 0, frames: 0, time: 0, cpu: 0, slow: 0, lines: [] as string[], res: 1 };
+  /**
+   * `t` : le temps passé sur le réglage depuis que la mesure peut commencer (`ready`) ; `waited` : le temps passé à
+   * attendre ce moment.
+   */
+  const bench = { step: 0, t: 0, at: 0, frames: 0, time: 0, cpu: 0, slow: 0, lines: [] as string[], res: 1, ready: false, waited: 0 };
   /** Le résultat du dernier test, gardé sous le compteur jusqu'au suivant. */
   let report = '';
   const shadowsOn = (on: boolean): void => {
     renderer.shadowMap.enabled = on;
     sun.castShadow = on;
   };
-  const benchFrame = (): void => {
+  const benchFrame = (dt: number): void => {
     const set = BENCH[bench.step];
     const now = performance.now();
+    /** Cette image compte : la mesure a commencé, et la mise en route était finie avant elle. */
+    let counted = false;
     if (bench.at === 0) {
-      // Un nouveau réglage : la finesse et les ombres changent ici, le stade et les joueurs à chaque image.
+      // Un nouveau réglage : la finesse, les ombres et le plan changent ici, le stade et les joueurs à chaque image.
       res = set.res;
       sharpen();
       shadowsOn(set.shadows && quality > 0);
-      bench.frames = bench.time = bench.cpu = bench.slow = bench.t = 0;
+      benchTight = !!set.tight;
+      benchBlur = !!set.blur;
+      bench.frames = bench.time = bench.cpu = bench.slow = bench.t = bench.waited = 0;
+      // Couper ou rendre les ombres change le programme de dessin de chaque matière : three.js les recompile tous, ce
+      // qui prend jusqu'à une seconde sur un téléphone. On les prépare d'avance, et la mesure attend qu'ils soient prêts
+      // (trois secondes au plus). Avant, l'image de la recompilation comptait : « sans les ombres » paraissait plus lent
+      // que « tout ».
+      bench.ready = false;
+      const step = bench.step;
+      renderer
+        .compileAsync(world, cam)
+        .catch(() => undefined)
+        .then(() => {
+          if (testing && bench.step === step) bench.ready = true;
+        });
     } else {
       const gap = now - bench.at;
-      bench.t += gap;
-      if (bench.t > 500 && gap < 1000) {
-        bench.frames++;
-        bench.time += gap;
-        if (gap > 20) bench.slow++;
+      if (!bench.ready) {
+        bench.waited += gap;
+        if (bench.waited > 3000) bench.ready = true;
+      } else {
+        // La première demi-seconde ne compte pas, ni l'image qui la termine : une image très longue (un programme de
+        // dessin compilé au premier plan serré, par exemple) ne peut pas entrer dans la mesure en finissant l'attente.
+        counted = bench.t > 500 && gap < 1000;
+        bench.t += gap;
+        if (counted) {
+          bench.frames++;
+          bench.time += gap;
+          if (gap > 20) bench.slow++;
+        }
       }
     }
     bench.at = now;
@@ -2126,14 +2175,20 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     if (!set.stadium) for (let i = stadiumFrom; i < stadiumTo; i++) hide(world.children[i]);
     if (!set.players) for (const rig of [...rigs[0], ...rigs[1], ...ghosts]) hide(rig.root);
     const t0 = performance.now();
-    renderer.render(world, cam);
-    renderer.autoClear = false;
-    renderer.render(overlay, cam);
-    renderer.autoClear = true;
-    if (bench.t > 500) bench.cpu += performance.now() - t0;
+    // Dessinée comme le jeu la dessine : avec le flou si le plan est serré et le flou permis.
+    if (focus.enabled) composer.render(dt);
+    else {
+      renderer.render(world, cam);
+      renderer.autoClear = false;
+      renderer.render(overlay, cam);
+      renderer.autoClear = true;
+    }
+    if (counted) bench.cpu += performance.now() - t0;
     for (const o of hidden) o.visible = true;
     meter.text = `Test de l'image : ${set.name} (${bench.step + 1}/${BENCH.length})…`;
-    if (bench.t < 2500) return;
+    // Deux secondes d'images comptées (huit au plus en tout) : une très longue image de mise en route (le flou, compilé
+    // à sa première image) ne termine pas le réglage avant qu'il ait été mesuré.
+    if (bench.time < 2000 && bench.t < 8000) return;
     const n = Math.max(1, bench.frames);
     const rate = Math.round((bench.frames * 1000) / Math.max(1, bench.time));
     bench.lines.push(
@@ -2149,6 +2204,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     res = bench.res;
     sharpen();
     shadowsOn(quality > 0);
+    benchTight = benchBlur = false;
     testing = false;
     warm = slow = fast = 0;
     meter.text = '';
