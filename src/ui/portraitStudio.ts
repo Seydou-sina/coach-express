@@ -3,8 +3,8 @@
 // portraits.ts. Il n'importe de three.js que ce qu'il utilise, pour ne pas grossir le bloc de la 3D.
 
 import { DirectionalLight, HemisphereLight, NoToneMapping, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
-import { BEARDS, HAIR_STYLES } from '../core/looks';
-import { loadPlayerModel } from './playerModel';
+import { BEARDS, HAIR_STYLES, type Appearance } from '../core/looks';
+import { loadPlayerModel, type Body } from './playerModel';
 import type { PortraitAsk } from './portraits';
 
 export interface Studio {
@@ -13,8 +13,12 @@ export interface Studio {
   close: () => void;
 }
 
-export async function openStudio(modelUrl: string): Promise<Studio> {
-  const model = await loadPlayerModel(modelUrl);
+/**
+ * Ouvre le studio. `pick` : le modèle d'un joueur (son rang dans `modelUrls`), quand il y en a plusieurs (voir
+ * playerChoice.ts) ; chaque modèle n'a son corps qu'au premier joueur qui le demande.
+ */
+export async function openStudio(modelUrls: string[], pick: (a: Appearance) => number = () => 0): Promise<Studio> {
+  const models = await Promise.all(modelUrls.map((url) => loadPlayerModel(url)));
   const canvas = document.createElement('canvas');
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
@@ -35,15 +39,29 @@ export async function openStudio(modelUrl: string): Promise<Studio> {
   const rim = new DirectionalLight(0xcfe2ff, 1.2);
   rim.position.set(1.6, 2.4, -2.2);
   scene.add(rim);
-  const body = model.create();
-  // De trois quarts : on voit le visage et la coupe.
-  body.group.rotation.y = 0.42;
-  scene.add(body.group);
+  const bodies = new Map<number, Body>();
+  let shown: Body | null = null;
+  const bodyOf = (k: number): Body => {
+    let b = bodies.get(k);
+    if (!b) {
+      b = models[k].create();
+      // De trois quarts : on voit le visage et la coupe.
+      b.group.rotation.y = 0.42;
+      bodies.set(k, b);
+    }
+    if (shown !== b) {
+      if (shown) scene.remove(shown.group);
+      scene.add(b.group);
+      shown = b;
+    }
+    return b;
+  };
   const camera = new PerspectiveCamera(22, 1, 0.1, 20);
 
   return {
     shoot: (k, ask, side) => {
       const a = ask.look;
+      const body = bodyOf(Math.min(models.length - 1, pick(a)));
       const tall = a.height / 180;
       body.build(tall, a.wide);
       body.wear(k, () => ({
@@ -80,7 +98,7 @@ export async function openStudio(modelUrl: string): Promise<Studio> {
     close: () => {
       renderer.dispose();
       renderer.forceContextLoss();
-      model.dispose();
+      for (const model of models) model.dispose();
     },
   };
 }

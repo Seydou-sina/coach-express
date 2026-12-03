@@ -254,8 +254,19 @@ MPFB? » : « Yes. »). Les packs en CC BY (coiffures Hair 02 et 03, vêtements 
 extraits, ce qu'un jeu web ne peut pas garantir), MetaHuman (trop lourd pour un téléphone).
 
 **À l'essai, pas encore par défaut** : ajouter `?joueurs=makehuman` à l'adresse du jeu (`src/ui/playerChoice.ts`) remplace
-le joueur de la vue 3D, des portraits (gardés à part) et des planches du banc d'essai. Sans ce réglage, rien ne change ;
-ses fichiers ne sont pas mis en cache hors connexion (`vite.config.ts`).
+le joueur de la vue 3D, des portraits (gardés à part) et des planches du banc d'essai par les huit joueurs MakeHuman ;
+`?joueurs=makehuman-3` les remplace tous par le troisième, pour l'examiner. Sans ce réglage, rien ne change ; leurs
+fichiers ne sont pas mis en cache hors connexion (`vite.config.ts`).
+
+**Huit visages** (`src/ui/makehumanVariants.ts`) : quatre origines (africaine, européenne, asiatique, mélangée), quatre
+peaux, quatre coiffures, des sourcils et une douzaine de traits du visage tirés de la graine. Chacun dit les teints du jeu
+qui lui vont ; un joueur du jeu prend toujours le même d'entre eux, d'après son teint et un tirage qui lui est propre
+(`visage`, dans son apparence, tiré en dernier : aucun visage existant n'a changé). Tous ont la même carrure et la même
+stature dans leur fichier (1,80 m : `fabriquer.py` cherche pour chacun le réglage de taille qui la donne, car l'origine la
+change de dix centimètres) ; leurs squelettes ne diffèrent que de quelques centimètres (les genoux) et leurs hanches de
+moins de 1,5 cm, si bien qu'**un seul fichier de mouvements** sert aux huit. Ils gardent leur coiffure : les coupes du jeu
+en changent la longueur (rasés, courts) et la couleur, pas la forme (`ownHair` dans le fichier). Deux coiffures du pack
+sont écartées : « afro01 » (une grille sombre une fois réduite) et « short03 » (sa mèche cache un œil).
 
 **Les outils** (dossier `outils-3d/`, hors du dépôt, environ 2 Go) : Blender 5.2.5 LTS en version portable (un dossier
 `portable` à côté de `blender.exe` : rien n'est installé dans Windows), le module MPFB 2.0.18 et le pack
@@ -264,13 +275,14 @@ ses fichiers ne sont pas mis en cache hors connexion (`vite.config.ts`).
 module dans `portable/extensions/user_default/mpfb` et on l'active (`bpy.ops.preferences.addon_enable`) ; le pack se
 charge avec `bpy.ops.mpfb.load_pack`.
 
-**La chaîne**, pour un joueur :
-1. `blender -b --python tools/makehuman/fabriquer.py -- --graine 1 --peau young_african_male --cheveux short04 --sortie
-   modeles-bruts/makehuman/joueur-1.glb` : un homme d'une vingtaine d'années, athlétique, d'origine et de taille tirées
-   de la graine, une douzaine de traits du visage au hasard (nez, menton, mâchoire, pommettes, yeux, bouche, front,
-   oreilles), le squelette « mixamo », la version allégée du corps, la peau, les yeux, les sourcils, la coiffure, des
-   chaussures de sport, et les bras en croix devenus la pose de repos (celle du joueur du jeu). `--apercu` en tire des
-   images (avec un chemin absolu : Blender ne lit pas les chemins relatifs comme le terminal).
+**La chaîne** : `npx tsx tools/makehuman/tous.ts` refait les huit (environ deux minutes), puis leurs mouvements, et
+compare leurs squelettes. Pour un joueur, elle passe par :
+1. `blender -b --python tools/makehuman/fabriquer.py -- --graine 1 --peau young_african_male --cheveux short04 --origine
+   african --sortie modeles-bruts/makehuman/joueur-1.glb` : un homme d'une vingtaine d'années, athlétique, de l'origine
+   demandée, mesurant 1,80 m, une douzaine de traits du visage tirés de la graine (nez, menton, mâchoire, pommettes, yeux,
+   bouche, front, oreilles), le squelette « mixamo », la version allégée du corps, la peau, les yeux, les sourcils, la
+   coiffure, des chaussures de sport, et les bras en croix devenus la pose de repos (celle du joueur du jeu). `--apercu`
+   en tire des images (avec un chemin absolu : Blender ne lit pas les chemins relatifs comme le terminal).
 2. `npx tsx tools/makehuman/preparer.ts modeles-bruts/makehuman/joueur-1.glb public/models/makehuman-1.glb` : le rend
    semblable au joueur du jeu. Le corps est découpé en parties à ses noms (tête, cou, bras, jambes, maillot, short), selon
    l'os qui porte chaque triangle et sa place sur un joueur de 1,80 m bras en croix ; les yeux, les cheveux, les sourcils
@@ -280,8 +292,8 @@ charge avec `bpy.ops.mpfb.load_pack`.
    dix-sept os, et dans le fichier : sa licence, son fichier de mouvements et la hauteur du col (que le jeu trace au
    point près sur le cou, `kitCollar`).
 3. `npm run mouvements -- --cible public/models/makehuman-1.glb --sortie public/models/mouvements-makehuman.json` : les
-   mêmes mouvements que le joueur du jeu, transposés sur son squelette (sans paramètres, l'outil refait à l'identique ceux
-   du joueur du jeu).
+   mêmes mouvements que le joueur du jeu, transposés sur le squelette du premier, une fois pour les huit (sans paramètres,
+   l'outil refait à l'identique ceux du joueur du jeu).
 
 **Ce qu'on a mesuré** (graine 1) : 390 Ko et 5 800 triangles, contre 3 Mo et 37 000 pour « Man Player », dix-sept os
 tous les deux. Le jeu l'habille exactement comme l'autre (motifs, numéro, chaussettes et revers, brassard, coupes et
@@ -289,9 +301,10 @@ couleurs de cheveux, teint). Sur le téléphone de l'essai (Android, terrain de 
 tient 58 à 60 images par seconde avec l'un comme avec l'autre ; la part des joueurs dans la préparation du dessin
 passe d'environ 3,9 ms à 2,0 ms.
 
-**Ce qui reste** : un seul visage pour l'instant (la variété est l'étape suivante) ; une peau plus lisse que la photo
-de « Man Player » ; et le compteur en direct est descendu à 33-35 images par seconde pendant un ralenti de but et sous la
-pluie des effets 4D, à comparer avec le joueur du jeu dans les mêmes conditions.
+**Ce qui reste** : huit visages pour tout un championnat (chaque teint en a de deux à cinq : des sosies dans une même
+équipe) ; une peau plus lisse que la photo de « Man Player » ; et le compteur en direct est descendu à 33-35 images par
+seconde pendant un ralenti de but et sous la pluie des effets 4D, à comparer avec le joueur du jeu dans les mêmes
+conditions.
 
 **La planche du prototype** (en développement seulement : `?prototype=makehuman`, `src/ui/protoBench.ts`) montre côte à
 côte le joueur du jeu et les joueurs MakeHuman tels que sortis de Blender. À retenir : un modèle MakeHuman se dessine des

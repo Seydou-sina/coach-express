@@ -680,10 +680,15 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
   // Les mouvements captés, transposés sur le joueur : il n'en a pas d'autres (son repos, sa marche et sa course en sont).
   // Un joueur peut avoir les siens, transposés sur son squelette (le joueur MakeHuman : voir tools/makehuman/) : son
   // fichier le dit, à côté de lui.
-  const extras = (gltf.parser.json as { extras?: { moves?: string; collar?: number } }).extras;
+  const extras = (gltf.parser.json as { extras?: { moves?: string; collar?: number; ownHair?: boolean } }).extras;
   const own = extras?.moves;
   /** La hauteur du col (joueur de 1,80 m), si le modèle n'a pas de maillot à part : voir `kitCollar`. */
   const collar = extras?.collar ?? 0;
+  /**
+   * Le modèle a sa propre coiffure (le joueur MakeHuman) : les coupes du jeu en gardent la longueur (rasés, courts) mais
+   * pas la forme (en volume, en brosse, en crête), qui la pousserait sur le visage.
+   */
+  const ownHair = extras?.ownHair === true;
   const movesUrl = own ? new URL(own, new URL(url, location.href)).href : undefined;
   const moves = kind === ATHLETE ? await loadMoves(movesUrl) : new Map<MoveName, Move>();
   const clipOf = (name: string): AnimationClip => {
@@ -847,7 +852,7 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
           partRough: { value: rough }, partLum: { value: lums }, partKeep: { value: keep },
           sockTop: { value: sockTop }, sockPuff: { value: 0.004 / unit }, kitShorts: { value: shorts }, kitHem: { value: hem },
           kitShave: { value: shave }, hairCenter: { value: skull }, hairSize: { value: cut.size },
-          hairShape: { value: new Vector3(...cut.shape) }, skullRest: { value: skullRest }, restFrame: { value: frame },
+          hairShape: { value: ownHair ? new Vector3(1, 1, 1) : new Vector3(...cut.shape) }, skullRest: { value: skullRest }, restFrame: { value: frame },
           faceCenter: { value: new Vector3(0, EYES, 0) }, faceShape: { value: face }, bulk: { value: bulk },
           kitBandOn: { value: colors.band ? 1 : 0 }, kitBand: { value: band },
           kitArmOn: { value: colors.armband ? 1 : 0 }, kitArm: { value: armband }, kitLeft: { value: left },

@@ -381,7 +381,7 @@ for (const n of root.listNodes()) if (!stay.has(n)) n.dispose();
 // ---------- D'où il vient, sa licence, ses mouvements ----------
 const CREDIT = 'Joueur fabriqué avec MakeHuman (MPFB 2.0.18), ressources « makehuman_system_assets » (CC0)';
 root.getAsset().copyright = CREDIT;
-root.setExtras({ title: 'Joueur MakeHuman', license: 'CC0 1.0', source: 'https://static.makehumancommunity.org/mpfb.html', credit: CREDIT, moves: MOVES, collar: Math.round(COLLAR * 1000) / 1000 });
+root.setExtras({ title: 'Joueur MakeHuman', license: 'CC0 1.0', source: 'https://static.makehumancommunity.org/mpfb.html', credit: CREDIT, moves: MOVES, collar: Math.round(COLLAR * 1000) / 1000, ownHair: true });
 
 await doc.transform(prune(), dedup());
 await io.write(OUT, doc);

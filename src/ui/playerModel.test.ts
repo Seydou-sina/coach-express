@@ -23,7 +23,8 @@ describe('le joueur d\'un seul tenant', () => {
   it('reconnaît chaque partie du modèle du jeu, qui dit sa couleur moyenne', () => {
     const glb = readFileSync('public/models/athlete.glb');
     const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()) as { materials: { name: string; extras?: { mean?: number[] } }[]; skins: { joints: number[] }[] };
-    expect(json.materials.map((m) => m.name).sort()).toEqual([...PARTS].sort());
+    // Toutes, sauf les sourcils à part (ceux du joueur MakeHuman) : les siens sont peints sur sa tête.
+    expect(json.materials.map((m) => m.name).sort()).toEqual(PARTS.filter((p) => p !== 'Brows').sort());
     for (const m of json.materials) expect(m.extras?.mean).toHaveLength(3);
     // Le squelette est réduit aux os que le jeu anime.
     expect(json.skins).toHaveLength(1);

@@ -56,6 +56,8 @@ export interface Appearance {
   band: string | null;
   /** Il porte toujours des manches longues sous son maillot. */
   sleeves: boolean;
+  /** Le tirage de son visage (de 0 à 1), quand le modèle des joueurs en a plusieurs (voir src/ui/makehumanVariants.ts). */
+  visage: number;
 }
 
 /** Ce qu'il faut savoir d'un joueur pour dire à quoi il ressemble. */
@@ -118,6 +120,9 @@ export function appearanceOf(p: Looked): Appearance {
   const bandRoll = rnd(r);
   const bandColor = rnd(r) < 0.5 ? '#f4f6f5' : '#14181c';
   const sleeves = rnd(r) < 0.12;
+  // Tiré en dernier (rien d'autre ne change) : le visage de son modèle, quand le jeu en a plusieurs (le joueur MakeHuman à
+  // l'essai, voir src/ui/makehumanVariants.ts).
+  const visage = rnd(r);
 
   const dyed = dyeRoll < 0.06 && style !== 'rasee';
   const grey = !dyed && p.age >= greyAt;
@@ -139,6 +144,7 @@ export function appearanceOf(p: Looked): Appearance {
     // Un bandeau ne tient que dans des cheveux assez longs.
     band: bandRoll < 0.07 && (style === 'pleine' || style === 'volume') ? bandColor : null,
     sleeves,
+    visage: Math.round(visage * 1000) / 1000,
   };
 }
 

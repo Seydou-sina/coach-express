@@ -4,7 +4,8 @@
 #       --graine 1 --peau young_african_male --cheveux short04 --sortie modeles-bruts/makehuman/joueur-1.glb
 #
 # Ce qu'il fait, pour une graine donnée (le même joueur à chaque fois) :
-# - un homme d'une vingtaine d'années, de carrure athlétique, d'origine choisie (« --origine », sinon d'après la peau) ;
+# - un homme de vingt-cinq ans, de carrure athlétique commune à tous, d'origine choisie (« --origine » : african, asian,
+#   caucasian ou mixte ; sinon d'après la peau) ;
 # - une douzaine de traits du visage tirés au hasard (nez, menton, mâchoire, pommettes, yeux, bouche, front, oreilles) ;
 # - le squelette « mixamo » de MPFB (ses os portent les noms de Mixamo, comme les mouvements du jeu) ;
 # - la version allégée du corps (« --corps », male1591 par défaut), la peau, les yeux, les sourcils, la coiffure et des
@@ -48,19 +49,23 @@ rng = random.Random(SEED)
 for obj in list(bpy.data.objects):
     bpy.data.objects.remove(obj, do_unlink=True)
 
-# ---- Le corps : un homme de 20 à 30 ans, musclé, plutôt mince, de taille variable.
+# ---- Le corps : un homme de vingt-cinq ans, athlétique. Tous les joueurs du jeu ont la même carrure et la même taille
+# dans leur fichier (un seul fichier de mouvements leur sert à tous) : le jeu donne à chacun sa taille et sa carrure.
 macros = TargetService.get_default_macro_info_dict()
 macros["gender"] = 1.0
-macros["age"] = 0.5 + rng.uniform(0.0, 0.06)
-macros["muscle"] = rng.uniform(0.62, 0.78)
-macros["weight"] = rng.uniform(0.4, 0.52)
-macros["height"] = rng.uniform(0.45, 0.7)
-macros["proportions"] = rng.uniform(0.55, 0.8)
-main = 0.8 + rng.uniform(0.0, 0.2)
-others = [k for k in ("african", "asian", "caucasian") if k != ORIGIN]
-rest = 1.0 - main
-split = rng.uniform(0.0, 1.0)
-macros["race"] = {ORIGIN: main, others[0]: rest * split, others[1]: rest * (1 - split)}
+macros["age"] = 0.5
+macros["muscle"] = 0.7
+macros["weight"] = 0.46
+macros["height"] = 0.55
+macros["proportions"] = 0.68
+if ORIGIN == "mixte":
+    macros["race"] = {"african": 0.45, "caucasian": 0.45, "asian": 0.1}
+else:
+    main = 0.8 + rng.uniform(0.0, 0.2)
+    others = [k for k in ("african", "asian", "caucasian") if k != ORIGIN]
+    rest = 1.0 - main
+    split = rng.uniform(0.0, 1.0)
+    macros["race"] = {ORIGIN: main, others[0]: rest * split, others[1]: rest * (1 - split)}
 basemesh = HumanService.create_human(macro_detail_dict=macros, feet_on_ground=True, scale=0.1)
 
 # ---- Le visage : des traits tirés au hasard, chacun dans un sens ou dans l'autre.
@@ -85,6 +90,49 @@ for name, spread in chosen:
             TargetService.load_target(basemesh, path, weight=weight)
         else:
             print(f"FABRIQUER : trait introuvable {name}-{side}")
+
+# ---- La stature : l'origine la change (les hommes « asian » de MakeHuman ont dix centimètres de moins). Le réglage
+# « height » est donc cherché, pour chacun, qui lui donne la même stature dans son fichier (« --taille », 1,80 m) : le jeu
+# ramenant tout le monde à sa taille, un joueur plus petit dans son fichier y paraîtrait plus large et la tête plus grosse.
+from bl_ext.user_default.mpfb.entities.objectproperties import HumanObjectProperties  # noqa: E402
+from bl_ext.user_default.mpfb.services.objectservice import ObjectService  # noqa: E402
+
+STATURE = float(arg("taille", "1.80"))
+BODY_VERTICES = 13380  # les premiers sommets du corps de base ; les suivants sont des aides (cheveux, vêtements…)
+
+
+def stature(mesh):
+    key = TargetService.create_shape_key(mesh, "mesure", also_create_basis=True, create_from_mix=True)
+    zs = [v.co[2] for v in list(key.data)[:BODY_VERTICES]]
+    mesh.shape_key_remove(key)
+    return max(zs) - min(zs)
+
+
+def set_height(h):
+    HumanObjectProperties.set_value("height", h, entity_reference=basemesh)
+    TargetService.reapply_macro_details(basemesh)
+    return stature(basemesh)
+
+
+# Par dichotomie : la stature croît avec le réglage, mais pas en ligne droite (MakeHuman change de cibles à mi-course,
+# ce qui faisait tourner en rond une méthode plus rapide). Quatorze essais donnent le millimètre.
+lo, hi = 0.0, 1.0
+for _ in range(14):
+    h = (lo + hi) / 2
+    s = set_height(h)
+    if abs(s - STATURE) < 0.0005:
+        break
+    if s < STATURE:
+        lo = h
+    else:
+        hi = h
+print(f"FABRIQUER : stature {s:.3f} m (réglage height {h:.3f})")
+# Les pieds, de nouveau au sol.
+bpy.ops.object.select_all(action="DESELECT")
+bpy.context.view_layer.objects.active = basemesh
+basemesh.select_set(True)
+basemesh.location = (0.0, 0.0, -ObjectService.get_lowest_point(basemesh))
+bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
 
 # ---- Le squelette : celui de Mixamo (les noms d'os des mouvements du jeu).
 rig = HumanService.add_builtin_rig(basemesh, "mixamo")

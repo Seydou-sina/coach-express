@@ -35,6 +35,8 @@ export interface Rig {
   body: Group;
   /** Le corps du joueur : le modèle animé s'il a pu être chargé, sinon le corps de secours. */
   model: Body | null;
+  /** Le rang de son modèle, quand le match en a plusieurs (voir playerChoice.ts). */
+  variant?: number;
   limbs: Limbs | null;
   /** Son déplacement : sa vitesse, où regarde son corps, de quel côté il va, comment il penche (voir locomotion.ts). */
   move: Motion;

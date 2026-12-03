@@ -26,7 +26,7 @@ import { appearanceOf, BEARDS, HAIR_STYLES, SKIN_TONES as SKIN, type Looked } fr
 import { carrierOf, newDribble, stepDribble } from './dribble';
 import { armbandOf } from './kit';
 import { freshRig, placeRig, rubOf, type Limbs, type Pose, type Rig } from './rig';
-import { PLAYER_MODEL_URL } from './playerChoice';
+import { modelIndexOf, PLAYER_MODEL_URLS } from './playerChoice';
 
 interface Props extends PitchProps {
   /** Le terrain partagé avec la vue 2D : on change de vue sans que le jeu reparte de zéro. */
@@ -95,9 +95,12 @@ const LAMP_GLOW = 22;
  * sa force). Il remplace un post-traitement de treize passes sur toute l'image, pour le même effet à l'œil.
  */
 const HALO = { size: 96, strength: 0.9 };
-/** Le modèle de joueur animé, servi avec le jeu. */
-/** Le joueur (« Man Player » par RiverofCreative, CC BY 4.0), et le mannequin Xbot en secours s'il ne se charge pas. */
-const PLAYER_MODEL = PLAYER_MODEL_URL;
+/**
+ * Les modèles des joueurs, servis avec le jeu : un seul d'ordinaire (« Man Player » par RiverofCreative, CC BY 4.0),
+ * plusieurs pour les joueurs MakeHuman à l'essai (voir playerChoice.ts) ; et le mannequin Xbot en secours, si aucun ne se
+ * charge.
+ */
+const PLAYER_MODELS = PLAYER_MODEL_URLS;
 const FALLBACK_MODEL = `${import.meta.env.BASE_URL}models/joueur.glb`;
 /** La puissance de la rampe de projecteurs principale, par temps clair. */
 const SUN = 2.1;
@@ -1021,6 +1024,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   // Le modèle animé arrive un instant après le début du match : en attendant, ou s'il ne peut pas être chargé
   // (hors connexion avant de l'avoir vu une fois), les joueurs gardent leur corps de secours.
   let players: PlayerModel | null = null;
+  /** Tous les modèles, dans l'ordre de leur numéro (`players` est le premier) : chaque joueur prend le sien (voir `dress`). */
+  let bodies: PlayerModel[] = [];
   let gone = false;
   const dressTeams = (colors: PitchProps['colors']): void => {
     const key = colors.flat().join();
@@ -1028,7 +1033,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     kitKey = key;
     const kit = kits(colors);
     const keepers = keeperKits(kit);
-    players?.forget();
+    for (const b of bodies) b.forget();
     for (const s of [0, 1] as const) {
       benchMat[s].color.set(kit[s][0]);
       shirtMat[s].color.set(kit[s][0]);
@@ -1106,7 +1111,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     const model = players ? players.create() : null;
     if (model) body.add(model.group);
     const rig: Rig = {
-      root, body, model, limbs: model ? null : makeLimbs(body),
+      root, body, model, limbs: model ? null : makeLimbs(body), variant: 0,
       ...freshRig(),
     };
     root.visible = false;
@@ -1124,6 +1129,15 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     // Le motif du maillot est celui du club : il se déduit de ses deux couleurs.
     const pattern = patternOf(kitHex[s]);
     const color = keeper ? keeperInk[s] : ink[s];
+    // Son modèle, quand il y en a plusieurs : toujours le même pour un joueur. Un remplaçant qui n'a pas le modèle du
+    // joueur qu'il remplace reçoit un nouveau corps.
+    const wanted = modelIndexOf(a);
+    if (rig.model && bodies.length > 1 && rig.variant !== wanted && bodies[wanted]) {
+      rig.body.remove(rig.model.group);
+      rig.model = bodies[wanted].create();
+      rig.body.add(rig.model.group);
+      rig.variant = wanted;
+    }
     if (rig.model) {
       // Sa stature : sa taille rapportée à celle du modèle (1,80 m), et la largeur de ses épaules.
       rig.model.build(a.height / 180, a.wide);
@@ -1183,16 +1197,17 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
 
   const rigs: [Rig[], Rig[]] = [[], []];
   const ghosts: Rig[] = [];
-  loadPlayerModel(PLAYER_MODEL)
-    .catch(() => loadPlayerModel(FALLBACK_MODEL))
-    .then((model) => {
+  Promise.all(PLAYER_MODELS.map((url) => loadPlayerModel(url)))
+    .catch(() => loadPlayerModel(FALLBACK_MODEL).then((model) => [model]))
+    .then((models) => {
       if (gone) {
-        model.dispose();
+        for (const model of models) model.dispose();
         return;
       }
-      players = model;
+      bodies = models;
+      players = models[0];
       // Les tenues et la peau prennent un léger lustre sous les projecteurs.
-      model.shine(shine, 0.45);
+      for (const model of models) model.shine(shine, 0.45);
       // Les corps de secours quittent la scène : à l'image suivante, chaque joueur reçoit son corps animé.
       for (const rig of [...rigs[0], ...rigs[1], ...ghosts]) world.remove(rig.root);
       rigs[0].length = rigs[1].length = ghosts.length = 0;
@@ -2155,7 +2170,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     draw,
     dispose: () => {
       gone = true;
-      players?.dispose();
+      for (const b of bodies) b.dispose();
       for (const x of trash) x.dispose();
       for (const p of passes) p.dispose();
       composer.dispose();
