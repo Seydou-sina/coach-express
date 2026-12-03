@@ -310,10 +310,18 @@ couleurs de cheveux, teint). Sur le téléphone de l'essai (Android, terrain de 
 tient 58 à 60 images par seconde avec l'un comme avec l'autre ; la part des joueurs dans la préparation du dessin
 passe d'environ 3,9 ms à 2,0 ms.
 
+**La barbe.** Celle de « Man Player » est dans l'image de sa peau, que le jeu rase plus ou moins (« barbu »,
+« trois-jours », « rasé ») ; la peau MakeHuman n'en a pas. Le fichier le dit (`paintBeard`), et le jeu la dessine
+(`kitBeard`, `src/ui/playerModel.ts`), de la couleur des cheveux : sous le nez, sur le menton et les joues, montant en
+favoris devant les oreilles, un peu sous la mâchoire, jamais sur les lèvres. Elle se place d'après des repères mesurés
+sur chaque modèle à son chargement (le bout du nez, la bouche, le bas du menton, les oreilles : mesurés sur les huit,
+la bouche est aux deux cinquièmes du menton au nez, à 5 mm près). Un grain fin la rend drue (« barbu ») ou légère
+(« trois-jours ») ; sur le terrain, quand un point de l'image couvre plus de quelques millimètres du visage, il prend
+sa teinte moyenne, pour ne pas scintiller. Les joueurs rasés de près gardent enfin leurs lèvres : le rasage du joueur
+d'avant aplatissait le bas du visage, lèvres comprises.
+
 **Ce qui reste** : huit visages pour tout un championnat (chaque teint en a de deux à cinq : des sosies dans une même
-équipe) ; une peau plus lisse que la photo de « Man Player » ; et pas de barbe : celle de « Man Player » était dans
-l'image de sa peau, que le jeu rasait plus ou moins (« barbu », « trois-jours », « rasé ») ; la peau MakeHuman n'en a
-pas, et tous paraissent rasés.
+équipe) ; une peau plus lisse que la photo de « Man Player ».
 
 **La planche du prototype** (en développement seulement : `?prototype=makehuman`, `src/ui/protoBench.ts`) montre côte à
 côte le joueur du jeu et les joueurs MakeHuman tels que sortis de Blender. À retenir : un modèle MakeHuman se dessine des

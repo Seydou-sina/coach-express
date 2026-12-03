@@ -21,7 +21,7 @@
 
 import {
   AnimationClip, AnimationMixer, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute, Matrix3, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  PlaneGeometry, Quaternion, SkinnedMesh, SRGBColorSpace, Vector2, Vector3, type AnimationAction, type Material, type Object3D,
+  PlaneGeometry, Quaternion, SkinnedMesh, SRGBColorSpace, Vector2, Vector3, Vector4, type AnimationAction, type Material, type Object3D,
   type Texture,
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -453,6 +453,10 @@ const KIT_HEAD = [
   'uniform vec3 kitShorts;',
   'uniform float kitHem;',
   'uniform float kitShave;',
+  // La barbe dessinée (voir `kitBeard` plus bas) : sa densité, le bout du nez, et la bouche, le menton, les oreilles.
+  'uniform float kitBeard;',
+  'uniform vec3 kitNose;',
+  'uniform vec4 kitFace;',
   'uniform float kitBandOn;',
   'uniform vec3 kitBand;',
   'uniform float kitArmOn;',
@@ -490,6 +494,25 @@ const KIT_MAP = [
   `float kitChin = fp == ${PART.head} ? step( 0.01, kitShave ) * ( 1.0 - smoothstep( ${NOSE} - 0.008, ${NOSE} + 0.008, vRest.y ) ) : 0.0;`,
   'kitShade = max( kitShade, kitShave * kitChin );',
   'diffuseColor.rgb = mix( zone * kitShade, texel.rgb * zone / partMean[ fp ], partKeep[ fp ] * ( 1.0 - kitCloth ) * ( 1.0 - kitChin ) );',
+  // Sur une peau sans barbe (le joueur MakeHuman), le jeu la dessine, de la couleur des cheveux, plus ou moins drue
+  // (`kitBeard`) : sous le nez, sur le menton et les joues, montant en favoris devant les oreilles, un peu sous la
+  // mâchoire ; pas sur les lèvres. Le tout au repos, d'après les repères du visage (`kitNose`, `kitFace` : la bouche, le
+  // bas du menton, la profondeur et l'écart des oreilles). Un grain fin, poil par poil, la rend vivante.
+  `if ( kitBeard > 0.0 && fp == ${PART.head} ) {`,
+  '  float bx = abs( vRest.x );',
+  '  float by = vRest.y - kitNose.y;',
+  '  float top = -0.014 + 0.035 * smoothstep( 0.05, 0.08, bx );',
+  '  float low = kitFace.y - 0.03 - kitNose.y;',
+  '  float beard = ( 1.0 - smoothstep( top - 0.01, top + 0.003, by ) ) * smoothstep( low, low + 0.015, by );',
+  '  beard *= smoothstep( kitFace.z - 0.002, kitFace.z + 0.012, vRest.z ) * ( 1.0 - smoothstep( kitFace.w - 0.012, kitFace.w - 0.006, bx ) );',
+  '  beard *= smoothstep( 0.85, 1.2, length( vec2( bx / 0.026, ( vRest.y - kitFace.x ) / 0.011 ) ) );',
+  // Le grain : un poil par millimètre et demi, plus serré dans une barbe drue. Sur le terrain, quand un point de l'image
+  // couvre plus de quelques millimètres du visage, sa teinte moyenne : il ne scintille pas quand le joueur bouge (les
+  // portraits, eux, gardent leur grain).
+  '  float hair = fract( sin( dot( floor( vRest * 700.0 ), vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 );',
+  '  hair = mix( mix( hair, 1.0, 0.75 * kitBeard ), 0.8, smoothstep( 0.003, 0.008, fwidth( vRest.y ) ) );',
+  `  diffuseColor.rgb = mix( diffuseColor.rgb, partA[ ${PART.brows} ] * 0.75, kitBeard * beard * ( 0.35 + 0.65 * hair ) );`,
+  '}',
 ].join('\n');
 const KIT_VERTEX = [
   '#include <begin_vertex>',
@@ -544,6 +567,8 @@ const BULK = { more: 0.011, less: 0.006 };
 /** Le brassard de capitaine : où il commence et finit sur la manche, en deçà de son bout (mètres). */
 const ARMBAND = { from: 0.1, to: 0.045 };
 const BEARD = [0, 0.62, 0.9];
+/** Les mêmes barbes dessinées sur une peau qui n'en a pas (voir `kitBeard`) : drue, de trois jours, rasée de près. */
+const BEARD_PAINT = [0.85, 0.45, 0];
 /** Les chaussures, si rien n'est dit. */
 const BOOTS = '#14181c';
 /**
@@ -575,12 +600,38 @@ interface Prepared {
   frame: Matrix3;
   /** De quel côté est le bras gauche du joueur au repos (+1 ou −1 sur l'axe des épaules). */
   left: number;
+  /**
+   * Les repères du visage au repos (mètres), pour la barbe dessinée (voir `kitBeard`) : le bout du nez, la hauteur de la
+   * bouche et du bas du menton, la place des oreilles sur l'axe de la profondeur (`ear`) et leur écart au milieu (`side`).
+   */
+  face: { nose: Vector3; mouth: number; chin: number; ear: number; side: number };
   /** Le corps fondu, en entier, allégé, et celui de l'ombre (voir `lighten`). */
   high: BufferGeometry | null;
   low: BufferGeometry | null;
   shadow: BufferGeometry | null;
 }
 const prepared = new WeakMap<GLTF, Promise<Prepared>>();
+
+/**
+ * Les repères du visage d'un joueur au repos (voir `Prepared.face`), parmi les points de sa tête : le bout du nez est le
+ * plus en avant ; le bas du menton, le plus bas du milieu du visage ; la bouche, aux deux cinquièmes du menton au nez
+ * (mesuré sur les huit joueurs MakeHuman : à 5 mm près) ; l'avant des oreilles, le plus écarté à hauteur du nez.
+ */
+function faceOf(rest: Float32Array, part: { count: number; getX: (i: number) => number }): Prepared['face'] {
+  const heads: number[] = [];
+  for (let i = 0; i < part.count; i++) if (part.getX(i) === PART.head) heads.push(i);
+  const x = (i: number): number => rest[i * 3];
+  const y = (i: number): number => rest[i * 3 + 1];
+  const z = (i: number): number => rest[i * 3 + 2];
+  let nose = -1;
+  for (const i of heads) if (y(i) > 1.6 && y(i) < 1.72 && (nose < 0 || z(i) > z(nose))) nose = i;
+  if (nose < 0) return { nose: new Vector3(0, 1.645, 0.17), mouth: 1.6, chin: 1.565, ear: 0.035, side: 0.084 };
+  let chin = y(nose);
+  for (const i of heads) if (Math.abs(x(i)) < 0.006 && z(i) > z(nose) - 0.07 && y(i) < chin) chin = y(i);
+  let ear = nose;
+  for (const i of heads) if (Math.abs(y(i) - y(nose)) < 0.02 && Math.abs(x(i)) > Math.abs(x(ear))) ear = i;
+  return { nose: new Vector3(0, y(nose), z(nose)), mouth: chin + 0.42 * (y(nose) - chin), chin, ear: z(ear), side: Math.abs(x(ear)) };
+}
 
 /**
  * Lit le joueur une seule fois par fichier chargé (le fichier sert ensuite à tous les matchs) : ses matières d'origine,
@@ -598,6 +649,7 @@ function prepare(gltf: GLTF, athlete: boolean, skinned: (root: Object3D) => Skin
 async function read(gltf: GLTF, athlete: boolean, skinned: (root: Object3D) => SkinnedMesh[]): Promise<Prepared> {
   const out: Prepared = {
     originals: new Map(), back: null, front: null, sockTop: 0, wrist: 0, hem: 0, sleeve: 0, unit: 1, skull: new Vector3(), skullRest: new Vector3(), frame: new Matrix3(), left: 1,
+    face: { nose: new Vector3(0, 1.645, 0.17), mouth: 1.6, chin: 1.565, ear: 0.035, side: 0.084 },
     high: null, low: null, shadow: null,
   };
   for (const m of skinned(gltf.scene)) {
@@ -648,6 +700,7 @@ async function read(gltf: GLTF, athlete: boolean, skinned: (root: Object3D) => S
   }
   out.skull.divideScalar(Math.max(1, hairs));
   out.skull.y -= 0.03;
+  out.face = faceOf(rest, part);
   for (const child of gltf.scene.children) {
     child.position.multiplyScalar(scale);
     child.position.y -= floor * scale;
@@ -684,7 +737,7 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
   // Les mouvements captés, transposés sur le joueur : il n'en a pas d'autres (son repos, sa marche et sa course en sont).
   // Un joueur peut avoir les siens, transposés sur son squelette (le joueur MakeHuman : voir tools/makehuman/) : son
   // fichier le dit, à côté de lui.
-  const extras = (gltf.parser.json as { extras?: { moves?: string; collar?: number; ownHair?: boolean } }).extras;
+  const extras = (gltf.parser.json as { extras?: { moves?: string; collar?: number; ownHair?: boolean; paintBeard?: boolean } }).extras;
   const own = extras?.moves;
   /** La hauteur du col (joueur de 1,80 m), si le modèle n'a pas de maillot à part : voir `kitCollar`. */
   const collar = extras?.collar ?? 0;
@@ -693,6 +746,8 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
    * pas la forme (en volume, en brosse, en crête), qui la pousserait sur le visage.
    */
   const ownHair = extras?.ownHair === true;
+  /** La peau du modèle n'a pas de barbe (le joueur MakeHuman) : le jeu la dessine (voir `kitBeard`). */
+  const paintBeard = extras?.paintBeard === true;
   const movesUrl = own ? new URL(own, new URL(url, location.href)).href : undefined;
   const moves = kind === ATHLETE ? await loadMoves(movesUrl) : new Map<MoveName, Move>();
   const clipOf = (name: string): AnimationClip => {
@@ -745,7 +800,9 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
     });
     return out;
   };
-  const { originals, back, front, sockTop, wrist, hem, sleeve, unit, skull, skullRest, frame, left, high, low, shadow: dark } = await prepare(gltf, kind.dress === 'materials', skinned);
+  const { originals, back, front, sockTop, wrist, hem, sleeve, unit, skull, skullRest, frame, left, face: faceAt, high, low, shadow: dark } = await prepare(gltf, kind.dress === 'materials', skinned);
+  const nose = faceAt.nose;
+  const facePoints = new Vector4(faceAt.mouth, faceAt.chin, faceAt.ear, faceAt.side);
   const bases = skinned(gltf.scene).map((m) => m.geometry);
   if (bases.length === 0) throw new Error('Modèle sans corps');
 
@@ -826,7 +883,8 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
       B[PART.head] = hair;
       kinds[PART.head] = 13;
       levels[PART.head] = cut.scalp;
-      const shave = BEARD[(colors.beard ?? 0) % BEARDS];
+      const shave = paintBeard ? 0 : BEARD[(colors.beard ?? 0) % BEARDS];
+      const beard = paintBeard ? BEARD_PAINT[(colors.beard ?? 0) % BEARDS] : 0;
       // Le maillot et son motif ; le short, uni ; les chaussettes et leur revers, peints sur les jambes.
       A[PART.shirt] = shirt;
       kinds[PART.shirt] = pattern;
@@ -855,7 +913,8 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
           partA: { value: A }, partB: { value: B }, partC: { value: C }, partMean: { value: means }, partKind: { value: kinds }, partY: { value: levels },
           partRough: { value: rough }, partLum: { value: lums }, partKeep: { value: keep },
           sockTop: { value: sockTop }, sockPuff: { value: 0.004 / unit }, kitShorts: { value: shorts }, kitHem: { value: hem },
-          kitShave: { value: shave }, hairCenter: { value: skull }, hairSize: { value: cut.size },
+          kitShave: { value: shave }, kitBeard: { value: beard }, kitNose: { value: nose }, kitFace: { value: facePoints },
+          hairCenter: { value: skull }, hairSize: { value: cut.size },
           hairShape: { value: ownHair ? new Vector3(1, 1, 1) : new Vector3(...cut.shape) }, skullRest: { value: skullRest }, restFrame: { value: frame },
           faceCenter: { value: new Vector3(0, EYES, 0) }, faceShape: { value: face }, bulk: { value: bulk },
           kitBandOn: { value: colors.band ? 1 : 0 }, kitBand: { value: band },

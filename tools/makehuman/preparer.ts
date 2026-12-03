@@ -379,9 +379,14 @@ const stay = new Set<GNode>([base, holder, ...keptJoints]);
 for (const n of root.listNodes()) if (!stay.has(n)) n.dispose();
 
 // ---------- D'où il vient, sa licence, ses mouvements ----------
+// Et ce que le jeu doit savoir pour l'habiller : la hauteur du col, une coiffure à lui (les coupes du jeu n'en changent
+// pas la forme), une peau sans barbe (le jeu la dessine : voir `kitBeard` dans src/ui/playerModel.ts).
 const CREDIT = 'Joueur fabriqué avec MakeHuman (MPFB 2.0.18), ressources « makehuman_system_assets » (CC0)';
 root.getAsset().copyright = CREDIT;
-root.setExtras({ title: 'Joueur MakeHuman', license: 'CC0 1.0', source: 'https://static.makehumancommunity.org/mpfb.html', credit: CREDIT, moves: MOVES, collar: Math.round(COLLAR * 1000) / 1000, ownHair: true });
+root.setExtras({
+  title: 'Joueur MakeHuman', license: 'CC0 1.0', source: 'https://static.makehumancommunity.org/mpfb.html', credit: CREDIT, moves: MOVES,
+  collar: Math.round(COLLAR * 1000) / 1000, ownHair: true, paintBeard: true,
+});
 
 await doc.transform(prune(), dedup());
 await io.write(OUT, doc);
