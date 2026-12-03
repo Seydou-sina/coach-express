@@ -244,6 +244,59 @@ carrière, la première retouche de l'âge, du poste, des notes ou du potentiel 
 départ, comme une base de données qu'on se serait faite ; l'écran des clubs dit seulement « monde personnalisé », et
 « Générer d'autres clubs » demande confirmation avant de le remplacer.
 
+## L'essai MakeHuman
+
+Le chantier « 3D réaliste » : des joueurs tous différents, d'aspect humain, au lieu d'un seul modèle (« Man Player ») pour
+tous. Ils sont fabriqués avec MakeHuman (son module pour Blender, MPFB), dont les personnages et les ressources de base
+sont en **CC0** : utilisables même dans un jeu payant, sans crédit obligé (FAQ de MPFB, « Can I sell models made with
+MPFB? » : « Yes. »). Les packs en CC BY (coiffures Hair 02 et 03, vêtements 02 et 03, yeux 03…) ne sont pas utilisés.
+Écartés au repérage : Ready Player Me (fermé le 31 janvier 2026), Reallusion (ses fichiers ne doivent pas pouvoir être
+extraits, ce qu'un jeu web ne peut pas garantir), MetaHuman (trop lourd pour un téléphone).
+
+**À l'essai, pas encore par défaut** : ajouter `?joueurs=makehuman` à l'adresse du jeu (`src/ui/playerChoice.ts`) remplace
+le joueur de la vue 3D, des portraits (gardés à part) et des planches du banc d'essai. Sans ce réglage, rien ne change ;
+ses fichiers ne sont pas mis en cache hors connexion (`vite.config.ts`).
+
+**Les outils** (dossier `outils-3d/`, hors du dépôt, environ 2 Go) : Blender 5.2.5 LTS en version portable (un dossier
+`portable` à côté de `blender.exe` : rien n'est installé dans Windows), le module MPFB 2.0.18 et le pack
+`makehuman_system_assets_cc0` (peaux, yeux, sourcils, coiffures, versions allégées du corps, chaussures). Sous Windows,
+`blender --command extension install-file` échoue sur un renommage refusé (« Accès refusé ») : on décompresse alors le
+module dans `portable/extensions/user_default/mpfb` et on l'active (`bpy.ops.preferences.addon_enable`) ; le pack se
+charge avec `bpy.ops.mpfb.load_pack`.
+
+**La chaîne**, pour un joueur :
+1. `blender -b --python tools/makehuman/fabriquer.py -- --graine 1 --peau young_african_male --cheveux short04 --sortie
+   modeles-bruts/makehuman/joueur-1.glb` : un homme d'une vingtaine d'années, athlétique, d'origine et de taille tirées
+   de la graine, une douzaine de traits du visage au hasard (nez, menton, mâchoire, pommettes, yeux, bouche, front,
+   oreilles), le squelette « mixamo », la version allégée du corps, la peau, les yeux, les sourcils, la coiffure, des
+   chaussures de sport, et les bras en croix devenus la pose de repos (celle du joueur du jeu). `--apercu` en tire des
+   images (avec un chemin absolu : Blender ne lit pas les chemins relatifs comme le terminal).
+2. `npx tsx tools/makehuman/preparer.ts modeles-bruts/makehuman/joueur-1.glb public/models/makehuman-1.glb` : le rend
+   semblable au joueur du jeu. Le corps est découpé en parties à ses noms (tête, cou, bras, jambes, maillot, short), selon
+   l'os qui porte chaque triangle et sa place sur un joueur de 1,80 m bras en croix ; les yeux, les cheveux, les sourcils
+   (une partie à part, `Brows`, de la couleur des cheveux mais qui ne suit pas leur coupe), les chaussures (allégées par
+   meshoptimizer, leur bout de chaussette rangé avec les jambes). Le maillot et le short reçoivent un tissu neutre (le jeu
+   tire le modelé d'une partie de son image : la peau se verrait sous le maillot). Une seule image (2048 × 1024, WebP),
+   dix-sept os, et dans le fichier : sa licence, son fichier de mouvements et la hauteur du col (que le jeu trace au
+   point près sur le cou, `kitCollar`).
+3. `npm run mouvements -- --cible public/models/makehuman-1.glb --sortie public/models/mouvements-makehuman.json` : les
+   mêmes mouvements que le joueur du jeu, transposés sur son squelette (sans paramètres, l'outil refait à l'identique ceux
+   du joueur du jeu).
+
+**Ce qu'on a mesuré** (graine 1) : 390 Ko et 5 800 triangles, contre 3 Mo et 37 000 pour « Man Player », dix-sept os
+tous les deux. Le jeu l'habille exactement comme l'autre (motifs, numéro, chaussettes et revers, brassard, coupes et
+couleurs de cheveux, teint). Sur le téléphone de l'essai (Android, terrain de 344 × 223 points), le test de l'image
+tient 58 à 60 images par seconde avec l'un comme avec l'autre ; la part des joueurs dans la préparation du dessin
+passe d'environ 3,9 ms à 2,0 ms.
+
+**Ce qui reste** : un seul visage pour l'instant (la variété est l'étape suivante) ; une peau plus lisse que la photo
+de « Man Player » ; et le compteur en direct est descendu à 33-35 images par seconde pendant un ralenti de but et sous la
+pluie des effets 4D, à comparer avec le joueur du jeu dans les mêmes conditions.
+
+**La planche du prototype** (en développement seulement : `?prototype=makehuman`, `src/ui/protoBench.ts`) montre côte à
+côte le joueur du jeu et les joueurs MakeHuman tels que sortis de Blender. À retenir : un modèle MakeHuman se dessine des
+deux côtés de ses faces (paupières, lèvres, mèches), sinon il paraît chauve, la bouche ouverte et les yeux exorbités.
+
 ## Référence du moteur de match
 
 Le moteur actuel calcule les occasions minute par minute, sans position des joueurs ; ce qu'on voit sur le terrain est

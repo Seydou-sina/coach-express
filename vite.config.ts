@@ -6,7 +6,8 @@ import react from '@vitejs/plugin-react';
  * La liste de tout ce que le jeu peut charger (scripts, styles, polices, et dans public/ le modèle des joueurs, leurs
  * mouvements et la pelouse) : le service hors connexion (public/sw.js) la lit à l'installation et met tout en cache,
  * pour que le match en 3D marche sans connexion même avant d'avoir été vu une fois. Le mannequin de secours
- * (joueur.glb, 3 Mo) n'y est pas : il ne sert que si le footballeur ne se charge pas.
+ * (joueur.glb, 3 Mo) n'y est pas : il ne sert que si le footballeur ne se charge pas. Le joueur MakeHuman à l'essai et ses
+ * mouvements (makehuman-1.glb, mouvements-makehuman.json : « ?joueurs=makehuman », voir src/ui/playerChoice.ts) non plus.
  */
 function precache(): Plugin {
   const extra = (dir: string, keep: (f: string) => boolean): string[] =>
@@ -17,7 +18,7 @@ function precache(): Plugin {
     generateBundle(_, bundle) {
       const files = [
         ...Object.keys(bundle).map((f) => `./${f}`),
-        ...extra('models', (f) => f !== 'joueur.glb'),
+        ...extra('models', (f) => f !== 'joueur.glb' && !f.includes('makehuman')),
         ...extra('textures', () => true),
       ];
       this.emitFile({ type: 'asset', fileName: 'precache.json', source: JSON.stringify(files.sort()) });

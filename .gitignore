@@ -10,3 +10,6 @@ captures/
 
 # Modèles 3D bruts à l'essai (hors du dépôt)
 modeles-bruts/
+
+# Les outils 3D (Blender portable, module MakeHuman et ses ressources) : téléchargés à part, hors du dépôt.
+outils-3d/

@@ -3,6 +3,7 @@
 // range dans un seul fichier compact, public/models/mouvements.json, que la vue 3D charge avec le modèle.
 //
 //   npm run mouvements
+//   npm run mouvements -- --cible public/models/makehuman-1.glb --sortie public/models/mouvements-makehuman.json
 //
 // Les fichiers bruts ne sont pas dans le dépôt (voir .gitignore) : seul le résultat converti l'est.
 
@@ -14,10 +15,15 @@ import { gait, slide, steps, type Gait, type GaitOptions } from './allures';
 import { footballer as skeletonOf, Skeleton, type Frames } from './squelette';
 
 const SOURCE = 'mouvements-mixamo';
-const TARGET = 'public/models/athlete.glb';
+/** Le joueur sur lequel on transpose (« --cible », le joueur du jeu par défaut), et le fichier écrit (« --sortie »). */
+const argOf = (name: string): string | undefined => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > 0 ? process.argv[i + 1] : undefined;
+};
+const TARGET = argOf('cible') ?? 'public/models/athlete.glb';
 /** L'ancien footballeur (« Footballer » par vinish.dev, CC BY 4.0) : on lui reprend son repos, sa marche et sa course. */
 const GAIT = 'tools/assets/footballer.glb';
-const OUT = 'public/models/mouvements.json';
+const OUT = argOf('sortie') ?? 'public/models/mouvements.json';
 /** Images par seconde gardées : assez pour un geste vif, sans alourdir le fichier. */
 const FPS = 24;
 

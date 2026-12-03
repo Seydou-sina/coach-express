@@ -10,6 +10,7 @@
 // Rien ici ne touche au jeu : ce n'est que de l'affichage.
 
 import type { Appearance } from '../core/looks';
+import { MAKEHUMAN, PLAYER_MODEL_NAME, PLAYER_MODEL_URL } from './playerChoice';
 
 /** Ce qu'il faut pour dessiner un portrait : l'apparence du joueur et son maillot. */
 export interface PortraitAsk {
@@ -29,11 +30,12 @@ const SIZE = 192;
 const FULL_SIZE = 384;
 /** À changer quand le dessin des portraits change : les anciens, gardés dans le navigateur, ne servent plus. */
 const VERSION = 'v7';
-const MODEL = `${import.meta.env.BASE_URL}models/athlete.glb`;
+const MODEL = PLAYER_MODEL_URL;
 
 export const portraitKey = (a: PortraitAsk): string =>
   [
-    VERSION, a.keeper ? 'g' : 'j', a.shirt, a.trim, a.pattern, a.look.tone, a.look.hair, a.look.style, a.look.beard, a.look.face.wide, a.look.face.long, a.look.face.jaw,
+    // Le joueur à l'essai (voir playerChoice.ts) a ses propres portraits ; ceux du joueur du jeu gardent leur clé.
+    MAKEHUMAN ? `${VERSION}-${PLAYER_MODEL_NAME}` : VERSION, a.keeper ? 'g' : 'j', a.shirt, a.trim, a.pattern, a.look.tone, a.look.hair, a.look.style, a.look.beard, a.look.face.wide, a.look.face.long, a.look.face.jaw,
     a.look.height, a.look.wide, a.look.bulk, a.look.band ?? '', a.look.sleeves ? 'm' : '', a.full ? 'pied' : '', a.armband ?? '',
   ].join('|');
 

@@ -26,6 +26,7 @@ import { appearanceOf, BEARDS, HAIR_STYLES, SKIN_TONES as SKIN, type Looked } fr
 import { carrierOf, newDribble, stepDribble } from './dribble';
 import { armbandOf } from './kit';
 import { freshRig, placeRig, rubOf, type Limbs, type Pose, type Rig } from './rig';
+import { PLAYER_MODEL_URL } from './playerChoice';
 
 interface Props extends PitchProps {
   /** Le terrain partagé avec la vue 2D : on change de vue sans que le jeu reparte de zéro. */
@@ -96,7 +97,7 @@ const LAMP_GLOW = 22;
 const HALO = { size: 96, strength: 0.9 };
 /** Le modèle de joueur animé, servi avec le jeu. */
 /** Le joueur (« Man Player » par RiverofCreative, CC BY 4.0), et le mannequin Xbot en secours s'il ne se charge pas. */
-const PLAYER_MODEL = `${import.meta.env.BASE_URL}models/athlete.glb`;
+const PLAYER_MODEL = PLAYER_MODEL_URL;
 const FALLBACK_MODEL = `${import.meta.env.BASE_URL}models/joueur.glb`;
 /** La puissance de la rampe de projecteurs principale, par temps clair. */
 const SUN = 2.1;

@@ -22,3 +22,6 @@ createRoot(document.getElementById('root')!).render(
 );
 
 if (CAPTURE !== null) void import('./capture').then((m) => m.startCapture(CAPTURE!));
+
+// En développement seulement : la planche du prototype MakeHuman (« ?prototype=makehuman », voir ui/protoBench.ts).
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('prototype')) void import('./ui/protoBench').then((m) => m.showProto());

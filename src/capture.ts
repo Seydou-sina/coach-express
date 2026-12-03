@@ -6,6 +6,7 @@ import { BASES, sceneById, SCENES, type BaseName, type SceneTools } from './capt
 import type { Game } from './core/types';
 import { useStore } from './store';
 import { portraitsBusy } from './ui/portraits';
+import { PLAYER_MODEL_URL } from './ui/playerChoice';
 
 declare global {
   interface Window {
@@ -134,7 +135,7 @@ export async function startCapture(id: string): Promise<void> {
       const { drawSheet } = await import('./ui/moveBench');
       const root = document.getElementById('root');
       if (root) root.style.display = 'none';
-      const canvas = await drawSheet(scene.sheet, `${import.meta.env.BASE_URL}models/athlete.glb`);
+      const canvas = await drawSheet(scene.sheet, PLAYER_MODEL_URL);
       canvas.style.display = 'block';
       document.body.style.margin = '0';
       document.body.appendChild(canvas);

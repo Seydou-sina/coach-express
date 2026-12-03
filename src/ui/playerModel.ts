@@ -272,10 +272,11 @@ const BAND = { low: '1.722', high: '1.75' };
 
 /**
  * Les parties du joueur (le nom de leur matière dans le fichier), dans l'ordre de leur numéro : tête, cou, bras et mains,
- * jambes, ongles, yeux, maillot, short, chaussures, cheveux.
+ * jambes, ongles, yeux, maillot, short, chaussures, cheveux, et sourcils (quand le modèle les a à part, comme le joueur
+ * MakeHuman : ils prennent la couleur des cheveux, sans suivre leur coupe).
  */
-export const PARTS = ['Head', 'Body', 'Arm', 'Leg', 'Nails', 'Eye', 'Shirt', 'Shorts', 'Boots', 'Hair'];
-const PART = { head: 0, body: 1, arm: 2, leg: 3, nails: 4, eye: 5, shirt: 6, shorts: 7, boots: 8, hair: 9 } as const;
+export const PARTS = ['Head', 'Body', 'Arm', 'Leg', 'Nails', 'Eye', 'Shirt', 'Shorts', 'Boots', 'Hair', 'Brows'];
+const PART = { head: 0, body: 1, arm: 2, leg: 3, nails: 4, eye: 5, shirt: 6, shorts: 7, boots: 8, hair: 9, brows: 10 } as const;
 
 /** Les triangles d'une partie dans le corps fondu : le rang du premier indice, et leur nombre d'indices. */
 export interface PartRange {
@@ -454,6 +455,9 @@ const KIT_HEAD = [
   'uniform vec3 kitArm;',
   'uniform float kitLeft;',
   'uniform vec2 kitArmAt;',
+  // Le col, sur un modèle sans maillot à part (le joueur MakeHuman) : sous sa hauteur, le cou porte le maillot.
+  'uniform float kitCollar;',
+  'uniform vec3 kitSkin;',
   // Un tissu peint sur la peau (chaussettes, manches et gants du gardien) : ni grain de peau, ni relief.
   'float kitCloth = 0.0;',
 ].join('\n');
@@ -465,7 +469,7 @@ const KIT_MAP = [
   'float kitFar = max( fwidth( vMapUv.x ), fwidth( vMapUv.y ) );',
   // Sous le bandeau, les mèches ne sont pas découpées : il fait le tour de la tête d'un seul tenant.
   `bool kitBanded = kitBandOn > 0.5 && ( fp == ${PART.head} || fp == ${PART.hair} ) && vRest.y > ${BAND.low} && vRest.y < ${BAND.high};`,
-  `if ( fp == ${PART.hair} && !kitBanded && texel.a < mix( 0.4, 0.06, smoothstep( 0.004, 0.02, kitFar ) ) ) discard;`,
+  `if ( ( fp == ${PART.hair} || fp == ${PART.brows} ) && !kitBanded && texel.a < mix( 0.4, 0.06, smoothstep( 0.004, 0.02, kitFar ) ) ) discard;`,
   'vec3 zoneA = partA[ fp ];',
   'vec3 zoneB = partB[ fp ];',
   'vec3 zoneC = partC[ fp ];',
@@ -474,6 +478,7 @@ const KIT_MAP = [
   ZONES,
   // Le bandeau, sur le front et dans les cheveux ; le brassard de capitaine, sur la manche gauche.
   'if ( kitBanded ) { zone = kitBand; kitCloth = 1.0; }',
+  `if ( kitCollar > 0.0 && fp == ${PART.body} ) { if ( vRest.y > kitCollar ) zone = kitSkin; else kitCloth = 1.0; }`,
   `if ( kitArmOn > 0.5 && fp == ${PART.shirt} && zx * kitLeft > kitArmAt.x && zx * kitLeft < kitArmAt.y ) zone = kitArm;`,
   'float kitShade = partLum[ fp ] > 0.0 ? clamp( dot( texel.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / partLum[ fp ], 0.35, 1.5 ) : 1.0;',
   'if ( kitCloth > 0.5 ) kitShade = clamp( 0.5 + 0.5 * kitShade, 0.6, 1.15 );',
@@ -490,7 +495,7 @@ const KIT_VERTEX = [
   `if ( part > ${PART.leg - 0.5} && part < ${PART.leg + 0.5} && rest.y < sockTop ) transformed += normalize( normal ) * sockPuff;`,
   // Les cheveux courts se resserrent vers le crâne ; rasés, ils y disparaissent tout entiers. Leur forme (en volume, en
   // brosse, en crête) s'étire autour du centre du crâne, dans le repère du joueur au repos.
-  `if ( part > ${PART.hair - 0.5} ) {`,
+  `if ( part > ${PART.hair - 0.5} && part < ${PART.hair + 0.5} ) {`,
   '  transformed = mix( hairCenter, transformed, hairSize );',
   '  transformed += restFrame * ( ( rest - skullRest ) * ( hairShape - 1.0 ) );',
   '}',
@@ -673,7 +678,14 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
   const gltf = await fetchModel(url);
   const kind = gltf.scene.getObjectByName('mixamorigHips') ? XBOT : ATHLETE;
   // Les mouvements captés, transposés sur le joueur : il n'en a pas d'autres (son repos, sa marche et sa course en sont).
-  const moves = kind === ATHLETE ? await loadMoves() : new Map<MoveName, Move>();
+  // Un joueur peut avoir les siens, transposés sur son squelette (le joueur MakeHuman : voir tools/makehuman/) : son
+  // fichier le dit, à côté de lui.
+  const extras = (gltf.parser.json as { extras?: { moves?: string; collar?: number } }).extras;
+  const own = extras?.moves;
+  /** La hauteur du col (joueur de 1,80 m), si le modèle n'a pas de maillot à part : voir `kitCollar`. */
+  const collar = extras?.collar ?? 0;
+  const movesUrl = own ? new URL(own, new URL(url, location.href)).href : undefined;
+  const moves = kind === ATHLETE ? await loadMoves(movesUrl) : new Map<MoveName, Move>();
   const clipOf = (name: string): AnimationClip => {
     const clip = kind === ATHLETE ? moves.get(name as MoveName)?.clip : gltf.animations.find((a) => a.name === name);
     if (!clip) throw new Error(`Mouvement « ${name} » absent du modèle`);
@@ -799,6 +811,7 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
       }
       const hair = new Color(colors.hair);
       A[PART.hair] = hair.clone().multiplyScalar(HAIR_GAIN);
+      A[PART.brows] = hair;
       // La coupe et la barbe : sous des cheveux courts ou rasés, le cuir chevelu tire vers leur couleur.
       const cut = CUT[(colors.cut ?? 0) % CUTS];
       B[PART.head] = hair;
@@ -808,6 +821,10 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
       // Le maillot et son motif ; le short, uni ; les chaussettes et leur revers, peints sur les jambes.
       A[PART.shirt] = shirt;
       kinds[PART.shirt] = pattern;
+      if (collar > 0) {
+        A[PART.body] = shirt;
+        kinds[PART.body] = pattern;
+      }
       const shorts = new Color(colors.shorts);
       A[PART.shorts] = shorts;
       B[PART.leg] = new Color(colors.socks);
@@ -835,6 +852,7 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
           kitBandOn: { value: colors.band ? 1 : 0 }, kitBand: { value: band },
           kitArmOn: { value: colors.armband ? 1 : 0 }, kitArm: { value: armband }, kitLeft: { value: left },
           kitArmAt: { value: new Vector2(sleeve - ARMBAND.from, sleeve - ARMBAND.to) },
+          kitCollar: { value: collar }, kitSkin: { value: skin },
         });
         shader.vertexShader = shader.vertexShader
           .replace(
