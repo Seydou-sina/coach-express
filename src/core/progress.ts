@@ -170,6 +170,19 @@ export function progressAfterRound(g: Game, played: Set<number>, ratings: Map<nu
   return gains;
 }
 
+/**
+ * Une séance de stage (voir camp.ts) : `days` journées pleines d'un coup, préparateurs compris. Renvoie les points de
+ * jauge gagnés et les points de note qu'ils donnent.
+ */
+export function progressInCamp(g: Game, p: Player, days: number, rng: Rng): { gauge: number; gains: Gain[] } {
+  const rate = baseRate(p) * trainingBoost(g) * growthFactor(p);
+  if (rate <= 0 || days <= 0) return { gauge: 0, gains: [] };
+  const bonus = trainingBonus(g);
+  const own = rate * days;
+  const coach = own * coachShare(g, p, bonus);
+  return { gauge: round1(own + coach), gains: fill(g, p, { own, coach }, rng, bonus) };
+}
+
 /** Après un match de coupe : seuls ceux qui l'ont joué avancent (pas d'entraînement en plus, et la série continue). */
 export function progressAfterCup(g: Game, played: number[], ratings: Map<number, number>, rng: Rng): Gain[] {
   if (g.userClubId < 0) return [];

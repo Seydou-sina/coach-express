@@ -1,5 +1,6 @@
 import type { DetailKey, Spot } from './attributes';
 import type { SessionKey } from './training';
+import type { Camp } from './camp';
 import type { PlayerOrders, PlayRole } from './roles';
 import type { SetPieces } from './setPieces';
 import type { ChallengeRecord } from './challenge';
@@ -789,6 +790,8 @@ export interface Game {
   intensity?: 'leger' | 'intense';
   /** Le programme de la semaine : trois séances (absent : trois séances de jeu collectif). Voir training.ts. */
   program?: SessionKey[];
+  /** Le stage en cours (présaison, ou trêve au soleil), joué séance par séance. Voir camp.ts. */
+  camp?: Camp | null;
   /** La période de trois journées en cours : son thème et ses trois défis (voir period.ts). */
   period?: Period | null;
   /** Les étapes franchies au dernier match (`at` : le nombre de matchs joués à la tête du club à ce moment-là). */

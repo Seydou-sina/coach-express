@@ -18,6 +18,7 @@ import { firedOffer, jobOffers, switchClub } from './jobs';
 import { makeObjectives, settleObjectives } from './objectives';
 import { ensurePeriod, periodAfterMatch } from './period';
 import { prepFor, SET_PIECE_GOAL } from './training';
+import { finishCamp, newCamp } from './camp';
 import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMap, type TeamInit } from './match';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, type Rng } from './rng';
 import { autoBench, autoLineup, available, levelIn, ovr, slotsOf, STYLES } from './ratings';
@@ -304,6 +305,8 @@ export function createUserMatch(g: Game): { match: MatchState; pm: PlayerMap; uf
  */
 export function completeCupRound(g: Game, user?: { idx: number; result: MatchResult }): void {
   if (!cupDue(g)) return;
+  // Un stage pas fini : l'adjoint le termine avant le match (voir camp.ts).
+  finishCamp(g);
   const k = g.cup.round;
   const pm = playerMap(g);
   const results: MatchResult[] = [];
@@ -353,6 +356,7 @@ export function completeCupRound(g: Game, user?: { idx: number; result: MatchRes
 /** Joue le tour de Coupe d'Europe en cours : le match du joueur (s'il en a un) et tous les autres. */
 export function completeEuroRound(g: Game, user?: { idx: number; result: MatchResult }): void {
   if (!euroDue(g)) return;
+  finishCamp(g);
   const k = g.euro.round;
   const pm = playerMap(g);
   const results: MatchResult[] = [];
@@ -514,6 +518,8 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   if (g.round >= ROUNDS) return;
   // Une partie d'avant les défis de période reçoit les siens avant de jouer (voir period.ts).
   ensurePeriod(g);
+  // Un stage pas fini : l'adjoint le termine avant le match (voir camp.ts).
+  finishCamp(g);
   // Les tours de coupe en attente se jouent avant la journée de championnat.
   while (cupDue(g) || euroDue(g)) {
     if (cupDue(g)) completeCupRound(g);
@@ -830,4 +836,6 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   // Le vestiaire : un nouveau club repart de zéro ; sinon, la cohésion se garde en partie.
   if (accepted) g.dressing = undefined;
   else dressingSeasonEnd(g);
+  // La présaison : six séances de stage avant la première journée (voir camp.ts).
+  g.camp = g.userClubId >= 0 ? newCamp('presaison') : null;
 }

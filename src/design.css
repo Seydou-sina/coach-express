@@ -552,6 +552,45 @@ html.capture .ds-screen { animation: none; }
 .program-load-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0; }
 .program-load-head strong { font-family: var(--font-display); font-size: var(--fs-lg); }
 .program-effects { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-text); color: var(--c-text-2); }
+
+/* Le stage (présaison, trêve au soleil) : les séances une à une, sur l'écran du club. */
+.camp { border-color: var(--c-good); background: linear-gradient(160deg, #12301f, var(--panel) 65%); }
+.camp .kicker { color: var(--c-good); }
+.camp .lead { margin: 0 0 var(--sp-4); }
+.camp-steps { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-4); padding: 0; list-style: none; }
+.camp-steps li { padding: 2px var(--sp-3); font-size: var(--fs-xs); font-weight: 600; color: var(--c-text-3); border: 1px dashed var(--c-line); border-radius: var(--r-pill); }
+.camp-steps li.is-done { color: var(--c-text-2); border-style: solid; background: var(--c-well); }
+.camp-steps li.is-now { color: var(--c-good); border: 1px solid var(--c-good); }
+.camp-state { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.camp-state-line { display: flex; justify-content: space-between; align-items: baseline; margin: 0; font-size: var(--fs-sm); }
+.camp-state-line strong { font-family: var(--font-display); font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+.camp-state-sum { margin: 0; }
+.camp-report { display: grid; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); margin-bottom: var(--sp-4); background: var(--c-well); border-radius: var(--r-md); }
+.camp-report-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--sp-2) var(--sp-4); margin: 0; }
+.camp-star, .camp-hurt { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-sm); line-height: var(--lh-text); }
+.camp-star { color: var(--c-warn); }
+.camp-hurt { color: var(--c-bad); }
+.camp-rows { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.camp-row.is-star .ds-pc-name { color: var(--c-warn); }
+.camp-row-sub { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.camp-row-fresh { display: grid; justify-items: end; font-family: var(--font-display); font-weight: 700; font-variant-numeric: tabular-nums; }
+.camp-row-fresh small { font-family: var(--font-body); font-size: var(--fs-xs); font-weight: 600; color: var(--c-text-3); }
+.camp-more > summary { display: flex; align-items: center; min-height: 32px; cursor: pointer; font-size: var(--fs-sm); font-weight: 600; color: var(--c-text-2); }
+.camp-more > .camp-rows { margin-top: var(--sp-2); }
+.camp-next h3 { margin: 0 0 var(--sp-3); font-size: var(--fs-md); }
+.camp-group { margin-bottom: var(--sp-3); }
+.camp-group-label { margin: 0 0 var(--sp-2); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c-text-3); }
+.camp-drills { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: var(--sp-2); }
+.camp-drill { display: grid; align-content: start; gap: 2px; min-height: 52px; padding: var(--sp-3) var(--sp-4); text-align: left; font: inherit; color: var(--c-text); background: var(--c-raised); border: 1px solid var(--c-line); border-radius: var(--r-md); cursor: pointer; }
+.camp-drill:hover { border-color: var(--c-line-strong); }
+.camp-drill strong { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); font-size: var(--fs-sm); }
+.camp-drill span { font-size: var(--fs-xs); color: var(--c-text-2); }
+.camp-drill .camp-drill-load { color: var(--c-text-3); font-variant-numeric: tabular-nums; }
+.camp-drill.is-picked { border-color: var(--c-good); box-shadow: inset 0 0 0 1px var(--c-good); }
+.camp-drill-text { margin: var(--sp-3) 0 var(--sp-4); font-size: var(--fs-sm); line-height: var(--lh-text); color: var(--c-text-2); }
+.camp-actions { display: grid; gap: var(--sp-3); }
+.camp-end { display: grid; gap: var(--sp-4); }
+.camp-end p { margin: 0; color: var(--c-text-2); line-height: var(--lh-text); }
 .today-stake strong { color: var(--c-warn); }
 
 /* Gestion › Finances : la valeur du club, ses parts en jauges. */

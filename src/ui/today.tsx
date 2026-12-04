@@ -160,7 +160,8 @@ export function tasksOf(game: Game, act: { goSub: (screen: 'squad' | 'market' | 
   }
   const club = game.clubs[game.userClubId];
   const on = validLineup(game, club);
-  const worn = tiredOnes(mine.filter((p) => on.includes(p.id)));
+  // Pendant un stage, la fatigue n'est pas encore celle du match : la semaine de repos d'après en rendra une partie.
+  const worn = game.camp ? [] : tiredOnes(mine.filter((p) => on.includes(p.id)));
   if (worn.length > 0 && !delegated(game, 'lineup')) {
     out.push({
       key: 'fatigue', icon: 'bolt', tone: 'warn', count: worn.length,

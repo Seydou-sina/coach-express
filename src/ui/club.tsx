@@ -13,6 +13,7 @@ import { ObjectivesCard, PressCard, RewardCard, StoryCard } from './hooksUi';
 import { StepsCard } from './milestones';
 import { OpeningCard } from './unlocks';
 import { PeriodCard } from './period';
+import { CampCard } from './camp';
 import { Legend, Standings } from './classements';
 
 /**
@@ -68,8 +69,8 @@ export function ClubScreen() {
     <div className="screen screen-club ds-enter">
       {/* Colonne 1 : ce qu'il faut faire maintenant */}
       <div className="col">
-        {game.rewards ? <RewardCard /> : game.story ? <StoryCard /> : <NextMatchHero game={game} />}
-        {!game.rewards && !game.story && game.press && <PressCard />}
+        {game.rewards ? <RewardCard /> : game.story ? <StoryCard /> : game.camp ? <CampCard game={game} /> : <NextMatchHero game={game} />}
+        {!game.rewards && !game.story && !game.camp && game.press && <PressCard />}
         <OpeningCard game={game} />
         <TodoCard game={game} />
         <PeriodCard game={game} />

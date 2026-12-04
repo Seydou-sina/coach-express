@@ -17,6 +17,8 @@ import { shareTeam } from './core/challenge';
 import { identityOf } from './core/identity';
 import { offersFor, refreshSponsors, signSponsor, SLOTS } from './core/sponsors';
 import { setSession } from './core/training';
+import { playCampSession } from './core/camp';
+import { answerStory } from './core/hooks';
 import type { Game } from './core/types';
 import { addAbroad, createWorld, ROUNDS } from './core/world';
 import type { ChallengeNews, Screen } from './store';
@@ -210,6 +212,24 @@ export const SCENES: Scene[] = [
   },
   on('Club', 'club.grand', 'Club : club de Division 1', 'grand', 'club'),
   on('Club', 'club.reprise', 'Club : début de la saison 2', 'reprise', 'club'),
+  // Le stage de présaison, deux séances jouées : le compte rendu de la dernière.
+  {
+    id: 'club.stage', group: 'Club', title: 'Club : le stage de présaison, deux séances jouées', base: 'reprise',
+    state: (g) => {
+      playCampSession(g, 'collectif');
+      playCampSession(g, 'physique');
+      return { screen: 'club' };
+    },
+  },
+  // La trêve hivernale : le club part au soleil, le stage commence.
+  {
+    id: 'club.stage.treve', group: 'Club', title: 'Club : le stage de la trêve, au soleil', base: 'petit',
+    state: (g) => {
+      g.rewards = null;
+      answerStory(g, 'a');
+      return { screen: 'club' };
+    },
+  },
   on('Club', 'fin-de-saison', 'Bilan de fin de saison', 'fin', 'club'),
   { id: 'messages', group: 'Club', title: 'Messages', base: 'petit', view: 'ecran', state: () => ({ screen: 'club', inboxOpen: true }) },
 

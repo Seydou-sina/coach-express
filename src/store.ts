@@ -9,6 +9,7 @@ import { openAll } from './core/unlocks';
 import { completeCupRound, completeEuroRound, completeRound, endSeason, startCareer } from './core/game';
 import { squadOf, validLineup, type UserFixture, playerMap } from './core/league';
 import { answerStory, applyReward, refreshBadges } from './core/hooks';
+import { autoCamp, finishCamp, playCampSession, type CampDrill } from './core/camp';
 import type { MatchResult, PlayerMap } from './core/match';
 import { answerPress, makePress, skipPress } from './core/press';
 import { captainChosen, clubCaptain } from './core/dressing';
@@ -212,6 +213,10 @@ interface Store {
   readAll: () => void;
   pickReward: (index: number) => void;
   answerStory: (choice: 'a' | 'b' | 'c') => void;
+  /** Le stage (voir core/camp.ts) : jouer la séance suivante, la laisser à l'adjoint jusqu'au bout, le terminer. */
+  playCamp: (drill: CampDrill) => void;
+  autoCamp: () => void;
+  finishCamp: () => void;
   /** Le contenu du fichier à télécharger et son nom. */
   exportSave: () => { name: string; text: string };
   /** Remplace la partie en cours par celle du fichier. Lève une SaveError si le fichier est illisible. */
@@ -290,7 +295,11 @@ export const useStore = create<Store>()(
         seeTip: (id) => set({ seenTips: get().seenTips.includes(id) ? get().seenTips : [...get().seenTips, id] }),
         setTipsOff: (off) => set({ tipsOff: off }),
         resetTips: () => set({ seenTips: [], tipsOff: false }),
-        go: (screen) => set({ screen }),
+        go: (screen) => {
+          // Un stage pas fini se termine avant le match : l'adjoint joue les séances qui restent (voir core/camp.ts).
+          if (screen === 'match' && get().game?.camp) update((g) => finishCamp(g), () => 'match');
+          else set({ screen });
+        },
         sub: {},
         goSub: (screen, sub) => set({ screen, sub: { ...get().sub, [screen]: sub } }),
         // Une nouvelle carrière : un monde de quatre pays (voir countries.ts), le sien choisi ensuite sur l'écran des clubs.
@@ -384,6 +393,9 @@ export const useStore = create<Store>()(
             answerStory(g, choice);
             refreshBadges(g);
           }),
+        playCamp: (drill) => update((g) => void playCampSession(g, drill)),
+        autoCamp: () => update((g) => autoCamp(g)),
+        finishCamp: () => update((g) => finishCamp(g)),
         signYouth: (index) =>
           update((g) => {
             signYouth(g, index);

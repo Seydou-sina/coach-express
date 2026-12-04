@@ -1167,6 +1167,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/ui/highlights.ts` — le choix des temps forts du résumé d'un match.
 - `src/core/progress.ts` — la jauge de progression des joueurs du club.
 - `src/core/training.ts` — le programme de la semaine : les séances, leur charge, la spécialisation des notes détaillées et la préparation du prochain match (l'écran : `src/ui/training.tsx`).
+- `src/core/camp.ts` — les stages de présaison et de la trêve, joués séance par séance : les exercices, le compte rendu de chaque séance, l'adjoint qui finit, le bilan (l'écran : `src/ui/camp.tsx`).
 - `src/core/fresh.ts` — la fraîcheur physique entre les matchs : ce qu'un match coûte, ce que le repos rend.
 - `src/core/form.ts`, `src/ui/formMark.tsx` — la forme du moment, tirée des dernières notes, et sa flèche à l'écran.
 - `src/core/character.ts` — le caractère des joueurs : les traits, leurs effets, la patience en tribune ; et ses notes cachées (régularité, grands matchs, robustesse), avec ce que le club en sait.
@@ -1798,6 +1799,27 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
     rendent les corners et coups francs plus dangereux, dans les deux moteurs : centres 25 % plus précis dans le
     cœur du match, occasions +15 % dans les temps forts. La carte du prochain match le rappelle (« Séances de la
     semaine : … »).
+- Stages (`src/core/camp.ts`, carte sur l'écran du club à la place du prochain match) : à chaque intersaison, un stage de
+  présaison de 6 séances avant la première journée (pas au premier match d'une carrière) ; pendant la trêve hivernale,
+  un stage de 4 séances si l'on choisit « Stage au soleil ». Les séances se jouent une à une : on choisit l'exercice
+  (l'adjoint en conseille un), on la lance, et un compte rendu montre ce que chacun y a gagné et laissé.
+  - Dix exercices : travail de fond (0,8 journée de jauge, charge 1), match amical (0,5 journée, charge 1,5, et +2 % au
+    collectif du premier match, deux au plus), les sept spécialités du programme de la semaine (finition, passes,
+    dribble et centres, tacle et marquage : 0,5 journée, charge 1 ; physique et puissance : 0,6 journée, charge 2 ;
+    mental : 0,4 journée, charge 0,5) et la récupération (un tiers de la fraîcheur qui manque, pas de progrès).
+  - Une spécialité fait monter ses notes détaillées une fois et demie autant qu'une séance de la semaine (à somme
+    nulle, ±6 au plus) ; pendant un exercice de joueurs de champ, les gardiens travaillent réflexes et sorties.
+  - À chaque séance, un joueur qui progresse encore se distingue : sa séance compte double. Les blessés ne
+    s'entraînent pas.
+  - Le prix : 6 points de fraîcheur par point de charge (pesés comme un match : bon physique, gardien), et aux séances
+    chargées un risque de blessure de 0,6 % par point de charge au-delà de 1, plus grand pour un joueur entamé, réduit
+    par le centre médical et le kiné (absences de 1 à 3 journées).
+  - « Laisser l'adjoint finir » joue les séances restantes (du fond, du physique, un amical, du repos sous 72 de
+    fraîcheur moyenne) ; si le match commence avant la fin, l'adjoint termine le stage de lui-même. À la fin, une
+    semaine de repos rend une partie de la fraîcheur, et le bilan part dans les messages.
+  - Sur 24 clubs (6 mondes) : un stage de présaison de fond donne environ 8 points de note à l'effectif (un jeune en
+    gagne environ un) et laisse 83 de fraîcheur à la reprise ; six séances de physique en blessent environ un ; celui
+    de l'adjoint, prudent, rapporte environ 4,4 points et laisse 87 de fraîcheur.
 - Fraîcheur physique entre les matchs : chaque joueur a une fraîcheur de 0 à 100, qui sert d'énergie au coup d'envoi
   (dans les deux moteurs de match, et pour un remplaçant qui entre). Elle vaut pour tous les clubs.
   - Un match la fait baisser selon le temps joué : 21 points pour 90 minutes d'un joueur de champ au physique moyen,
@@ -1920,7 +1942,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - Après chaque match, une carte de récompense à choisir parmi 3, tirées de 13 (argent, joueur en feu, soins express,
   prêt d'un club ami…), sans revoir les mêmes d'un match à l'autre.
 - 12 petites histoires à 2 choix (la star veut partir, clash dans le vestiaire, retour précipité…), qui pèsent sur le
-  match suivant, et la trêve hivernale après la 9e journée (3 choix).
+  match suivant, et la trêve hivernale après la 9e journée (3 choix : un stage de 4 séances au soleil, un tournoi lucratif,
+  le repos complet).
 - Carrière de l'entraîneur (Palmarès) : une réputation de 0 à 100 tirée du palmarès (titres, montées, coupes, Europe,
   descentes, licenciements). Elle attire les grands clubs et fait baisser les demandes de salaire (à partir de 70). À 60,
   deux fédérations proposent leur sélection : la France et un autre pays, qui change chaque saison (une fois

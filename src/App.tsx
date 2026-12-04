@@ -214,7 +214,7 @@ export default function App() {
               <span className="nav-label">{t.label}</span>
               {t.short && <span className="nav-short">{t.short}</span>}
               {((t.id === 'market' && (game.offer || game.scouting.finds.length > 0)) ||
-                (t.id === 'squad' && game.round >= WINTER_ROUND && expiring(game).length > 0) || (t.id === 'manage' && game.youth.length > 0) || (t.id === 'club' && (game.rewards || game.story))) && (
+                (t.id === 'squad' && game.round >= WINTER_ROUND && expiring(game).length > 0) || (t.id === 'manage' && game.youth.length > 0) || (t.id === 'club' && (game.rewards || game.story || game.camp))) && (
                 <span
                   className="nav-dot"
                   role="img"

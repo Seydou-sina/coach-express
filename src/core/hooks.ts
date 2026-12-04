@@ -5,7 +5,8 @@ import { CUP_PRIZE, CUP_ROUND_NAMES, CUP_ROUNDS } from './cup';
 import { EURO_PRIZE, EURO_ROUND_NAMES, EURO_ROUNDS } from './euro';
 import { makeOneYouth, removePlayer } from './economy';
 import { fanFactor, fmtMoney, scale, SQUAD_MAX, SQUAD_MIN, ticketIncome, valueOf, wageOf } from './values';
-import { round1 } from './util';
+import { addBoost, round1 } from './util';
+import { CAMP_TOTAL, newCamp } from './camp';
 import type { MatchResult } from './match';
 import { hashSeed, makeRng, pick, rint, rnd, shuffle, type Rng } from './rng';
 import { ovr, stars } from './ratings';
@@ -129,11 +130,6 @@ function remember(g: Game, ...keys: string[]): void {
 }
 const isRecent = (g: Game, key: string): boolean => (g.recent ?? []).includes(key);
 
-/** Ajoute un effet au prochain match, en le combinant avec celui qui est peut-être déjà prévu. */
-function addBoost(g: Game, b: { att: number; def: number; ctl: number; label: string }): void {
-  const cur = g.nextBoost;
-  g.nextBoost = cur ? { att: cur.att * b.att, def: cur.def * b.def, ctl: cur.ctl * b.ctl, label: `${cur.label} ; ${b.label}` } : b;
-}
 
 type Maker = { kind: Reward['kind']; make: () => Reward | null };
 
@@ -323,7 +319,7 @@ function winterStory(g: Game): Story {
     id: 'winter', cost, amount,
     title: 'Trêve hivernale',
     text: 'La moitié de la saison est passée. Deux semaines sans match : comment les utiliser ?',
-    a: { label: 'Stage au soleil', detail: `−${fmtMoney(cost)}. Tous tes joueurs de 28 ans ou moins gagnent +1 dans leur note principale.` },
+    a: { label: 'Stage au soleil', detail: `−${fmtMoney(cost)}. ${CAMP_TOTAL.treve} séances d'entraînement à mener une à une : progrès et notes détaillées, au prix d'un peu de fraîcheur.` },
     b: { label: 'Tournoi lucratif', detail: `+${fmtMoney(amount)} et supporters +3. Mais tes joueurs reprendront fatigués : attaque −4 % au premier match.` },
     c: { label: 'Repos complet', detail: "Tous tes blessés sont guéris, et l'équipe reprend fraîche : contrôle du jeu +5 % au premier match." },
   };
@@ -662,8 +658,9 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
     }
     case 'winter':
       if (choice === 'a') {
+        // Le stage se joue séance par séance sur l'écran du club (voir camp.ts).
         g.cash = round1(g.cash - (s.cost ?? 0));
-        for (const x of userSquad(g)) if (x.age <= 28) x[MAIN_STAT[x.pos]] = Math.min(99, x[MAIN_STAT[x.pos]] + 1);
+        g.camp = newCamp('treve');
       } else if (choice === 'b') {
         g.cash = round1(g.cash + (s.amount ?? 0));
         g.fans = clampFans(g.fans + 3);
