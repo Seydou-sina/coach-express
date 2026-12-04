@@ -15,7 +15,10 @@ export const ROW = 9.5 / CROWD_ROWS;
 export const CROWD_SPAN = 30;
 /** Une abscisse d'escalier qui n'en croise jamais (les escaliers sont tous les `AISLE_EVERY` mètres, voir `liveCrowd`). */
 export const NO_AISLE = AISLE_EVERY / 2;
-/** Dans un virage, les escaliers rayonnent : leur abscisse est l'angle mesuré sur ce rayon (trois par virage). */
+/**
+ * Dans un virage, les escaliers rayonnent : leur abscisse est l'angle mesuré sur ce rayon (trois par virage). Leur
+ * largeur, elle, se mesure en vrais mètres, au rayon de chaque marche (voir `Path`).
+ */
 export const AISLE_RADIUS = (2 * AISLE_EVERY) / (Math.PI / 2);
 /** La hauteur du muret au pied des gradins : un peu au-dessus de la première marche. */
 export const WALL_H = 1.35;
@@ -76,16 +79,17 @@ export function tierSteps(t: Tier, row = 0): Seg[] {
 
 /**
  * Le tracé d'une tribune : pour une position `t` le long de son bord (0 à 1) et une profondeur `d`, le point (x, z), son
- * abscisse pour la texture (mètres) et son abscisse d'escalier.
+ * abscisse pour la texture (mètres), son abscisse d'escalier, et combien de vrais mètres vaut là une unité de cette
+ * abscisse (1 sur une tribune droite ; dans un virage, plus au fond qu'au bord) : les escaliers gardent leur largeur.
  */
-export type Path = (t: number, d: number) => [x: number, z: number, s: number, a: number];
+export type Path = (t: number, d: number) => [x: number, z: number, s: number, a: number, k: number];
 
 /** Une tribune droite de longueur `len`, dans son repère : les escaliers tous les 15 m à partir du milieu. */
 export const straightPath =
   (len: number): Path =>
   (t, d) => {
     const x = (t - 0.5) * len;
-    return [x, -d, x, x];
+    return [x, -d, x, x, 1];
   };
 
 /** Le quart de tour où passe un virage, de la tribune qu'il prolonge à la suivante (voir `cornerPath`). */
@@ -105,21 +109,21 @@ export const cornerPath =
     const turn = (t * Math.PI) / 2;
     const th = c.t0 + turn;
     const r = CORNER_R + d;
-    return [c.ax + r * Math.sin(th), c.az - r * Math.cos(th), turn * r, turn * AISLE_RADIUS];
+    return [c.ax + r * Math.sin(th), c.az - r * Math.cos(th), turn * r, turn * AISLE_RADIUS, r / AISLE_RADIUS];
   };
 
 /**
  * Les gradins balayés le long d'un tracé : un quadrilatère par morceau du profil et par pas du tracé. Chaque sommet porte
- * sa place dans la texture de foule (u le long, v en montant), sa teinte (attribut `color`), son abscisse d'escalier
- * (attribut `crowdAisle`) et la direction du terrain, à plat (attribut `crowdFacing`). `aisles` : faux pour une
- * tribune sans escaliers.
+ * sa place dans la texture de foule (u le long, v en montant), sa teinte (attribut `color`), son abscisse d'escalier et
+ * les mètres par unité de cette abscisse (attribut `crowdAisle`), et la direction du terrain, à plat (attribut
+ * `crowdFacing`). `aisles` : faux pour une tribune sans escaliers.
  */
 export function sweepSteps(segs: Seg[], path: Path, steps: number, aisles = true): BufferGeometry {
   const quads = segs.length * steps;
   const pos = new Float32Array(quads * 12);
   const uv = new Float32Array(quads * 8);
   const col = new Float32Array(quads * 12);
-  const aisle = new Float32Array(quads * 4);
+  const aisle = new Float32Array(quads * 8);
   const facing = new Float32Array(quads * 8);
   const idx: number[] = [];
   let q = 0;
@@ -132,7 +136,7 @@ export function sweepSteps(segs: Seg[], path: Path, steps: number, aisles = true
         [i / steps, s.d1, s.y1, s.v1],
       ];
       corners.forEach(([t, d, y, v], k) => {
-        const [x, z, sx, a] = path(t, d);
+        const [x, z, sx, a, k2] = path(t, d);
         const [fx, fz] = path(t, d - 1);
         const fl = Math.hypot(fx - x, fz - z) || 1;
         const n = q * 4 + k;
@@ -140,7 +144,7 @@ export function sweepSteps(segs: Seg[], path: Path, steps: number, aisles = true
         pos.set([x, y, z], n * 3);
         uv.set([sx / CROWD_SPAN, v], n * 2);
         col.set([s.shade, s.shade, s.shade], n * 3);
-        aisle[n] = aisles ? a : NO_AISLE;
+        aisle.set(aisles ? [a, k2] : [NO_AISLE, 1], n * 2);
       });
       const b = q * 4;
       idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
@@ -151,7 +155,7 @@ export function sweepSteps(segs: Seg[], path: Path, steps: number, aisles = true
   geo.setAttribute('position', new BufferAttribute(pos, 3));
   geo.setAttribute('uv', new BufferAttribute(uv, 2));
   geo.setAttribute('color', new BufferAttribute(col, 3));
-  geo.setAttribute('crowdAisle', new BufferAttribute(aisle, 1));
+  geo.setAttribute('crowdAisle', new BufferAttribute(aisle, 2));
   geo.setAttribute('crowdFacing', new BufferAttribute(facing, 2));
   geo.setIndex(idx);
   return geo;

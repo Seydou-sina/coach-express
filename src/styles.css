@@ -293,15 +293,21 @@ dd.form-normal { color: inherit; }
   position: absolute; top: 8px; left: 50%; transform: translateX(-50%); margin: 0; padding: 3px 14px; border-radius: 4px; pointer-events: none;
   background: rgba(6, 20, 13, 0.82); color: var(--warn); font-family: var(--display); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
 }
-/* Le compteur d'images (adresse terminée par « ?ips ») : discret, en bas à gauche du terrain. */
-.pitch-meter-box { position: absolute; left: 8px; bottom: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+/* Le compteur d'images (adresse terminée par « ?ips ») : discret, en bas à gauche du terrain. Il ne déborde jamais du
+   terrain : sur un téléphone en portrait, le rapport du test est plus haut que lui, et il défile alors au doigt. */
+.pitch-meter-box {
+  position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); max-height: calc(100% - 16px);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none;
+}
 /* Le test de l'image : ce que coûtent le stade, les joueurs, les ombres et la finesse sur l'appareil. */
 .pitch-meter-test {
-  pointer-events: auto; min-height: 44px; padding: 0 12px; border: 1px solid rgba(223, 245, 230, 0.4); border-radius: 4px;
+  flex: none; pointer-events: auto; min-height: 44px; padding: 0 12px; border: 1px solid rgba(223, 245, 230, 0.4); border-radius: 4px;
   background: rgba(6, 20, 13, 0.82); color: #dff5e6; font: inherit; font-size: 0.8rem; cursor: pointer;
 }
+/* Le terrain ne réagit à aucun toucher : le compteur peut prendre le doigt pour défiler sans rien gêner. */
 .pitch-meter {
-  margin: 0; padding: 2px 8px; border-radius: 4px; pointer-events: none; white-space: pre-line;
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain; pointer-events: auto;
+  margin: 0; padding: 2px 8px; border-radius: 4px; white-space: pre-line;
   background: rgba(6, 20, 13, 0.72); color: #dff5e6; font-size: 0.75rem; line-height: 1.5; font-variant-numeric: tabular-nums;
 }
 .pitch-meter:empty { display: none; }

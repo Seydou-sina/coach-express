@@ -400,6 +400,16 @@ export const SCENES: Scene[] = [
     },
   },
   {
+    // Le même instant dans un grand stade (deux étages, coins fermés) : un banc d'essai figé pour la 3D, sur un
+    // téléphone surtout (« 3D large » puis « Tester l'image », avec « &ips » dans l'adresse).
+    id: 'match.terrain.grand', group: 'Match', title: 'Match : sur le terrain d’un grand stade, avant le coup d’envoi', base: 'grand',
+    state: () => MATCH,
+    act: async (t) => {
+      await t.until('.tunnel');
+      await t.click('Entrer sur le terrain');
+    },
+  },
+  {
     id: 'match.fin', group: 'Match', title: 'Match : au coup de sifflet final', base: 'petit',
     state: () => MATCH,
     act: async (t) => {

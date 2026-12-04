@@ -1048,7 +1048,9 @@ la même scène 40 fois d'affilée : la version d'avant coûtait 23 ms par image
   les ombres ; finesse à 60 % ; puis un plan serré imposé derrière le ballon, comme pour un coup franc, sans flou puis
   avec les trois versions du flou d'arrière-plan), et le terrain affiche pour chacun les images par seconde, la part
   d'images lentes et le temps de préparation du dessin par le processeur, ainsi que la taille du terrain et la densité
-  de l'écran. Ce qui fait
+  de l'écran. Pour comparer deux versions sur un téléphone, une scène figée sert de banc d'essai :
+  « ?capture=match.terrain.grand&ips » (un grand stade avant le coup d'envoi ; toucher « 3D large », puis « Tester
+  l'image »). Ce qui fait
   gagner le plus d'images sur un téléphone donné dit ce qu'il faut alléger en premier. L'allègement automatique est
   suspendu pendant le test et repart de zéro après. Sur un ordinateur de bureau, tout tient 60 images par seconde (3 à
   6 ms de dessin). Chaque réglage commence par une demi-seconde de mise en route qui ne compte pas, et la mesure attend
@@ -1375,10 +1377,12 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   remplaçants), sept remplaçants assis à ses couleurs sous un abri transparent, l'entraîneur debout dans sa zone
   technique ; derrière chaque but, six photographes à genoux, l'objectif vers la surface. Le fichier de match garde le
   stade, pour le revoir tel quel.
-  L'architecture du stade (`ui/stadiumMesh.ts`, la géométrie seule, testée à part) : les gradins sont de vraies
-  marches, un plat puis une contremarche par rangée, montant à 30°. Un escalier de béton coupe la foule en blocs tous
-  les 15 m, et sur les grandes tribunes des vomitoires (les entrées des spectateurs) s'ouvrent à mi-hauteur. Les
-  spectateurs sont peints à cheval sur le plat et la contremarche, dans la part que la caméra voit de chacun : ils
+  L'architecture du stade (`ui/stadiumMesh.ts`, la géométrie seule, testée à part ; `ui/stadium3d.ts`, sa construction
+  dans la scène, avec ses matières, ses projecteurs et le ciel) : les gradins sont de vraies marches, un plat puis une
+  contremarche par rangée, montant à 30°. Un escalier de béton coupe la foule en blocs tous les 15 m, de la même
+  largeur dans les virages, du bord au fond. Sur les grandes tribunes, des vomitoires (les entrées des spectateurs)
+  s'ouvrent à mi-hauteur, au-dessus d'un palier de béton entre deux murets. Sous un toit, les projecteurs sont serrés
+  et leurs halos s'additionnent : chacun y est plus petit et plus faible que celui d'un pylône. Les spectateurs sont peints à cheval sur le plat et la contremarche, dans la part que la caméra voit de chacun : ils
   paraissent entiers d'en haut comme du bord du terrain. Le stade moyen et le grand ferment leurs coins par des
   virages qui prolongent exactement les tribunes, panneaux et ruban lumineux compris. Le petit stade garde quatre
   tribunes séparées, fermées sur les côtés par le profil de leurs marches. Les toits ont une charpente : une poutre

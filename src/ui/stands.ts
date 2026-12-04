@@ -91,8 +91,9 @@ export interface CrowdUniforms {
  * but, chacun à son rythme. Le siège reste en place quand il se lève.
  *
  * Les gradins sont de vraies marches (voir `stadiumMesh.ts`) : chaque sommet porte la teinte de sa marche (le plat plus
- * sombre que la contremarche), son abscisse d'escalier (attribut `crowdAisle`) et la direction du terrain (attribut
- * `crowdFacing`). Un spectateur est peint à cheval sur le plat et la contremarche : la part de lui que porte chacun suit
+ * sombre que la contremarche), son abscisse d'escalier et ce que vaut en mètres une unité de cette abscisse (attribut
+ * `crowdAisle`), et la direction du terrain (attribut `crowdFacing`). Un spectateur est peint à cheval sur le plat et
+ * la contremarche : la part de lui que porte chacun suit
  * ce que la caméra en voit (d'en haut, surtout le plat ; de face, surtout la contremarche), et il paraît entier d'où
  * qu'on le regarde. Là où passe un escalier, du béton à la place des spectateurs ; ses marches se lisent grâce à leur
  * teinte, que les spectateurs, eux, ne prennent pas.
@@ -104,7 +105,7 @@ export function liveCrowd(mat: MeshBasicMaterial, u: CrowdUniforms): void {
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float crowdAisle;\nattribute vec2 crowdFacing;\nvarying float vCrowdAisle;\nvarying vec2 vCrowdFacing;\nvarying vec3 vCrowdWorld;',
+        '#include <common>\nattribute vec2 crowdAisle;\nattribute vec2 crowdFacing;\nvarying vec2 vCrowdAisle;\nvarying vec2 vCrowdFacing;\nvarying vec3 vCrowdWorld;',
       )
       .replace(
         '#include <begin_vertex>',
@@ -119,7 +120,7 @@ export function liveCrowd(mat: MeshBasicMaterial, u: CrowdUniforms): void {
           'uniform float crowdExcite;',
           'uniform float crowdFill;',
           'uniform vec3 crowdSeat;',
-          'varying float vCrowdAisle;',
+          'varying vec2 vCrowdAisle;',
           'varying vec2 vCrowdFacing;',
           'varying vec3 vCrowdWorld;',
           'float crowdHash( vec2 p, vec2 k, float m ) { return fract( sin( dot( p, k ) ) * m ); }',
@@ -170,9 +171,10 @@ export function liveCrowd(mat: MeshBasicMaterial, u: CrowdUniforms): void {
           // La teinte de la marche est pour le béton et les sièges : pas pour les spectateurs.
           '    crowdTexel.rgb /= vColor.rgb;',
           '  }',
-          // L'escalier le plus proche, aux bords adoucis (de loin, il ne scintille pas) : du béton éclairé.
-          `  float aisleD = abs( mod( vCrowdAisle + ${(AISLE_EVERY / 2).toFixed(2)}, ${AISLE_EVERY.toFixed(1)} ) - ${(AISLE_EVERY / 2).toFixed(2)} );`,
-          '  float aisleW = fwidth( vCrowdAisle );',
+          // L'escalier le plus proche, aux bords adoucis (de loin, il ne scintille pas) : du béton éclairé. Sa distance se
+          // mesure en vrais mètres (dans un virage, une unité d'abscisse vaut plus au fond qu'au bord).
+          `  float aisleD = abs( mod( vCrowdAisle.x + ${(AISLE_EVERY / 2).toFixed(2)}, ${AISLE_EVERY.toFixed(1)} ) - ${(AISLE_EVERY / 2).toFixed(2)} ) * vCrowdAisle.y;`,
+          '  float aisleW = fwidth( vCrowdAisle.x ) * vCrowdAisle.y;',
           `  float onAisle = 1.0 - smoothstep( ${AISLE_HALF.toFixed(2)} - aisleW, ${AISLE_HALF.toFixed(2)} + aisleW, aisleD );`,
           '  crowdTexel.rgb = mix( crowdTexel.rgb, vec3( 0.1, 0.104, 0.1 ), onAisle );',
           '  diffuseColor *= crowdTexel;',
@@ -180,7 +182,7 @@ export function liveCrowd(mat: MeshBasicMaterial, u: CrowdUniforms): void {
         ].join('\n'),
       );
   };
-  mat.customProgramCacheKey = () => 'foule-vivante-marches';
+  mat.customProgramCacheKey = () => 'foule-vivante-marches-2';
 }
 
 /**

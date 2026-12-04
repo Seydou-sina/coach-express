@@ -108,6 +108,22 @@ describe('le stade en 3D, pièce par pièce', () => {
     expect(grand.corners.filter((c) => c.az > 0).every((c) => !c.plan.roof)).toBe(true);
   });
 
+  it('garde aux escaliers des virages la même largeur, du bord au fond', () => {
+    const c = bowlOf(stadiumPlan(MEDIUM_UNDER)).corners[0];
+    const path = cornerPath(c);
+    for (const d of [0, 10, 25]) {
+      const [x0, z0, , a0, k] = path(0.5, d);
+      const [x1, z1, , a1] = path(0.5 + 1e-4, d);
+      // Un pas d'abscisse d'escalier, converti en mètres, vaut la distance parcourue sur la marche.
+      expect((a1 - a0) * k).toBeCloseTo(Math.hypot(x1 - x0, z1 - z0), 6);
+    }
+    // Sur une tribune droite, une unité vaut un mètre.
+    expect(straightPath(40)(0.3, 5)[4]).toBe(1);
+    // La foule reçoit les deux : l'abscisse d'escalier et les mètres par unité.
+    const geo = sweepSteps(tierSteps(tierLayout([13])[0]), path, 4);
+    expect(geo.getAttribute('crowdAisle').itemSize).toBe(2);
+  });
+
   it('ferme le côté d’une tribune par son profil, et monte le toit vers l’arrière', () => {
     const shape = standShape({ tiers: [18, 16], roof: true });
     const pts = sideProfile(shape);
