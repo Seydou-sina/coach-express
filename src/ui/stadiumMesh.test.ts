@@ -4,8 +4,8 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
-  band, bowlOf, CORNER_R, cornerPath, END_FRONT, NO_AISLE, nightSky, placeOf, roofAt, rowsOf, SIDE_FRONT, sideProfile, spanPath, splitStand,
-  standShape, straightPath, sweepSteps, tierSteps,
+  alongRoof, band, bowlOf, CORNER_R, cornerPath, END_FRONT, lattice, latticeRise, NO_AISLE, nightSky, placeOf, rod, roofAt, rowsOf, SIDE_FRONT, sideProfile, slab,
+  spanPath, splitStand, standShape, stays, straightPath, sweepSteps, tierSteps,
 } from './stadiumMesh';
 import { MEDIUM_UNDER, SMALL_UNDER, stadiumPlan, TREAD, tierLayout } from './stands';
 
@@ -169,6 +169,108 @@ describe('le stade en 3D, pièce par pièce', () => {
     expect(roofAt(roof, roof.d1)).toBeGreaterThan(roofAt(roof, roof.d0));
     expect(roofAt(roof, (roof.d0 + roof.d1) / 2)).toBeCloseTo(roof.y, 9);
     expect(standShape({ tiers: [13], roof: false }).roof).toBeNull();
+  });
+
+  it('relève un toit courbe vers le terrain, et le laisse à sa place à l’arrière', () => {
+    const plan = { tiers: [18, 16], roof: true };
+    const flat = standShape(plan).roof!;
+    const wing = standShape(plan, 'courbe').roof!;
+    expect(flat.lift).toBe(0);
+    expect(wing.lift).toBeGreaterThan(2);
+    expect(roofAt(wing, wing.d1)).toBeCloseTo(roofAt(flat, flat.d1), 9);
+    expect(roofAt(wing, wing.d0)).toBeCloseTo(roofAt(flat, flat.d1) + wing.lift, 9);
+    // De plus en plus haut vers l'avant, de plus en plus vite.
+    const ys = [0, 0.25, 0.5, 0.75, 1].map((k) => roofAt(wing, wing.d1 - k * (wing.d1 - wing.d0)));
+    for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeGreaterThan(ys[i - 1]);
+    expect(ys[4] - ys[3]).toBeGreaterThan(ys[1] - ys[0]);
+    // Les autres formes gardent le toit plat ; un toit court se courbe à peine.
+    for (const form of ['poutre', 'treillis', 'haubans'] as const) expect(standShape(plan, form).roof!.lift).toBe(0);
+    expect(standShape({ tiers: [10], roof: true }, 'courbe').roof!.lift).toBeLessThan(wing.lift);
+  });
+
+  it('pose la tôle d’un toit courbe en bandes qui suivent sa courbe', () => {
+    const roof = standShape({ tiers: [18, 16], roof: true }, 'courbe').roof!;
+    const geo = slab(straightPath(40), 2, roof.d0, roof.d1, (d) => roofAt(roof, d), false, 1, 8);
+    const pos = geo.getAttribute('position');
+    expect(pos.count).toBe(3 * 9);
+    expect(geo.getIndex()!.count).toBe(2 * 8 * 6);
+    // Chaque sommet est sur la courbe.
+    for (let i = 0; i < pos.count; i++) expect(pos.getY(i)).toBeCloseTo(roofAt(roof, -pos.getZ(i)), 5);
+    // Le dessus regarde le ciel, le dessous le sol.
+    const up = (g: typeof geo): number => g.getAttribute('normal').getY(0);
+    expect(up(geo)).toBeGreaterThan(0.5);
+    expect(up(slab(straightPath(40), 2, roof.d0, roof.d1, (d) => roofAt(roof, d), true, 1, 8))).toBeLessThan(-0.5);
+    // Une seule bande : la dalle d'avant, sommet pour sommet.
+    expect(slab(straightPath(40), 2, roof.d0, roof.d1, () => 0).getAttribute('position').count).toBe(6);
+    // Les nervures courbes suivent le toit d'un bout à l'autre, sans trou.
+    const ribs = alongRoof(straightPath(40), 0.5, roof, -0.75, 4, 0.3);
+    expect(ribs).toHaveLength(4);
+    for (let i = 1; i < ribs.length; i++) expect(ribs[i][0]).toEqual(ribs[i - 1][1]);
+    expect(-ribs[0][0][2]).toBeCloseTo(roof.d0 + 0.3, 9);
+    expect(-ribs[3][1][2]).toBeCloseTo(roof.d1 - 0.3, 9);
+    for (const [a] of ribs) expect(a[1]).toBeCloseTo(roofAt(roof, -a[2]) - 0.75, 9);
+  });
+
+  it('dresse un treillis sur la poutre du bord : montants, diagonales en V et en Λ, membrure', () => {
+    const roof = standShape({ tiers: [18, 16], roof: true }, 'treillis').roof!;
+    const rise = latticeRise(roof);
+    expect(rise).toBeGreaterThanOrEqual(1.8);
+    expect(rise).toBeLessThanOrEqual(3.2);
+    const { posts, braces, chord } = lattice(straightPath(90), roof.d0 + 0.25, 30, 30 + rise, 20);
+    expect([posts.length, braces.length, chord.length]).toEqual([21, 20, 20]);
+    // Les diagonales montent puis descendent, d'un montant au suivant.
+    expect(braces[0][1][1]).toBeGreaterThan(braces[0][0][1]);
+    expect(braces[1][1][1]).toBeLessThan(braces[1][0][1]);
+    for (const [a, b] of [...posts, ...braces, ...chord]) {
+      for (const p of [a, b]) {
+        expect(p[1]).toBeGreaterThanOrEqual(30);
+        expect(p[1]).toBeLessThanOrEqual(30 + rise);
+        expect(p[2]).toBeCloseTo(-(roof.d0 + 0.25), 9);
+      }
+    }
+    expect(chord[0][0][0]).toBeCloseTo(-45, 9);
+    expect(chord[19][1][0]).toBeCloseTo(45, 9);
+    // Dans un virage, le treillis suit l'arc.
+    const c = bowlOf(stadiumPlan(MEDIUM_UNDER)).corners[0];
+    const arc = lattice(cornerPath(c), 6, 30, 32, 5);
+    for (const [[x, , z]] of arc.posts) expect(Math.hypot(x - c.ax, z - c.az)).toBeCloseTo(CORNER_R + 6, 9);
+  });
+
+  it('porte un toit à haubans par des mâts derrière lui, leurs câbles au bord du toit et ancrés au sol', () => {
+    const roof = standShape({ tiers: [18, 16], roof: true }, 'haubans').roof!;
+    const { masts, cables } = stays(107, roof);
+    expect(masts).toHaveLength(3);
+    expect(cables).toHaveLength(4 * 3);
+    for (const [foot, head] of masts) {
+      expect(foot[1]).toBe(0);
+      // Debout derrière le toit, et bien plus haut que lui.
+      expect(-foot[2]).toBeGreaterThan(roof.d1);
+      expect(head[1]).toBeGreaterThan(roofAt(roof, roof.d1) + 5);
+      expect(Math.abs(head[0])).toBeLessThan(107 / 2);
+    }
+    // Deux câbles tiennent le bord du toit, un son milieu ; le dernier part derrière, jusqu'au sol.
+    const edge = roofAt(roof, roof.d0) + 0.35;
+    const ends = cables.map(([, b]) => b);
+    expect(ends.filter((p) => near(p[1], edge))).toHaveLength(6);
+    expect(ends.filter((p) => p[1] === 0 && -p[2] > roof.d1)).toHaveLength(3);
+    // Une tribune courte a deux mâts.
+    expect(stays(40, roof).masts).toHaveLength(2);
+  });
+
+  it('fait une barre d’un point à un autre, debout dans son plan vertical', () => {
+    const a: [number, number, number] = [1, 2, 3];
+    const b: [number, number, number] = [4, 6, 3];
+    const geo = rod(a, b, 0.2, 0.6);
+    geo.computeBoundingBox();
+    const box = geo.boundingBox!;
+    // Ses deux bouts sont dans la boîte, et elle ne déborde que de sa section.
+    for (const p of [a, b]) expect(box.containsPoint(new Vector3(...p))).toBe(true);
+    expect(box.max.z - box.min.z).toBeCloseTo(0.2, 6);
+    // Un mât, d'aplomb : rien ne le fait pencher.
+    const mast = rod([0, 0, 0], [0, 10, 0], 1, 1);
+    mast.computeBoundingBox();
+    expect(mast.boundingBox!.max.y).toBeCloseTo(10, 4);
+    expect(mast.boundingBox!.max.x - mast.boundingBox!.min.x).toBeCloseTo(1, 2);
   });
 
   it('éclaire le ciel de nuit à l’horizon, plus sombre au zénith', () => {

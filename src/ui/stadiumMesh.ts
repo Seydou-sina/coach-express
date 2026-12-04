@@ -5,9 +5,14 @@
 // Repère d'une tribune droite : x le long du bord du terrain, y la hauteur, z vers le terrain (0 au muret, négatif en
 // s'éloignant). La profondeur `d` d'un point est sa distance derrière le muret (d = −z).
 
-import { BufferAttribute, BufferGeometry, Color, Matrix4, Shape, ShapeGeometry, SphereGeometry, Vector2 } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Matrix4, Shape, ShapeGeometry, SphereGeometry, Vector2, Vector3 } from 'three';
 import { MID, W } from '../core/spatial/pitch';
-import { AISLE_EVERY, CROWD_ROWS, TREAD, TREAD_SHADE, tierLayout, type StadiumPlan, type StandPlan, type Tier } from './stands';
+import { AISLE_EVERY, CROWD_ROWS, TREAD, TREAD_SHADE, tierLayout, type RoofForm, type StadiumPlan, type StandPlan, type Tier } from './stands';
+
+/** Un point de l'espace (x, y, z). */
+export type V3 = [number, number, number];
+/** Une barre droite, d'un point à un autre : un montant, une diagonale, un câble, un mât. */
+export type Bar = [V3, V3];
 
 /** La profondeur d'une rangée de gradins le long de la pente (mètres) : une rangée de la texture de foule. */
 export const ROW = 9.5 / CROWD_ROWS;
@@ -27,6 +32,10 @@ export const ROOF_TILT = 0.05;
 /** Le toit commence à cette distance derrière le muret, et passe à cette hauteur au-dessus du haut des gradins. */
 export const ROOF_FRONT = 5.4;
 export const ROOF_RISE = 4.7;
+/** Un toit courbe : de combien de morceaux sa tôle suit la courbe, de l'avant à l'arrière. */
+export const CURVE_ROWS = 8;
+/** La largeur d'un panneau de treillis, le long du bord du toit. */
+export const LATTICE_PANEL = 4.5;
 
 /** Le bord avant des tribunes : celles des côtés à `SIDE_FRONT` de l'axe du terrain, celles des buts à `END_FRONT`. */
 export const SIDE_FRONT = MID + 7;
@@ -223,26 +232,32 @@ export function band(path: Path, steps: number, d: number, y0: number, y1: numbe
 }
 
 /**
- * Une dalle à plat le long d'un tracé, de la profondeur `d0` à `d1`, à la hauteur `y(d)` : le dessus ou le dessous d'un
- * toit. `down` : tournée vers le sol. `uSpan` : les mètres le long couverts par une répétition de texture.
+ * Une dalle le long d'un tracé, de la profondeur `d0` à `d1`, à la hauteur `y(d)` : le dessus ou le dessous d'un toit.
+ * `down` : tournée vers le sol. `uSpan` : les mètres le long couverts par une répétition de texture. `rows` : en combien
+ * de bandes elle suit `y` de l'avant à l'arrière (une seule pour un toit plat, plusieurs pour un toit courbe).
  */
-export function slab(path: Path, steps: number, d0: number, d1: number, y: (d: number) => number, down = false, uSpan = 1): BufferGeometry {
+export function slab(path: Path, steps: number, d0: number, d1: number, y: (d: number) => number, down = false, uSpan = 1, rows = 1): BufferGeometry {
   const pos: number[] = [];
   const uv: number[] = [];
   const idx: number[] = [];
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    for (const d of [d0, d1]) {
+    for (let r = 0; r <= rows; r++) {
+      const d = d0 + ((d1 - d0) * r) / rows;
       const [x, z, s] = path(t, d);
       pos.push(x, y(d), z);
-      uv.push(s / uSpan, (d - d0) / Math.max(1e-6, d1 - d0));
+      uv.push(s / uSpan, r / rows);
     }
   }
+  const col = rows + 1;
   for (let i = 0; i < steps; i++) {
-    const a = i * 2;
-    // a : avant, a + 1 : arrière ; le pas suivant : a + 2, a + 3.
-    if (down) idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    else idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    for (let r = 0; r < rows; r++) {
+      // a : devant, a + 1 : derrière ; au pas suivant du tracé, b et b + 1.
+      const a = i * col + r;
+      const b = a + col;
+      if (down) idx.push(a, a + 1, b, a + 1, b + 1, b);
+      else idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
   }
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
@@ -252,28 +267,134 @@ export function slab(path: Path, steps: number, d0: number, d1: number, y: (d: n
   return geo;
 }
 
-/** Une tribune : ses étages, le haut de son mur du fond, et la hauteur de son toit (à son milieu), s'il en a un. */
+/**
+ * Un toit : sa hauteur au milieu de sa profondeur (avant sa courbe), ses profondeurs avant et arrière, sa forme, et de
+ * combien il se relève à l'avant s'il est courbe (0 sinon).
+ */
+export interface Roof {
+  y: number;
+  d0: number;
+  d1: number;
+  form: RoofForm;
+  lift: number;
+}
+
+/** Une tribune : ses étages, le haut de son mur du fond, et son toit, si elle en a un. */
 export interface StandShape {
   tiers: Tier[];
   /** La profondeur du dernier rang. */
   back: number;
   /** Le haut du mur du fond. */
   tall: number;
-  /** Le toit : sa hauteur au milieu de sa profondeur, et ses profondeurs avant et arrière. */
-  roof: { y: number; d0: number; d1: number } | null;
+  roof: Roof | null;
 }
 
-export function standShape(plan: StandPlan): StandShape {
+/** Une valeur ramenée entre deux bornes. */
+const within = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
+
+export function standShape(plan: StandPlan, form: RoofForm = 'poutre'): StandShape {
   const tiers = tierLayout(plan.tiers);
   const last = tiers[tiers.length - 1];
   const back = -last.back;
   const tall = last.top + (plan.roof ? 5.1 : 1.4);
-  return { tiers, back, tall, roof: plan.roof ? { y: last.top + ROOF_RISE, d0: ROOF_FRONT, d1: back + 1 } : null };
+  if (!plan.roof) return { tiers, back, tall, roof: null };
+  const d1 = back + 1;
+  // Un toit courbe se relève d'autant plus qu'il est profond : à peine sur un toit court, nettement sur un grand.
+  const lift = form === 'courbe' ? within(0.2 * (d1 - ROOF_FRONT), 1.5, 5) : 0;
+  return { tiers, back, tall, roof: { y: last.top + ROOF_RISE, d0: ROOF_FRONT, d1, form, lift } };
 }
 
-/** La hauteur du toit à la profondeur `d` : il remonte doucement vers l'arrière, autour de sa hauteur du milieu. */
-export function roofAt(roof: NonNullable<StandShape['roof']>, d: number): number {
-  return roof.y + (d - (roof.d0 + roof.d1) / 2) * Math.tan(ROOF_TILT);
+/**
+ * La hauteur du toit à la profondeur `d` : il remonte doucement vers l'arrière, autour de sa hauteur du milieu. Un toit
+ * courbe part de la même hauteur à l'arrière, mais monte vers l'avant, de plus en plus vite, comme une aile : `lift`
+ * plus haut au bord qu'à l'arrière.
+ */
+export function roofAt(roof: Roof, d: number): number {
+  const half = (roof.d1 - roof.d0) / 2;
+  if (roof.lift === 0) return roof.y + (d - roof.d0 - half) * Math.tan(ROOF_TILT);
+  const k = (roof.d1 - d) / (roof.d1 - roof.d0);
+  return roof.y + half * Math.tan(ROOF_TILT) + roof.lift * k * k;
+}
+
+/**
+ * Des barres qui suivent le toit de l'avant à l'arrière, au point `t` du tracé, `dy` au-dessus de sa tôle (au-dessous si
+ * négatif) : une nervure d'un toit courbe, ou le chant de sa tôle au bout d'une tribune. `margin` : ce qu'elles laissent
+ * de toit devant et derrière.
+ */
+export function alongRoof(path: Path, t: number, roof: Roof, dy: number, pieces: number, margin = 0): Bar[] {
+  const at = (k: number): V3 => {
+    const d = roof.d0 + margin + ((roof.d1 - roof.d0 - 2 * margin) * k) / pieces;
+    const [x, z] = path(t, d);
+    return [x, roofAt(roof, d) + dy, z];
+  };
+  return Array.from({ length: pieces }, (_, k) => [at(k), at(k + 1)]);
+}
+
+/** La hauteur d'un treillis dressé sur la poutre du bord : plus haut sur un toit profond. */
+export function latticeRise(roof: Roof): number {
+  return within(0.1 * (roof.d1 - roof.d0) + 1.4, 1.8, 3.2);
+}
+
+/**
+ * Un treillis le long d'un tracé, à la profondeur `d`, de la hauteur `y0` à `y1`, en `panels` panneaux égaux : ses
+ * montants, une diagonale par panneau (montante puis descendante : des V et des Λ), et sa membrure du haut, d'un
+ * montant au suivant (elle suit aussi un virage).
+ */
+export function lattice(path: Path, d: number, y0: number, y1: number, panels: number): { posts: Bar[]; braces: Bar[]; chord: Bar[] } {
+  const at = (i: number, y: number): V3 => {
+    const [x, z] = path(i / panels, d);
+    return [x, y, z];
+  };
+  const posts: Bar[] = [];
+  const braces: Bar[] = [];
+  const chord: Bar[] = [];
+  for (let i = 0; i <= panels; i++) posts.push([at(i, y0), at(i, y1)]);
+  for (let i = 0; i < panels; i++) {
+    braces.push(i % 2 === 0 ? [at(i, y0), at(i + 1, y1)] : [at(i, y1), at(i + 1, y0)]);
+    chord.push([at(i, y1), at(i + 1, y1)]);
+  }
+  return { posts, braces, chord };
+}
+
+/**
+ * Le toit à haubans d'une tribune droite de longueur `len`, dans son repère : des mâts debout juste derrière le toit, un
+ * tous les trente mètres environ ; chacun tient trois câbles, deux vers le bord du toit et un vers son milieu, et un
+ * hauban arrière ancré au sol derrière la tribune.
+ */
+export function stays(len: number, roof: Roof): { masts: Bar[]; cables: Bar[] } {
+  const n = Math.max(2, Math.round(len / 32));
+  const d = roof.d1 + 0.8;
+  const top = roofAt(roof, roof.d1) + within(0.5 * (roof.d1 - roof.d0) + 4, 6, 14);
+  const edge = roofAt(roof, roof.d0) + 0.35;
+  const mid = (roof.d0 + roof.d1) / 2;
+  const spread = (0.3 * len) / n;
+  const masts: Bar[] = [];
+  const cables: Bar[] = [];
+  for (let i = 0; i < n; i++) {
+    const x = ((i + 0.5) / n - 0.5) * len;
+    const head: V3 = [x, top, -d];
+    masts.push([[x, 0, -d], head]);
+    cables.push(
+      [head, [x - spread, edge, -(roof.d0 + 0.25)]],
+      [head, [x + spread, edge, -(roof.d0 + 0.25)]],
+      [head, [x, roofAt(roof, mid) + 0.36, -mid]],
+      [head, [x, 0, -(d + 0.45 * top)]],
+    );
+  }
+  return { masts, cables };
+}
+
+/**
+ * Une barre droite de `a` à `b` : une boîte de section `w` × `h`, sa hauteur `h` dans le plan vertical qui la contient
+ * (une nervure reste debout). Les mâts, les câbles et les treillis en sont faits.
+ */
+export function rod(a: V3, b: V3, w: number, h = w): BufferGeometry {
+  const from = new Vector3(...a);
+  const to = new Vector3(...b);
+  const geo = new BoxGeometry(w, h, from.distanceTo(to));
+  // L'axe z de la boîte suit la barre ; son axe y reste dans le plan vertical.
+  const turn = new Matrix4().lookAt(to, from, new Vector3(0, 1, 0));
+  return geo.applyMatrix4(turn.setPosition(from.add(to).multiplyScalar(0.5)));
 }
 
 /**

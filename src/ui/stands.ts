@@ -35,7 +35,17 @@ export interface StadiumPlan {
   loges: number;
   /** Le chantier en cours : la tribune qu'on agrandit est fermée, ou le centre de la tribune principale. */
   works: 'stade' | 'vip' | 'loges' | null;
+  /** La forme de ses toits, la même sur toutes ses tribunes (voir `RoofForm`). */
+  roofForm: RoofForm;
 }
+
+/**
+ * La forme des toits d'un stade. Une poutre pleine au bord du toit ; un treillis dressé sur cette poutre ; des haubans,
+ * des mâts derrière chaque tribune dont les câbles portent le toit ; une courbe, un toit qui se relève vers le terrain
+ * comme une aile (pas sur un petit stade : son toit est trop court pour se courber).
+ */
+export type RoofForm = 'poutre' | 'treillis' | 'haubans' | 'courbe';
+export const ROOF_FORMS: readonly RoofForm[] = ['poutre', 'treillis', 'haubans', 'courbe'];
 
 /** Les couleurs d'un stade, parmi quelques-unes : celles du club, ou d'un béton, d'une tôle, d'une lumière. */
 export interface StadiumStyle {
@@ -79,13 +89,18 @@ export function stadiumPlan(capacity: number, look?: StadiumLook): StadiumPlan {
       }
     : { seats: 'club', concrete: 'vert', roof: 'sombre', band: 'blanc' };
   const loges = look?.loges ?? 0;
-  const extra = { style, name: look?.name ?? '', vip: look?.vip ?? 0, loges, works: look?.works ?? null };
+  const small = capacity < SMALL_UNDER;
+  // La forme vient du club et lui reste quand son stade grandit ; un petit stade promis à un toit courbe garde en
+  // attendant une simple poutre.
+  const drawn = look ? ROOF_FORMS[roll(seed, 8, ROOF_FORMS.length)] : 'poutre';
+  const roofForm: RoofForm = small && drawn === 'courbe' ? 'poutre' : drawn;
+  const extra = { style, name: look?.name ?? '', vip: look?.vip ?? 0, loges, works: look?.works ?? null, roofForm };
   /** Où en est le stade entre deux tailles : 0 au plus petit, 1 au plus grand. */
   const along = (lo: number, hi: number): number => Math.max(0, Math.min(1, (capacity - lo) / (hi - lo)));
   const r = (x: number): number => Math.round(x * 2) / 2;
   /** Une tribune principale d'un étage, coupée en deux par la galerie de ses loges s'il y en a. */
   const withLoges = (slope: number): number[] => (loges > 0 ? [r(slope * 0.55), r(slope * 0.5)] : [slope]);
-  if (capacity < SMALL_UNDER) {
+  if (small) {
     const t = along(2000, SMALL_UNDER);
     const ends = { tiers: [r(4.5 + 3 * t)], roof: false };
     const kop = look && roll(seed, 5, 2) === 0 ? { tiers: [r(7 + 4 * t)], roof: t > 0.5 } : null;

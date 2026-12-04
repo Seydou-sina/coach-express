@@ -13,8 +13,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MID, W } from '../core/spatial/pitch';
 import { canvasOf, tile } from './canvas3d';
 import {
-  band, bowlOf, cornerPath, nightSky, placeOf, ROOF_TILT, roofAt, ROW, rowsOf, sideWall, slab, spanPath, splitStand, standShape, stepOf, straightPath, sweepSteps,
-  tierSteps, WALL_H, type Path, type StandPlace,
+  alongRoof, band, bowlOf, cornerPath, CURVE_ROWS, lattice, LATTICE_PANEL, latticeRise, nightSky, placeOf, rod, ROOF_TILT, roofAt, ROW, rowsOf, sideWall, slab,
+  spanPath, splitStand, standShape, stays, stepOf, straightPath, sweepSteps, tierSteps, WALL_H, type Bar, type Path, type Roof, type StandPlace,
 } from './stadiumMesh';
 import { AISLE_EVERY, type StadiumPlan, type StadiumStyle, type Tier } from './stands';
 
@@ -357,6 +357,17 @@ export function buildStadium(kit: StadiumKit): Stadium {
     if (tilt) g.rotateX(tilt);
     return g.translate(x, y, z);
   };
+  /** Des barres d'une même matière, section `w` × `h` (voir `rod`) : mâts, câbles, treillis, nervures courbes. */
+  const bars = (mat: Material, list: Bar[], w: number, h: number, at?: Matrix4): void => {
+    for (const [a, b] of list) put(mat, rod(a, b, w, h), at);
+  };
+  /** Le treillis dressé sur la poutre du bord d'un toit (s'il en a un), le long d'un tracé, en `panels` panneaux. */
+  const truss = (path: Path, roof: Roof, edge: number, panels: number, at?: Matrix4): void => {
+    if (roof.form !== 'treillis') return;
+    const { posts, braces, chord } = lattice(path, roof.d0 + 0.25, edge + 0.35, edge + 0.35 + latticeRise(roof), panels);
+    bars(girderMat, [...posts, ...braces], 0.28, 0.28, at);
+    bars(girderMat, chord, 0.5, 0.45, at);
+  };
   /**
    * Un projecteur sous un toit, tourné vers le terrain (l'axe z de `at`) : son caisson avec les pièces du stade, sa
    * lueur, son halo (celui d'un projecteur serré parmi d'autres, voir `ROOF_HALO`).
@@ -437,7 +448,7 @@ export function buildStadium(kit: StadiumKit): Stadium {
    */
   const stand = (s: StandPlace): void => {
     const at = placeOf(s);
-    const shape = standShape(s.plan);
+    const shape = standShape(s.plan, layout.roofForm);
     const path = straightPath(s.len);
     const main = s.role === 'main';
     const shut = s === built ? s.len / 2 : main && (works === 'vip' || works === 'loges') ? WORKS_HALF : 0;
@@ -473,8 +484,15 @@ export function buildStadium(kit: StadiumKit): Stadium {
     if (!roof) return;
     const depth = roof.d1 - roof.d0;
     const mid = roofAt(roof, roof.d0 + depth / 2);
-    put(roofMat, boxAt(s.len, 0.7, depth, 0, mid, -roof.d0 - depth / 2, ROOF_TILT), at);
-    put(roofTop, slab(path, 1, roof.d0, roof.d1, (d) => roofAt(roof, d) + 0.36, false, 4), at);
+    const curved = roof.lift > 0;
+    const rows = curved ? CURVE_ROWS : 1;
+    if (curved) {
+      // Un toit courbe : sa tôle, par-dessous, suit la courbe ; son chant ferme ses deux bouts et son arrière.
+      put(roofMat, slab(path, 1, roof.d0, roof.d1, (d) => roofAt(roof, d) - 0.35, true, 1, rows), at);
+      for (const t of [0, 1]) bars(roofMat, alongRoof(path, t, roof, 0, rows), 0.12, 0.72, at);
+      put(roofMat, boxAt(s.len, 0.72, 0.12, 0, roofAt(roof, roof.d1), -roof.d1), at);
+    } else put(roofMat, boxAt(s.len, 0.7, depth, 0, mid, -roof.d0 - depth / 2, ROOF_TILT), at);
+    put(roofTop, slab(path, 1, roof.d0, roof.d1, (d) => roofAt(roof, d) + 0.36, false, 4, rows), at);
     const edge = roofAt(roof, roof.d0);
     put(girderMat, boxAt(s.len, 1.5, 0.5, 0, edge - 0.4, -roof.d0 - 0.25), at);
     // Le nom du stade, sur toute la poutre de la tribune principale ; ses projecteurs pendent dessous.
@@ -485,7 +503,21 @@ export function buildStadium(kit: StadiumKit): Stadium {
       const wide = Math.min(2 * shut, s.len) * 0.8;
       put(tarpMat, tile(new PlaneGeometry(wide, wide / 4), Math.max(1, Math.round(wide / 32)), 1).translate(0, edge - 1.3 - wide / 8, -roof.d0 + 1.2), at);
     }
-    for (let x = -s.len / 2 + 4.5; x < s.len / 2; x += 9) put(girderMat, boxAt(0.3, 0.8, depth - 0.6, x, mid - 0.75, -roof.d0 - depth / 2, ROOF_TILT), at);
+    // Les nervures, tous les neuf mètres : droites sous un toit plat ; sous un toit courbe, elles suivent sa courbe, et
+    // d'autres la soulignent par-dessus (on les voit d'en haut).
+    for (let x = -s.len / 2 + 4.5; x < s.len / 2; x += 9) {
+      if (!curved) put(girderMat, boxAt(0.3, 0.8, depth - 0.6, x, mid - 0.75, -roof.d0 - depth / 2, ROOF_TILT), at);
+      else {
+        bars(girderMat, alongRoof(path, x / s.len + 0.5, roof, -0.75, 4, 0.3), 0.3, 0.8, at);
+        bars(girderMat, alongRoof(path, x / s.len + 0.5, roof, 0.56, 6, 0.3), 0.35, 0.4, at);
+      }
+    }
+    truss(path, roof, edge, Math.max(2, Math.round(s.len / LATTICE_PANEL)), at);
+    if (roof.form === 'haubans') {
+      const { masts, cables } = stays(s.len, roof);
+      bars(girderMat, masts, 1.1, 1.1, at);
+      bars(girderMat, cables, 0.22, 0.22, at);
+    }
     const lamps = Math.max(2, Math.round(s.len / 16));
     for (let i = 0; i < lamps; i++) {
       const lx = ((i + 0.5) / lamps - 0.5) * s.len;
@@ -497,7 +529,7 @@ export function buildStadium(kit: StadiumKit): Stadium {
    * coin entre la tribune d'un côté et celle d'un but. Ses projecteurs n'ont pas de halo : ceux des tribunes suffisent.
    */
   const corner = (c: (typeof bowl.corners)[number]): void => {
-    const shape = standShape(c.plan);
+    const shape = standShape(c.plan, layout.roofForm);
     const path = cornerPath(c);
     const N = 16;
     let row = 0;
@@ -514,14 +546,21 @@ export function buildStadium(kit: StadiumKit): Stadium {
     put(wallMat, band(path, N, -0.2, 0, WALL_H));
     put(wallMat, slab(path, N, -0.2, 0.2, () => WALL_H));
     put(boardMat, band(path, N, -0.22, 0.11, 1.21, false, 40));
+    // Le mur du fond, vu du terrain comme du dehors (le survol en fait le tour).
     put(wallMat, band(path, N, shape.back, 0, shape.tall));
+    put(wallMat, band(path, N, shape.back, 0, shape.tall, true));
     const roof = shape.roof;
     if (!roof) return;
-    put(roofMat, slab(path, N, roof.d0, roof.d1, (d) => roofAt(roof, d) - 0.35, true));
-    put(roofTop, slab(path, N, roof.d0, roof.d1, (d) => roofAt(roof, d) + 0.36, false, 4));
+    const rows = roof.lift > 0 ? CURVE_ROWS : 1;
+    put(roofMat, slab(path, N, roof.d0, roof.d1, (d) => roofAt(roof, d) - 0.35, true, 1, rows));
+    put(roofTop, slab(path, N, roof.d0, roof.d1, (d) => roofAt(roof, d) + 0.36, false, 4, rows));
+    // Le chant de la tôle, à l'arrière : vue de dehors, elle a son épaisseur.
+    const rear = roofAt(roof, roof.d1);
+    put(roofMat, band(path, N, roof.d1, rear - 0.35, rear + 0.36, true));
     const edge = roofAt(roof, roof.d0);
     put(girderMat, band(path, N, roof.d0, edge - 1.15, edge + 0.35));
     put(girderMat, slab(path, N, roof.d0, roof.d0 + 0.5, () => edge - 1.15, true));
+    truss(path, roof, edge, 5);
     // Les nervures sous le toit et les projecteurs : tournés vers l'axe du virage, comme ses marches.
     const facing = (t: number, d: number, y: number): Matrix4 => {
       const [x, z] = path(t, d);
@@ -529,7 +568,12 @@ export function buildStadium(kit: StadiumKit): Stadium {
     };
     const depth = roof.d1 - roof.d0;
     const mid = roofAt(roof, roof.d0 + depth / 2);
-    for (const t of [1 / 3, 2 / 3]) put(girderMat, boxAt(0.3, 0.8, depth - 0.6, 0, 0, 0, ROOF_TILT), facing(t, roof.d0 + depth / 2, mid - 0.75));
+    for (const t of [1 / 3, 2 / 3]) {
+      if (roof.lift > 0) {
+        bars(girderMat, alongRoof(path, t, roof, -0.75, 4, 0.3), 0.3, 0.8);
+        bars(girderMat, alongRoof(path, t, roof, 0.56, 6, 0.3), 0.35, 0.4);
+      } else put(girderMat, boxAt(0.3, 0.8, depth - 0.6, 0, 0, 0, ROOF_TILT), facing(t, roof.d0 + depth / 2, mid - 0.75));
+    }
     for (const t of [0.3, 0.7]) lampAt(facing(t, roof.d0 - 0.45, edge - 1), false);
   };
   for (const s of bowl.stands) stand(s);

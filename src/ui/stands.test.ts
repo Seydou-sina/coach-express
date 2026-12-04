@@ -36,7 +36,21 @@ describe('le stade en 3D', () => {
     expect(plans(30000).some((p) => p.ends.tiers.length === 1 && p.main.tiers.length === 2)).toBe(true);
     // Un vieux match, sans allure : le stade d'avant.
     expect(stadiumPlan(9000).style).toEqual({ seats: 'club', concrete: 'vert', roof: 'sombre', band: 'blanc' });
-    expect(stadiumPlan(9000)).toMatchObject({ corners: true, kop: null, name: '', vip: 0, loges: 0, works: null });
+    expect(stadiumPlan(9000)).toMatchObject({ corners: true, kop: null, name: '', vip: 0, loges: 0, works: null, roofForm: 'poutre' });
+  });
+
+  it('donne à chaque club sa forme de toit, sans courbe sur un petit stade', () => {
+    const forms = (capacity: number): Set<string> => new Set(plans(capacity).map((p) => p.roofForm));
+    expect(forms(9000)).toEqual(new Set(['poutre', 'treillis', 'haubans', 'courbe']));
+    expect(forms(30000)).toEqual(new Set(['poutre', 'treillis', 'haubans', 'courbe']));
+    expect(forms(3000)).toEqual(new Set(['poutre', 'treillis', 'haubans']));
+    // La forme vient du club, pas de ses places : elle lui reste quand son stade grandit. Un toit courbe attend que le
+    // stade soit assez grand ; avant, une poutre.
+    for (let seed = 1; seed <= 40; seed++) {
+      const [small, medium, big] = [3000, 9000, 30000].map((c) => stadiumPlan(c, look(seed)).roofForm);
+      expect(big).toBe(medium);
+      expect(small).toBe(medium === 'courbe' ? 'poutre' : medium);
+    }
   });
 
   it("grandit à chaque agrandissement, et gagne un étage pour ses loges", () => {

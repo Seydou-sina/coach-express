@@ -1052,7 +1052,9 @@ la même scène 40 fois d'affilée : la version d'avant coûtait 23 ms par image
   « ?capture=match.terrain.grand&ips » (un grand stade avant le coup d'envoi ; toucher « 3D large », puis « Tester
   l'image »). Pour essayer un autre stade, « &stade=graine,places,vip,loges,chantier » remplace celui de la scène
   (par exemple « &stade=7,9000,2,1,loges » : la graine 7, 9 000 places, VIP au niveau 2, loges au niveau 1, des loges
-  en chantier ; le chantier vaut « stade », « vip » ou « loges », et ce qui manque reste celui du match). Ce qui fait
+  en chantier ; le chantier vaut « stade », « vip » ou « loges », et ce qui manque reste celui du match). Un sixième
+  terme impose une forme de toit, pour comparer sur un même stade : « &stade=3,30000,0,0,,haubans » (« poutre »,
+  « treillis », « haubans » ou « courbe » ; pas de courbe sous 6 000 places). Ce qui fait
   gagner le plus d'images sur un téléphone donné dit ce qu'il faut alléger en premier. L'allègement automatique est
   suspendu pendant le test et repart de zéro après. Sur un ordinateur de bureau, tout tient 60 images par seconde (3 à
   6 ms de dessin). Chaque réglage commence par une demi-seconde de mise en route qui ne compte pas, et la mesure attend
@@ -1402,7 +1404,15 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   paraissent entiers d'en haut comme du bord du terrain. Le stade moyen et le grand ferment leurs coins par des
   virages qui prolongent exactement les tribunes, panneaux et ruban lumineux compris. Le petit stade garde quatre
   tribunes séparées, fermées sur les côtés par le profil de leurs marches. Les toits ont une charpente : une poutre
-  de rive, des fermes tous les 9 m et les projecteurs dessous. Côté caméra, une tribune sans toit, pour ne pas cacher
+  de rive, des fermes tous les 9 m et les projecteurs dessous. Chaque club a sa forme de toit, tirée de son nom et la
+  même sur toutes ses tribunes : la poutre seule ; un treillis, montants et diagonales en V et en Λ dressés sur la
+  poutre, jusque dans les virages ; des haubans, un mât derrière la tribune tous les trente mètres environ, deux câbles vers le
+  bord du toit, un vers son milieu et un hauban arrière ancré au sol ; ou un toit courbe, qui se relève vers le
+  terrain comme une aile (jusqu'à 5 m sur un grand toit), virages compris, ses nervures suivant la courbe dessous et
+  dessus. Un petit
+  stade promis à un toit courbe garde une simple poutre jusqu'à ce qu'il grandisse : la forme reste au club, quelle
+  que soit la taille de son stade. Mâts, câbles et treillis sont de l'acier de la poutre, fondus avec elle : aucune
+  commande de dessin de plus (316 dans les quatre cas), au plus 5 000 triangles. Côté caméra, une tribune sans toit, pour ne pas cacher
   les bancs dans la vue large, et sous elle le tunnel des joueurs et son auvent aux couleurs du club. Au-dessus, un
   ciel de nuit plus clair à l'horizon, des étoiles et la silhouette d'une ville aux fenêtres éclairées, visibles par
   temps clair seulement. Toutes les pièces d'une même matière sont fondues en un seul objet : le grand stade

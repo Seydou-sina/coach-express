@@ -22,7 +22,7 @@ import { createGoalNet, DEPTH as NET_DEPTH } from './goalNet';
 import { createLedBoards, type GoalShow } from './ledBoards';
 import { canvasOf, tile } from './canvas3d';
 import { buildStadium, HORIZON } from './stadium3d';
-import { crowdExcite, GOAL_S, liveCrowd, stadiumPlan, type CrowdUniforms } from './stands';
+import { crowdExcite, GOAL_S, liveCrowd, ROOF_FORMS, stadiumPlan, type CrowdUniforms } from './stands';
 import { clamp, GESTURE_WINDOW, H, hexToRgb, isHeader, keeperKits, KICK_AFTER, KICK_BEFORE, kits, lerp, MID, MOVE_AFTER, MOVE_BEFORE, patternOf, RESULT_AT, runPitch, shotLift, SHOT_AT, W, type PitchProps, type Script, type Sim, type Weather } from './pitchSim';
 import type { MoveName } from './moves';
 import { appearanceOf, BEARDS, FACE_TRAITS, HAIR_STYLES, SKIN_TONES as SKIN, type Looked } from '../core/looks';
@@ -735,7 +735,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       }
     : arena?.look;
   const level = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? clamp(Math.round(x), 0, 3) : 0);
-  const layout = stadiumPlan(
+  const planned = stadiumPlan(
     capacity,
     look && typeof look.seed === 'number' && Number.isFinite(look.seed)
       ? {
@@ -747,6 +747,9 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
         }
       : undefined,
   );
+  // À l'essai, une forme de toit imposée (le sixième nombre du paramètre `stade`) : pour comparer sur un même stade.
+  const forced = ROOF_FORMS.find((f) => f === tried[5] && (f !== 'courbe' || planned.size !== 'petit'));
+  const layout = forced ? { ...planned, roofForm: forced } : planned;
   // Pas de netteté forcée sur la foule : vue de biais et de loin, elle doit se fondre en une masse de couleurs.
   const crowdTexture = (colors: [string, string]): CanvasTexture => {
     const t = texture(paintCrowd(colors), true);
