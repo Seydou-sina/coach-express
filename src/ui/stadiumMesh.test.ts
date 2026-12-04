@@ -1,0 +1,144 @@
+// Le stade en 3D, pièce par pièce : des marches qui montent comme les gradins, des virages qui prolongent exactement les
+// tribunes, des escaliers là où il faut, un profil fermé pour les côtés, un ciel plus clair à l'horizon.
+
+import { Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import {
+  band, bowlOf, CORNER_R, cornerPath, END_FRONT, NO_AISLE, nightSky, placeOf, roofAt, rowsOf, SIDE_FRONT, sideProfile, standShape,
+  straightPath, sweepSteps, tierSteps,
+} from './stadiumMesh';
+import { MEDIUM_UNDER, SMALL_UNDER, stadiumPlan, TREAD, tierLayout } from './stands';
+
+const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
+
+describe('le stade en 3D, pièce par pièce', () => {
+  it('pose chaque rangée en un plat puis une contremarche, jusqu’au haut de l’étage', () => {
+    const [low, high] = tierLayout([18, 16]);
+    const segs = tierSteps(low);
+    expect(segs).toHaveLength(2 * rowsOf(18));
+    // Le plat est à plat et recule ; la contremarche monte d'aplomb.
+    for (let i = 0; i < segs.length; i += 2) {
+      expect(segs[i].y0).toBe(segs[i].y1);
+      expect(segs[i].d1).toBeGreaterThan(segs[i].d0);
+      expect(segs[i + 1].d0).toBe(segs[i + 1].d1);
+      expect(segs[i + 1].y1).toBeGreaterThan(segs[i + 1].y0);
+    }
+    const last = segs[segs.length - 1];
+    expect(last.y1).toBeCloseTo(low.top, 9);
+    expect(last.d1).toBeCloseTo(-low.back, 9);
+    // La texture de foule continue d'un étage à l'autre : une rangée de texture par rangée de gradins.
+    const up = tierSteps(high, rowsOf(18));
+    expect(up[0].v0).toBeCloseTo(last.v1, 9);
+    expect(up[0].v1 - up[0].v0).toBeCloseTo(TREAD / 8, 9);
+  });
+
+  it('dessine les marches tournées vers le terrain, avec leurs escaliers', () => {
+    const t = tierLayout([11])[0];
+    const geo = sweepSteps(tierSteps(t), straightPath(40), 1);
+    const n = 2 * rowsOf(11);
+    expect(geo.getAttribute('position').count).toBe(n * 4);
+    for (const name of ['uv', 'color', 'crowdAisle', 'crowdFacing']) expect(geo.getAttribute(name).count).toBe(n * 4);
+    // Le terrain est devant la tribune (z positif dans son repère).
+    expect(geo.getAttribute('crowdFacing').getY(0)).toBeCloseTo(1, 9);
+    const pos = geo.getAttribute('position');
+    const idx = geo.getIndex()!;
+    const normal = (tri: number): Vector3 => {
+      const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(pos, idx.getX(tri * 3 + k)));
+      return b.sub(a).cross(c.sub(a)).normalize();
+    };
+    // Le premier plat regarde le ciel, la première contremarche regarde le terrain (z positif).
+    expect(normal(0).y).toBeCloseTo(1, 6);
+    expect(normal(2).z).toBeCloseTo(1, 6);
+    // Sans escaliers, aucune abscisse n'en croise un.
+    const plain = sweepSteps(tierSteps(t), straightPath(40), 1, false);
+    const aisle = plain.getAttribute('crowdAisle');
+    for (let i = 0; i < aisle.count; i++) expect(aisle.getX(i)).toBe(NO_AISLE);
+    // Un muret et un dos de tribune tournés vers le terrain.
+    const wall = band(straightPath(40), 1, 0, 0, 1.3);
+    expect(wall.getAttribute('normal').getZ(0)).toBeCloseTo(1, 6);
+    expect(band(straightPath(40), 1, 0, 0, 1.3, true).getAttribute('normal').getZ(0)).toBeCloseTo(-1, 6);
+  });
+
+  it('un petit stade : quatre tribunes séparées, côtés fermés, une tribune basse sans toit côté caméra', () => {
+    const bowl = bowlOf(stadiumPlan(SMALL_UNDER - 1));
+    expect(bowl.corners).toHaveLength(0);
+    expect(bowl.stands.map((s) => s.role).sort()).toEqual(['end', 'end', 'main', 'near']);
+    expect(bowl.stands.every((s) => s.sides)).toBe(true);
+    const nearStand = bowl.stands.find((s) => s.role === 'near')!;
+    expect(nearStand.plan.roof).toBe(false);
+    // Les visiteurs derrière le but de gauche.
+    expect(bowl.stands.find((s) => s.away)!.x).toBeLessThan(0);
+  });
+
+  it('un stade moyen ou grand ferme ses coins : chaque virage prolonge exactement ses deux tribunes', () => {
+    for (const capacity of [SMALL_UNDER, MEDIUM_UNDER]) {
+      const bowl = bowlOf(stadiumPlan(capacity));
+      expect(bowl.corners).toHaveLength(4);
+      for (const c of bowl.corners) {
+        const path = cornerPath(c);
+        for (const d of [0, 5, 20]) {
+          // Les deux bouts du virage tombent sur le bout d'une tribune droite, à la même profondeur.
+          const ends = [path(0, d), path(1, d)].map(([x, z]) => new Vector3(x, 0, z));
+          for (const end of ends) {
+            const hit = bowl.stands.some((s) => {
+              const sp = straightPath(s.len);
+              return [0, 1].some((t) => {
+                const [x, z] = sp(t, d);
+                return new Vector3(x, 0, z).applyMatrix4(placeOf(s)).distanceTo(end) < 1e-6;
+              });
+            });
+            expect(hit).toBe(true);
+          }
+        }
+        // Le bord avant du virage reste à son rayon autour de son axe.
+        const [x, z] = path(0.5, 0);
+        expect(Math.hypot(x - c.ax, z - c.az)).toBeCloseTo(CORNER_R, 9);
+      }
+      // Les tribunes droites s'arrêtent là où commencent les virages.
+      const main = bowl.stands.find((s) => s.role === 'main')!;
+      expect(main.len / 2).toBeCloseTo(END_FRONT - CORNER_R, 9);
+      expect(main.z).toBe(-SIDE_FRONT);
+    }
+    // Le stade moyen : sa tribune principale, plus haute que les virages, montre ses côtés ; le grand, non.
+    expect(bowlOf(stadiumPlan(SMALL_UNDER)).stands.find((s) => s.role === 'main')!.sides).toBe(true);
+    expect(bowlOf(stadiumPlan(MEDIUM_UNDER)).stands.find((s) => s.role === 'main')!.sides).toBe(false);
+    // Côté caméra, pas de toit : il cacherait les bancs dans le plan large.
+    const grand = bowlOf(stadiumPlan(MEDIUM_UNDER));
+    expect(grand.stands.find((s) => s.role === 'near')!.plan.roof).toBe(false);
+    expect(grand.corners.filter((c) => c.az > 0).every((c) => !c.plan.roof)).toBe(true);
+  });
+
+  it('ferme le côté d’une tribune par son profil, et monte le toit vers l’arrière', () => {
+    const shape = standShape({ tiers: [18, 16], roof: true });
+    const pts = sideProfile(shape);
+    expect(pts[0]).toEqual([0, 0]);
+    expect(pts[pts.length - 1][1]).toBe(0);
+    // Un polygone simple, parcouru dans un seul sens : son aire est celle du profil, sans repli.
+    const area = pts.reduce((s, [x, y], i) => {
+      const [nx, ny] = pts[(i + 1) % pts.length];
+      return s + x * ny - nx * y;
+    }, 0) / 2;
+    expect(Math.abs(area)).toBeGreaterThan(200);
+    // Aucun point en double (le découpage en triangles n'aime pas).
+    for (let i = 1; i < pts.length; i++) expect(near(pts[i][0], pts[i - 1][0]) && near(pts[i][1], pts[i - 1][1])).toBe(false);
+    expect(Math.max(...pts.map((p) => p[1]))).toBeCloseTo(shape.tall, 9);
+    const roof = shape.roof!;
+    expect(roofAt(roof, roof.d1)).toBeGreaterThan(roofAt(roof, roof.d0));
+    expect(roofAt(roof, (roof.d0 + roof.d1) / 2)).toBeCloseTo(roof.y, 9);
+    expect(standShape({ tiers: [13], roof: false }).roof).toBeNull();
+  });
+
+  it('éclaire le ciel de nuit à l’horizon, plus sombre au zénith', () => {
+    const sky = nightSky(100, '#141d29');
+    const pos = sky.getAttribute('position');
+    const col = sky.getAttribute('color');
+    let horizon = 0;
+    let zenith = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (near(y, 0)) horizon = col.getX(i) + col.getY(i) + col.getZ(i);
+      if (near(y, 100)) zenith = col.getX(i) + col.getY(i) + col.getZ(i);
+    }
+    expect(horizon).toBeGreaterThan(zenith * 2);
+  });
+});

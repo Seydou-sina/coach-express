@@ -1375,6 +1375,19 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   remplaçants), sept remplaçants assis à ses couleurs sous un abri transparent, l'entraîneur debout dans sa zone
   technique ; derrière chaque but, six photographes à genoux, l'objectif vers la surface. Le fichier de match garde le
   stade, pour le revoir tel quel.
+  L'architecture du stade (`ui/stadiumMesh.ts`, la géométrie seule, testée à part) : les gradins sont de vraies
+  marches, un plat puis une contremarche par rangée, montant à 30°. Un escalier de béton coupe la foule en blocs tous
+  les 15 m, et sur les grandes tribunes des vomitoires (les entrées des spectateurs) s'ouvrent à mi-hauteur. Les
+  spectateurs sont peints à cheval sur le plat et la contremarche, dans la part que la caméra voit de chacun : ils
+  paraissent entiers d'en haut comme du bord du terrain. Le stade moyen et le grand ferment leurs coins par des
+  virages qui prolongent exactement les tribunes, panneaux et ruban lumineux compris. Le petit stade garde quatre
+  tribunes séparées, fermées sur les côtés par le profil de leurs marches. Les toits ont une charpente : une poutre
+  de rive, des fermes tous les 9 m et les projecteurs dessous. Côté caméra, une tribune sans toit, pour ne pas cacher
+  les bancs dans la vue large, et sous elle le tunnel des joueurs et son auvent aux couleurs du club. Au-dessus, un
+  ciel de nuit plus clair à l'horizon, des étoiles et la silhouette d'une ville aux fenêtres éclairées, visibles par
+  temps clair seulement. Toutes les pièces d'une même matière sont fondues en un seul objet : le grand stade
+  demande moins de commandes de dessin que l'ancien (310 par image en vue large contre 326, pour 59 000 triangles
+  contre 48 000).
 - La réalisation télé, en 3D (vue proche et plein écran) : certaines actions ont leur plan, avec une coupe franche d'un
   plan à l'autre. Un penalty ou un coup franc se filme derrière le ballon, dans l'axe du but ; un corner, du poteau de
   corner, le tireur au premier plan, jusqu'à ce que le ballon soit parti (dans un match joué par le noyau, seulement si
@@ -1714,7 +1727,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   Classements › Buteurs et notes. Une excellente saison fait monter la demande de salaire, une saison ratée la baisse.
 - Match minute par minute avec commentaires, pause à la mi-temps, vitesses ×1, ×2 et ×4.
 - Trois vues du terrain, au choix pendant le match (boutons 2D, 3D, 3D large ; le choix est gardé d'un match à l'autre) :
-  en 3D, un stade sous les projecteurs (tribunes à deux étages aux couleurs du club qui reçoit, ruban lumineux, toit,
+  en 3D, un stade sous les projecteurs (gradins en marches coupés d'escaliers, virages aux coins, tribunes à deux
+  étages aux couleurs du club qui reçoit, ruban lumineux, toits à charpente, tunnel des joueurs, ciel de nuit,
   panneaux, buts et filets, pelouse tondue en damier et usée devant les buts), des joueurs aux proportions humaines,
   animés par des mouvements captés sur de vraies personnes (ils respirent à l'arrêt, marchent, courent), habillés aux
   couleurs de leur équipe (maillot, short, chaussettes, cheveux, couleur de peau, numéro dans le dos, manches longues et

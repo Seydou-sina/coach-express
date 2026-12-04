@@ -64,6 +64,17 @@ export function tierLayout(slopes: number[]): Tier[] {
 /** La texture de la foule : 32 spectateurs par rangée, 8 rangées (voir `paintCrowd`). */
 export const CROWD_COLS = 32;
 export const CROWD_ROWS = 8;
+/** Les escaliers qui coupent les gradins en blocs : un tous les `AISLE_EVERY` mètres, larges de deux fois `AISLE_HALF`. */
+export const AISLE_EVERY = 15;
+export const AISLE_HALF = 0.55;
+/**
+ * Une case de la texture de foule couvre une rangée de gradins : sa part `TREAD` sur le plat de la marche, le reste sur
+ * la contremarche. Le plat porte la teinte `TREAD_SHADE` (la contremarche, 1) : les marches se lisent sur le béton.
+ * `STEP_RISE` : la hauteur d'une marche pour un mètre de profondeur (les gradins montent à 30°).
+ */
+export const TREAD = 0.4;
+export const TREAD_SHADE = 0.8;
+export const STEP_RISE = Math.tan(Math.PI / 6);
 
 /** Ce que la foule montre à chaque image : l'heure, son excitation (0 calme, 1 but), et la part des sièges occupés. */
 export interface CrowdUniforms {
@@ -78,10 +89,27 @@ export interface CrowdUniforms {
  * Rend la foule vivante. Chaque case de la texture est un spectateur : selon un tirage propre à la case, sa place est
  * vide (on voit le siège) ou occupée ; un spectateur se balance un peu, se lève quand la foule s'excite et saute sur un
  * but, chacun à son rythme. Le siège reste en place quand il se lève.
+ *
+ * Les gradins sont de vraies marches (voir `stadiumMesh.ts`) : chaque sommet porte la teinte de sa marche (le plat plus
+ * sombre que la contremarche), son abscisse d'escalier (attribut `crowdAisle`) et la direction du terrain (attribut
+ * `crowdFacing`). Un spectateur est peint à cheval sur le plat et la contremarche : la part de lui que porte chacun suit
+ * ce que la caméra en voit (d'en haut, surtout le plat ; de face, surtout la contremarche), et il paraît entier d'où
+ * qu'on le regarde. Là où passe un escalier, du béton à la place des spectateurs ; ses marches se lisent grâce à leur
+ * teinte, que les spectateurs, eux, ne prennent pas.
  */
 export function liveCrowd(mat: MeshBasicMaterial, u: CrowdUniforms): void {
+  mat.vertexColors = true;
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute float crowdAisle;\nattribute vec2 crowdFacing;\nvarying float vCrowdAisle;\nvarying vec2 vCrowdFacing;\nvarying vec3 vCrowdWorld;',
+      )
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvCrowdAisle = crowdAisle;\nvCrowdFacing = crowdFacing;\nvCrowdWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;',
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -91,6 +119,9 @@ export function liveCrowd(mat: MeshBasicMaterial, u: CrowdUniforms): void {
           'uniform float crowdExcite;',
           'uniform float crowdFill;',
           'uniform vec3 crowdSeat;',
+          'varying float vCrowdAisle;',
+          'varying vec2 vCrowdFacing;',
+          'varying vec3 vCrowdWorld;',
           'float crowdHash( vec2 p, vec2 k, float m ) { return fract( sin( dot( p, k ) ) * m ); }',
         ].join('\n'),
       )
@@ -102,6 +133,16 @@ export function liveCrowd(mat: MeshBasicMaterial, u: CrowdUniforms): void {
           '  vec2 cellUv = vMapUv * grid;',
           '  vec2 cell = floor( cellUv );',
           '  vec2 local = fract( cellUv );',
+          // Sur le plat ou sur la contremarche, et où sur la face (0 devant ou en bas, 1 derrière ou en haut).
+          '  bool onTread = vColor.r < 0.9;',
+          `  float face = onTread ? local.y / ${TREAD.toFixed(3)} : ( local.y - ${TREAD.toFixed(3)} ) / ${(1 - TREAD).toFixed(3)};`,
+          // La part du plat à l'image, vue d'ici : il se voit d'autant plus que la caméra est haute ; la contremarche,
+          // d'autant plus que la caméra lui fait face.
+          '  vec3 toEye = normalize( cameraPosition - vCrowdWorld );',
+          '  float seeTread = max( toEye.y, 0.0 );',
+          `  float seeRiser = max( dot( toEye.xz, vCrowdFacing ), 0.0 ) * ${STEP_RISE.toFixed(4)};`,
+          '  float split = clamp( seeTread / max( seeTread + seeRiser, 1e-4 ), 0.04, 0.96 );',
+          '  local.y = onTread ? face * split : split + face * ( 1.0 - split );',
           // Les dérivées se prennent hors des branches (elles n'y sont pas définies) : elles gardent le bon niveau de
           // détail de la texture, sans liseré aux bords des cases.
           '  vec2 dx = dFdx( vMapUv );',
@@ -126,13 +167,20 @@ export function liveCrowd(mat: MeshBasicMaterial, u: CrowdUniforms): void {
           '    if ( local.y < seatTop ) crowdTexel = textureGrad( map, ( cell + local ) / grid, dx, dy );',
           '    else if ( ly < seatTop ) crowdTexel = vec4( back, 1.0 );',
           '    else crowdTexel = textureGrad( map, ( cell + vec2( local.x, ly ) ) / grid, dx, dy );',
+          // La teinte de la marche est pour le béton et les sièges : pas pour les spectateurs.
+          '    crowdTexel.rgb /= vColor.rgb;',
           '  }',
+          // L'escalier le plus proche, aux bords adoucis (de loin, il ne scintille pas) : du béton éclairé.
+          `  float aisleD = abs( mod( vCrowdAisle + ${(AISLE_EVERY / 2).toFixed(2)}, ${AISLE_EVERY.toFixed(1)} ) - ${(AISLE_EVERY / 2).toFixed(2)} );`,
+          '  float aisleW = fwidth( vCrowdAisle );',
+          `  float onAisle = 1.0 - smoothstep( ${AISLE_HALF.toFixed(2)} - aisleW, ${AISLE_HALF.toFixed(2)} + aisleW, aisleD );`,
+          '  crowdTexel.rgb = mix( crowdTexel.rgb, vec3( 0.1, 0.104, 0.1 ), onAisle );',
           '  diffuseColor *= crowdTexel;',
           '#endif',
         ].join('\n'),
       );
   };
-  mat.customProgramCacheKey = () => 'foule-vivante';
+  mat.customProgramCacheKey = () => 'foule-vivante-marches';
 }
 
 /**

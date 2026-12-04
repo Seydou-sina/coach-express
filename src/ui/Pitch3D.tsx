@@ -6,8 +6,8 @@
 
 import { useEffect, useRef } from 'react';
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, CircleGeometry, Color, CustomBlending, CylinderGeometry, DepthTexture, DirectionalLight,
-  DoubleSide, Fog, Group, HalfFloatType, HemisphereLight, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial,
+  AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, CircleGeometry, Color, CustomBlending, CylinderGeometry, DepthTexture, DirectionalLight,
+  DoubleSide, Fog, Group, HalfFloatType, HemisphereLight, Line, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
   MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, NoColorSpace, OneFactor, OneMinusSrcColorFactor, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, PointsMaterial, RepeatWrapping,
   RingGeometry, Scene as World, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TextureLoader, Vector3, WebGLRenderer, WebGLRenderTarget,
   type Material, type Object3D, type Texture,
@@ -15,11 +15,16 @@ import {
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FocusPass, type FocusFilter } from './focusPass';
 import { loadPlayerModel, SHADOW_LAYER, type PlayerModel } from './playerModel';
 import { createGoalNet, DEPTH as NET_DEPTH } from './goalNet';
 import { createLedBoards, type GoalShow } from './ledBoards';
-import { crowdExcite, GOAL_S, liveCrowd, stadiumPlan, tierLayout, type CrowdUniforms, type StandPlan } from './stands';
+import { AISLE_EVERY, crowdExcite, GOAL_S, liveCrowd, stadiumPlan, type CrowdUniforms, type Tier } from './stands';
+import {
+  band, bowlOf, cornerPath, nightSky, placeOf, ROOF_TILT, roofAt, ROW, rowsOf, sideWall, slab, standShape, stepOf, straightPath, sweepSteps, tierSteps, WALL_H,
+  type StandPlace,
+} from './stadiumMesh';
 import { clamp, GESTURE_WINDOW, H, hexToRgb, isHeader, keeperKits, KICK_AFTER, KICK_BEFORE, kits, lerp, MID, MOVE_AFTER, MOVE_BEFORE, patternOf, RESULT_AT, runPitch, shotLift, SHOT_AT, W, type PitchProps, type Script, type Sim, type Weather } from './pitchSim';
 import type { MoveName } from './moves';
 import { appearanceOf, BEARDS, FACE_TRAITS, HAIR_STYLES, SKIN_TONES as SKIN, type Looked } from '../core/looks';
@@ -77,6 +82,8 @@ const HALO = { size: 96, strength: 0.9 };
  */
 const PLAYER_MODELS = PLAYER_MODEL_URLS;
 const FALLBACK_MODEL = `${import.meta.env.BASE_URL}models/joueur.glb`;
+/** La couleur du ciel à l'horizon, la nuit : la lueur de la ville. Le brouillard lointain la prend par temps clair. */
+const HORIZON = '#141d29';
 /** La puissance de la rampe de projecteurs principale, par temps clair. */
 const SUN = 2.1;
 
@@ -234,6 +241,16 @@ function paintPitch(pad: number, px: number): HTMLCanvasElement {
     g.fillStyle = worn;
     g.fillRect(x - r, y - r, 2 * r, 2 * r);
   }
+  // Les arbitres assistants usent l'herbe le long de leur moitié de ligne de touche, un peu à l'extérieur du terrain :
+  // celui d'en face sur la moitié droite, celui du côté des bancs sur la moitié gauche.
+  for (const [x0, y] of [[W / 2, -1.6], [0, H + 1.6]]) {
+    const run = g.createLinearGradient(0, y - 0.9, 0, y + 0.9);
+    run.addColorStop(0, 'rgba(132,120,64,0)');
+    run.addColorStop(0.5, 'rgba(132,120,64,0.22)');
+    run.addColorStop(1, 'rgba(132,120,64,0)');
+    g.fillStyle = run;
+    g.fillRect(x0 + 2, y - 0.9, W / 2 - 4, 1.8);
+  }
   // Les lignes sont posées par-dessus, en vraies bandes (voir `chalkLines`).
   return c;
 }
@@ -351,6 +368,62 @@ function paintCrowd(home: [string, string]): HTMLCanvasElement {
       g.arc(x, y + 10, 4.2, 0, Math.PI * 2);
       g.fill();
     }
+  }
+  return c;
+}
+
+/** La tôle nervurée du dessus des toits : une nervure claire tous les deux mètres (l'image couvre quatre mètres). */
+function paintRoof(): HTMLCanvasElement {
+  const [c, g] = canvasOf(64, 16);
+  g.fillStyle = '#c3c8c5';
+  g.fillRect(0, 0, 64, 16);
+  for (const x of [0, 32]) {
+    g.fillStyle = '#ffffff';
+    g.fillRect(x, 0, 4, 16);
+    g.fillStyle = '#8f9592';
+    g.fillRect(x + 4, 0, 2, 16);
+  }
+  return c;
+}
+
+/**
+ * La ville autour du stade, la nuit : une rangée d'arbres et de toits bas, des immeubles sombres aux fenêtres éclairées,
+ * le feu rouge d'une tour. Le haut est transparent (le ciel passe derrière) ; rien ne déborde des bords de l'image, qui
+ * fait le tour du stade.
+ */
+function paintSkyline(): HTMLCanvasElement {
+  const [c, g] = canvasOf(2048, 256);
+  const ground = 236;
+  g.fillStyle = '#070c0a';
+  g.fillRect(0, ground, 2048, 256 - ground);
+  for (let x = 8; x < 2040; x += 6) {
+    g.beginPath();
+    g.ellipse(x, ground, 7, 6 + Math.random() * 14, 0, Math.PI, 0);
+    g.fill();
+  }
+  let x = 12;
+  for (;;) {
+    const w = 24 + Math.random() * 90;
+    if (x + w > 2036) break;
+    const tall = Math.random() < 0.08;
+    const h = tall ? 120 + Math.random() * 90 : 18 + Math.random() * 70;
+    const top = ground - h;
+    g.fillStyle = Math.random() < 0.5 ? '#0a1017' : '#0c131b';
+    g.fillRect(x, top, w, h);
+    // Une fenêtre sur dix éclairée, le plus souvent d'une lumière chaude.
+    for (let wy = top + 5; wy < ground - 6; wy += 8) {
+      for (let wx = x + 4; wx < x + w - 4; wx += 6) {
+        const r = Math.random();
+        if (r >= 0.13) continue;
+        g.fillStyle = r < 0.1 ? '#e8b866' : '#a9c4e8';
+        g.fillRect(wx, wy, 3, 4);
+      }
+    }
+    if (tall) {
+      g.fillStyle = '#ff3b30';
+      g.fillRect(x + w / 2 - 1, top - 3, 3, 3);
+    }
+    x += w + Math.random() * 50;
   }
   return c;
 }
@@ -510,8 +583,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   const lambert = (color: string): MeshLambertMaterial => keep(new MeshLambertMaterial({ color }));
 
   const world = new World();
-  world.background = new Color('#07120c');
-  world.fog = new Fog('#07120c', 150, 430);
+  world.background = new Color(HORIZON);
+  world.fog = new Fog(HORIZON, 150, 430);
   const cam = new PerspectiveCamera(30, 111 / 72, 1, 600);
 
   // --- Le post-traitement : il ne sert qu'aux plans serrés, pour leur flou d'arrière-plan. Le plan large se dessine
@@ -787,8 +860,16 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   boardMat.color.multiplyScalar(1.25);
   /** Le but que fêtent les panneaux : le même objet tant que la fête dure. */
   let ledGoal: GoalShow | null = null;
+  /** Le béton des tribunes, et leurs côtés (vus d'un côté comme de l'autre). */
   const wallMat = lambert('#10231a');
+  const sideMat = keep(new MeshLambertMaterial({ color: '#13261d', side: DoubleSide }));
   const roofMat = lambert('#222c28');
+  /** La poutre au bord du toit, qui porte les projecteurs, et les nervures dessous : de l'acier peint, plus clair. */
+  const girderMat = lambert('#3b4843');
+  /** Le dessus du toit, en tôle nervurée : on le voit d'en haut dans le plan large. */
+  const roofTop = keep(new MeshLambertMaterial({ color: '#35413d', map: texture(paintRoof(), true) }));
+  /** Le noir d'une bouche de tunnel. */
+  const holeMat = keep(new MeshBasicMaterial({ color: '#020403' }));
   // Des sources bien plus lumineuses que le blanc.
   const lampMat = keep(new MeshBasicMaterial({ color: '#fff6d8', fog: false }));
   lampMat.color.multiplyScalar(LAMP_GLOW);
@@ -806,68 +887,158 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     halo.scale.setScalar(size);
     return halo;
   };
+
   /**
-   * Une tribune : ses étages de gradins (ils montent à 30° en s'éloignant du terrain), le muret et ses panneaux, le mur
-   * du fond et, si elle en a un, le toit et ses projecteurs. `lower` : la foule de l'étage du bas.
+   * Les pièces du stade, rangées par matière et déjà posées à leur place : chaque matière devient un seul maillage à la
+   * fin (une seule commande de dessin), quel que soit le nombre de tribunes, de marches et de poutres.
    */
-  const stand = (len: number, x: number, z: number, turn: number, plan: StandPlan, lower = crowdMat): void => {
-    const g = new Group();
-    const tiers = tierLayout(plan.tiers);
-    tiers.forEach((t, i) => {
-      // Une rangée de la texture fait environ 1,2 m de gradin.
-      const seats = new Mesh(keep(tile(new PlaneGeometry(len, t.slope), len / 30, t.slope / 9.5)), i === 0 ? lower : crowdMat);
-      seats.rotation.x = -Math.PI / 3;
-      seats.position.set(0, t.y0 + t.slope * 0.25, t.z0 - t.slope * 0.433);
-      g.add(seats);
-      if (i > 0) {
-        // Entre deux étages : un bandeau, souligné d'un ruban lumineux.
-        const fascia = new Mesh(keep(new BoxGeometry(len, 2.7, 0.9)), wallMat);
-        fascia.position.set(0, t.y0 - 1.3, t.z0 + 0.6);
-        const led = new Mesh(keep(new PlaneGeometry(len, 0.35)), ledMat);
-        led.position.set(0, t.y0 - 1.7, t.z0 + 1.08);
-        g.add(fascia, led);
-      }
-    });
-    const last = tiers[tiers.length - 1];
-    const wall = new Mesh(keep(new BoxGeometry(len, 1.3, 0.4)), wallMat);
-    wall.position.set(0, 0.65, 0);
-    const boards = new Mesh(keep(tile(new PlaneGeometry(len, 1.1), len / 40, 1)), boardMat);
-    boards.position.set(0, 0.66, 0.22);
-    const tall = last.top + (plan.roof ? 5.1 : 1.4);
-    const backWall = new Mesh(keep(new BoxGeometry(len, tall, 0.6)), wallMat);
-    backWall.position.set(0, tall / 2, last.back - 0.5);
-    g.add(wall, boards, backWall);
-    if (plan.roof) {
-      const roofY = last.top + 4.7;
-      const front = -5.4;
-      const depth = front - (last.back - 1);
-      const roof = new Mesh(keep(new BoxGeometry(len, 0.7, depth)), roofMat);
-      roof.position.set(0, roofY, front - depth / 2);
-      roof.rotation.x = 0.05;
-      g.add(roof);
-      // Les projecteurs, alignés sous le bord du toit.
-      const lamps = Math.max(2, Math.round(len / 16));
-      for (let i = 0; i < lamps; i++) {
-        const lx = ((i + 0.5) / lamps - 0.5) * len;
-        const lamp = new Mesh(lampGeo, lampMat);
-        lamp.position.set(lx, roofY - 0.5, -5.6);
-        lamp.rotation.x = 0.5;
-        const glow = new Sprite(glowMat);
-        glow.position.set(lx, roofY - 0.5, -5.2);
-        glow.scale.setScalar(13);
-        const halo = haloOf();
-        halo.position.set(lx, roofY - 0.5, -5.1);
-        g.add(lamp, glow, halo);
+  const parts = new Map<Material, BufferGeometry[]>();
+  const put = (mat: Material, geo: BufferGeometry, at?: Matrix4): void => {
+    if (at) geo.applyMatrix4(at);
+    const list = parts.get(mat);
+    if (list) list.push(geo);
+    else parts.set(mat, [geo]);
+  };
+  /** Une boîte dans le repère d'une tribune : sa taille, son centre, et son inclinaison autour de l'axe x. */
+  const boxAt = (sx: number, sy: number, sz: number, x: number, y: number, z: number, tilt = 0): BufferGeometry => {
+    const g = new BoxGeometry(sx, sy, sz);
+    if (tilt) g.rotateX(tilt);
+    return g.translate(x, y, z);
+  };
+  /** Un projecteur, tourné vers le terrain (l'axe z de `at`) : son caisson avec les pièces du stade, sa lueur, son halo. */
+  const lampAt = (at: Matrix4, halo: boolean): void => {
+    put(lampMat, lampGeo.clone().rotateX(0.5), at);
+    const glow = new Sprite(glowMat);
+    glow.position.set(0, 0, 0.4).applyMatrix4(at);
+    glow.scale.setScalar(13);
+    world.add(glow);
+    if (halo) {
+      const h = haloOf();
+      h.position.set(0, 0, 0.5).applyMatrix4(at);
+      world.add(h);
+    }
+  };
+  const bowl = bowlOf(layout);
+  /** L'étage du bas reçoit-il les visiteurs ? Sa foule porte leurs couleurs. */
+  const crowdOf = (away: boolean, i: number): MeshBasicMaterial => (away && i === 0 ? awayMat : crowdMat);
+  /**
+   * Les vomitoires d'un étage assez haut : les entrées des spectateurs, au pied d'un escalier sur deux. Une bouche noire
+   * à mi-hauteur des gradins, son linteau, et deux murets qui descendent le long des marches de part et d'autre.
+   */
+  const vomitories = (len: number, t: Tier, at: Matrix4): void => {
+    const n = rowsOf(t.slope);
+    if (n < 10) return;
+    const r = Math.round(n * 0.4);
+    const { dy, dd } = stepOf(t);
+    const y = t.y0 + r * dy;
+    const d = -t.z0 + r * dd;
+    for (let x = AISLE_EVERY; x < len / 2 - 4; x += 2 * AISLE_EVERY) {
+      for (const sx of [-1, 1]) {
+        const cx = sx * x;
+        put(holeMat, new PlaneGeometry(3.2, 2.5).translate(cx, y + 1.25, -d + 0.02), at);
+        put(wallMat, boxAt(4, 0.4, 0.6, cx, y + 2.7, -d + 0.1), at);
+        for (const side of [-1, 1]) put(wallMat, boxAt(0.35, 1.1, 2 * ROW, cx + side * 1.78, y - 0.25, -d + 1.04, Math.PI / 6), at);
       }
     }
-    g.position.set(x, 0, z);
-    g.rotation.y = turn;
-    world.add(g);
   };
-  // La tribune principale, en face de la caméra ; derrière les buts, celle de gauche reçoit les visiteurs en bas.
-  stand((W + 34) * layout.span, 0, -MID - 7, 0, layout.main);
-  stand(H + 14, W / 2 + 9, 0, -Math.PI / 2, layout.ends);
-  stand(H + 14, -W / 2 - 9, 0, Math.PI / 2, layout.ends, awayMat);
+  /**
+   * Une tribune droite : ses étages en vraies marches (escaliers et vomitoires), le bandeau lumineux entre deux étages,
+   * le muret et ses panneaux, le mur du fond, ses côtés s'ils sont à nu et, si elle en a un, son toit : la poutre du bord
+   * et ses projecteurs, les nervures dessous, la tôle dessus.
+   */
+  const stand = (s: StandPlace): void => {
+    const at = placeOf(s);
+    const shape = standShape(s.plan);
+    const path = straightPath(s.len);
+    let row = 0;
+    shape.tiers.forEach((t, i) => {
+      put(crowdOf(s.away, i), sweepSteps(tierSteps(t, row), path, 1), at);
+      row += rowsOf(t.slope);
+      if (i === 0) vomitories(s.len, t, at);
+      else {
+        put(wallMat, boxAt(s.len, 2.7, 0.9, 0, t.y0 - 1.3, t.z0 + 0.6), at);
+        put(ledMat, new PlaneGeometry(s.len, 0.35).translate(0, t.y0 - 1.7, t.z0 + 1.08), at);
+      }
+    });
+    put(wallMat, boxAt(s.len, WALL_H, 0.4, 0, WALL_H / 2, 0), at);
+    put(boardMat, tile(new PlaneGeometry(s.len, 1.1), s.len / 40, 1).translate(0, 0.66, 0.22), at);
+    put(wallMat, boxAt(s.len, shape.tall, 0.6, 0, shape.tall / 2, -shape.back - 0.3), at);
+    if (s.sides) for (const sx of [-1, 1]) put(sideMat, sideWall(shape).translate((sx * s.len) / 2, 0, 0), at);
+    const roof = shape.roof;
+    if (!roof) return;
+    const depth = roof.d1 - roof.d0;
+    const mid = roofAt(roof, roof.d0 + depth / 2);
+    put(roofMat, boxAt(s.len, 0.7, depth, 0, mid, -roof.d0 - depth / 2, ROOF_TILT), at);
+    put(roofTop, slab(path, 1, roof.d0, roof.d1, (d) => roofAt(roof, d) + 0.36, false, 4), at);
+    const edge = roofAt(roof, roof.d0);
+    put(girderMat, boxAt(s.len, 1.5, 0.5, 0, edge - 0.4, -roof.d0 - 0.25), at);
+    for (let x = -s.len / 2 + 4.5; x < s.len / 2; x += 9) put(girderMat, boxAt(0.3, 0.8, depth - 0.6, x, mid - 0.75, -roof.d0 - depth / 2, ROOF_TILT), at);
+    const lamps = Math.max(2, Math.round(s.len / 16));
+    for (let i = 0; i < lamps; i++) {
+      const lx = ((i + 0.5) / lamps - 0.5) * s.len;
+      lampAt(at.clone().multiply(new Matrix4().makeTranslation(lx, edge - 1, -roof.d0 + 0.45)), true);
+    }
+  };
+  /**
+   * Un virage : les mêmes pièces qu'une tribune, balayées sur un quart de tour (escaliers rayonnants), pour fermer le
+   * coin entre la tribune d'un côté et celle d'un but. Ses projecteurs n'ont pas de halo : ceux des tribunes suffisent.
+   */
+  const corner = (c: (typeof bowl.corners)[number]): void => {
+    const shape = standShape(c.plan);
+    const path = cornerPath(c);
+    const N = 16;
+    let row = 0;
+    shape.tiers.forEach((t, i) => {
+      put(crowdMat, sweepSteps(tierSteps(t, row), path, N));
+      row += rowsOf(t.slope);
+      if (i > 0) {
+        const front = -(t.z0 + 1.05);
+        put(wallMat, band(path, N, front, t.y0 - 2.65, t.y0 + 0.05));
+        put(wallMat, slab(path, N, front, front + 0.9, () => t.y0 + 0.05));
+        put(ledMat, band(path, N, front - 0.03, t.y0 - 1.875, t.y0 - 1.525));
+      }
+    });
+    put(wallMat, band(path, N, -0.2, 0, WALL_H));
+    put(wallMat, slab(path, N, -0.2, 0.2, () => WALL_H));
+    put(boardMat, band(path, N, -0.22, 0.11, 1.21, false, 40));
+    put(wallMat, band(path, N, shape.back, 0, shape.tall));
+    const roof = shape.roof;
+    if (!roof) return;
+    put(roofMat, slab(path, N, roof.d0, roof.d1, (d) => roofAt(roof, d) - 0.35, true));
+    put(roofTop, slab(path, N, roof.d0, roof.d1, (d) => roofAt(roof, d) + 0.36, false, 4));
+    const edge = roofAt(roof, roof.d0);
+    put(girderMat, band(path, N, roof.d0, edge - 1.15, edge + 0.35));
+    put(girderMat, slab(path, N, roof.d0, roof.d0 + 0.5, () => edge - 1.15, true));
+    // Les nervures sous le toit et les projecteurs : tournés vers l'axe du virage, comme ses marches.
+    const facing = (t: number, d: number, y: number): Matrix4 => {
+      const [x, z] = path(t, d);
+      return new Matrix4().makeRotationY(-(c.t0 + (t * Math.PI) / 2)).setPosition(x, y, z);
+    };
+    const depth = roof.d1 - roof.d0;
+    const mid = roofAt(roof, roof.d0 + depth / 2);
+    for (const t of [1 / 3, 2 / 3]) put(girderMat, boxAt(0.3, 0.8, depth - 0.6, 0, 0, 0, ROOF_TILT), facing(t, roof.d0 + depth / 2, mid - 0.75));
+    for (const t of [0.3, 0.7]) lampAt(facing(t, roof.d0 - 0.45, edge - 1), false);
+  };
+  for (const s of bowl.stands) stand(s);
+  for (const c of bowl.corners) corner(c);
+  // Le tunnel des joueurs, entre les deux bancs, dans le muret de la tribune côté caméra : sa bouche et sa toile.
+  const near = bowl.stands.find((s) => s.role === 'near');
+  if (near) {
+    const at = placeOf(near);
+    put(holeMat, new PlaneGeometry(4.6, 2.7).translate(0, 1.35, 0.26), at);
+    put(wallMat, boxAt(5.4, 0.5, 0.6, 0, 2.95, 0.1), at);
+    const canopy = keep(new MeshLambertMaterial({ color: new Color(home[0]).lerp(new Color('#2b3431'), 0.55), side: DoubleSide }));
+    put(canopy, new CylinderGeometry(2.4, 2.4, 5.5, 18, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(0, 0, 3.01), at);
+  }
+  for (const [mat, geos] of parts) {
+    // Les attributs que toutes les pièces partagent (les marches n'ont pas de normales, les boîtes pas d'escaliers…).
+    const names = Object.keys(geos[0].attributes).filter((n) => geos.every((g) => g.getAttribute(n)));
+    for (const g of geos) for (const n of Object.keys(g.attributes)) if (!names.includes(n)) g.deleteAttribute(n);
+    const merged = mergeGeometries(geos);
+    if (merged) world.add(new Mesh(keep(merged), mat));
+    else for (const g of geos) world.add(new Mesh(keep(g.clone()), mat));
+    for (const g of geos) g.dispose();
+  }
   if (layout.masts) {
     // Un petit stade n'a pas de toit partout pour porter les projecteurs : ils sont sur quatre pylônes aux coins.
     const mastGeo = keep(new CylinderGeometry(0.3, 0.45, 34, 8));
@@ -894,6 +1065,28 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       }
     }
   }
+
+  // --- Le ciel de nuit : un dégradé vers la lueur de la ville, quelques étoiles, et la ville tout autour ---
+  // Dessinés après le reste : seuls les points que rien ne cache sont calculés.
+  const skyDome = new Mesh(keep(nightSky(470, HORIZON)), keep(new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false })));
+  skyDome.renderOrder = 2;
+  const starGeo = keep(new BufferGeometry());
+  const starAt: number[] = [];
+  for (let i = 0; i < 260; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const up = 0.2 + Math.random() * 1.3;
+    starAt.push(Math.cos(a) * Math.cos(up) * 460, Math.sin(up) * 460, Math.sin(a) * Math.cos(up) * 460);
+  }
+  starGeo.setAttribute('position', new BufferAttribute(new Float32Array(starAt), 3));
+  const stars = new Points(starGeo, keep(new PointsMaterial({ color: '#c9d6ec', size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0.5, fog: false, depthWrite: false })));
+  stars.renderOrder = 3;
+  const cityMap = texture(paintSkyline(), true);
+  cityMap.repeat.set(3, 1);
+  const city = new Mesh(keep(new CylinderGeometry(330, 330, 70, 48, 1, true)), keep(new MeshBasicMaterial({ map: cityMap, alphaTest: 0.5, side: BackSide })));
+  city.position.y = 27;
+  city.renderOrder = 1;
+  const nightOnly = [skyDome, stars, city];
+  world.add(...nightOnly);
 
   // --- Autour du terrain : les bancs de touche et les photographes ---
   // Ils sont à l'échelle des joueurs (plus grands que nature, comme eux) : on les redimensionne à chaque image.
@@ -1337,7 +1530,7 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     world.add(o);
   }
   const SKY: Record<Weather, { color: string; near: number; far: number; light: number }> = {
-    clear: { color: '#07120c', near: 150, far: 430, light: 1 },
+    clear: { color: HORIZON, near: 150, far: 430, light: 1 },
     rain: { color: '#0a1512', near: 70, far: 300, light: 0.82 },
     snow: { color: '#27332e', near: 60, far: 260, light: 0.95 },
     fog: { color: '#56625c', near: 18, far: 135, light: 0.9 },
@@ -1356,6 +1549,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     fog.far = s.far + back * 2;
     sun.intensity = SUN * s.light;
     frost.visible = w === 'snow';
+    // Le ciel étoilé et la ville ne se voient que par temps clair ; sinon, le voile de la météo les cache.
+    for (const o of nightOnly) o.visible = w === 'clear';
   };
   const fall = (w: Weather, dt: number, time: number, wide: boolean, calm: boolean): void => {
     rain.visible = w === 'rain' && !calm;
