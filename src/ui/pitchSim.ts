@@ -255,6 +255,13 @@ export interface PitchProps {
   off: [number[], number[]];
   /** Les événements déjà montrés au joueur : cartons, blessures et changements s'animent quand ils arrivent. */
   events: MatchEvent[];
+  /**
+   * Avant le coup d'envoi : la vue 3D ouvre le match en survolant le stade, comme à la télévision. Le survol s'arrête
+   * dès que ce n'est plus vrai (coup d'envoi, pause tactique).
+   */
+  opening?: boolean;
+  /** Le plan d'ouverture est fini, ou passé : il ne se rejoue pas pendant ce match. */
+  onOpened?: () => void;
 }
 
 export interface Pt {

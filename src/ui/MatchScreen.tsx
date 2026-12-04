@@ -171,6 +171,7 @@ export function MatchScreen() {
   const opp = clubs[me === 0 ? 1 : 0];
   const derby = opp.id === game.rivalId;
   const crowd = crowdOf(game, me === 0, derby);
+  const venue = matchStadium(game, clubs[0].id, derby);
   return (
     <LiveMatch
       setup={{
@@ -185,13 +186,14 @@ export function MatchScreen() {
               ? `Coupe · ${CUP_ROUND_NAMES[game.cup.round]}`
               : `Journée ${game.round + 1}`,
         derby,
-        stadium: matchStadium(game, clubs[0].id, derby),
+        stadium: venue,
         knockout: uf.kind !== 'league',
         final: false,
         // Les journées autour de la trêve hivernale.
         winter: game.round >= 6 && game.round <= 11,
         tunnelInfo: (
           <>
+            {venue.look && <p className="tunnel-venue">{venue.look.name}</p>}
             <p className="tunnel-crowd">
               <strong>{crowd.toLocaleString('fr-FR')}</strong>{' '}
               {me === 0 ? `spectateurs dans ton stade${derby ? ', à guichets fermés pour le derby' : ''}` : `de tes supporters ont fait le déplacement`}
@@ -351,6 +353,8 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   /** Avant le coup d'envoi : la sortie du tunnel, avant de montrer le terrain. */
   const [tunnelOpen, setTunnel] = useState(m.minute === 0);
   const tunnel = tunnelOpen && m.minute === 0 && !m.finished;
+  /** Le plan d'ouverture (la vue 3D survole le stade avant le coup d'envoi) a été vu ou passé : une fois par match. */
+  const [opened, setOpened] = useState(false);
   const sceneCount = useRef(0);
   const momentRef = useRef<HTMLElement>(null);
   const bump = (): void => setTick((t) => t + 1);
@@ -771,6 +775,8 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
             me={me}
             off={sentOffSeen}
             events={seen}
+            opening={!opened && !tunnel && !tacticOpen && m.minute === 0 && !running && !m.finished}
+            onOpened={() => setOpened(true)}
           />
           {rewind && (
             <div className="rewind-bar">

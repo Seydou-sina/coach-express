@@ -4,8 +4,8 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
-  band, bowlOf, CORNER_R, cornerPath, END_FRONT, NO_AISLE, nightSky, placeOf, roofAt, rowsOf, SIDE_FRONT, sideProfile, standShape,
-  straightPath, sweepSteps, tierSteps,
+  band, bowlOf, CORNER_R, cornerPath, END_FRONT, NO_AISLE, nightSky, placeOf, roofAt, rowsOf, SIDE_FRONT, sideProfile, spanPath, splitStand,
+  standShape, straightPath, sweepSteps, tierSteps,
 } from './stadiumMesh';
 import { MEDIUM_UNDER, SMALL_UNDER, stadiumPlan, TREAD, tierLayout } from './stands';
 
@@ -106,6 +106,33 @@ describe('le stade en 3D, pièce par pièce', () => {
     const grand = bowlOf(stadiumPlan(MEDIUM_UNDER));
     expect(grand.stands.find((s) => s.role === 'near')!.plan.roof).toBe(false);
     expect(grand.corners.filter((c) => c.az > 0).every((c) => !c.plan.roof)).toBe(true);
+  });
+
+  it('un stade aux coins ouverts : quatre tribunes séparées, côtés fermés, le kop derrière le but de droite', () => {
+    const plan = Array.from({ length: 40 }, (_, i) => stadiumPlan(9000, { seed: i + 1, name: '', vip: 0, loges: 0, works: null })).find((p) => p.kop)!;
+    expect(plan.corners).toBe(false);
+    const bowl = bowlOf(plan);
+    expect(bowl.corners).toHaveLength(0);
+    expect(bowl.stands.every((s) => s.sides)).toBe(true);
+    const ends = bowl.stands.filter((s) => s.role === 'end');
+    expect(ends.find((s) => s.x > 0)!.plan).toBe(plan.kop);
+    expect(ends.find((s) => s.x < 0)!.plan).toBe(plan.ends);
+    // La place des virages reste vide : les tribunes s'arrêtent là où ils commenceraient.
+    const main = bowl.stands.find((s) => s.role === 'main')!;
+    expect(main.len / 2).toBeCloseTo(END_FRONT - CORNER_R, 9);
+    expect(ends[0].len / 2).toBeCloseTo(SIDE_FRONT - CORNER_R, 9);
+  });
+
+  it("coupe une tribune en morceaux qui se suivent, sans décaler ses escaliers", () => {
+    expect(splitStand(100, 0)).toEqual([[-50, 50, false]]);
+    expect(splitStand(100, 60)).toEqual([[-50, 50, true]]);
+    const parts = splitStand(100, 15);
+    expect(parts.map(([, , c]) => c)).toEqual([false, true, false]);
+    for (let i = 1; i < parts.length; i++) expect(parts[i][0]).toBe(parts[i - 1][1]);
+    // Un morceau tombe exactement sur la tribune entière : mêmes points, mêmes escaliers, même texture.
+    const whole = straightPath(100);
+    expect(spanPath(-15, 15)(0.5, 4)).toEqual(whole(0.5, 4));
+    spanPath(-15, 15)(1, 7).forEach((v, i) => expect(v).toBeCloseTo(whole(0.65, 7)[i], 9));
   });
 
   it('garde aux escaliers des virages la même largeur, du bord au fond', () => {

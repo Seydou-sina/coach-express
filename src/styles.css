@@ -320,6 +320,27 @@ dd.form-normal { color: inherit; }
 .replay-jump:hover { filter: brightness(1.2); }
 .replay-jump.is-ahead { opacity: 0.6; }
 /* Ralenti d'un but : l'étiquette et le bouton pour le passer, par-dessus le terrain */
+/* Le plan d'ouverture : le bandeau du stade, comme à la télévision, en bas à gauche (en haut si le compteur d'images
+   occupe le bas), et le bouton pour passer le survol. */
+.pitch-intro {
+  position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 110px); display: flex; flex-direction: column; gap: 1px;
+  padding: 6px 12px 6px 10px; border-left: 4px solid var(--warn); border-radius: 2px 4px 4px 2px; pointer-events: none;
+  background: rgba(6, 20, 13, 0.86); color: #fff; opacity: 0; transform: translateX(-8px); transition: opacity 0.45s ease, transform 0.45s ease;
+}
+.pitch-intro.pitch-intro-top { top: 10px; bottom: auto; }
+.pitch-intro.pitch-intro-on { opacity: 1; transform: none; }
+.pitch-intro strong { font-family: var(--display); font-weight: 800; font-size: 1.05rem; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.2; }
+.pitch-intro span { color: #cfe3d6; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.pitch-skip { position: absolute; right: 10px; bottom: 10px; background: rgba(6, 20, 13, 0.82); }
+.stage-cinema .pitch-intro { bottom: 84px; }
+.stage-cinema .pitch-skip { bottom: auto; top: 70px; }
+@media (max-width: 700px) {
+  .pitch-intro strong { font-size: 0.9rem; }
+  .pitch-intro span { font-size: 0.75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pitch-intro { transition: none; }
+}
 .rewind-bar { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
 .rewind-bar .btn { pointer-events: auto; background: rgba(6, 20, 13, 0.82); }
 .rewind-tag {
@@ -1464,6 +1485,8 @@ h2 { font-size: 1.2rem; font-weight: 700; text-transform: uppercase; letter-spac
 .tunnel-team.is-mine .tunnel-lvl { color: var(--club); }
 .tunnel-info { display: grid; gap: 6px; text-align: center; justify-items: center; }
 .tunnel-crowd strong { font-family: var(--display); font-size: 1.5rem; font-weight: 800; color: var(--warn); }
+/* Le nom du stade où se joue le match, au-dessus de l'affluence. */
+.tunnel-venue { margin: 0; font-family: var(--display); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .tunnel-info .hype-tags { justify-content: center; }
 .tunnel-go { justify-self: center; }
 @media (prefers-reduced-motion: no-preference) {

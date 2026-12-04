@@ -1050,7 +1050,9 @@ la même scène 40 fois d'affilée : la version d'avant coûtait 23 ms par image
   d'images lentes et le temps de préparation du dessin par le processeur, ainsi que la taille du terrain et la densité
   de l'écran. Pour comparer deux versions sur un téléphone, une scène figée sert de banc d'essai :
   « ?capture=match.terrain.grand&ips » (un grand stade avant le coup d'envoi ; toucher « 3D large », puis « Tester
-  l'image »). Ce qui fait
+  l'image »). Pour essayer un autre stade, « &stade=graine,places,vip,loges,chantier » remplace celui de la scène
+  (par exemple « &stade=7,9000,2,1,loges » : la graine 7, 9 000 places, VIP au niveau 2, loges au niveau 1, des loges
+  en chantier ; le chantier vaut « stade », « vip » ou « loges », et ce qui manque reste celui du match). Ce qui fait
   gagner le plus d'images sur un téléphone donné dit ce qu'il faut alléger en premier. L'allègement automatique est
   suspendu pendant le test et repart de zéro après. Sur un ordinateur de bureau, tout tient 60 images par seconde (3 à
   6 ms de dessin). Chaque réglage commence par une demi-seconde de mise en route qui ne compte pas, et la mesure attend
@@ -1209,6 +1211,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   bilan de fin de saison).
 - Le terrain animé du match : `src/ui/pitchSim.ts` place les joueurs et le ballon et met en scène les occasions, sans rien
   dessiner ; `Pitch2D.tsx` le dessine vu du dessus, `Pitch3D.tsx` le filme en 3D (three.js) ; `Pitch.tsx` choisit la vue.
+  `opening.ts` trace le survol du stade avant le coup d'envoi (le plan d'ouverture).
   Les deux vues partagent le même terrain : on change de vue en plein match sans que le jeu reparte de zéro.
   `replay.ts` rejoue ce terrain hors de l'écran pour fabriquer le fichier de match rejouable (voir plus bas).
 - Les joueurs de la vue 3D : ce sont les huit joueurs MakeHuman (voir « Les joueurs MakeHuman »), qui suivent le
@@ -1367,10 +1370,23 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   score comme à la télévision (clubs, score, minute), le nom du joueur qui a le ballon, le dernier temps fort, et les
   commandes utiles (pause, vitesse, quitter). On en sort tout seul pour une décision, la tactique ou la fin du match.
 - Le stade vivant, en 3D (`ui/stands.ts`) : sa taille suit le nombre de places du club qui reçoit (le stade du joueur
-  grandit avec ses travaux ; celui d'un club de l'ordinateur dépend de sa division et de son importance). Sous 6 000
-  places, une seule tribune couverte, plus courte, des gradins bas sans toit derrière les buts et des projecteurs sur
-  quatre pylônes ; jusqu'à 16 000, un étage couvert partout ; au-delà, deux étages. Les places vides suivent l'affluence,
-  par blocs, et les rangs du fond se vident d'abord ; les sièges sont aux couleurs du club qui reçoit. Les visiteurs ont
+  gagne des rangées à chaque agrandissement ; celui d'un club de l'ordinateur dépend de sa division et de son
+  importance, à l'étranger comme en France). Sous 6 000 places, une tribune couverte, plus courte, des gradins bas
+  derrière les buts et des projecteurs sur quatre pylônes ; jusqu'à 16 000, un étage couvert ; au-delà, deux étages.
+  Chaque club a son stade, tiré de son nom et toujours le même : les sièges à ses couleurs, à sa seconde couleur ou d'un
+  gris neutre ; un béton vert, gris, brique ou bleu ; un toit sombre, clair ou à ses couleurs ; un bandeau blanc ou à
+  ses couleurs. Un stade moyen ferme ses coins par des virages, ou les laisse ouverts, avec alors des pylônes et
+  parfois un kop, une tribune plus haute derrière le but de droite ; un petit stade sur deux a aussi son kop, couvert
+  quand il approche des 6 000 places ; un grand stade peut avoir une tribune d'honneur, deux étages face à des
+  tribunes d'un seul derrière les buts. Il porte un nom à la manière de son pays (« Stade municipal du Mans », « Estadio
+  Valdemora », « Glenmorrow Park »), en lettres sur la poutre du toit de la tribune principale et dans le tunnel avant
+  le match. Ce que le club a bâti se voit : les places VIP, un bloc au centre de la tribune principale aux sièges de
+  l'autre couleur, plus large à chaque niveau ; les loges, une galerie vitrée éclairée entre deux étages (une tribune
+  d'un étage en gagne un second), plus longue à chaque niveau ; pendant un chantier, la partie fermée est vide et
+  bâchée (« AGRANDISSEMENT DU STADE », « TRAVAUX · NOUVELLES LOGES »), une grue derrière elle (hors du champ des
+  caméras pour l'instant). Les clubs de l'ordinateur ont leurs VIP et leurs loges selon leur division et leur
+  importance. Les places vides suivent l'affluence,
+  par blocs, et les rangs du fond se vident d'abord. Les visiteurs ont
   leur tribune derrière le but de gauche, remplie selon le nombre de supporters venus. La foule se balance, se lève
   quand une occasion se dessine, et les supporters de l'équipe qui marque sautent pendant une dizaine de secondes.
   Au bord du terrain : les deux bancs de touche (celui de l'équipe à domicile à gauche, du côté où entrent les
@@ -1391,7 +1407,16 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   ciel de nuit plus clair à l'horizon, des étoiles et la silhouette d'une ville aux fenêtres éclairées, visibles par
   temps clair seulement. Toutes les pièces d'une même matière sont fondues en un seul objet : le grand stade
   demande moins de commandes de dessin que l'ancien (310 par image en vue large contre 326, pour 59 000 triangles
-  contre 48 000).
+  contre 48 000 ; 316 avec trois niveaux de places VIP et de loges, et le nom du stade).
+- Le plan d'ouverture, en 3D (`ui/opening.ts`, la trajectoire seule, testée à part) : à chaque match, en entrant sur le
+  terrain, la caméra survole le stade pendant huit secondes avant le coup d'envoi. Elle part haut au-dessus du coin
+  droit, derrière la tribune principale (et la grue de ses travaux), passe au-dessus du virage de droite (le kop, ou la
+  tribune qu'on agrandit), puis descend se poser sans coupe à la place de la caméra choisie (télévision, vue large ou
+  plein écran). Un tour de 144° au plus, à 45° par seconde au plus : plus large, il donnait le tournis. Un bandeau de
+  télévision donne le nom du stade, ses places et son affluence. Un toucher sur le terrain, le bouton « Passer », le
+  coup d'envoi, la pause tactique ou le test de l'image l'interrompent ; il ne se rejoue pas pendant le match, même
+  après un passage par la 2D. Rien en 2D, ni si l'appareil demande de réduire les animations. Le survol avance à
+  l'heure réelle, pas à celle du terrain : il se joue aussi dans les scènes figées du mode capture.
 - La réalisation télé, en 3D (vue proche et plein écran) : certaines actions ont leur plan, avec une coupe franche d'un
   plan à l'autre. Un penalty ou un coup franc se filme derrière le ballon, dans l'axe du but ; un corner, du poteau de
   corner, le tireur au premier plan, jusqu'à ce que le ballon soit parti (dans un match joué par le noyau, seulement si

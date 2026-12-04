@@ -4,7 +4,9 @@
 import { MAX_LEVEL, scale, upgradeCost } from './values';
 import { round1 } from './util';
 import { tell } from './inbox';
-import type { Game } from './types';
+import { hashSeed } from './rng';
+import { COUNTRY, homeCountry, type CountryId } from './countries';
+import type { Club, Game } from './types';
 
 export type WorksKind = 'stade' | 'vip' | 'loges';
 
@@ -171,6 +173,8 @@ export interface MatchStadium {
   fill: number;
   /** Part de la tribune des visiteurs qui est occupée, de 0 à 1. */
   away: number;
+  /** Sa forme, son nom, ses places VIP, ses loges, son chantier (absent des matchs enregistrés avant). */
+  look?: StadiumLook;
 }
 
 /**
@@ -179,14 +183,100 @@ export interface MatchStadium {
  */
 export function matchStadium(g: Game, homeId: number, derby: boolean): MatchStadium {
   const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
+  const club = g.clubs[homeId];
   if (homeId === g.userClubId) {
     const capacity = capacityOf(g);
-    return { capacity, fill: crowdOf(g, true, derby) / capacity, away: derby ? 1 : 0.45 };
+    const s = seatsOf(g);
+    const look = club ? { ...lookOf(g, club), vip: s.vip, loges: s.loges, works: g.works?.kind ?? null } : undefined;
+    return { capacity, fill: crowdOf(g, true, derby) / capacity, away: derby ? 1 : 0.45, ...(look ? { look } : {}) };
   }
-  const club = g.clubs[homeId];
   const stature = club?.stature ?? 1;
-  const base = !club ? AI_CAPACITY[1] : club.division >= 0 && club.division < AI_CAPACITY.length ? AI_CAPACITY[club.division] : FOREIGN_CAPACITY;
+  // Les championnats étrangers ont leurs divisions à part (10 à 13, 20 à 23…) : chacune a la capacité de son rang.
+  const tier = club && club.division >= 10 ? club.division % 10 : club?.division ?? 1;
+  const base = !club ? AI_CAPACITY[1] : tier >= 0 && tier < AI_CAPACITY.length ? AI_CAPACITY[tier] : FOREIGN_CAPACITY;
   const capacity = Math.round((base * stature) / 500) * 500;
   const fill = clamp01(0.5 + 0.35 * (stature - 0.75) / 0.55 + (derby ? 0.25 : 0));
-  return { capacity, fill, away: clamp01(crowdOf(g, false, derby) / (AWAY_SHARE * capacity)) };
+  const away = clamp01(crowdOf(g, false, derby) / (AWAY_SHARE * capacity));
+  if (!club) return { capacity, fill, away };
+  // Un club de l'ordinateur a des places VIP et des loges à la mesure de son rang : aucune en Division 4, toutes chez
+  // un grand club de Division 1 ou un club étranger.
+  const rank = tier >= 0 && tier < AI_CAPACITY.length ? (AI_CAPACITY.length - 1 - tier) * stature : 3.5 * stature;
+  const level = (x: number): number => Math.max(0, Math.min(SEAT_MAX, Math.floor(x)));
+  return { capacity, fill, away, look: { ...lookOf(g, club), vip: level(rank), loges: level(rank - 0.8), works: null } };
+}
+
+/** Ce qui fait l'allure d'un stade en 3D, au-delà de ses places. */
+export interface StadiumLook {
+  /** De quoi tirer sa forme et ses couleurs : toujours la même pour un club (elle vient de son nom). */
+  seed: number;
+  /** Son nom, comme on l'écrit sur la tribune principale. */
+  name: string;
+  /** Places VIP et loges : 0 à 3 niveaux (voir `SEAT_MAX`). */
+  vip: number;
+  loges: number;
+  /** Le chantier en cours : une partie des tribunes est fermée. */
+  works: WorksKind | null;
+}
+
+/** La graine d'un club, tirée de son nom : la même d'une partie à l'autre. */
+export function clubSeed(name: string): number {
+  return hashSeed(...Array.from(name, (ch) => ch.codePointAt(0) ?? 0)) >>> 0;
+}
+
+/** La ville d'un club : son nom sans le préfixe (« Racing », « Real »…) ni le suffixe (« United »), ni « do », « de »… */
+export function cityOf(name: string): string {
+  const words = name.trim().split(/\s+/);
+  if (words.length < 2) return name.trim();
+  const rest = /^(United|City|Town|FC|SC)$/.test(words[words.length - 1]) ? words.slice(0, -1) : words.slice(1);
+  while (rest.length > 1 && /^(do|da|de|di|del|der|van|von)$/.test(rest[0])) rest.shift();
+  return rest.join(' ');
+}
+
+/** « de Solangis », « d'Aiguemarine », « du Mans », « des Ulis », « de la Roche » : la préposition française devant un nom de ville. */
+function deFr(city: string): string {
+  if (/^Le /.test(city)) return `du ${city.slice(3)}`;
+  if (/^Les /.test(city)) return `des ${city.slice(4)}`;
+  if (/^La /.test(city)) return `de la ${city.slice(3)}`;
+  if (/^L['’]/.test(city)) return `de l’${city.slice(2)}`;
+  return /^[AEIOUYÀÂÉÈÊËÎÏÔÛÜaeiouy]/.test(city) ? `d’${city}` : `de ${city}`;
+}
+
+/**
+ * Le nom du stade d'un club, dans la langue de son pays : celui de sa ville le plus souvent, parfois celui d'une figure
+ * du club (un prénom et un nom du pays). Toujours le même pour un club.
+ */
+export function stadiumName(name: string, country: string | undefined, seed: number): string {
+  const city = cityOf(name);
+  const pick = <T>(list: readonly T[], k: number): T => list[(seed >>> k) % list.length];
+  const person = (id: CountryId): string => `${pick(COUNTRY[id].first, 5)}-${pick(COUNTRY[id].last, 11)}`;
+  const variant = seed % 4;
+  switch (country) {
+    case 'Espagne':
+      return [`Estadio ${city}`, `Estadio Municipal de ${city}`, `Estadio ${person('es').replace('-', ' ')}`, `Nuevo Estadio de ${city}`][variant];
+    case 'Italie':
+      return [`Stadio ${city}`, `Stadio Comunale di ${city}`, `Stadio ${person('it').replace('-', ' ')}`, `Stadio Comunale ${city}`][variant];
+    case 'Allemagne':
+      return [`Stadion ${city}`, `${city}er Arena`, `${pick(COUNTRY.de.last, 11)}-Stadion`, `Stadion an der ${city}er Straße`][variant];
+    case 'Portugal':
+      return [`Estádio ${city}`, `Estádio Municipal de ${city}`][variant % 2];
+    case 'Angleterre':
+    case 'Écosse':
+      return [`${city} Park`, `${city} Road`, `${city} Lane`][variant % 3];
+    case 'Pays-Bas':
+      return `${city} Stadion`;
+    case 'Belgique':
+      return [`Stade de ${city}`, `${city} Stadion`][variant % 2];
+    case 'Serbie':
+      return `Stadion ${city}`;
+    case 'Turquie':
+      return `${city} Stadyumu`;
+    default:
+      return [`Stade ${deFr(city)}`, `Stade municipal ${deFr(city)}`, `Stade ${person('fr')}`, `Parc des sports ${deFr(city)}`][variant];
+  }
+}
+
+/** La forme et le nom du stade d'un club, avant ses places VIP, ses loges et son chantier. */
+function lookOf(g: Game, club: Club): Pick<StadiumLook, 'seed' | 'name'> {
+  const seed = clubSeed(club.name);
+  return { seed, name: stadiumName(club.name, club.country ?? homeCountry(g).name, seed) };
 }

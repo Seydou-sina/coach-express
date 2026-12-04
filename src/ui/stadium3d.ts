@@ -13,10 +13,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MID, W } from '../core/spatial/pitch';
 import { canvasOf, tile } from './canvas3d';
 import {
-  band, bowlOf, cornerPath, nightSky, placeOf, ROOF_TILT, roofAt, ROW, rowsOf, sideWall, slab, standShape, stepOf, straightPath, sweepSteps, tierSteps, WALL_H,
-  type Path, type StandPlace,
+  band, bowlOf, cornerPath, nightSky, placeOf, ROOF_TILT, roofAt, ROW, rowsOf, sideWall, slab, spanPath, splitStand, standShape, stepOf, straightPath, sweepSteps,
+  tierSteps, WALL_H, type Path, type StandPlace,
 } from './stadiumMesh';
-import { AISLE_EVERY, type StadiumPlan, type Tier } from './stands';
+import { AISLE_EVERY, type StadiumPlan, type StadiumStyle, type Tier } from './stands';
 
 /** Combien de fois plus lumineux que le blanc sont les projecteurs. */
 const LAMP_GLOW = 22;
@@ -91,6 +91,127 @@ function paintSkyline(): HTMLCanvasElement {
   return c;
 }
 
+/** La clarté d'une couleur, de 0 (noir) à 1 (blanc), telle que l'œil la perçoit. */
+const lightness = (hex: string): number => {
+  const c = new Color(hex);
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+};
+/** Une couleur rapprochée d'une autre (en lumière : comme deux peintures mêlées). */
+const toward = (from: string, to: string, k: number): string => `#${new Color(from).lerp(new Color(to), k).getHexString()}`;
+
+/** Le béton des tribunes et de leurs côtés, selon l'allure du stade. */
+const CONCRETE: Record<StadiumStyle['concrete'], [wall: string, side: string]> = {
+  vert: ['#10231a', '#13261d'],
+  gris: ['#1a1d20', '#1e2124'],
+  brique: ['#2a1611', '#2f1a14'],
+  bleu: ['#0f1828', '#121c2d'],
+};
+/** Le dessous du toit, sa tôle et sa poutre : sombres, clairs, ou teintés de la couleur du club. */
+const ROOF: Record<Exclude<StadiumStyle['roof'], 'club'>, [under: string, top: string, girder: string]> = {
+  sombre: ['#222c28', '#35413d', '#3b4843'],
+  clair: ['#7c8482', '#b9bfbd', '#d3d8d6'],
+};
+
+/** Le nom du stade : la hauteur de ses lettres sur la poutre du toit (en mètres), et un nom au plus tous les tant de mètres. */
+const SIGN_H = 1.4;
+const SIGN_EVERY = 32;
+/** La part de la tribune principale que couvrent les loges, à chaque niveau (0 à 3), et la largeur d'une loge. */
+const LOGES_SPAN = [0, 0.4, 0.7, 1];
+const LOGE_W = 5;
+/** Pendant des travaux de places VIP ou de loges : la moitié de la largeur fermée au centre de la tribune principale. */
+const WORKS_HALF = 22.5;
+/** Ce que disent les bâches d'un chantier. */
+const WORKS_TEXT = { stade: 'Agrandissement du stade', vip: 'Nouvelles places VIP', loges: 'Nouvelles loges' } as const;
+
+/**
+ * Le nom du stade, en capitales, sur un fond à la couleur du club entre deux filets clairs. L'image porte un nom ; elle
+ * se répète le long de la poutre, un nom au moins tous les `SIGN_EVERY` mètres.
+ */
+function paintSign(name: string, back: string): HTMLCanvasElement {
+  const h = 64;
+  const font = `800 ${Math.round(h * 0.7)}px "Barlow Condensed", system-ui, sans-serif`;
+  const [, probe] = canvasOf(4, 4);
+  probe.font = font;
+  const text = name.toUpperCase();
+  const w = Math.min(2048, Math.ceil(Math.max(probe.measureText(text).width + 4 * h, (h * SIGN_EVERY) / SIGN_H)));
+  const [c, g] = canvasOf(w, h);
+  g.fillStyle = back;
+  g.fillRect(0, 0, w, h);
+  const ink = lightness(back) > 0.35 ? '#0d1114' : '#ffffff';
+  g.fillStyle = ink;
+  g.globalAlpha = 0.5;
+  g.fillRect(0, 3, w, 2);
+  g.fillRect(0, h - 5, w, 2);
+  g.globalAlpha = 1;
+  g.font = font;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, w / 2, h / 2 + 2, w - 2 * h);
+  return c;
+}
+
+/**
+ * Une loge, la nuit : une baie vitrée éclairée d'une lumière chaude, des silhouettes à contre-jour, le garde-corps
+ * sombre en bas et la cloison qui la sépare de sa voisine. L'image en porte deux, différentes.
+ */
+function paintLoges(): HTMLCanvasElement {
+  const [c, g] = canvasOf(128, 32);
+  const glow = g.createLinearGradient(0, 0, 0, 32);
+  glow.addColorStop(0, '#fff1cf');
+  glow.addColorStop(0.5, '#f2c27e');
+  glow.addColorStop(1, '#b97c45');
+  g.fillStyle = glow;
+  g.fillRect(0, 0, 128, 32);
+  // Les silhouettes, debout ou assises, plus sombres que la lumière derrière elles.
+  g.fillStyle = 'rgba(40, 24, 14, 0.75)';
+  for (const [x, top] of [[9, 9], [17, 12], [27, 10], [44, 13], [71, 9], [80, 11], [99, 12], [112, 10]]) {
+    g.beginPath();
+    g.arc(x, top, 2.6, 0, Math.PI * 2);
+    g.fill();
+    g.fillRect(x - 3.5, top + 2.5, 7, 20 - top);
+  }
+  // Les montants des vitres, la cloison entre deux loges, le garde-corps.
+  g.fillStyle = '#1b2025';
+  for (let x = 0; x < 128; x += 16) g.fillRect(x, 0, 1, 32);
+  g.fillRect(0, 0, 3, 32);
+  g.fillRect(62, 0, 4, 32);
+  g.fillRect(125, 0, 3, 32);
+  g.fillRect(0, 0, 128, 2);
+  g.fillRect(0, 22, 128, 10);
+  return c;
+}
+
+/** La bâche d'un chantier : une toile claire, ce qu'on construit, et un liseré jaune et noir en bas. */
+function paintTarp(text: string): HTMLCanvasElement {
+  const [c, g] = canvasOf(512, 128);
+  g.fillStyle = '#d9dcd6';
+  g.fillRect(0, 0, 512, 128);
+  g.save();
+  g.beginPath();
+  g.rect(0, 104, 512, 24);
+  g.clip();
+  g.fillStyle = '#f2c230';
+  g.fillRect(0, 104, 512, 24);
+  g.fillStyle = '#16191c';
+  for (let x = -24; x < 512; x += 32) {
+    g.beginPath();
+    g.moveTo(x, 128);
+    g.lineTo(x + 16, 128);
+    g.lineTo(x + 40, 104);
+    g.lineTo(x + 24, 104);
+    g.fill();
+  }
+  g.restore();
+  g.fillStyle = '#1d2329';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '800 44px "Barlow Condensed", system-ui, sans-serif';
+  g.fillText('TRAVAUX', 256, 34, 480);
+  g.font = '700 30px "Barlow Condensed", system-ui, sans-serif';
+  g.fillText(text.toUpperCase(), 256, 76, 480);
+  return c;
+}
+
 /** Le halo d'un projecteur : une tache de lumière qui s'éteint vers les bords. */
 function paintGlow(): HTMLCanvasElement {
   const [c, g] = canvasOf(128, 128);
@@ -146,7 +267,13 @@ export interface StadiumKit {
   home: [string, string];
   crowd: MeshBasicMaterial;
   away: MeshBasicMaterial;
+  /** La foule des places VIP (sièges d'une autre couleur, plus souvent vides), s'il y en a. */
+  vip: MeshBasicMaterial | null;
+  /** Des gradins sans personne : ce qu'un chantier ferme. */
+  closed: MeshBasicMaterial;
   boards: MeshBasicMaterial;
+  /** La netteté des images vues de biais que permet la carte graphique (pour le nom du stade). */
+  anisotropy: number;
 }
 
 /** Les pièces du stade que le match règle ensuite : celles qui ne se voient que par temps clair. */
@@ -157,24 +284,47 @@ export interface Stadium {
 /** Construit le stade dans la scène (voir `bowlOf` pour sa forme) et rend ce que le match en règle ensuite. */
 export function buildStadium(kit: StadiumKit): Stadium {
   const { world, keep, texture, lambert, layout, home } = kit;
+  const style = layout.style;
   const crowdMat = kit.crowd;
   const awayMat = kit.away;
+  const vipMat = kit.vip;
+  const closedMat = kit.closed;
   const boardMat = kit.boards;
   /** Le béton des tribunes, et leurs côtés (vus d'un côté comme de l'autre). */
-  const wallMat = lambert('#10231a');
-  const sideMat = keep(new MeshLambertMaterial({ color: '#13261d', side: DoubleSide }));
-  const roofMat = lambert('#222c28');
+  const [wall, side] = CONCRETE[style.concrete];
+  const wallMat = lambert(wall);
+  const sideMat = keep(new MeshLambertMaterial({ color: side, side: DoubleSide }));
+  const [under, top, girder] =
+    style.roof === 'club' ? [toward(home[0], ROOF.sombre[0], 0.55), toward(home[0], ROOF.sombre[1], 0.45), toward(home[0], ROOF.sombre[2], 0.25)] : ROOF[style.roof];
+  const roofMat = lambert(under);
   /** La poutre au bord du toit, qui porte les projecteurs, et les nervures dessous : de l'acier peint, plus clair. */
-  const girderMat = lambert('#3b4843');
+  const girderMat = lambert(girder);
   /** Le dessus du toit, en tôle nervurée : on le voit d'en haut dans le plan large. */
-  const roofTop = keep(new MeshLambertMaterial({ color: '#35413d', map: texture(paintRoof(), true) }));
+  const roofTop = keep(new MeshLambertMaterial({ color: top, map: texture(paintRoof(), true) }));
   /** Le noir d'une bouche de tunnel. */
   const holeMat = keep(new MeshBasicMaterial({ color: '#020403' }));
   // Des sources bien plus lumineuses que le blanc.
   const lampMat = keep(new MeshBasicMaterial({ color: '#fff6d8', fog: false }));
   lampMat.color.multiplyScalar(LAMP_GLOW);
-  const ledMat = keep(new MeshBasicMaterial({ color: '#ffffff' }));
-  ledMat.color.multiplyScalar(2.2);
+  // Le bandeau lumineux entre deux étages : blanc, ou de la plus claire des deux couleurs du club.
+  const bright = lightness(home[0]) >= lightness(home[1]) ? home[0] : home[1];
+  const ledMat = keep(new MeshBasicMaterial({ color: style.band === 'club' ? bright : '#ffffff' }));
+  ledMat.color.multiplyScalar(style.band === 'club' ? 1.6 : 2.2);
+  /** Les loges, la nuit : leurs baies éclairées se voient de loin. */
+  const logeMat = layout.loges > 0 ? keep(new MeshBasicMaterial({ map: texture(paintLoges(), true) })) : null;
+  logeMat?.color.multiplyScalar(1.15);
+  /** Le nom du stade sur la poutre du toit de la tribune principale (une enseigne éclairée, comme les panneaux). */
+  const signCanvas = layout.name ? paintSign(layout.name, toward(home[0], '#000000', 0.25)) : null;
+  const signMat = signCanvas ? keep(new MeshBasicMaterial({ map: texture(signCanvas, true) })) : null;
+  if (signMat?.map) signMat.map.anisotropy = kit.anisotropy;
+  /** La longueur d'un nom et de ce qui l'entoure, sur la poutre. */
+  const signLen = signCanvas ? (signCanvas.width / signCanvas.height) * SIGN_H : 0;
+  const works = layout.works;
+  const tarpMat = works ? keep(new MeshLambertMaterial({ map: texture(paintTarp(WORKS_TEXT[works]), true), side: DoubleSide })) : null;
+  const craneMat = works ? lambert('#d9a520') : null;
+  const weightMat = works ? lambert('#5c605d') : null;
+  const beaconMat = works ? keep(new MeshBasicMaterial({ color: '#ff2a1a', fog: false })) : null;
+  beaconMat?.color.multiplyScalar(4);
   const lampGeo = keep(new BoxGeometry(3.4, 1, 0.5));
   const glowMat = keep(new SpriteMaterial({ map: texture(paintGlow()), blending: AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0.55 }));
   // Le halo de chaque projecteur : il déborde sur les tribunes et le toit, mais passe derrière ce qui est devant lui. Il
@@ -257,28 +407,68 @@ export function buildStadium(kit: StadiumKit): Stadium {
     }
   };
   /**
+   * Une grue à tour, dans le repère d'une tribune en travaux : debout derrière elle, sa flèche passe au-dessus du toit
+   * vers le terrain. Une tour, sa cabine, la flèche et sa contre-flèche lestée, un câble, deux feux rouges.
+   */
+  const crane = (at: Matrix4, x: number, z: number, height: number, reach: number): void => {
+    if (!craneMat || !weightMat || !beaconMat) return;
+    const turn = new Matrix4().makeTranslation(x, 0, z).multiply(new Matrix4().makeRotationY(0.35));
+    const on = at.clone().multiply(turn);
+    const jib = height + 2.4;
+    put(craneMat, boxAt(1.7, height, 1.7, 0, height / 2, 0), on);
+    put(craneMat, boxAt(2.8, 2.2, 2.8, 0, height + 1.1, 0), on);
+    put(craneMat, boxAt(1.4, 1.8, 1.6, 1.9, height + 0.9, 1), on);
+    put(craneMat, boxAt(1.1, 1.3, reach, 0, jib, reach / 2), on);
+    put(craneMat, boxAt(1.1, 1, 13, 0, jib, -6.5), on);
+    put(craneMat, boxAt(0.8, 6, 0.8, 0, jib + 3.6, 0), on);
+    put(weightMat, boxAt(2.6, 2.6, 3, 0, jib - 1.6, -11.2), on);
+    put(weightMat, boxAt(0.12, 16, 0.12, 0, jib - 8.6, reach * 0.62), on);
+    put(beaconMat, boxAt(0.6, 0.6, 0.6, 0, jib + 6.9, 0), on);
+    put(beaconMat, boxAt(0.6, 0.6, 0.6, 0, jib + 0.9, reach - 0.4), on);
+  };
+  /** La tribune qu'on agrandit pendant un chantier : celle derrière le but de droite, côté supporters du club. */
+  const built = works === 'stade' ? bowl.stands.find((s) => s.role === 'end' && !s.away) ?? null : null;
+  /**
    * Une tribune droite : ses étages en vraies marches (escaliers et vomitoires), le bandeau lumineux entre deux étages,
    * le muret et ses panneaux, le mur du fond, ses côtés s'ils sont à nu et, si elle en a un, son toit : la poutre du bord
-   * et ses projecteurs, les nervures dessous, la tôle dessus.
+   * et ses projecteurs, les nervures dessous, la tôle dessus. La tribune principale porte en plus le nom du stade, ses
+   * places VIP (un bloc au centre de l'étage du bas) et ses loges (une galerie vitrée entre ses deux premiers étages). Un
+   * chantier ferme toute une tribune, ou le centre de la tribune principale : des gradins vides, des bâches, une grue.
    */
   const stand = (s: StandPlace): void => {
     const at = placeOf(s);
     const shape = standShape(s.plan);
     const path = straightPath(s.len);
+    const main = s.role === 'main';
+    const shut = s === built ? s.len / 2 : main && (works === 'vip' || works === 'loges') ? WORKS_HALF : 0;
+    const vipHalf = main && vipMat && layout.vip > 0 ? Math.min(AISLE_EVERY * layout.vip, s.len / 2 - 8) : 0;
     let row = 0;
     shape.tiers.forEach((t, i) => {
-      put(crowdOf(s.away, i), sweepSteps(tierSteps(t, row), path, 1), at);
+      const steps = tierSteps(t, row);
+      const mat = crowdOf(s.away, i);
+      const half = shut > 0 ? shut : i === 0 ? vipHalf : 0;
+      const center = shut > 0 ? closedMat : (vipMat ?? mat);
+      for (const [x0, x1, mid] of splitStand(s.len, half)) put(mid ? center : mat, sweepSteps(steps, spanPath(x0, x1), 1), at);
       row += rowsOf(t.slope);
-      if (i === 0) vomitories(s.len, t, at, crowdOf(s.away, i));
+      if (i === 0) vomitories(s.len, t, at, mat);
       else {
         put(wallMat, boxAt(s.len, 2.7, 0.9, 0, t.y0 - 1.3, t.z0 + 0.6), at);
-        put(ledMat, new PlaneGeometry(s.len, 0.35).translate(0, t.y0 - 1.7, t.z0 + 1.08), at);
+        // Les loges : leur galerie vitrée, plus longue à chaque niveau ; le bandeau lumineux monte au-dessus d'elle.
+        const glass = main && i === 1 && logeMat ? LOGES_SPAN[Math.min(layout.loges, 3)] * s.len : 0;
+        put(ledMat, new PlaneGeometry(s.len, 0.35).translate(0, glass ? t.y0 - 0.42 : t.y0 - 1.7, t.z0 + 1.08), at);
+        if (glass && logeMat) put(logeMat, tile(new PlaneGeometry(glass, 1.55), Math.max(1, Math.round(glass / (2 * LOGE_W))), 1).translate(0, t.y0 - 1.6, t.z0 + 1.08), at);
       }
     });
     put(wallMat, boxAt(s.len, WALL_H, 0.4, 0, WALL_H / 2, 0), at);
     put(boardMat, tile(new PlaneGeometry(s.len, 1.1), s.len / 40, 1).translate(0, 0.66, 0.22), at);
     put(wallMat, boxAt(s.len, shape.tall, 0.6, 0, shape.tall / 2, -shape.back - 0.3), at);
     if (s.sides) for (const sx of [-1, 1]) put(sideMat, sideWall(shape).translate((sx * s.len) / 2, 0, 0), at);
+    // Le chantier : une bâche sur les panneaux de la tribune fermée, une grue derrière elle.
+    if (shut > 0 && tarpMat) {
+      const wide = Math.min(2 * shut, s.len);
+      put(tarpMat, tile(new PlaneGeometry(wide, 1.2), Math.max(1, Math.round(wide / 10)), 1).translate(0, 0.66, 0.25), at);
+      crane(at, s === built ? s.len * 0.18 : -14, -shape.back - 9, shape.tall + 24, shape.back + 13);
+    }
     const roof = shape.roof;
     if (!roof) return;
     const depth = roof.d1 - roof.d0;
@@ -287,11 +477,19 @@ export function buildStadium(kit: StadiumKit): Stadium {
     put(roofTop, slab(path, 1, roof.d0, roof.d1, (d) => roofAt(roof, d) + 0.36, false, 4), at);
     const edge = roofAt(roof, roof.d0);
     put(girderMat, boxAt(s.len, 1.5, 0.5, 0, edge - 0.4, -roof.d0 - 0.25), at);
+    // Le nom du stade, sur toute la poutre de la tribune principale ; ses projecteurs pendent dessous.
+    const named = main && signMat !== null;
+    if (named && signMat) put(signMat, tile(new PlaneGeometry(s.len, SIGN_H), Math.max(1, Math.round(s.len / signLen)), 1).translate(0, edge - 0.4, -roof.d0 + 0.02), at);
+    // Une grande bâche pend du toit devant la partie fermée.
+    if (shut > 0 && tarpMat) {
+      const wide = Math.min(2 * shut, s.len) * 0.8;
+      put(tarpMat, tile(new PlaneGeometry(wide, wide / 4), Math.max(1, Math.round(wide / 32)), 1).translate(0, edge - 1.3 - wide / 8, -roof.d0 + 1.2), at);
+    }
     for (let x = -s.len / 2 + 4.5; x < s.len / 2; x += 9) put(girderMat, boxAt(0.3, 0.8, depth - 0.6, x, mid - 0.75, -roof.d0 - depth / 2, ROOF_TILT), at);
     const lamps = Math.max(2, Math.round(s.len / 16));
     for (let i = 0; i < lamps; i++) {
       const lx = ((i + 0.5) / lamps - 0.5) * s.len;
-      lampAt(at.clone().multiply(new Matrix4().makeTranslation(lx, edge - 1, -roof.d0 + 0.45)), true);
+      lampAt(at.clone().multiply(new Matrix4().makeTranslation(lx, named ? edge - 1.75 : edge - 1, -roof.d0 + 0.45)), true);
     }
   };
   /**

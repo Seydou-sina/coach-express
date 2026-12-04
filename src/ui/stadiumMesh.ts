@@ -92,6 +92,27 @@ export const straightPath =
     return [x, -d, x, x, 1];
   };
 
+/**
+ * Un morceau de tribune droite, de l'abscisse `x0` à `x1` : ses escaliers et sa foule tombent exactement comme sur la
+ * tribune entière (un bloc de places VIP, une partie fermée par un chantier).
+ */
+export const spanPath =
+  (x0: number, x1: number): Path =>
+  (t, d) => {
+    const x = x0 + t * (x1 - x0);
+    return [x, -d, x, x, 1];
+  };
+
+/**
+ * Une tribune droite de longueur `len` coupée en morceaux : son centre, de −`half` à `half`, à part (rien si `half` est
+ * nul ; toute la tribune s'il l'a couvre), et ses deux bouts. Chaque morceau : son début, sa fin, et s'il est au centre.
+ */
+export function splitStand(len: number, half: number): [x0: number, x1: number, center: boolean][] {
+  if (half <= 0) return [[-len / 2, len / 2, false]];
+  if (half >= len / 2) return [[-len / 2, len / 2, true]];
+  return [[-len / 2, -half, false], [-half, half, true], [half, len / 2, false]];
+}
+
 /** Le quart de tour où passe un virage, de la tribune qu'il prolonge à la suivante (voir `cornerPath`). */
 export interface CornerPlace {
   /** L'axe du virage. */
@@ -308,25 +329,30 @@ export interface Bowl {
 
 /**
  * Le stade autour du terrain. Un petit stade a quatre tribunes séparées (les coins ouverts, les projecteurs sur des
- * pylônes) ; un stade moyen ou grand ferme ses coins par des virages, à la hauteur des tribunes derrière les buts. Côté
- * caméra, une tribune sans toit : la caméra est au-dessus, sur sa passerelle, et le plan large voit ses premiers rangs.
+ * pylônes), comme certains stades moyens ; les autres ferment leurs coins par des virages, à la hauteur des tribunes
+ * derrière les buts. Côté caméra, une tribune sans toit : la caméra est au-dessus, sur sa passerelle, et le plan large
+ * voit ses premiers rangs.
  */
 export function bowlOf(plan: StadiumPlan): Bowl {
   const near: StandPlan = { tiers: plan.size === 'petit' ? [6] : plan.ends.tiers, roof: false };
-  if (plan.size === 'petit') {
-    const len = (W + 34) * plan.span;
+  const sideLen = 2 * (END_FRONT - CORNER_R);
+  const endLen = 2 * (SIDE_FRONT - CORNER_R);
+  if (!plan.corners) {
+    // Des tribunes séparées : un petit stade, plus court, a des tribunes derrière les buts sur toute la largeur ; un
+    // stade moyen aux coins ouverts garde la place de ses virages vide. Derrière le but de droite, le kop s'il y en a un.
+    const small = plan.size === 'petit';
+    const len = small ? (W + 34) * plan.span : sideLen;
+    const across = small ? 2 * SIDE_FRONT : endLen;
     return {
       stands: [
         { role: 'main', plan: plan.main, len, x: 0, z: -SIDE_FRONT, turn: 0, away: false, sides: true },
-        { role: 'end', plan: plan.ends, len: 2 * SIDE_FRONT, x: END_FRONT, z: 0, turn: -Math.PI / 2, away: false, sides: true },
-        { role: 'end', plan: plan.ends, len: 2 * SIDE_FRONT, x: -END_FRONT, z: 0, turn: Math.PI / 2, away: true, sides: true },
+        { role: 'end', plan: plan.kop ?? plan.ends, len: across, x: END_FRONT, z: 0, turn: -Math.PI / 2, away: false, sides: true },
+        { role: 'end', plan: plan.ends, len: across, x: -END_FRONT, z: 0, turn: Math.PI / 2, away: true, sides: true },
         { role: 'near', plan: near, len, x: 0, z: SIDE_FRONT, turn: Math.PI, away: false, sides: true },
       ],
       corners: [],
     };
   }
-  const sideLen = 2 * (END_FRONT - CORNER_R);
-  const endLen = 2 * (SIDE_FRONT - CORNER_R);
   const ax = END_FRONT - CORNER_R;
   const az = SIDE_FRONT - CORNER_R;
   // Les virages prolongent les tribunes des buts ; la tribune principale, plus haute en stade moyen, montre ses côtés.

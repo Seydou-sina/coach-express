@@ -5,7 +5,7 @@
 // Le rendu passe par three.js (WebGL). Ce fichier n'est chargé que si le joueur choisit une vue 3D.
 // Tout ce qui est ici n'est que de l'affichage : le hasard utilisé ne change jamais le résultat.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, CircleGeometry, Color, CylinderGeometry, DepthTexture, DirectionalLight,
   DoubleSide, Fog, Group, HalfFloatType, HemisphereLight, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial,
@@ -30,6 +30,7 @@ import { carrierOf, newDribble, stepDribble } from './dribble';
 import { armbandOf } from './kit';
 import { freshRig, placeRig, rubOf, type Limbs, type Pose, type Rig } from './rig';
 import { modelIndexOf, PLAYER_MODEL_URLS } from './playerChoice';
+import { INTRO_BANNER, INTRO_S, openingShot } from './opening';
 
 interface Props extends PitchProps {
   /** Le terrain partagé avec la vue 2D : on change de vue sans que le jeu reparte de zéro. */
@@ -97,6 +98,11 @@ function kickCurve(p: number): number {
  * n'importe quel appareil, sans outil.
  */
 const METER = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('ips');
+/**
+ * Pour essayer un autre stade que celui du match, sur n'importe quel appareil : « &stade=graine,places,vip,loges,chantier »
+ * dans l'adresse (par exemple « &stade=7,9000,2,1,loges » ; ce qui manque reste celui du match).
+ */
+const TRY_STADIUM = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('stade');
 
 interface Stage {
   fit: () => void;
@@ -104,6 +110,12 @@ interface Stage {
   test: () => void;
   /** Ce que dit le compteur d'images : le rythme de la dernière demi-seconde, la part d'images lentes, la finesse tenue. */
   stats: () => string;
+  /** Le plan d'ouverture : où en est le survol (de 0 à 1), -1 s'il ne se joue pas. */
+  intro: () => number;
+  /** Passe le plan d'ouverture : la caméra coupe sur le plan habituel. */
+  skip: () => void;
+  /** Ce que dit le bandeau du plan d'ouverture : le nom du stade, ses places et son affluence. */
+  banner: { name: string; detail: string };
   draw: (sim: Sim, L: PitchProps, u: number, time: number, dt: number, step: number, wide: boolean, calm: boolean) => string;
   dispose: () => void;
 }
@@ -709,8 +721,32 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   const home = first.colors[0];
   const arena = first.stadium;
   const num = (x: number | undefined, lo: number, hi: number, dflt: number): number => (Number.isFinite(x) ? clamp(x!, lo, hi) : dflt);
-  const capacity = num(arena?.capacity, 500, 120000, 20000);
-  const layout = stadiumPlan(capacity);
+  const tried = TRY_STADIUM?.split(',') ?? [];
+  const capacity = num(tried[1] ? Number(tried[1]) : arena?.capacity, 500, 120000, 20000);
+  // L'allure du stade vient du match enregistré : on la vérifie (un vieux match n'en a pas, un fichier peut mentir).
+  const look = tried.length
+    ? {
+        ...arena?.look,
+        seed: Number(tried[0]),
+        name: arena?.look?.name ?? 'Stade d’essai',
+        vip: tried[2] ? Number(tried[2]) : (arena?.look?.vip ?? 0),
+        loges: tried[3] ? Number(tried[3]) : (arena?.look?.loges ?? 0),
+        works: (tried[4] ?? arena?.look?.works ?? null) as 'stade' | 'vip' | 'loges' | null,
+      }
+    : arena?.look;
+  const level = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? clamp(Math.round(x), 0, 3) : 0);
+  const layout = stadiumPlan(
+    capacity,
+    look && typeof look.seed === 'number' && Number.isFinite(look.seed)
+      ? {
+          seed: look.seed >>> 0,
+          name: typeof look.name === 'string' ? look.name.slice(0, 48) : '',
+          vip: level(look.vip),
+          loges: level(look.loges),
+          works: look.works === 'stade' || look.works === 'vip' || look.works === 'loges' ? look.works : null,
+        }
+      : undefined,
+  );
   // Pas de netteté forcée sur la foule : vue de biais et de loin, elle doit se fondre en une masse de couleurs.
   const crowdTexture = (colors: [string, string]): CanvasTexture => {
     const t = texture(paintCrowd(colors), true);
@@ -718,15 +754,30 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     return t;
   };
   // La foule vit : places vides selon l'affluence, supporters qui se lèvent sur une occasion et sautent sur un but.
-  // Les sièges sont aux couleurs du club qui reçoit ; les visiteurs ont leur tribune, derrière un but.
-  const seatColor = new Color(home[0]).multiplyScalar(0.55);
+  // Les sièges sont aux couleurs du club qui reçoit (sa première, sa seconde, ou un gris bleuté selon son stade) ; les
+  // visiteurs ont leur tribune, derrière un but.
+  const seats = layout.style.seats === 'second' ? home[1] : layout.style.seats === 'neutre' ? '#4a5a6e' : home[0];
+  const seatColor = new Color(seats).multiplyScalar(0.55);
   const crowdTime = { value: 0 };
-  const homeCrowd: CrowdUniforms = { crowdTime, crowdExcite: { value: 0 }, crowdFill: { value: num(arena?.fill, 0.05, 1, 0.88) }, crowdSeat: { value: seatColor } };
+  const homeFill = num(arena?.fill, 0.05, 1, 0.88);
+  const homeCrowd: CrowdUniforms = { crowdTime, crowdExcite: { value: 0 }, crowdFill: { value: homeFill }, crowdSeat: { value: seatColor } };
   const awayCrowd: CrowdUniforms = { crowdTime, crowdExcite: { value: 0 }, crowdFill: { value: num(arena?.away, 0.05, 1, 0.6) }, crowdSeat: { value: seatColor } };
-  const crowdMat = keep(new MeshBasicMaterial({ map: crowdTexture(home) }));
+  const homeTexture = crowdTexture(home);
+  const crowdMat = keep(new MeshBasicMaterial({ map: homeTexture }));
   liveCrowd(crowdMat, homeCrowd);
   const awayMat = keep(new MeshBasicMaterial({ map: crowdTexture(first.colors[1]) }));
   liveCrowd(awayMat, awayCrowd);
+  // Les places VIP : des sièges rembourrés d'une autre couleur que les autres, plus souvent vides ; ces supporters-là
+  // fêtent les buts avec les autres (la même excitation).
+  let vipMat: MeshBasicMaterial | null = null;
+  if (layout.vip > 0) {
+    const vipSeat = new Color(seats === home[0] ? home[1] : home[0]).multiplyScalar(0.55);
+    vipMat = keep(new MeshBasicMaterial({ map: homeTexture }));
+    liveCrowd(vipMat, { crowdTime, crowdExcite: homeCrowd.crowdExcite, crowdFill: { value: homeFill * 0.75 }, crowdSeat: { value: vipSeat } });
+  }
+  // Des gradins fermés par un chantier : personne.
+  const closedMat = keep(new MeshBasicMaterial({ map: homeTexture }));
+  liveCrowd(closedMat, { crowdTime, crowdExcite: { value: 0 }, crowdFill: { value: 0 }, crowdSeat: { value: seatColor } });
   /** L'enthousiasme des supporters de chaque équipe après un but : 1 au but, puis il retombe. */
   const cheer = [0, 0];
   // Les panneaux LED : redessinés pendant le match (messages, sponsors, but), un peu plus lumineux que le reste.
@@ -738,7 +789,10 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   let ledGoal: GoalShow | null = null;
   // Le stade lui-même : tribunes et virages, leurs toits et leurs projecteurs, le tunnel, le ciel de nuit (voir
   // stadium3d.ts). La foule et les panneaux vivent pendant le match : Pitch3D les prête.
-  const { nightOnly } = buildStadium({ world, keep, texture, lambert, layout, home, crowd: crowdMat, away: awayMat, boards: boardMat });
+  const { nightOnly } = buildStadium({
+    world, keep, texture, lambert, layout, home, crowd: crowdMat, away: awayMat, vip: vipMat, closed: closedMat, boards: boardMat,
+    anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
+  });
 
   // --- Autour du terrain : les bancs de touche et les photographes ---
   // Ils sont à l'échelle des joueurs (plus grands que nature, comme eux) : on les redimensionne à chaque image.
@@ -1188,15 +1242,16 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     fog: { color: '#56625c', near: 18, far: 135, light: 0.9 },
   };
   let sky = '';
-  const setSky = (w: Weather, wide: boolean): void => {
-    if (`${w}${wide}` === sky) return;
-    sky = `${w}${wide}`;
+  const setSky = (w: Weather, wide: boolean, intro: boolean): void => {
+    if (`${w}${wide}${intro}` === sky) return;
+    sky = `${w}${wide}${intro}`;
     const s = SKY[w];
     (world.background as Color).set(s.color);
     const fog = world.fog as Fog;
     fog.color.set(s.color);
-    // La caméra de la vue large est bien plus loin : le voile recule d'autant, sinon on ne verrait plus le terrain.
-    const back = wide && w !== 'clear' ? 75 : 0;
+    // La caméra de la vue large est bien plus loin : le voile recule d'autant, sinon on ne verrait plus le terrain. Celle
+    // du plan d'ouverture tourne plus loin encore, et doit voir le stade entier, jusqu'à la tribune d'en face.
+    const back = intro ? 90 : wide && w !== 'clear' ? 75 : 0;
     fog.near = s.near + back;
     fog.far = s.far + back * 2;
     sun.intensity = SUN * s.light;
@@ -1262,6 +1317,32 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
   /** Le ballon a été vu posé à cet endroit. */
   let setSeen = false;
   let lastView = 0;
+  // --- Le plan d'ouverture : avant le coup d'envoi, la caméra fait le tour du stade ---
+  /** Depuis combien de temps le survol dure (secondes) : -1 avant, `Infinity` une fois fini ou passé (une fois par stade). */
+  let introAt = -1;
+  /** Où en est le survol, de 0 à 1 ; -1 s'il ne se joue pas. */
+  let introP = -1;
+  /**
+   * L'heure de la dernière image du survol. Il avance à l'heure réelle, pas à celle du terrain : le terrain d'une scène
+   * figée (mode capture) ne bouge pas, la caméra si. Un long écart (onglet caché, programmes de dessin compilés à la
+   * première image) compte pour un dixième de seconde : on ne saute pas une partie du survol.
+   */
+  let introLast = 0;
+  /** Le tour se fait plus près d'un petit stade, pour qu'il remplisse l'image comme un grand. */
+  const reach = layout.size === 'petit' ? 0.74 : layout.size === 'moyen' ? 0.87 : 1;
+  /** Une fin brusque (toucher, coup d'envoi) : on coupe sur le plan habituel, avec le fondu d'une coupe. */
+  const cutIntro = (): void => {
+    if (introAt < 0 || introAt === Infinity) return;
+    introAt = Infinity;
+    introP = -1;
+    snap = true;
+    cutDip = 1;
+  };
+  const places = (n: number): string => Math.round(n).toLocaleString('fr-FR');
+  const banner = {
+    name: layout.name,
+    detail: `${places(capacity)} places${arena && Number.isFinite(arena.fill) ? ` · ${places(capacity * clamp(arena.fill, 0, 1))} spectateurs` : ''}`,
+  };
 
   /** La définition de l'image : celle de l'écran (deux pixels par point au plus), réduite selon la finesse `res`. */
   const sharpen = (): void => {
@@ -1709,6 +1790,21 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     bits.visible = bitsLife > 0;
 
     // --- La caméra ---
+    // Le plan d'ouverture se joue une fois, avant le coup d'envoi ; le coup d'envoi, la pause tactique ou le test de
+    // l'image l'interrompent.
+    const opening = !!L.opening && !calm && !testing;
+    const clock = performance.now();
+    if (introAt < 0 && opening) introAt = 0;
+    else if (introAt >= 0 && introAt !== Infinity) {
+      if (!opening) cutIntro();
+      else {
+        introAt += Math.min(0.1, (clock - introLast) / 1000);
+        if (introAt >= INTRO_S) introAt = Infinity;
+      }
+    }
+    introLast = clock;
+    introP = introAt >= 0 && introAt !== Infinity ? introAt / INTRO_S : -1;
+    const intro = introP >= 0;
     let wantFov: number;
     const dir = sc && sc.side === 1 ? -1 : 1;
     if (rewind && sc) {
@@ -1783,6 +1879,13 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
       wantAim.set(clamp(focus.x * 0.94, -46, 46), 1, clamp(focus.z * 0.5, -14, 12));
       wantFov = sc ? 25 : 30;
     }
+    if (intro) {
+      // Le plan d'ouverture : le tour du stade, qui se pose à la fin sur le plan habituel, sans coupe (voir opening.ts).
+      const shot = openingShot(introP, reach, { eye: wantEye.toArray(), aim: wantAim.toArray(), fov: wantFov });
+      wantEye.fromArray(shot.eye);
+      wantAim.fromArray(shot.aim);
+      wantFov = shot.fov;
+    }
     // On coupe d'un plan à l'autre, sans glisser : au début du ralenti, à chaque changement d'angle, au retour au direct.
     const view = rewind ? 10 + angle : plan;
     if (view !== lastView) snap = true;
@@ -1790,7 +1893,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     wasRewind = rewind;
     if (close !== wasClose) snap = true;
     wasClose = close;
-    const jumped = snap || calm || wide !== wasWide;
+    // Pendant le survol, la caméra suit exactement sa trajectoire, déjà adoucie.
+    const jumped = snap || calm || wide !== wasWide || intro;
     if (jumped) {
       eye.copy(wantEye);
       aim.copy(wantAim);
@@ -1824,8 +1928,8 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     }
 
     const weather = L.fx ? L.weather : 'clear';
-    setSky(weather, wide);
-    fall(weather, dt, time, wide, calm);
+    setSky(weather, wide, intro);
+    fall(weather, dt, time, wide || intro, calm);
 
     // Une coupe se voit : l'image s'assombrit un court instant, comme un fondu entre deux plans.
     if (cutDip > 0) cutDip = Math.max(0, cutDip - dt / 0.4);
@@ -2057,6 +2161,9 @@ function buildStage(canvas: HTMLCanvasElement, first: PitchProps): Stage {
     fit,
     test,
     stats: () => (report ? `${meter.text}\n${report}` : meter.text),
+    intro: () => introP,
+    skip: cutIntro,
+    banner,
     draw,
     dispose: () => {
       gone = true;
@@ -2074,6 +2181,10 @@ export default function Pitch3D({ simRef, wide, onFail, ...props }: Props) {
   const captionRef = useRef<HTMLParagraphElement>(null);
   const meterRef = useRef<HTMLParagraphElement>(null);
   const testRef = useRef<() => void>(() => {});
+  const skipRef = useRef<() => void>(() => {});
+  const introRef = useRef<HTMLDivElement>(null);
+  const skipBtnRef = useRef<HTMLButtonElement>(null);
+  const [banner, setBanner] = useState<Stage['banner'] | null>(null);
   // Les valeurs lues par la boucle d'animation, toujours à jour sans relancer la boucle.
   const live = useRef<PitchProps>(props);
   live.current = props;
@@ -2094,11 +2205,15 @@ export default function Pitch3D({ simRef, wide, onFail, ...props }: Props) {
     const lost = (): void => view.current.onFail();
     canvas.addEventListener('webglcontextlost', lost);
     testRef.current = stage.test;
+    skipRef.current = stage.skip;
+    setBanner(stage.banner);
     const ro = new ResizeObserver(stage.fit);
     ro.observe(canvas);
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let shown = '';
     let counted = '';
+    let bannerOn = false;
+    let opening = false;
     const stop = runPitch(simRef, live, (sim, L, u, time, dt, step) => {
       // Si le système demande de réduire les animations, la caméra ne bouge pas : vue large.
       const caption = stage.draw(sim, L, u, time, dt, step, view.current.wide || calm, calm);
@@ -2107,6 +2222,18 @@ export default function Pitch3D({ simRef, wide, onFail, ...props }: Props) {
         shown = caption;
         el.textContent = caption;
         el.hidden = !caption;
+      }
+      // Le plan d'ouverture : son bandeau, le bouton pour le passer, et le match prévenu quand il est fini.
+      const p = stage.intro();
+      const on = p >= INTRO_BANNER[0] && p < INTRO_BANNER[1];
+      if (on !== bannerOn && introRef.current) {
+        bannerOn = on;
+        introRef.current.classList.toggle('pitch-intro-on', on);
+      }
+      if (p >= 0 !== opening && skipBtnRef.current) {
+        opening = p >= 0;
+        skipBtnRef.current.hidden = !opening;
+        if (!opening) live.current.onOpened?.();
       }
       const meter = meterRef.current;
       if (meter) {
@@ -2127,9 +2254,23 @@ export default function Pitch3D({ simRef, wide, onFail, ...props }: Props) {
 
   return (
     <div className="pitch3d">
-      <canvas ref={canvasRef} role="img" aria-label="Terrain en 3D : animation du match. Les actions sont décrites dans le fil du match." />
+      {/* Un toucher sur le terrain passe le plan d'ouverture (un clic : faire défiler la page du doigt ne le passe pas). */}
+      <canvas
+        ref={canvasRef}
+        role="img"
+        aria-label="Terrain en 3D : animation du match. Les actions sont décrites dans le fil du match."
+        onClick={() => skipRef.current()}
+      />
       {/* Le nom du coup de pied arrêté, en haut du terrain. */}
       <p ref={captionRef} className="pitch-caption" aria-hidden="true" hidden />
+      {/* Le bandeau du plan d'ouverture, comme à la télévision : le nom du stade, ses places, son affluence. */}
+      <div ref={introRef} className={`pitch-intro${METER ? ' pitch-intro-top' : ''}`} aria-hidden="true">
+        {banner?.name && <strong>{banner.name}</strong>}
+        <span>{banner?.detail}</span>
+      </div>
+      <button ref={skipBtnRef} type="button" className="btn btn-quiet pitch-skip" hidden onClick={() => skipRef.current()}>
+        Passer
+      </button>
       {/* Le compteur d'images, si l'adresse le demande (« ?ips »). */}
       {METER && (
         <div className="pitch-meter-box">

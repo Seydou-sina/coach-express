@@ -2,6 +2,7 @@
 // sur une occasion et sautent sur un but). Tout est dessiné par la carte graphique, sans modèle à charger.
 
 import type { Color, MeshBasicMaterial } from 'three';
+import type { StadiumLook as MatchStadiumLook } from '../core/stadium';
 
 export type StadiumSize = 'petit' | 'moyen' | 'grand';
 
@@ -17,21 +18,93 @@ export interface StadiumPlan {
   main: StandPlan;
   /** Les tribunes derrière les buts. */
   ends: StandPlan;
-  /** Les projecteurs sont sur des pylônes aux coins (pas de toit partout pour les porter). */
+  /** La tribune derrière le but de droite, celle des supporters du club, si elle est plus grande que l'autre (un kop). */
+  kop: StandPlan | null;
+  /** Les coins sont fermés par des virages (un stade moyen ou grand), ou ouverts entre des tribunes séparées. */
+  corners: boolean;
+  /** Les projecteurs sont sur des pylônes aux coins (pas de toit partout pour les porter, ou les coins ouverts). */
   masts: boolean;
   /** Longueur de la tribune principale, par rapport à celle d'un grand stade. */
   span: number;
+  /** Ses couleurs, propres au club (voir `StadiumStyle`). */
+  style: StadiumStyle;
+  /** Son nom, écrit sur la tribune principale (vide : rien d'écrit). */
+  name: string;
+  /** Places VIP et loges, de 0 à 3 niveaux : un bloc de sièges au centre de la tribune principale, une galerie vitrée. */
+  vip: number;
+  loges: number;
+  /** Le chantier en cours : la tribune qu'on agrandit est fermée, ou le centre de la tribune principale. */
+  works: 'stade' | 'vip' | 'loges' | null;
 }
+
+/** Les couleurs d'un stade, parmi quelques-unes : celles du club, ou d'un béton, d'une tôle, d'une lumière. */
+export interface StadiumStyle {
+  /** Les sièges : la première couleur du club, la seconde, ou un gris bleuté. */
+  seats: 'club' | 'second' | 'neutre';
+  /** Le béton des tribunes : vert sombre, gris, brique ou bleu nuit. */
+  concrete: 'vert' | 'gris' | 'brique' | 'bleu';
+  /** Le toit : sombre, clair, ou teinté de la couleur du club. */
+  roof: 'sombre' | 'clair' | 'club';
+  /** Le bandeau lumineux entre deux étages : blanc ou à la couleur du club. */
+  band: 'blanc' | 'club';
+}
+
+/** Ce que le jeu dit d'un stade, au-delà de ses places : sa graine, son nom, ses places VIP, ses loges, son chantier. */
+export type StadiumLook = MatchStadiumLook;
 
 /** Au-dessous : un petit stade de quartier ; au-dessous de la seconde limite, un stade moyen ; au-delà, un grand stade. */
 export const SMALL_UNDER = 6000;
 export const MEDIUM_UNDER = 16000;
+/** Les plus grands stades du jeu : au-delà, ils ne grandissent plus. */
+export const LARGEST = 40000;
 
-/** La forme du stade selon son nombre de places : un étage sans toit derrière les buts, ou deux étages couverts partout. */
-export function stadiumPlan(capacity: number): StadiumPlan {
-  if (capacity < SMALL_UNDER) return { size: 'petit', main: { tiers: [11], roof: true }, ends: { tiers: [6], roof: false }, masts: true, span: 0.72 };
-  if (capacity < MEDIUM_UNDER) return { size: 'moyen', main: { tiers: [18], roof: true }, ends: { tiers: [13], roof: true }, masts: false, span: 1 };
-  return { size: 'grand', main: { tiers: [18, 16], roof: true }, ends: { tiers: [18, 16], roof: true }, masts: false, span: 1 };
+/** Un tirage de 0 à n − 1, toujours le même pour une graine et une question (`k` : de quoi les distinguer). */
+const roll = (seed: number, k: number, n: number): number => (Math.imul((seed ^ (k * 0x9e3779b9)) >>> 0, 0x85ebca6b) >>> 7) % n;
+
+/**
+ * La forme du stade selon son nombre de places et son allure. Un petit stade : un étage sans toit derrière les buts,
+ * des pylônes aux coins. Un stade moyen ou grand : couvert partout, les coins fermés par des virages ou laissés ouverts.
+ * Chaque taille grandit encore avec les places (des rangs de plus à chaque agrandissement). Selon le club, la tribune
+ * derrière son but est plus haute que l'autre (un kop, entre des coins ouverts), ou la tribune principale dépasse les
+ * autres de tout un étage. Les loges se logent entre deux étages : une tribune principale d'un seul étage en gagne un.
+ */
+export function stadiumPlan(capacity: number, look?: StadiumLook): StadiumPlan {
+  const seed = look?.seed ?? 0;
+  const style: StadiumStyle = look
+    ? {
+        seats: (['club', 'club', 'second', 'neutre'] as const)[roll(seed, 1, 4)],
+        concrete: (['vert', 'gris', 'brique', 'bleu'] as const)[roll(seed, 2, 4)],
+        roof: (['sombre', 'sombre', 'clair', 'club'] as const)[roll(seed, 3, 4)],
+        band: (['blanc', 'club'] as const)[roll(seed, 4, 2)],
+      }
+    : { seats: 'club', concrete: 'vert', roof: 'sombre', band: 'blanc' };
+  const loges = look?.loges ?? 0;
+  const extra = { style, name: look?.name ?? '', vip: look?.vip ?? 0, loges, works: look?.works ?? null };
+  /** Où en est le stade entre deux tailles : 0 au plus petit, 1 au plus grand. */
+  const along = (lo: number, hi: number): number => Math.max(0, Math.min(1, (capacity - lo) / (hi - lo)));
+  const r = (x: number): number => Math.round(x * 2) / 2;
+  /** Une tribune principale d'un étage, coupée en deux par la galerie de ses loges s'il y en a. */
+  const withLoges = (slope: number): number[] => (loges > 0 ? [r(slope * 0.55), r(slope * 0.5)] : [slope]);
+  if (capacity < SMALL_UNDER) {
+    const t = along(2000, SMALL_UNDER);
+    const ends = { tiers: [r(4.5 + 3 * t)], roof: false };
+    const kop = look && roll(seed, 5, 2) === 0 ? { tiers: [r(7 + 4 * t)], roof: t > 0.5 } : null;
+    return { size: 'petit', main: { tiers: withLoges(r(8 + 4 * t)), roof: true }, ends, kop, corners: false, masts: true, span: Math.round((0.62 + 0.18 * t) * 100) / 100, ...extra };
+  }
+  if (capacity < MEDIUM_UNDER) {
+    const t = along(SMALL_UNDER, MEDIUM_UNDER);
+    const ends = { tiers: [r(10 + 5 * t)], roof: true };
+    // Un stade moyen sur deux laisse ses coins ouverts ; parmi eux, un sur deux a son kop.
+    const open = !!look && roll(seed, 6, 2) === 0;
+    const kop = open && roll(seed, 5, 2) === 0 ? { tiers: [r(15 + 5 * t)], roof: true } : null;
+    return { size: 'moyen', main: { tiers: withLoges(r(15 + 5 * t)), roof: true }, ends, kop, corners: !open, masts: open, span: 1, ...extra };
+  }
+  const t = along(MEDIUM_UNDER, LARGEST);
+  const two = [r(16 + 3 * t), r(12 + 6 * t)];
+  // Un grand stade sur trois a une tribune principale d'honneur, plus haute que des tribunes d'un étage ailleurs.
+  const honour = !!look && roll(seed, 7, 3) === 0;
+  const ends = { tiers: honour ? [r(18 + 5 * t)] : two, roof: true };
+  return { size: 'grand', main: { tiers: two, roof: true }, ends, kop: null, corners: true, masts: false, span: 1, ...extra };
 }
 
 /** Un étage de gradins : sa pente, sa hauteur et son recul au départ, sa hauteur et son recul en haut. */

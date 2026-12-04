@@ -31,7 +31,7 @@ import { canRenew, contractsReminder, demandOf, endContracts, expiring, maxYears
 import { askBoard, boardAfterMatch, boardVerdict, nextSeasonTrust, trustOf } from './board';
 import { checkPromises, moraleAfterMatch, moraleBonus, moraleOf, talkTo } from './morale';
 import { firedOffer } from './jobs';
-import { borrow, capacityOf, crowdOf, matchStadium, earlyRepayment, gateFactor, LOAN_PLANS, loanMax, loanRemaining, repayLoan, startWorks, worksAfterRound, worksRefusal } from './stadium';
+import { borrow, capacityOf, cityOf, clubSeed, crowdOf, matchStadium, earlyRepayment, stadiumName, gateFactor, LOAN_PLANS, loanMax, loanRemaining, repayLoan, startWorks, worksAfterRound, worksRefusal } from './stadium';
 import { homeGate } from './economy';
 import { careInMatch, kineDrain, medicalInMatch } from './economy';
 import { featsSince, latestFeats, nextSteps, snapshot } from './milestones';
@@ -4318,5 +4318,54 @@ describe("l'interface aux couleurs du club", () => {
       expect(s.away).toBeLessThanOrEqual(1);
     }
     expect(matchStadium(g, top.id, true).fill).toBeGreaterThan(big.fill);
+  });
+
+  it("donne à chaque stade son allure : la même pour un club, son nom, ses places VIP, ses loges, son chantier", () => {
+    const g = createWorld(2024);
+    initCareer(g, 33);
+    // La même d'une partie à l'autre : elle vient du nom du club.
+    const other = createWorld(7);
+    initCareer(other, 33);
+    const club = g.clubs.find((c) => c.division === 0 && c.id !== g.userClubId)!;
+    const twin = other.clubs.find((c) => c.name === club.name);
+    const look = matchStadium(g, club.id, false).look!;
+    if (twin) expect(matchStadium(other, twin.id, false).look).toEqual(look);
+    expect(look.seed).toBe(clubSeed(club.name));
+    expect(look.name.length).toBeGreaterThan(5);
+    // Les clubs se distinguent : des noms de stade variés dans une même division.
+    const names = new Set(g.clubs.filter((c) => c.division === 0).map((c) => matchStadium(g, c.id, false).look!.name));
+    expect(names.size).toBeGreaterThan(6);
+    // Le sien : ses places VIP, ses loges et son chantier, tels qu'il les a bâtis.
+    g.seats = { vip: 2, loges: 1 };
+    expect(matchStadium(g, g.userClubId, false).look).toMatchObject({ vip: 2, loges: 1, works: null });
+    g.works = { kind: 'loges', left: 2, total: 2 };
+    expect(matchStadium(g, g.userClubId, false).look!.works).toBe('loges');
+    // Un club de l'ordinateur : des places VIP et des loges selon son rang.
+    const low = g.clubs.find((c) => c.division === 3 && c.id !== g.userClubId)!;
+    expect(matchStadium(g, low.id, false).look).toMatchObject({ vip: 0, loges: 0, works: null });
+    expect(look.vip).toBeGreaterThanOrEqual(2);
+  });
+
+  it('nomme un stade dans la langue de son pays, avec la bonne préposition', () => {
+    expect(cityOf('Racing Solangis')).toBe('Solangis');
+    expect(cityOf('Benfica do Monteiro')).toBe('Monteiro');
+    expect(cityOf('Ashworth United')).toBe('Ashworth');
+    expect(cityOf('Solangis')).toBe('Solangis');
+    // La variante est le reste de la graine par 4 : 0 la ville, 1 le stade municipal.
+    expect(stadiumName('FC Aiguemarine', 'France', 0)).toBe('Stade d’Aiguemarine');
+    expect(stadiumName('US Le Mans', 'France', 1)).toBe('Stade municipal du Mans');
+    expect(stadiumName('AS Pierrehaute', undefined, 0)).toBe('Stade de Pierrehaute');
+    expect(stadiumName('Real Valdemora', 'Espagne', 0)).toBe('Estadio Valdemora');
+    expect(stadiumName('Inter Castelvecchio', 'Italie', 1)).toBe('Stadio Comunale di Castelvecchio');
+    expect(stadiumName('Celtic Glenmorrow', 'Écosse', 0)).toBe('Glenmorrow Park');
+  });
+
+  it("reçoit les clubs des championnats étrangers dans un stade à la mesure de leur division", () => {
+    const g = createWorld(2024, 'fr', { abroad: true });
+    initCareer(g, 33);
+    const first = g.clubs.find((c) => c.division === 10)!;
+    const fourth = g.clubs.find((c) => c.division === 13)!;
+    expect(matchStadium(g, first.id, false).capacity).toBeGreaterThan(matchStadium(g, fourth.id, false).capacity);
+    expect(matchStadium(g, fourth.id, false).capacity).toBeLessThan(10000);
   });
 });
