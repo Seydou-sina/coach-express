@@ -11,6 +11,7 @@
 # - la version allégée du corps (« --corps », male1591 par défaut), la peau, les yeux, les sourcils, la coiffure et des
 #   chaussures de sport (« --chaussures », shoes05 par défaut) ;
 # - les bras en croix, devenus la pose de repos (celle du joueur du jeu) ;
+# - les ombres des creux de la peau, calculées par Blender dans une image à part (<sortie>-ombres.png) ;
 # - l'export en glb (Blender, sans mouvement) et, avec « --apercu », une image de face et de trois quarts.
 #
 # Les ressources viennent du pack « makehuman_system_assets » (CC0) : voir le README, « Les joueurs MakeHuman ».
@@ -155,6 +156,60 @@ HumanService.add_mhclo_asset(asset(f"{HAIR}/{HAIR}.mhclo", "hair"), basemesh, as
 # Des chaussures de sport (le jeu les repeint aux couleurs de chaque joueur).
 HumanService.add_mhclo_asset(asset(f"{SHOES}/{SHOES}.mhclo", "clothes"), basemesh, asset_type="Clothes", material_type="GAMEENGINE")
 
+# ---- Le relief et les ombres de la peau. Les peaux du pack n'ont qu'une image de couleur, et la version allégée du corps
+# (1 600 faces) a des creux trop doux pour faire de l'ombre : sans plus, le joueur paraît en plastique. Le corps de base,
+# lui, a tous les détails (paupières, lèvres, arcades, narines, oreilles) : Blender les projette sur la version allégée,
+# au repos, tant que les deux sont superposés, dans deux images sur les coordonnées de la peau, que
+# tools/makehuman/preparer.ts range avec les autres : le relief (une carte de normales) et les ombres des creux
+# (« occlusion ambiante », jusqu'à 12 cm). Les cheveux et les sourcils n'y comptent pas : le jeu peut les raser, et leur
+# ombre resterait sur le crâne.
+def bake_skin(high, base_path, size=1024, samples=48):
+    scene = bpy.context.scene
+    low = next(o for o in scene.objects if o.type == "MESH" and BODY in o.name)
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = samples
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new("monde")
+    scene.world.light_settings.distance = 0.12
+    bake = scene.render.bake
+    bake.use_selected_to_active = True
+    bake.cage_extrusion = 0.01
+    bake.max_ray_distance = 0.03
+    bake.margin = 8
+    hidden = [o for o in scene.objects if o.type == "MESH" and (HAIR in o.name or "eyebrow" in o.name)]
+    for obj in hidden:
+        obj.hide_render = True
+    # La version allégée ne fait pas d'ombre au corps de base qu'elle recouvre presque.
+    low.visible_diffuse = low.visible_glossy = low.visible_shadow = low.visible_transmission = False
+    for kind, name, colorspace in (("NORMAL", "relief", "Non-Color"), ("AO", "ombres", "sRGB")):
+        image = bpy.data.images.new(name, size, size, alpha=False)
+        image.colorspace_settings.name = colorspace
+        added = []
+        for slot in low.material_slots:
+            if slot.material and slot.material.use_nodes:
+                node = slot.material.node_tree.nodes.new("ShaderNodeTexImage")
+                node.image = image
+                slot.material.node_tree.nodes.active = node
+                added.append((slot.material, node))
+        bpy.ops.object.select_all(action="DESELECT")
+        high.select_set(True)
+        low.select_set(True)
+        bpy.context.view_layer.objects.active = low
+        bpy.ops.object.bake(type=kind, use_selected_to_active=True, normal_space="TANGENT", use_clear=True)
+        image.filepath_raw = f"{base_path}-{name}.png"
+        image.file_format = "PNG"
+        image.save()
+        for material, node in added:
+            material.node_tree.nodes.remove(node)
+        print(f"FABRIQUER : {name} {image.filepath_raw}")
+    low.visible_diffuse = low.visible_glossy = low.visible_shadow = low.visible_transmission = True
+    for obj in hidden:
+        obj.hide_render = False
+
+
+bake_skin(basemesh, os.path.splitext(OUT)[0])
+
 # Le corps de base ne sert plus : la version allégée le remplace (elle suit le même squelette).
 bpy.data.objects.remove(basemesh, do_unlink=True)
 
@@ -199,6 +254,7 @@ def tpose(rig):
 
 
 tpose(rig)
+
 
 # ---- Ce qui sort : le nombre de triangles, puis le fichier.
 tris = 0

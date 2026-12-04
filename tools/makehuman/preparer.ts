@@ -167,14 +167,33 @@ const sourceImage: Record<TileName, Uint8Array | null> = {
   boots: imageOf(meshes.find((m) => m.source === 'shoes') ?? body),
   cloth: null,
 };
+// Le relief et les ombres de la peau, calculés par Blender à côté du joueur brut (voir fabriquer.py, `bake_skin`) : les
+// ombres assombrissent la couleur de la peau (jusqu'à `SHADOWS` de leur force), le relief remplit la case de la peau dans
+// l'image de relief. Sans eux (un joueur fabriqué avant), la peau reste lisse.
+const RAW = SOURCE.replace(/\.glb$/i, '');
+const RELIEF = existsSync(`${RAW}-relief.png`) ? `${RAW}-relief.png` : null;
+const SHADOWS_FILE = existsSync(`${RAW}-ombres.png`) ? `${RAW}-ombres.png` : null;
+/**
+ * Les ombres, creusées : elles sont faibles (95 % de la tête reste au-dessus de 0,91), une ombre de 0,9 en vaut donc
+ * 0,7 ; jamais en dessous de `SHADOW_FLOOR` (les narines et le creux des oreilles ne deviennent pas noirs).
+ */
+const SHADOWS = 3;
+const SHADOW_FLOOR = 0.35;
+/** La force du relief de la peau (celui de Blender, adouci par la version allégée du corps, paraît trop plat). */
+const RELIEF_SCALE = 2.5;
 const tileImage = async (name: TileName): Promise<Buffer> => {
   const { size } = TILES[name];
   const img = sourceImage[name];
   const alpha = name === 'hair' || name === 'brows';
   // Le tissu : un gris clair au grain fin (le jeu le teint, et n'en garde que le modelé).
-  const base = img
+  let base = img
     ? sharp(img).resize(inner(size), inner(size), { fit: 'fill' })
     : sharp({ create: { width: inner(size), height: inner(size), channels: 3, background: { r: 200, g: 200, b: 200 }, noise: { type: 'gaussian', mean: 200, sigma: 7 } } });
+  if (name === 'skin' && SHADOWS_FILE) {
+    const deep = await sharp(SHADOWS_FILE).resize(inner(size), inner(size), { fit: 'fill' }).removeAlpha().linear(SHADOWS, 255 * (1 - SHADOWS)).png().toBuffer();
+    const shade = await sharp(deep).linear(1 - SHADOW_FLOOR, 255 * SHADOW_FLOOR).png().toBuffer();
+    base = sharp(await base.removeAlpha().composite([{ input: shade, blend: 'multiply' }]).png().toBuffer());
+  }
   const out = alpha ? base.ensureAlpha() : base.removeAlpha().ensureAlpha(1);
   return out.extend({ top: PAD, bottom: PAD, left: PAD, right: PAD, extendWith: 'copy' }).png().toBuffer();
 };
@@ -185,8 +204,19 @@ const colorImage = await sharp({ create: { width: ATLAS_W, height: ATLAS_H, chan
   .composite(overlays)
   .webp({ quality: 84, alphaQuality: 90 })
   .toBuffer();
-// Pas de relief : une image unie, minuscule (le jeu en attend une).
-const normalImage = await sharp({ create: { width: 16, height: 8, channels: 3, background: { r: 128, g: 128, b: 255 } } }).webp({ quality: 90 }).toBuffer();
+// Le relief : celui de la peau dans sa case, plat ailleurs. Sans lui, une image unie, minuscule (le jeu en attend une).
+const flat = { r: 128, g: 128, b: 255 };
+const normalImage = RELIEF
+  ? await sharp({ create: { width: ATLAS_W, height: ATLAS_H, channels: 3, background: flat } })
+      .composite([{
+        input: await sharp(RELIEF).resize(inner(TILES.skin.size), inner(TILES.skin.size), { fit: 'fill' }).removeAlpha()
+          .extend({ top: PAD, bottom: PAD, left: PAD, right: PAD, extendWith: 'copy' }).png().toBuffer(),
+        left: TILES.skin.x,
+        top: TILES.skin.y,
+      }])
+      .webp({ quality: 88 })
+      .toBuffer()
+  : await sharp({ create: { width: 16, height: 8, channels: 3, background: flat } }).webp({ quality: 90 }).toBuffer();
 doc.createExtension(EXTTextureWebP).setRequired(true);
 const colorTex: Texture = doc.createTexture('couleurs').setImage(colorImage).setMimeType('image/webp');
 const normalTex: Texture = doc.createTexture('relief').setImage(normalImage).setMimeType('image/webp');
@@ -264,7 +294,7 @@ for (const piece of pieces.values()) {
   out.setIndices(doc.createAccessor().setType('SCALAR').setArray(idx));
   let mat = mats.get(part);
   if (!mat) {
-    mat = doc.createMaterial(part).setBaseColorTexture(colorTex).setNormalTexture(normalTex).setRoughnessFactor(ROUGH[part] ?? 0.6).setMetallicFactor(0);
+    mat = doc.createMaterial(part).setBaseColorTexture(colorTex).setNormalTexture(normalTex).setNormalScale(RELIEF ? RELIEF_SCALE : 1).setRoughnessFactor(ROUGH[part] ?? 0.6).setMetallicFactor(0);
     if (part === 'Hair' || part === 'Brows') mat.setAlphaMode('MASK').setAlphaCutoff(0.4).setDoubleSided(true);
     mats.set(part, mat);
   }

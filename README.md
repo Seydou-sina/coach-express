@@ -331,8 +331,20 @@ les trois premiers, la plupart restaient près de la moyenne et ne se voyaient p
 creusent qu'un peu, loin des favoris : creusées, elles laissaient voir les mèches qui passent sous la peau. Le joueur
 d'avant n'a que ses trois traits.
 
-**Ce qui reste** : une peau plus lisse que la photo de « Man Player » ; les yeux et la bouche gardent la forme de leur
-modèle.
+**La peau.** Les peaux du pack n'ont qu'une image de couleur (2048 × 2048), sans relief, et la version allégée du corps
+(1 600 faces) a des creux trop doux pour faire de l'ombre : le joueur paraissait en plastique à côté de la photo de
+« Man Player ». `fabriquer.py` projette donc le corps de base de MakeHuman (13 000 points : paupières, lèvres, arcades,
+narines, oreilles) sur la version allégée, au repos, dans deux images sur les coordonnées de la peau (`bake_skin`,
+Blender) : le relief (une carte de normales) et les ombres des creux (occlusion ambiante, jusqu'à 12 cm), sans les
+cheveux ni les sourcils (le jeu peut les raser : leur ombre resterait sur le crâne). `preparer.ts` mêle les ombres à
+la couleur de la peau, creusées (faibles telles quelles : 95 % de la tête restait au-dessus de 91 % de lumière), et
+range le relief dans la case de la peau de l'image de relief, renforcé (2,5) : 45 Ko de plus par joueur. Le jeu y
+ajoute un grain fin (une clarté qui varie de 8 % d'un millimètre à l'autre, `kitPores`), effacé de loin. Et le cou se
+raccorde à la tête : au-dessus du col, la peau du corps est peinte comme celle de la tête (avant, une différence
+d'éclat dessinait des dents de scie le long des triangles).
+
+**Ce qui reste** : la peau reste moins contrastée que la photo de « Man Player », dont l'image porte ses propres ombres ;
+les yeux et la bouche gardent la forme de leur modèle.
 
 **La planche du prototype** (en développement seulement : `?prototype=makehuman`, `src/ui/protoBench.ts`) montre côte à
 côte le joueur du jeu et les joueurs MakeHuman tels que sortis de Blender. À retenir : un modèle MakeHuman se dessine des

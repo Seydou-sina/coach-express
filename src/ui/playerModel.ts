@@ -460,6 +460,7 @@ const KIT_HEAD = [
   'uniform float kitShave;',
   // La barbe dessinée (voir `kitBeard` plus bas) : sa densité, le bout du nez, et la bouche, le menton, les oreilles.
   'uniform float kitBeard;',
+  'uniform float kitPores;',
   'uniform vec3 kitNose;',
   'uniform vec4 kitFace;',
   'uniform float kitBandOn;',
@@ -491,18 +492,27 @@ const KIT_MAP = [
   ZONES,
   // Le bandeau, sur le front et dans les cheveux ; le brassard de capitaine, sur la manche gauche.
   'if ( kitBanded ) { zone = kitBand; kitCloth = 1.0; }',
-  `if ( kitCollar > 0.0 && fp == ${PART.body} ) { if ( vRest.y > kitCollar ) zone = kitSkin; else kitCloth = 1.0; }`,
+  // Au-dessus du col, le cou est de la peau : peinte comme celle de la tête (même éclat, même part de l'image), pour que
+  // les deux parties se raccordent sans dents de scie le long de leurs triangles.
+  'int kitTone = fp;',
+  `if ( kitCollar > 0.0 && fp == ${PART.body} ) { if ( vRest.y > kitCollar ) { zone = kitSkin; kitTone = ${PART.head}; } else kitCloth = 1.0; }`,
   `if ( kitArmOn > 0.5 && fp == ${PART.shirt} && zx * kitLeft > kitArmAt.x && zx * kitLeft < kitArmAt.y ) zone = kitArm;`,
-  'float kitShade = partLum[ fp ] > 0.0 ? clamp( dot( texel.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / partLum[ fp ], 0.35, 1.5 ) : 1.0;',
+  'float kitShade = partLum[ kitTone ] > 0.0 ? clamp( dot( texel.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / partLum[ kitTone ], 0.35, 1.5 ) : 1.0;',
   'if ( kitCloth > 0.5 ) kitShade = clamp( 0.5 + 0.5 * kitShade, 0.6, 1.15 );',
   // La barbe est le sombre de l'image sous le nez : la raser, c'est y relever la clarté (`kitShave` : jusqu'où).
   `float kitChin = fp == ${PART.head} ? step( 0.01, kitShave ) * ( 1.0 - smoothstep( ${NOSE} - 0.008, ${NOSE} + 0.008, vRest.y ) ) : 0.0;`,
   'kitShade = max( kitShade, kitShave * kitChin );',
-  'diffuseColor.rgb = mix( zone * kitShade, texel.rgb * zone / partMean[ fp ], partKeep[ fp ] * ( 1.0 - kitCloth ) * ( 1.0 - kitChin ) );',
+  'diffuseColor.rgb = mix( zone * kitShade, texel.rgb * zone / partMean[ kitTone ], partKeep[ kitTone ] * ( 1.0 - kitCloth ) * ( 1.0 - kitChin ) );',
   // Sur une peau sans barbe (le joueur MakeHuman), le jeu la dessine, de la couleur des cheveux, plus ou moins drue
   // (`kitBeard`) : sous le nez, sur le menton et les joues, montant en favoris devant les oreilles, un peu sous la
   // mâchoire ; pas sur les lèvres. Le tout au repos, d'après les repères du visage (`kitNose`, `kitFace` : la bouche, le
   // bas du menton, la profondeur et l'écart des oreilles). Un grain fin, poil par poil, la rend vivante.
+  // Le grain de la peau (le joueur MakeHuman, dont l'image de peau est lisse) : une clarté qui varie de quelques
+  // centièmes d'un millimètre à l'autre ; de loin, rien (il scintillerait).
+  `if ( kitPores > 0.0 && fp == ${PART.head} ) {`,
+  '  float pore = fract( sin( dot( floor( vRest * 1000.0 ), vec3( 39.346, 11.135, 83.155 ) ) ) * 43758.5453 );',
+  '  diffuseColor.rgb *= 1.0 + kitPores * ( pore - 0.5 ) * ( 1.0 - smoothstep( 0.0015, 0.004, fwidth( vRest.y ) ) );',
+  '}',
   `if ( kitBeard > 0.0 && fp == ${PART.head} ) {`,
   '  float bx = abs( vRest.x );',
   '  float by = vRest.y - kitNose.y;',
@@ -599,6 +609,8 @@ const ARMBAND = { from: 0.1, to: 0.045 };
 const BEARD = [0, 0.62, 0.9];
 /** Les mêmes barbes dessinées sur une peau qui n'en a pas (voir `kitBeard`) : drue, de trois jours, rasée de près. */
 const BEARD_PAINT = [0.85, 0.45, 0];
+/** Le grain de la peau du joueur MakeHuman (voir `kitPores`) : l'écart de clarté d'un millimètre à l'autre. */
+const PORES = 0.08;
 /** Les chaussures, si rien n'est dit. */
 const BOOTS = '#14181c';
 /**
@@ -950,7 +962,7 @@ export async function loadPlayerModel(url: string): Promise<PlayerModel> {
           partA: { value: A }, partB: { value: B }, partC: { value: C }, partMean: { value: means }, partKind: { value: kinds }, partY: { value: levels },
           partRough: { value: rough }, partLum: { value: lums }, partKeep: { value: keep },
           sockTop: { value: sockTop }, sockPuff: { value: 0.004 / unit }, kitShorts: { value: shorts }, kitHem: { value: hem },
-          kitShave: { value: shave }, kitBeard: { value: beard }, kitNose: { value: nose }, kitFace: { value: facePoints },
+          kitShave: { value: shave }, kitBeard: { value: beard }, kitPores: { value: paintBeard ? PORES : 0 }, kitNose: { value: nose }, kitFace: { value: facePoints },
           hairCenter: { value: skull }, hairSize: { value: cut.size },
           hairShape: { value: ownHair ? new Vector3(1, 1, 1) : new Vector3(...cut.shape) }, skullRest: { value: skullRest }, restFrame: { value: frame },
           faceCenter: { value: new Vector3(0, EYES, 0) }, faceShape: { value: face }, bulk: { value: bulk },

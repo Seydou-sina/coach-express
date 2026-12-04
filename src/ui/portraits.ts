@@ -29,7 +29,7 @@ export interface PortraitAsk {
 const SIZE = 192;
 const FULL_SIZE = 384;
 /** À changer quand le dessin des portraits change : les anciens, gardés dans le navigateur, ne servent plus. */
-const VERSION = 'v8';
+const VERSION = 'v9';
 
 export const portraitKey = (a: PortraitAsk): string =>
   [

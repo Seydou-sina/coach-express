@@ -27,7 +27,7 @@ const run = (cmd: string, args: string[], quiet = false): string => {
     console.error(r.stdout, r.stderr);
     throw new Error(`Échec : ${cmd} ${args.join(' ')}`);
   }
-  if (!quiet) for (const line of r.stdout.split('\n')) if (/FABRIQUER : (stature|total|écrit)|Parties|Ko →|mouvements, /.test(line)) console.log(`  ${line.trim()}`);
+  if (!quiet) for (const line of r.stdout.split('\n')) if (/FABRIQUER : (stature|relief|total|écrit)|Ko →|mouvements, /.test(line)) console.log(`  ${line.trim()}`);
   return r.stdout;
 };
 
