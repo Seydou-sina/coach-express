@@ -1165,7 +1165,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/unlocks.ts` — le dévoilement du club pendant la première saison.
 - `src/ui/demoMatch.ts`, `src/ui/StartBackdrop.tsx` — le match de démonstration de l'accueil et son affichage en fond.
 - `src/ui/highlights.ts` — le choix des temps forts du résumé d'un match.
-- `src/core/progress.ts` — la jauge de progression des joueurs du club et l'intensité de l'entraînement.
+- `src/core/progress.ts` — la jauge de progression des joueurs du club.
+- `src/core/training.ts` — le programme de la semaine : les séances, leur charge, la spécialisation des notes détaillées et la préparation du prochain match (l'écran : `src/ui/training.tsx`).
 - `src/core/fresh.ts` — la fraîcheur physique entre les matchs : ce qu'un match coûte, ce que le repos rend.
 - `src/core/form.ts`, `src/ui/formMark.tsx` — la forme du moment, tirée des dernières notes, et sa flèche à l'écran.
 - `src/core/character.ts` — le caractère des joueurs : les traits, leurs effets, la patience en tribune ; et ses notes cachées (régularité, grands matchs, robustesse), avec ce que le club en sait.
@@ -1772,16 +1773,38 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
     manqué en championnat remet la série à zéro.
   - Un joueur ordinaire qui joue progresse en moyenne comme avant ; un remplaçant qui ne joue pas, un peu moins vite.
     Les joueurs des autres clubs gardent l'ancien tirage au sort, de même vitesse moyenne.
-  - Intensité de l'entraînement (Gestion › Entraînement) : léger (jauges à l'entraînement −25 %, blessures −15 %,
-    fatigue en match −4 %, récupération entre les matchs +12 %), normal, intense (+30 %, blessures +30 %, fatigue +7 %,
-    récupération −12 %).
+  - Programme de la semaine (`src/core/training.ts`, Gestion › Entraînement) : trois créneaux, une séance dans chacun,
+    qui restent en place d'une journée à l'autre. Douze séances : jeu collectif (la séance de base), huit séances de
+    spécialisation (finition et jeu de tête, passes et vision, dribble et centres, tacle et marquage, physique : vitesse
+    et endurance, puissance : force et jeu de tête, mental : sang-froid et activité, gardiens : réflexes et sorties),
+    deux de préparation du prochain match (étude de l'adversaire, coups de pied arrêtés) et le repos.
+  - La charge : chaque séance a la sienne (repos 0, mental, gardiens et coups de pied arrêtés 0,5, physique et
+    puissance 2, les autres 1), et leur somme fait l'intensité de la semaine, de 0 à 6. 3 (trois jeux collectifs, le
+    programme de départ) est la normale : rien ne change. 2 vaut l'ancien « léger » (jauges à l'entraînement −25 %,
+    blessures −15 %, fatigue en match −4 %, récupération entre les matchs +12 %), 4 l'ancien « intense » (+30 %,
+    blessures +30 %, fatigue +7 %, récupération −12 %), et la charge passe en ligne droite entre ces repères, jusqu'à
+    6 (jauges +55 %, blessures +70 %). Une ancienne sauvegarde garde son intensité tant qu'on ne touche pas au programme.
+  - La spécialisation : après chaque journée de championnat, chaque joueur disponible (pas les blessés) suit les
+    séances qui le concernent (les gardiens la leur, les joueurs de champ les autres ; physique et mental pour tous).
+    Chaque note travaillée monte, et les autres notes de la même famille se tassent d'autant : la note de famille, donc
+    le niveau du joueur, ne bouge pas ; son profil, si, jusqu'à 6 points dans un sens ou dans l'autre (`Player.drill`).
+    Par séance et par journée : 0,3 point jusqu'à 21 ans, 0,2 jusqu'à 25, 0,12 jusqu'à 29, 0,06 ensuite, fois le
+    centre d'entraînement et le caractère. Deux fois la même séance, deux fois plus de travail. Les comptes se font en
+    centièmes pour que la famille reste exactement à l'équilibre. Les notes détaillées servent dans le cœur du match
+    (la qualité de chaque geste) ; la fiche du joueur affiche l'apport de l'entraînement à côté de chacune (+2, −1).
+    Les points de progression vont aussi un peu plus souvent à une famille travaillée (+40 % de chances par séance).
+  - La préparation du prochain match vaut pour chaque match tant qu'elle est au programme. L'étude de l'adversaire
+    donne +2 % au collectif, +4 % si le style de l'adversaire domine le tien. Les coups de pied arrêtés répétés
+    rendent les corners et coups francs plus dangereux, dans les deux moteurs : centres 25 % plus précis dans le
+    cœur du match, occasions +15 % dans les temps forts. La carte du prochain match le rappelle (« Séances de la
+    semaine : … »).
 - Fraîcheur physique entre les matchs : chaque joueur a une fraîcheur de 0 à 100, qui sert d'énergie au coup d'envoi
   (dans les deux moteurs de match, et pour un remplaçant qui entre). Elle vaut pour tous les clubs.
   - Un match la fait baisser selon le temps joué : 21 points pour 90 minutes d'un joueur de champ au physique moyen,
     moins avec un bon physique ou un ostéopathe, plus avec un pressing haut ; un gardien quatre fois moins.
   - Après chaque journée de championnat, une semaine de repos rend 55 % de ce qui manque ; après un match de coupe en
     semaine, ceux qui l'ont joué ne récupèrent que 25 %. Passé 28 ans, on récupère 4 % moins vite par année (jusqu'à
-    −30 %). L'ostéopathe (+5 % par point) et l'intensité de l'entraînement jouent aussi. L'intersaison remet tout le
+    −30 %). L'ostéopathe (+5 % par point) et la charge du programme de la semaine jouent aussi. L'intersaison remet tout le
     monde à 100.
   - Un titulaire de 25 ans qui joue tout se stabilise vers 83 ; avec un match de coupe en plus, ou à 33 ans, il passe
     sous 70 : il commence le match entamé, le finit à bout de forces, et c'est lui que les blessures visent d'abord.

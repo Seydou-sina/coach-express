@@ -1,4 +1,5 @@
-import type { Spot } from './attributes';
+import type { DetailKey, Spot } from './attributes';
+import type { SessionKey } from './training';
 import type { PlayerOrders, PlayRole } from './roles';
 import type { SetPieces } from './setPieces';
 import type { ChallengeRecord } from './challenge';
@@ -60,6 +61,8 @@ export interface Player {
   talks?: { season: number; round: number; snub: number };
   /** Joueur du club : la note travaillée en priorité à l'entraînement. */
   focus?: StatKey;
+  /** Ce que les séances ont changé à ses notes détaillées, en points (voir training.ts) : de −6 à +6. */
+  drill?: Partial<Record<DetailKey, number>>;
   /** Joueur du club : reconversion en cours vers un autre poste. */
   retrain?: { to: Pos; left: number; total: number };
   /** Somme et nombre des notes de match de la saison (moyenne = rsum / rn). */
@@ -782,8 +785,10 @@ export interface Game {
   valueStart?: { season: number; value: number; cash: number };
   /** Les contrats de sponsoring et les offres en attente (voir sponsors.ts). */
   sponsors?: Sponsors;
-  /** L'intensité de l'entraînement (normale si absente) : voir progress.ts. */
+  /** L'intensité d'avant les séances (une vieille sauvegarde) : elle se retrouve dans le programme (voir training.ts). */
   intensity?: 'leger' | 'intense';
+  /** Le programme de la semaine : trois séances (absent : trois séances de jeu collectif). Voir training.ts. */
+  program?: SessionKey[];
   /** La période de trois journées en cours : son thème et ses trois défis (voir period.ts). */
   period?: Period | null;
   /** Les étapes franchies au dernier match (`at` : le nombre de matchs joués à la tête du club à ce moment-là). */

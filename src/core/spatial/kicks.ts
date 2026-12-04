@@ -161,7 +161,11 @@ export function crossBall(w: Spatial, from: Ref, to: Ref, tx: number, ty: number
   // Un ballon en cloche, qui monte à trois ou quatre mètres et redescend à hauteur de tête sur le point visé.
   const lift = clamp(6 + d * 0.09, 7.5, 9.5);
   // Un centreur met le ballon là où il le veut.
-  const spread = spreadOf(w, from, 0.04, d, 450, bodyOf(w, from).crossing) * (bodyOf(w, from).ability === 'centreur' ? ABILITY_EFFECT.centreur.spread : 1);
+  const spread =
+    spreadOf(w, from, 0.04, d, 450, bodyOf(w, from).crossing) *
+    (bodyOf(w, from).ability === 'centreur' ? ABILITY_EFFECT.centreur.spread : 1) *
+    // Un coup de pied arrêté répété à l'entraînement (voir training.ts) : le centre part plus juste.
+    (w.taken === 'corner' || w.taken === 'freekick' || w.taken === 'indirect' ? w.rehearsed[from.s] : 1);
   strike(w, from, tx, ty, crossSpeed(d, lift), lift, spread, to, false);
   if (w.kick) {
     w.kick.cross = true;

@@ -16,6 +16,7 @@ import { cadresOf, shiftCohesion } from './core/dressing';
 import { shareTeam } from './core/challenge';
 import { identityOf } from './core/identity';
 import { offersFor, refreshSponsors, signSponsor, SLOTS } from './core/sponsors';
+import { setSession } from './core/training';
 import type { Game } from './core/types';
 import { addAbroad, createWorld, ROUNDS } from './core/world';
 import type { ChallengeNews, Screen } from './store';
@@ -265,6 +266,15 @@ export const SCENES: Scene[] = [
     id: 'fiche-joueur', group: 'Équipe', title: 'Fiche du meilleur joueur', base: 'petit', view: 'ecran',
     state: (g) => ({ screen: 'squad', sub: { squad: 'compo' }, sheet: best(g) }),
   },
+  // Un attaquant qui a fait de la finition pendant des semaines : ses notes détaillées gardent la trace de l'entraînement.
+  {
+    id: 'fiche-joueur.entrainement', group: 'Équipe', title: 'Fiche d’un joueur spécialisé à l’entraînement', base: 'petit', view: 'ecran',
+    state: (g) => {
+      const forward = [...squadOf(g, g.userClubId)].filter((p) => p.pos === 'A').sort((a, b) => ovr(b) - ovr(a) || a.id - b.id)[0];
+      forward.drill = { fin: 3, tet: 1, pas: -2, dri: -1, cen: -1, vit: 1, end: -1 };
+      return { screen: 'squad', sub: { squad: 'compo' }, sheet: forward.id };
+    },
+  },
 
   {
     id: 'portraits', group: 'Équipe', title: 'Les portraits de trois clubs', base: 'petit',
@@ -303,6 +313,16 @@ export const SCENES: Scene[] = [
   },
   on('Gestion', 'gestion.stade', 'Gestion › Stade', 'grand', 'manage', 'stade'),
   on('Gestion', 'gestion.entrainement', 'Gestion › Entraînement', 'grand', 'manage', 'entrainement'),
+  // Un programme chargé : de la finition, l'adversaire étudié, du physique (charge 4, intense).
+  {
+    id: 'gestion.entrainement.programme', group: 'Gestion', title: 'Gestion › Entraînement, un programme de la semaine', base: 'petit',
+    state: (g) => {
+      setSession(g, 0, 'finition');
+      setSession(g, 1, 'adversaire');
+      setSession(g, 2, 'physique');
+      return { screen: 'manage', sub: { manage: 'entrainement' } };
+    },
+  },
   on('Gestion', 'gestion.medical', 'Gestion › Centre médical', 'grand', 'manage', 'medical'),
   on('Gestion', 'gestion.formation', 'Gestion › Centre de formation', 'grand', 'manage', 'formation'),
   on('Gestion', 'gestion.identite', 'Gestion › Identité', 'grand', 'manage', 'identite'),

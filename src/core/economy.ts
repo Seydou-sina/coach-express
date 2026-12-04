@@ -6,7 +6,8 @@ import { ovr } from './ratings';
 import type { BuildingKey, Fixture, Game, Player, Pos, StatKey } from './types';
 import { isAbroadDivision, tierOf } from './countries';
 import { CARE_DISCOUNT, credit, doubt, ensureCandidates, EXTRA_CARE, initStaff, staffLevel, staffNewSeason, staffWages } from './staff';
-import { GROW, INTENSITY, intensityOf, progressAfterRound, type Gain } from './progress';
+import { GROW, progressAfterRound, type Gain } from './progress';
+import { loadFactors } from './training';
 import { sponsorPerRound } from './sponsors';
 import { budgetFixed, budgetRefusal, fixWageBudget, jerseyIncome, tvFixed, tvShowcase } from './finances';
 import { DIV_BASE, makePlayer } from './world';
@@ -48,7 +49,7 @@ export const careLeft = (g: Game): number => Math.max(0, careSlots(g) - (g.careU
 /** Ce que le centre médical change en match pour l'équipe du joueur. */
 export const careInMatch = (g: Game): { risk: number; cut: number } => ({
   // Un entraînement intense expose davantage aux blessures ; un entraînement léger les épargne.
-  risk: (CARE_RISK[g.buildings.medical - 1] ?? 1) * INTENSITY[intensityOf(g)].risk,
+  risk: (CARE_RISK[g.buildings.medical - 1] ?? 1) * loadFactors(g).risk,
   cut: CARE_CUT[g.buildings.medical - 1] ?? 0,
 });
 /** Ce que l'équipe médicale change en match : risque de blessure (kiné), chance de raccourcir une absence d'un match (médecin chef). */
@@ -94,9 +95,9 @@ export function buildingEffect(g: Game, key: BuildingKey, level: number): string
 /** L'adjoint améliore le contrôle du jeu en match. */
 export const adjointBoost = (g: Game): number => 1 + 0.015 * staffLevel(g, 'adjoint');
 /** L'ostéopathe ralentit la fatigue en match ; l'intensité de l'entraînement la fait monter ou baisser. */
-export const kineDrain = (g: Game): number => (1 - 0.08 * staffLevel(g, 'osteo')) * INTENSITY[intensityOf(g)].drain;
+export const kineDrain = (g: Game): number => (1 - 0.08 * staffLevel(g, 'osteo')) * loadFactors(g).drain;
 /** La récupération entre deux matchs dans le club du joueur : l'ostéopathe l'accélère, l'intensité de l'entraînement la règle. */
-export const recoveryBoost = (g: Game): number => (1 + 0.05 * staffLevel(g, 'osteo')) * INTENSITY[intensityOf(g)].rest;
+export const recoveryBoost = (g: Game): number => (1 + 0.05 * staffLevel(g, 'osteo')) * loadFactors(g).rest;
 /** Le négociateur fait baisser les prix du marché. */
 const marketDiscount = (g: Game): number => 1 - 0.05 * staffLevel(g, 'negociateur');
 /**

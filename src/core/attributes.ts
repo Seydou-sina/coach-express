@@ -234,16 +234,19 @@ export const FAMILY_OF: Record<DetailKey, StatKey> = {
 
 const clampNote = (v: number): number => Math.max(1, Math.min(99, Math.round(v)));
 
-/** Une note détaillée d'un joueur, de 1 à 99 : la note de sa famille, plus l'écart propre à son poste et à lui. */
-export function detailOf(p: Pick<Player, 'id' | 'pos' | 'spot' | 'detailSeed' | StatKey>, k: DetailKey): number {
-  return clampNote(p[FAMILY_OF[k]] + offsetsOf(p)[k]);
+/**
+ * Une note détaillée d'un joueur, de 1 à 99 : la note de sa famille, plus l'écart propre à son poste et à lui, plus ce
+ * que les séances d'entraînement y ont changé (voir training.ts).
+ */
+export function detailOf(p: Pick<Player, 'id' | 'pos' | 'spot' | 'detailSeed' | 'drill' | StatKey>, k: DetailKey): number {
+  return clampNote(p[FAMILY_OF[k]] + offsetsOf(p)[k] + (p.drill?.[k] ?? 0));
 }
 
 /** Toutes ses notes détaillées. */
-export function detailsOf(p: Pick<Player, 'id' | 'pos' | 'spot' | 'detailSeed' | StatKey>): Record<DetailKey, number> {
+export function detailsOf(p: Pick<Player, 'id' | 'pos' | 'spot' | 'detailSeed' | 'drill' | StatKey>): Record<DetailKey, number> {
   const o = offsetsOf(p);
   const out = {} as Record<DetailKey, number>;
-  for (const k of DETAILS) out[k] = clampNote(p[FAMILY_OF[k]] + o[k]);
+  for (const k of DETAILS) out[k] = clampNote(p[FAMILY_OF[k]] + o[k] + (p.drill?.[k] ?? 0));
   return out;
 }
 

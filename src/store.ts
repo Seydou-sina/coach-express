@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware';
 import { answerOffer, buyListing, sellNow, signYouth, treatPlayer, upgradeBuilding } from './core/economy';
 import { fmtMoney } from './core/values';
 import { dismiss, hire, startCourse } from './core/staff';
-import { setIntensity, type Intensity } from './core/progress';
+import { setSession, type SessionKey } from './core/training';
 import { negotiateSponsor, signSponsor, type SponsorHaggle } from './core/sponsors';
 import { openAll } from './core/unlocks';
 import { completeCupRound, completeEuroRound, completeRound, endSeason, startCareer } from './core/game';
@@ -132,8 +132,8 @@ interface Store {
   signSponsor: (offerId: number) => void;
   /** Demande mieux à un sponsor (une fois par offre) ; renvoie sa réponse. */
   negotiateSponsor: (offerId: number) => SponsorHaggle;
-  /** Règle l'intensité de l'entraînement de toute l'équipe. */
-  setIntensity: (i: Intensity) => void;
+  /** Met une séance dans un créneau du programme de la semaine (voir training.ts). */
+  setSession: (slot: number, key: SessionKey) => void;
   /** Envoie un membre du staff en stage de qualification : sa spécialité, ou sa direction pour un chef. */
   trainStaff: (memberId: number, what: 'skill' | 'lead') => void;
   /** Soigne un blessé au centre médical : un match d'absence en moins. */
@@ -506,7 +506,7 @@ export const useStore = create<Store>()(
           });
           return res;
         },
-        setIntensity: (i) => update((g) => void setIntensity(g, i)),
+        setSession: (slot, key) => update((g) => void setSession(g, slot, key)),
         dismissStaff: (memberId) => update((g) => void dismiss(g, memberId)),
         trainStaff: (memberId, what) => update((g) => void startCourse(g, memberId, what)),
         inboxOpen: false,

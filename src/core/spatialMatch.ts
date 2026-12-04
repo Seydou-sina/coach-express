@@ -16,6 +16,7 @@ import {
 import { applyChoice, freeKick, type MomentId } from './moments';
 import { BEATS, STYLE_LABEL, STYLES } from './ratings';
 import { rnd } from './rng';
+import { SET_PIECE_SPREAD } from './training';
 import type { FormationId } from './types';
 import { DT } from './spatial/ball';
 import { shotChance } from './spatial/brain';
@@ -136,6 +137,8 @@ export function attachSpatial(m: MatchState, pm: PlayerMap): SpatialLive {
     return {
       on: [...t.on], formation: t.tactic.formation, tactic: t.tactic, bench: [...t.bench], autoSubs: false,
       injuryRisk: care * (t.medical?.risk ?? 1), injuryBase: care, drain: t.drain ?? 1, big: t.big, spirit: t.spirit,
+      // Les coups de pied arrêtés répétés à l'entraînement : des centres plus précis (voir training.ts).
+      rehearsed: t.rehearsed ? SET_PIECE_SPREAD : 1,
     };
   };
   const w = createSpatial(m.seed, [team(0), team(1)], pm);

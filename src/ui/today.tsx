@@ -21,6 +21,7 @@ import { FormDots, ordinal, shortName, StyleDuel } from './bits';
 import { Head, Icon, Spark, Stat, Todo, Versus, type IconName } from './ds';
 import { MatchHype } from './hooksUi';
 import { challengeAgainst } from './period';
+import { PrepLine } from './training';
 import { leagueName } from '../core/countries';
 
 /** Les points du club, journée après journée, en championnat (cumulés). */
@@ -95,6 +96,7 @@ export function NextMatchHero({ game }: { game: Game }) {
           <Icon name="target" /> {opp.name} joue en {opp.tactic.formation}, {STYLE_LABEL[opp.tactic.style].toLowerCase()}.
         </p>
         <StyleDuel mine={me.tactic.style} theirs={opp.tactic.style} />
+        <PrepLine game={game} oppId={opp.id} />
         {stake && (
           <p className="today-stake">
             <Icon name="star" /> Défi de la période : {stake.text.charAt(0).toLowerCase() + stake.text.slice(1)}, prime de <strong>{fmtMoney(stake.reward)}</strong>.

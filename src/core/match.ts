@@ -97,6 +97,8 @@ export interface MatchTeam extends TeamInit {
   entered?: Record<number, number>;
   left?: Record<number, number>;
   boosts: Boost[];
+  /** Coups de pied arrêtés répétés à l'entraînement (voir training.ts) : leurs chances de but, multipliées d'autant. */
+  rehearsed?: number;
   subs: number;
   goals: number;
   shots: number;
@@ -541,6 +543,7 @@ function shotCore(m: MatchState, side: 0 | 1, ratio: number, gkLevel: number, pm
   // Les capacités spéciales : le tireur dans son geste favori (une frappe de loin, une tête sur un centre…), et le
   // gardien pare-penalties (voir abilities.ts).
   p *= playBoost(shooter, play) * keeperBoost(pm.get(keeperId), play);
+  if (t.rehearsed && (play === 'corner' || play === 'freekick' || play === 'fkcross')) p *= t.rehearsed;
   p = Math.max(0.005, Math.min(0.92, p));
   const vars: Record<string, string> = { p: name(pm, shooterId), k: name(pm, keeperId) };
   const big = kind >= 2;

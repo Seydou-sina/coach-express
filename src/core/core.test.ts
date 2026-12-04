@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { factorsAt, setSession } from './training';
 import { answerOffer, buyListing, careCost, careLeft, careSlots, initCareer, treatPlayer, quickSalePrice, sellNow, signYouth, START_CASH, adjointBoost, makeYouth, progressChance, refreshMarket, upgradeBuilding, upkeep } from './economy';
 import { SQUAD_MAX, SQUAD_MIN, upgradeCost, valueOf, wageBill, wageOf } from './values';
 import { answerStory, applyReward, BADGES, hooksAfterRound, pickRival, refreshBadges } from './hooks';
@@ -35,7 +36,7 @@ import { homeGate } from './economy';
 import { careInMatch, kineDrain, medicalInMatch } from './economy';
 import { featsSince, latestFeats, nextSteps, snapshot } from './milestones';
 import {
-  baseRate, GAUGE, gaugeGain, INTENSITY, MATCH_SHARE, nextPointIn, progressAfterCup, progressAfterRound, ratingBonus, setIntensity, STREAK_FULL,
+  baseRate, GAUGE, gaugeGain, MATCH_SHARE, nextPointIn, progressAfterCup, progressAfterRound, ratingBonus, STREAK_FULL,
   stuck, TRAIN_SHARE, youthBoost,
 } from './progress';
 import { strip } from './mercato';
@@ -1796,25 +1797,27 @@ describe('la jauge de progression', () => {
     expect(done.prog).toBe(99);
   });
 
-  it('l’intensité de l’entraînement se paie : plus de progrès, plus de blessures et de fatigue', () => {
+  it('la charge du programme se paie : plus de progrès, plus de blessures et de fatigue', () => {
     const g = fresh();
     const p = player(g, 25, 60, 70);
     const normal = { gauge: gaugeGain(g, p, false, 0).own, risk: careInMatch(g).risk, drain: kineDrain(g) };
     expect(createUserMatch(g)!.match.teams.every((t) => t.drain === undefined)).toBe(true);
-    expect(setIntensity(g, 'intense')).toBe(true);
-    expect(gaugeGain(g, p, false, 0).own).toBeCloseTo(normal.gauge * INTENSITY.intense.gauge, 5);
+    // Une séance de physique à la place d'un jeu collectif : charge 4, l'ancien « intense ».
+    expect(setSession(g, 2, 'physique')).toBe(true);
+    expect(gaugeGain(g, p, false, 0).own).toBeCloseTo(normal.gauge * factorsAt(4).gauge, 5);
     expect(careInMatch(g).risk).toBeGreaterThan(normal.risk);
     expect(kineDrain(g)).toBeGreaterThan(normal.drain);
     const um = createUserMatch(g)!;
-    expect(um.match.teams[um.uf.side].drain).toBeCloseTo(INTENSITY.intense.drain, 5);
+    expect(um.match.teams[um.uf.side].drain).toBeCloseTo(factorsAt(4).drain, 5);
     expect(um.match.teams[um.uf.side === 0 ? 1 : 0].drain).toBeUndefined();
-    setIntensity(g, 'leger');
+    // Un repos : charge 2, l'ancien « léger ».
+    setSession(g, 2, 'repos');
     expect(gaugeGain(g, p, false, 0).own).toBeLessThan(normal.gauge);
     expect(careInMatch(g).risk).toBeLessThan(normal.risk);
-    // Le match, lui, compte autant quelle que soit l'intensité.
+    // Le match, lui, compte autant quelle que soit la charge.
     expect(gaugeGain(g, p, true, 1).own - gaugeGain(g, p, false, 0).own).toBeCloseTo(baseRate(p) * trainingBoost(g) * MATCH_SHARE, 5);
-    setIntensity(g, 'normal');
-    expect(g.intensity).toBeUndefined();
+    setSession(g, 2, 'collectif');
+    expect(gaugeGain(g, p, false, 0).own).toBeCloseTo(normal.gauge, 5);
   });
 
   it('un match de coupe fait progresser ceux qui l’ont joué, et un transfert remet la jauge à zéro', () => {

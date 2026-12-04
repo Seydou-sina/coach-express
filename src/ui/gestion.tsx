@@ -5,7 +5,7 @@
 import { BUILDING_LABEL, buildingEffect, careCost, careLeft, careSlots, homeGate, sponsorIncome, staffWages, upkeep } from '../core/economy';
 import { DIFFICULTY, DIFFICULTY_LABEL, difficultyOf, fmtMoney, MAX_LEVEL, resultBonus, REVEAL_APPS, seasonPrize, SQUAD_MAX, upgradeCost, wageBill, wageOf } from '../core/values';
 import { DeptCard } from './staff';
-import { IntensityCard } from './gauge';
+import { ProgramCard } from './training';
 import { SponsorsPage } from './sponsors';
 import { ValueCard } from './owner';
 import { subOpen } from '../core/unlocks';
@@ -471,8 +471,8 @@ function Training({ game }: { game: Game }) {
   return (
     <div className="screen screen-two">
       <div className="col">
+        <ProgramCard game={game} />
         <BuildingCard game={game} kind="entrainement" />
-        <IntensityCard game={game} />
         <DeptCard game={game} dept="entrainement" />
         <DelegateCard game={game} />
         <section className="card">

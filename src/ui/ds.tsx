@@ -5,7 +5,7 @@
 
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
 import { ABILITIES, abilityOf } from '../core/abilities';
-import { DETAIL_LABEL, DETAIL_TEXT, detailsOf, familiesOf, familyOrder, secondSpotOf, SPOT_LABEL, spotOf, strengthsOf } from '../core/attributes';
+import { DETAIL_LABEL, DETAIL_TEXT, detailsOf, familiesOf, familyOrder, secondSpotOf, SPOT_LABEL, spotOf, strengthsOf, type DetailKey } from '../core/attributes';
 import { REVEAL_APPS } from '../core/values';
 import { FRESH_LABEL, freshOf, freshState } from '../core/fresh';
 import { ovr, POS_LABEL, stars } from '../core/ratings';
@@ -441,14 +441,21 @@ const NOTES = [
   ['men', 'MEN', 'Mental'],
 ] as const;
 
+/** Arrondi au plus proche, les moitiés loin de zéro dans les deux sens (+1,5 → +2, −1,5 → −2, quand Math.round donne −1). */
+const roundAway = (x: number): number => Math.sign(x) * Math.round(Math.abs(x));
+
 /**
  * Les notes détaillées d'un joueur, famille par famille : la note de la famille en tête, puis chacune de ses notes
- * détaillées (dorées à partir de 80, grises sous 50) ; ses deux points forts sont marqués d'une étoile.
+ * détaillées (dorées à partir de 80, grises sous 50) ; ses deux points forts sont marqués d'une étoile. À côté, ce que
+ * l'entraînement y a ajouté ou retiré (voir core/training.ts), dès qu'une note a bougé d'un point.
  */
 export function DetailNotes({ p }: { p: Player }) {
   const d = detailsOf(p);
   const fams = familiesOf(p);
   const best = new Set(strengthsOf(p));
+  // Ce que les séances d'entraînement ont changé à chaque note (voir training.ts), arrondi au point.
+  const drilled = (dk: DetailKey): number => roundAway(p.drill?.[dk] ?? 0);
+  const hasDrill = Object.values(p.drill ?? {}).some((v) => Math.abs(roundAway(v ?? 0)) >= 1);
   return (
     <div className="ds-details">
       {familyOrder(p).map((k) => NOTES.find(([n]) => n === k)!).map(([k, , label]) => (
@@ -457,7 +464,7 @@ export function DetailNotes({ p }: { p: Player }) {
             <span>{label}</span>
             <strong>{p[k]}</strong>
           </h4>
-          <dl className="ds-notes is-detail">
+          <dl className={hasDrill ? 'ds-notes is-detail has-drill' : 'ds-notes is-detail'}>
             {fams[k].map((dk) => (
               <div key={dk} className={best.has(dk) ? 'is-best' : undefined} title={DETAIL_TEXT[dk]}>
                 <dt>
@@ -467,6 +474,11 @@ export function DetailNotes({ p }: { p: Player }) {
                 <dd>
                   <Meter value={d[dk]} tone={d[dk] >= 80 ? 'warn' : d[dk] < 50 ? 'muted' : undefined} />
                   <strong>{d[dk]}</strong>
+                  {hasDrill && (
+                    <span className={drilled(dk) > 0 ? 'ds-drill is-up' : 'ds-drill'} title={drilled(dk) ? `À l'entraînement : ${drilled(dk) > 0 ? '+' : ''}${drilled(dk)}` : undefined}>
+                      {drilled(dk) > 0 ? `+${drilled(dk)}` : drilled(dk) < 0 ? `−${-drilled(dk)}` : ''}
+                    </span>
+                  )}
                 </dd>
               </div>
             ))}

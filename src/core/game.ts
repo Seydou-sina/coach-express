@@ -17,6 +17,7 @@ import { hooksAfterRound, hooksSeasonEnd, initHooks, WINTER_ROUND } from './hook
 import { firedOffer, jobOffers, switchClub } from './jobs';
 import { makeObjectives, settleObjectives } from './objectives';
 import { ensurePeriod, periodAfterMatch } from './period';
+import { prepFor, SET_PIECE_GOAL } from './training';
 import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMap, type TeamInit } from './match';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, type Rng } from './rng';
 import { autoBench, autoLineup, available, levelIn, ovr, slotsOf, STYLES } from './ratings';
@@ -164,6 +165,10 @@ function userMods(g: Game, m: MatchState, f: { home: number; away: number }, lea
     const { att, def, ctl } = g.nextBoost;
     t.boosts.push({ att, def, ctl, until: 90 });
   }
+  // Les séances de la semaine : l'adversaire préparé, les coups de pied arrêtés répétés (voir training.ts).
+  const prep = prepFor(g, side === 0 ? f.away : f.home);
+  if (prep.boost !== 1) t.boosts.push({ att: prep.boost, def: prep.boost, ctl: prep.boost, until: 90 });
+  if (prep.setPieces) t.rehearsed = SET_PIECE_GOAL;
   const adjoint = holders(g, 'adjoint').length > 0;
   if (adjoint) t.boosts.push({ att: 1, def: 1, ctl: adjointBoost(g), until: 90 });
   if (adjoint && g.delegate?.subs) t.autoSubs = true;

@@ -12,6 +12,7 @@ import { credit, trainingBonus } from './staff';
 import type { Game, Player, Pos, StatKey } from './types';
 import { round1 } from './util';
 import { userSquad } from './league';
+import { drillAfterRound, familyTilt, loadFactors } from './training';
 
 /** Les notes qui progressent le plus à chaque poste (attaque, défense, physique, mental). */
 export const GROW: Record<Pos, number[]> = {
@@ -30,26 +31,7 @@ export const YOUNG = 23;
 /** Âge après lequel un joueur ne progresse plus. */
 export const LAST_AGE = 28;
 
-// ---------- L'intensité de l'entraînement ----------
-
-export type Intensity = 'leger' | 'normal' | 'intense';
-export const INTENSITIES: Intensity[] = ['leger', 'normal', 'intense'];
-/**
- * Ce que change chaque intensité : la part d'entraînement de la jauge, le risque de blessure, la fatigue en match et
- * la récupération entre deux matchs (rest).
- */
-export const INTENSITY: Record<Intensity, { label: string; gauge: number; risk: number; drain: number; rest: number; text: string }> = {
-  leger: { label: 'Léger', gauge: 0.75, risk: 0.85, drain: 0.96, rest: 1.12, text: 'Jauges à l’entraînement −25 %, blessures −15 %, fatigue en match −4 %, récupération entre les matchs +12 %.' },
-  normal: { label: 'Normal', gauge: 1, risk: 1, drain: 1, rest: 1, text: 'Le rythme habituel.' },
-  intense: { label: 'Intense', gauge: 1.3, risk: 1.3, drain: 1.07, rest: 0.88, text: 'Jauges à l’entraînement +30 %, mais blessures +30 %, fatigue en match +7 % et récupération entre les matchs −12 %.' },
-};
-export const intensityOf = (g: Game): Intensity => g.intensity ?? 'normal';
-export function setIntensity(g: Game, i: Intensity): boolean {
-  if (!INTENSITY[i]) return false;
-  if (i === 'normal') delete g.intensity;
-  else g.intensity = i;
-  return true;
-}
+// L'intensité de l'entraînement vient du programme de la semaine : sa charge (voir training.ts).
 
 // ---------- Ce qui remplit la jauge ----------
 
@@ -80,17 +62,22 @@ export function youthBoost(p: Player, streak: number): number {
 /** Ce qu'une note de match ajoute ou retire à la jauge : +3 par point au-dessus de 6,5 (de −5 à +9). */
 export const ratingBonus = (rating: number | undefined): number => (rating === undefined ? 0 : Math.max(-5, Math.min(9, (rating - 6.5) * 3)));
 
-/** La part de chaque note dans les progrès du joueur : son axe de travail d'abord (70 %), le reste selon son poste. */
-function mix(p: Player): number[] {
-  const total = GROW[p.pos].reduce((s, x) => s + x, 0);
-  const byPost = GROW[p.pos].map((x) => x / total);
+/**
+ * La part de chaque note dans les progrès du joueur : son axe de travail d'abord (70 %), le reste selon son poste et
+ * les séances de la semaine (une famille travaillée revient un peu plus souvent, voir training.ts).
+ */
+function mix(g: Game, p: Player): number[] {
+  const tilt = familyTilt(g, p);
+  const weights = GROW[p.pos].map((x, i) => x * tilt[STATS[i]]);
+  const total = weights.reduce((s, x) => s + x, 0);
+  const byPost = weights.map((x) => x / total);
   if (!p.focus) return byPost;
   return byPost.map((x, i) => (STATS[i] === p.focus ? 0.7 : 0) + 0.3 * x);
 }
 
 /** Ce que les préparateurs ajoutent à la jauge de ce joueur : le bonus de chacun, pesé par la part de sa note. */
-export function coachShare(p: Player, bonus: Record<StatKey, number>): number {
-  return mix(p).reduce((s, x, i) => s + x * bonus[STATS[i]], 0);
+export function coachShare(g: Game, p: Player, bonus: Record<StatKey, number>): number {
+  return mix(g, p).reduce((s, x, i) => s + x * bonus[STATS[i]], 0);
 }
 
 /**
@@ -101,10 +88,10 @@ export function gaugeGain(g: Game, p: Player, played: boolean, streak: number, r
   // Le caractère : un professionnel ou un ambitieux progresse plus vite (voir character.ts).
   const rate = baseRate(p) * trainingBoost(g) * growthFactor(p);
   if (rate <= 0) return { own: 0, coach: 0 };
-  const train = training ? rate * TRAIN_SHARE * INTENSITY[intensityOf(g)].gauge : 0;
+  const train = training ? rate * TRAIN_SHARE * loadFactors(g).gauge : 0;
   const match = played ? Math.max(0, rate * MATCH_SHARE * youthBoost(p, streak) + ratingBonus(rating)) : 0;
   const own = train + match;
-  return { own, coach: own * coachShare(p, trainingBonus(g)) };
+  return { own, coach: own * coachShare(g, p, trainingBonus(g)) };
 }
 
 /** Dans combien de matchs (s'il les joue tous) le joueur gagnera son prochain point ; null s'il ne progresse plus. */
@@ -134,7 +121,7 @@ function fill(g: Game, p: Player, gain: { own: number; coach: number }, rng: Rng
     const coached = p.prog - p.progCoach < GAUGE;
     p.prog -= GAUGE;
     if (coached) p.progCoach = p.prog;
-    const stat = pickGrowth(p, rng, coached ? bonus : null);
+    const stat = pickGrowth(g, p, rng, coached ? bonus : null);
     if (!stat) continue;
     p[stat]++;
     out.push(coached ? { playerId: p.id, stat, coach: true } : { playerId: p.id, stat });
@@ -149,13 +136,15 @@ function fill(g: Game, p: Player, gain: { own: number; coach: number }, rng: Rng
 }
 
 /** La note qui gagne le point : celle d'un préparateur si le point lui est dû, sinon l'axe de travail ou le poste. */
-function pickGrowth(p: Player, rng: Rng, bonus: Record<StatKey, number> | null): StatKey | null {
+function pickGrowth(g: Game, p: Player, rng: Rng, bonus: Record<StatKey, number> | null): StatKey | null {
   if (bonus) {
-    const w = mix(p).map((x, i) => (p[STATS[i]] >= 99 ? 0 : x * bonus[STATS[i]]));
+    const w = mix(g, p).map((x, i) => (p[STATS[i]] >= 99 ? 0 : x * bonus[STATS[i]]));
     if (w.some((x) => x > 0)) return STATS[weighted(rng, w)];
   }
+  const tilt = familyTilt(g, p);
+  const byPost = GROW[p.pos].map((x, i) => x * tilt[STATS[i]]);
   for (let tries = 0; tries < 6; tries++) {
-    const stat = pickStat(p, rng, GROW[p.pos]);
+    const stat = pickStat(p, rng, byPost);
     if (p[stat] < 99) return stat;
   }
   return null;
@@ -170,6 +159,8 @@ export function progressAfterRound(g: Game, played: Set<number>, ratings: Map<nu
   if (g.userClubId < 0) return [];
   const bonus = trainingBonus(g);
   const gains: Gain[] = [];
+  // Les séances de la semaine spécialisent ceux qui les suivent (voir training.ts).
+  drillAfterRound(g, userSquad(g));
   for (const p of userSquad(g)) {
     const on = played.has(p.id);
     if (on) p.streak = (p.streak ?? 0) + 1;

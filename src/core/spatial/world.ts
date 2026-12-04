@@ -42,6 +42,8 @@ export interface SpatialTeam {
   spirit?: number;
   /** Un grand soir : les joueurs des grands soirs s'y subliment (voir character.ts). */
   big?: boolean;
+  /** Coups de pied arrêtés répétés à l'entraînement (voir training.ts) : l'imprécision de leurs centres, multipliée d'autant. */
+  rehearsed?: number;
 }
 
 export interface Body {
@@ -329,6 +331,8 @@ export interface Spatial {
   big: [boolean, boolean];
   /** La cohésion du vestiaire de chaque équipe, en points de niveau (voir dressing.ts) : pour ceux qui entrent en jeu. */
   spirit: [number, number];
+  /** L'imprécision des centres sur coup de pied arrêté de chaque équipe (1 = normale ; voir training.ts). */
+  rehearsed: [number, number];
   spared: number[];
   /** La mi-temps est passée ; le match est terminé. */
   half: boolean;
@@ -551,6 +555,7 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
     drain: [teams[0].drain ?? 1, teams[1].drain ?? 1],
     big: [!!teams[0].big, !!teams[1].big],
     spirit: [teams[0].spirit ?? 0, teams[1].spirit ?? 0],
+    rehearsed: [teams[0].rehearsed ?? 1, teams[1].rehearsed ?? 1],
     spared: [],
     half: false,
     finished: false,
