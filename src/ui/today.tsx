@@ -20,6 +20,7 @@ import { assistantBrief } from './assistant';
 import { FormDots, ordinal, shortName, StyleDuel } from './bits';
 import { Head, Icon, Spark, Stat, Todo, Versus, type IconName } from './ds';
 import { MatchHype } from './hooksUi';
+import { challengeAgainst } from './period';
 import { leagueName } from '../core/countries';
 
 /** Les points du club, journée après journée, en championnat (cumulés). */
@@ -79,6 +80,8 @@ export function NextMatchHero({ game }: { game: Game }) {
     );
   };
   const brief = assistantBrief(game);
+  // Un défi de la période qui se joue ce soir (le derby, un club mieux classé, le choc de Noël).
+  const stake = uf.kind === 'league' ? challengeAgainst(game, oppId) : null;
   return (
     <section className="card ds-hero next" aria-label="Prochain match">
       <p className="ds-hero-kicker">
@@ -92,6 +95,11 @@ export function NextMatchHero({ game }: { game: Game }) {
           <Icon name="target" /> {opp.name} joue en {opp.tactic.formation}, {STYLE_LABEL[opp.tactic.style].toLowerCase()}.
         </p>
         <StyleDuel mine={me.tactic.style} theirs={opp.tactic.style} />
+        {stake && (
+          <p className="today-stake">
+            <Icon name="star" /> Défi de la période : {stake.text.charAt(0).toLowerCase() + stake.text.slice(1)}, prime de <strong>{fmtMoney(stake.reward)}</strong>.
+          </p>
+        )}
         {brief && (
           <p>
             <Icon name="users" /> Ton adjoint a préparé ce match : {brief}

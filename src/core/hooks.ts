@@ -70,6 +70,8 @@ export const BADGES: Badge[] = [
   { id: 'move', title: 'Nouveau départ', text: "Prendre les rênes d'un autre club." },
   { id: 'mvp', title: 'Élu par ses pairs', text: 'Avoir le joueur de la saison de ta division.' },
   { id: 'eleven3', title: 'Trois dans le onze', text: 'Placer 3 joueurs dans le onze type de ta division.' },
+  { id: 'period_perfect', title: 'Sans faute', text: "Réussir les trois défis d'une période." },
+  { id: 'period_25', title: 'Toujours partant', text: 'Réussir 25 défis de période.' },
 ];
 
 function unlock(g: Game, id: string, fresh: string[]): void {

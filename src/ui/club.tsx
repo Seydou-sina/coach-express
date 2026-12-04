@@ -12,6 +12,7 @@ import { ClubNumbers, NextMatchHero, TodoCard } from './today';
 import { ObjectivesCard, PressCard, RewardCard, StoryCard } from './hooksUi';
 import { StepsCard } from './milestones';
 import { OpeningCard } from './unlocks';
+import { PeriodCard } from './period';
 import { Legend, Standings } from './classements';
 
 /**
@@ -71,6 +72,7 @@ export function ClubScreen() {
         {!game.rewards && !game.story && game.press && <PressCard />}
         <OpeningCard game={game} />
         <TodoCard game={game} />
+        <PeriodCard game={game} />
       </div>
 
       {/* Colonne 2 : les chiffres du club, et sa division */}

@@ -646,6 +646,13 @@ export function TrophyScreen() {
           <Stat label="Meilleure saison" icon="trophy" value={best ? ordinal(best.position) : '–'} note={best ? `${leagueName(game, best.division)}, saison ${best.season}` : 'première saison en cours'} />
         </div>
         <Row className="owner-row" lead={<Icon name="ball" />} title="Plus large victoire" sub={rec.bigWin ? rec.bigWin.text : 'Aucune encore'} wrap />
+        <Row
+          className="owner-row"
+          lead={<Icon name="target" />}
+          title="Défis de la période"
+          sub={`${rec.challengesDone ?? 0} réussi${(rec.challengesDone ?? 0) > 1 ? 's' : ''} · ${rec.perfectPeriods ?? 0} période${(rec.perfectPeriods ?? 0) > 1 ? 's' : ''} sans faute`}
+          wrap
+        />
       </section>
       </div>
       <div className="col">

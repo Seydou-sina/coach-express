@@ -207,6 +207,9 @@ export interface Records {
   bestUnbeaten: number;
   wins: number;
   played: number;
+  /** Défis de période réussis, et périodes aux trois défis réussis (voir period.ts). */
+  challengesDone?: number;
+  perfectPeriods?: number;
 }
 
 export type StatKey = 'att' | 'def' | 'phy' | 'men';
@@ -403,6 +406,40 @@ export interface Sponsors {
 export type Difficulty = 'facile' | 'normal' | 'difficile';
 
 /** Un message du club, gardé dans la boîte de réception. */
+/** Les thèmes des périodes de la saison (voir period.ts). */
+export type PeriodEventKind = 'rentree' | 'derby' | 'stade' | 'jeunes' | 'gros' | 'noel' | 'sprint';
+/** Les défis de période (voir period.ts). */
+export type PeriodChallengeKind =
+  | 'home_win' | 'goals' | 'late_goal' | 'first_goal'
+  | 'away_win' | 'clean_sheet' | 'young_scorer' | 'possession' | 'two_wins' | 'noel'
+  | 'score3' | 'unbeaten' | 'brace' | 'big_win' | 'giant' | 'derby';
+
+export interface PeriodChallenge {
+  kind: PeriodChallengeKind;
+  /** 1 : facile, 2 : moyen, 3 : difficile. */
+  level: 1 | 2 | 3;
+  text: string;
+  /** Ce qu'il faut atteindre (2 victoires, 3 buts…), et où on en est. */
+  target: number;
+  count: number;
+  /** Le club à battre (derby, club mieux classé, choc de Noël). */
+  clubId?: number;
+  /** La prime, en milliers d'euros. */
+  reward: number;
+  state: 'open' | 'done' | 'failed';
+}
+
+export interface Period {
+  season: number;
+  /** De 0 (journées 1 à 3) à 5 (journées 16 à 18). */
+  index: number;
+  event: PeriodEventKind;
+  challenges: PeriodChallenge[];
+  /** La prime de plus si les trois défis sont réussis, et si elle a été versée. */
+  bonus: number;
+  perfect?: boolean;
+}
+
 export interface InboxItem {
   id: number;
   season: number;
@@ -747,6 +784,8 @@ export interface Game {
   sponsors?: Sponsors;
   /** L'intensité de l'entraînement (normale si absente) : voir progress.ts. */
   intensity?: 'leger' | 'intense';
+  /** La période de trois journées en cours : son thème et ses trois défis (voir period.ts). */
+  period?: Period | null;
   /** Les étapes franchies au dernier match (`at` : le nombre de matchs joués à la tête du club à ce moment-là). */
   feats?: { at: number; lines: string[] };
 }

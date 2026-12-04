@@ -138,6 +138,8 @@ export type InboxKind = 'transferts' | 'equipe' | 'argent' | 'competitions';
 export function kindOf(m: InboxItem): InboxKind {
   const t = m.text;
   if (m.summary) return 'competitions';
+  // Les défis de la période (voir period.ts) : leur annonce, leurs primes et leur bilan.
+  if (/^Journées \d+ à \d+ : |^Défi réussi : |^Les trois défis de la période|^Fin de la période/.test(t)) return 'competitions';
   // La vie du staff (stages, candidats) concerne l'équipe, même quand le message parle d'un scout ou de mercato.
   if (/^Staff : /.test(t)) return 'equipe';
   if (/^Nouveau dans ton club/.test(t)) return 'equipe';

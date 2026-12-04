@@ -1142,6 +1142,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/euro.ts` — la Coupe d'Europe : les cinq premiers de chaque Division 1 étrangère (15 clubs inventés pour une
   partie d'avant les autres pays).
 - `src/core/objectives.ts` — les objectifs de la direction pour chaque saison.
+- `src/core/period.ts` — le rythme de la saison : six périodes de trois journées, chacune avec son thème et trois défis
+  (la carte est dans `src/ui/period.tsx`).
 - `src/core/contracts.ts` — les contrats : durée, demandes de salaire, prolongations, départs libres.
 - `src/core/mercato.ts` — le marché vivant : transferts entre clubs, joueurs libres, journal.
 - `src/core/development.ts` — le plan de progression : axe de travail, reconversion de poste.
@@ -1912,7 +1914,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   (trophées, palmarès) suit l'entraîneur.
 - Un rival : contre lui, l'humeur des supporters et la prime de résultat comptent double.
 - Humeur des supporters, de 0 à 100, qui fait varier la billetterie de −25 % à +25 %.
-- Onglet Palmarès : vitrine des titres, 22 trophées à débloquer, records du club, meilleurs buteurs de l'histoire.
+- Onglet Palmarès : vitrine des titres, 26 trophées à débloquer, records du club, meilleurs buteurs de l'histoire.
 - Une Coupe à élimination directe entre les 40 clubs, intercalée entre les journées. En cas de nul en coupe (et en
   Coupe d'Europe) : 30 minutes de prolongation, avec un 6e changement et une décision (attaquer, tenir pour les tirs
   au but, ou remobiliser les jambes), puis les tirs au but. Environ la moitié des prolongations se décide avant.
@@ -2134,6 +2136,29 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   arrange tout ; depuis sa fiche, « Lui promettre du temps de jeu » le fait patienter (la moitié des matchs restants,
   à tenir comme toute promesse).
 - Objectifs de la direction : 3 ou 4 par saison (place visée, parcours en coupe, défi du club), chacun récompensé.
+- Défis de la période (`src/core/period.ts`) : la saison se joue en six périodes de trois journées de championnat. Le
+  rythme suit le temps du jeu, pas l'horloge : une période dure trois matchs, qu'on les joue en une soirée ou en un
+  mois, et rien ne se perd quand on ne joue pas. Chaque période a trois défis, un facile, un moyen et un difficile,
+  tirés selon son calendrier (pas de « gagner à l'extérieur » sans match à l'extérieur, pas de « faire marquer un
+  jeune » sans jeune dans l'effectif), sans reprendre ceux de la période d'avant : faciles (ouvrir le score, garder sa
+  cage inviolée, marquer 3 buts sur la période, avoir le ballon plus souvent que l'adversaire), moyens (gagner à
+  domicile, à l'extérieur, marquer dans le dernier quart d'heure, faire marquer un joueur de 21 ans ou moins, marquer
+  3 buts dans un match), difficiles (gagner 2 matchs, rester invaincu, un doublé, gagner avec 2 buts d'écart, battre
+  le mieux classé des adversaires de la période, gagner le derby). Primes : 1,5, 2,5 et 4 fois l'échelle de la
+  division (de 1,5 k€ en Division 4 à 9 k€ en Division 1 pour un défi facile), 3 fois de plus si les trois sont
+  réussis, et les supporters suivent (+1 par défi, +2 pour les trois). Chaque période a son thème : la rentrée
+  (journées 1 à 3 : chaque victoire fait monter les supporters un peu plus), le choc de Noël (journées 7 à 9 : le
+  dernier match avant la trêve est un défi à part, primes +25 %) et le sprint final (journées 16 à 18 : rester
+  invaincu, primes +50 %) ont leur place ; ailleurs, la semaine du derby quand le rival est au calendrier (le derby est
+  le grand défi, primes +50 %), sinon la fièvre du stade (un quart de recette en plus à chaque victoire à domicile),
+  la vitrine des jeunes (chaque but d'un jeune fait monter les supporters, primes +25 %) ou les gros morceaux (battre
+  un club mieux classé, primes +25 %). La carte « Défis de la période » est sur l'écran du club, sous « À décider » ;
+  le prochain match rappelle le défi qui s'y joue (derby, club mieux classé, choc de Noël) ; la boîte de réception
+  annonce chaque période, chaque défi réussi et le bilan de la période. Deux trophées : « Sans faute » (les trois défis
+  d'une période) et « Toujours partant » (25 défis réussis). Sur 48 saisons simulées (4 clubs, 6 mondes, 2 saisons
+  chacun), un défi facile réussit environ 7 fois sur 10, un moyen 4 fois sur 10, un difficile 3 fois sur 10 ; une
+  période sur cinq est réussie en entier, et les défis rapportent environ 30 fois l'échelle de la division par
+  saison (les cartes de récompense, environ 85). Une partie d'avant les défis reçoit les siens à la journée suivante.
 - Riposte des grands clubs : dès que tu es au niveau du meilleur rival de Division 1, les 3 meilleurs clubs recrutent
   des stars de ton niveau (3, 2 et 2), payées par de nouveaux investisseurs ; à la trêve, si tu mènes, les deux premiers
   recrutent encore. Tout le monde veut battre le champion : en championnat, l'adversaire joue à +4 % contre le champion

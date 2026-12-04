@@ -521,6 +521,21 @@ html.capture .ds-screen { animation: none; }
 .objective .ds-row-title { white-space: normal; }
 .obj-reward { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; color: var(--c-warn); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
+/* Écran du club : les défis de la période. Le thème des trois journées en bandeau, puis les trois défis en lignes. */
+.period-event { display: grid; gap: var(--sp-1); margin: 0 0 var(--sp-3); padding: var(--sp-4) var(--sp-5); font-size: var(--fs-sm); line-height: var(--lh-text); color: var(--c-text-2); background: color-mix(in srgb, var(--c-accent) 12%, var(--c-well)); border-left: 3px solid var(--c-accent); border-radius: var(--r-md); }
+.period-event strong { font-family: var(--font-display); font-size: var(--fs-md); font-weight: 800; text-transform: uppercase; letter-spacing: 0.02em; color: var(--c-text); }
+.period-event.ev-derby, .period-event.ev-sprint { background: color-mix(in srgb, var(--c-fire) 14%, var(--c-well)); border-left-color: var(--c-fire); }
+.period-event.ev-noel { background: color-mix(in srgb, var(--c-info) 14%, var(--c-well)); border-left-color: var(--c-info); }
+.period-challenge .ds-row-sub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.period-challenge .obj-reward { font-size: var(--fs-md); }
+.period-challenge.obj-ko .obj-reward { color: var(--c-text-3); text-decoration: line-through; }
+.period-bonus { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-4) 0 0; font-size: var(--fs-sm); color: var(--c-text-2); }
+.period-bonus strong { color: var(--c-warn); }
+.period-count { margin-left: auto; color: var(--c-text-3); font-variant-numeric: tabular-nums; }
+.period-bonus.is-done { color: var(--c-good); font-weight: 700; }
+.today-stake { color: var(--c-warn); }
+.today-stake strong { color: var(--c-warn); }
+
 /* Gestion › Finances : la valeur du club, ses parts en jauges. */
 .value-parts { display: grid; gap: var(--sp-4); }
 .board-ask .ds-row-title { white-space: normal; }

@@ -16,6 +16,7 @@ import { advanceEuro, drawEuro, emptyEuro, EURO_BASE, EURO_ROUND_NAMES, EURO_SPO
 import { hooksAfterRound, hooksSeasonEnd, initHooks, WINTER_ROUND } from './hooks';
 import { firedOffer, jobOffers, switchClub } from './jobs';
 import { makeObjectives, settleObjectives } from './objectives';
+import { ensurePeriod, periodAfterMatch } from './period';
 import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMap, type TeamInit } from './match';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, type Rng } from './rng';
 import { autoBench, autoLineup, available, levelIn, ovr, slotsOf, STYLES } from './ratings';
@@ -104,6 +105,8 @@ export function startCareer(g: Game, clubId: number, difficulty: Difficulty = 'n
   g.euro = emptyEuro();
   g.euroWins = [];
   g.objectives = makeObjectives(g);
+  // La première période de la saison : la rentrée, et ses trois défis.
+  ensurePeriod(g);
   // Les sponsors : le sponsor local pour commencer, et les premières offres.
   refreshSponsors(g);
   markValue(g);
@@ -504,6 +507,8 @@ function recordRatings(r: MatchResult, pm: PlayerMap): void {
  */
 export function completeRound(g: Game, user?: { div: number; idx: number; result: MatchResult }): void {
   if (g.round >= ROUNDS) return;
+  // Une partie d'avant les défis de période reçoit les siens avant de jouer (voir period.ts).
+  ensurePeriod(g);
   // Les tours de coupe en attente se jouent avant la journée de championnat.
   while (cupDue(g) || euroDue(g)) {
     if (cupDue(g)) completeCupRound(g);
@@ -558,6 +563,7 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   if (mine && mr) {
     recordTeamStats(g, mr, mine.home === g.userClubId ? 0 : 1);
     hooksAfterRound(g, mine, mr);
+    periodAfterMatch(g, mine, mr);
     const home = mine.home === g.userClubId;
     const [gf, ga] = home ? [mr.hg, mr.ag] : [mr.ag, mr.hg];
     const res = gf > ga ? 'win' : gf < ga ? 'loss' : 'draw';
@@ -580,6 +586,8 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
     summarize(g, `Journée ${g.round + 1} : ${resultWord(gf, ga)} ${gf}-${ga} ${home ? 'contre' : 'chez'} ${opp.name} · ${position}${position === 1 ? 'er' : 'e'} du classement${roundMoney(g)}.`);
   }
   g.round++;
+  // Une nouvelle période de trois journées commence : son thème et ses défis.
+  ensurePeriod(g);
   // Avant le prochain match : les titulaires qui ont besoin de souffler.
   if (g.round < ROUNDS) {
     const fatigue = fatigueNote(g);
@@ -807,6 +815,7 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
     if (note) tell(g, note);
   }
   if (g.userClubId >= 0) g.objectives = makeObjectives(g);
+  ensurePeriod(g);
   // Nouvelle saison : des offres pour les emplacements sans contrat (une fois les objectifs connus : les primes en dépendent).
   if (refreshSponsors(g)) tell(g, 'Sponsors : de nouvelles offres t\'attendent (Gestion › Sponsors).');
   // La valeur du club au départ de la saison : le repère de ce que tu vas construire.
