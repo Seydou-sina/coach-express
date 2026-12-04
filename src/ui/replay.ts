@@ -53,6 +53,9 @@ export interface MatchFile {
     penalties: [number, number] | null;
     /** Durée du fichier, en secondes. */
     duration: number;
+    /** La part de possession de l'équipe à domicile (%), telle que l'écran de match l'a montrée (absente des fichiers
+     * plus anciens). */
+    possession?: number;
   };
   /** L'équipe à domicile, puis l'équipe à l'extérieur. */
   teams: { name: string; short: string; colors: [string, string]; players: { id: number; name: string; position: Pos | null }[] }[];
@@ -101,6 +104,8 @@ export interface MatchSource {
 }
 
 const cm = (v: number): number => Math.round(v * 100) / 100;
+/** La part de possession de l'équipe à domicile (%), comme l'écran de match la calcule. */
+const possessionOf = (m: MatchState): number => (m.minute > 0 ? Math.round((100 * m.poss) / m.minute) : 50);
 const sec = (ms: number): number => Math.round(ms) / 1000;
 
 /** Rejoue le match hors de l'écran et en tire le fichier. Le match lui-même n'est pas modifié. */
@@ -147,6 +152,7 @@ export function recordMatch(src: MatchSource): MatchFile {
     match: {
       title: src.title, weather: src.weather, ...(src.stadium && { stadium: src.stadium }), minutes: m.minute, extraTime: m.aet,
       score: [m.teams[0].goals, m.teams[1].goals], penalties: m.pens ? [m.pens[0], m.pens[1]] : null, duration: 0,
+      possession: possessionOf(m),
     },
     teams: sides.map((s) => {
       const ids = [...new Set(timeline.flatMap((step) => step.on[s]))];
@@ -355,6 +361,7 @@ export function recordSpatialMatch(src: Omit<MatchSource, 'steps'> & { live: Spa
     match: {
       title: src.title, weather: src.weather, ...(src.stadium && { stadium: src.stadium }), minutes: m.minute, extraTime: m.aet,
       score: [m.teams[0].goals, m.teams[1].goals], penalties: m.pens ? [m.pens[0], m.pens[1]] : null, duration,
+      possession: possessionOf(m),
     },
     teams: sides.map((s) => ({
       name: clubs[s].name,

@@ -40,8 +40,8 @@ export interface SceneState {
 export interface SceneTools {
   /** Attend qu'un élément existe (sélecteur CSS). */
   until: (selector: string) => Promise<void>;
-  /** Attend qu'un bouton porte exactement ce texte. */
-  see: (label: string) => Promise<void>;
+  /** Attend qu'un bouton porte exactement ce texte (au plus `limit` millisecondes, 20 s si rien n'est dit). */
+  see: (label: string, limit?: number) => Promise<void>;
   /** Presse le bouton qui porte exactement ce texte, et attend que l'écran se redessine. */
   click: (label: string) => Promise<void>;
 }
@@ -122,6 +122,11 @@ export interface Scene {
   view?: 'ecran' | 'page';
   /** À la place de l'écran du jeu : la planche des portraits de ces clubs (le contrôle de la variété des visages). */
   wall?: (g: Game) => number[];
+  /**
+   * Une scène lourde (un match entier joué par le noyau) : l'outil la prend après les écrans ordinaires, comme les
+   * planches, pour ne pas les retarder au point qu'ils manquent leur délai.
+   */
+  heavy?: boolean;
   /** À la place de l'écran du jeu : une planche du banc d'essai des mouvements (voir ui/moveBench.ts). */
   sheet?: string;
   /** À la place de l'écran du jeu : la planche du système de design (voir ui/dsBoard.tsx). */
@@ -366,6 +371,27 @@ export const SCENES: Scene[] = [
       await t.see('Voir le résumé');
     },
   },
+  // L'analyse d'un match joué par le noyau (lui seul dit les passes, la chaleur et les distances) : ses chiffres, puis
+  // son réseau de passes.
+  ...(['Chiffres', 'Passes'] as const).map((tab): Scene => ({
+    id: tab === 'Chiffres' ? 'match.analyse' : 'match.analyse.passes',
+    group: 'Match',
+    title: `Match : l'analyse, ${tab === 'Chiffres' ? 'les chiffres des deux équipes' : 'le réseau de passes'}`,
+    base: 'petit',
+    heavy: true,
+    state: () => ({ ...MATCH, engine: 'spatial' }),
+    act: async (t) => {
+      await t.until('.tunnel');
+      await t.click('Entrer sur le terrain');
+      await t.click('Ne rien dire');
+      await t.click('Aller au coup de sifflet final');
+      // Le noyau joue tout le match d'un coup : sans carte graphique, cela peut prendre plus que l'attente habituelle.
+      await t.see('Analyse du match', 90_000);
+      await t.click('Analyse du match');
+      if (tab !== 'Chiffres') await t.click(tab);
+      await t.until('.screen-analysis');
+    },
+  })),
 
   sheet('allures', 'Mouvement : les allures, de la marche au sprint'),
   sheet('appuis', 'Mouvement : pas chassés et recul, face au jeu'),

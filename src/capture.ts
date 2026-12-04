@@ -53,8 +53,8 @@ const tools: SceneTools = {
   until: async (selector) => {
     await waitFor(`« ${selector} »`, () => document.querySelector(selector));
   },
-  see: async (label) => {
-    await waitFor(`le bouton « ${label} »`, () => button(label));
+  see: async (label, limit) => {
+    await waitFor(`le bouton « ${label} »`, () => button(label), limit);
   },
   click: async (label) => {
     (await waitFor(`le bouton « ${label} »`, () => button(label))).click();

@@ -1616,3 +1616,49 @@ html.capture body::after { top: min(50%, 50vh); }
 .editor-page .field input[type='number'] { font: inherit; font-weight: 400; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-height: 38px; width: 100%; }
 .editor-page .field input[type='number']:focus-visible, .editor-page .field select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .start-world { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+/* Analyse du match (AnalysisScreen.tsx) : une colonne, les cartes du terrain en filets discrets sur un gazon sombre, les
+   deux équipes à leurs couleurs (toujours nommées à côté). */
+.screen-analysis { grid-template-columns: minmax(0, 1fr); max-width: 760px; margin: 0 auto; }
+.an-head { display: grid; gap: 8px; justify-items: center; text-align: center; }
+.an-score { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 6px 14px; margin: 0; font-weight: 700; }
+.an-score strong { font-family: var(--display); font-size: 2rem; line-height: 1; }
+.an-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: baseline; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); }
+.an-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+.an-select { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.85rem; }
+.an-select select { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-height: 44px; max-width: 60vw; }
+.an-pitch { display: block; width: 100%; height: auto; margin: 8px 0; border-radius: 10px; }
+.an-turf { fill: #0d2419; }
+.an-lines { fill: none; stroke: rgba(236, 244, 239, 0.28); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.an-lines * { vector-effect: non-scaling-stroke; }
+.an-shot { fill: transparent; stroke: var(--side); stroke-width: 2px; vector-effect: non-scaling-stroke; cursor: default; }
+.an-shot.is-goal { fill: var(--side); stroke: #0d2419; }
+.an-shot:focus-visible, .an-pitch g:focus-visible { outline: none; stroke: #fff; }
+.an-legend { list-style: none; display: grid; gap: 6px; margin: 4px 0 0; padding: 0; color: var(--muted); font-size: 0.85rem; }
+.an-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; border: 2px solid var(--muted); }
+.an-dot.is-goal { background: var(--side); border-color: var(--side); }
+.an-chart { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.an-grid { stroke: rgba(236, 244, 239, 0.1); stroke-width: 1px; }
+.an-tick { fill: var(--muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+.an-line { fill: none; stroke-width: 2px; stroke-linejoin: round; }
+.an-goal { stroke: var(--panel); stroke-width: 2px; }
+.an-end { fill: var(--text); font-size: 10px; font-weight: 700; }
+.an-cross { stroke: rgba(236, 244, 239, 0.5); stroke-width: 1px; }
+.an-readout { min-height: 1.4em; margin: 6px 0 0; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.an-scale { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.8rem; }
+.an-scale i { flex: 1; height: 8px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(236, 244, 239, 0.15); }
+.an-link { stroke: rgba(236, 244, 239, 0.55); stroke-linecap: round; }
+.an-node { stroke: #0d2419; stroke-width: 0.5; }
+.an-initials { fill: #fff; font-size: 2.6px; font-weight: 800; paint-order: stroke; stroke: rgba(0, 0, 0, 0.55); stroke-width: 0.35px; pointer-events: none; }
+.an-sub { margin: 14px 0 6px; font-size: 0.95rem; }
+.an-duos { margin: 0; padding-left: 1.4em; display: grid; gap: 4px; }
+.an-duos li { display: flex; justify-content: space-between; gap: 12px; }
+.an-scroll { overflow-x: auto; }
+.an-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.an-table th, .an-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.an-table thead th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
+.an-table tbody th { font-weight: 600; }
+.an-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.an-goals { color: var(--accent); font-weight: 700; }
+.an-initials.is-dark { fill: #0d2419; stroke: none; }
+.an-table thead th:first-child, .an-table tbody th { position: sticky; left: 0; background: var(--panel); }

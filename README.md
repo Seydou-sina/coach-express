@@ -918,7 +918,7 @@ qu'il ait été regardé ou joué en accéléré. Les compositions sont notées 
 | `format`, `version` | `coach-express-match`, version 1 |
 | `pitch` | Terrain de 105 × 68 m. x va du but de l'équipe à domicile (0) à celui de l'équipe à l'extérieur (105), y de 0 à 68 (bancs du côté 68), z est la hauteur du ballon. L'équipe à domicile attaque vers les x croissants pendant tout le match |
 | `rate` | 10 images par seconde |
-| `match` | Titre, météo, stade (places, part des places occupées et de la tribune des visiteurs), minutes jouées, prolongation, score, tirs au but, durée du fichier en secondes |
+| `match` | Titre, météo, stade (places, part des places occupées et de la tribune des visiteurs), minutes jouées, prolongation, score, tirs au but, durée du fichier en secondes, possession de l'équipe à domicile en % (absente des fichiers plus anciens) |
 | `teams` | Domicile puis extérieur : nom, sigle, deux couleurs, joueurs de la feuille de match (identifiant, nom, poste) |
 | `lineups` | Les compositions à chaque changement : instant, camp, formation, joueurs dans l'ordre de la formation (gardien d'abord) |
 | `events` | Tous les événements du match : instant en secondes, minute, type, camp, importance (0 à 2), joueur, passeur, façon de jouer, buts attendus, texte |
@@ -938,6 +938,40 @@ refuse une autre sorte de fichier ou une version inconnue.
 précédente / suivante », et la liste des temps forts : un clic sur l'un d'eux y saute. Tout ce qu'on voit vient du
 fichier (`src/ui/replayPlayer.ts` remet le terrain dans l'état du fichier, `ReplayScreen.tsx` est l'écran) : rien n'est
 recalculé, c'est le même chemin que suivrait un autre moteur de rendu.
+
+## L'analyse du match
+
+« Analyse du match », en fin de match et dans toute relecture, ouvre une analyse tirée du seul fichier de match
+(`src/ui/matchAnalysis.ts` pour les calculs, `AnalysisScreen.tsx` pour l'écran) : elle vaut pour un match qu'on vient
+de jouer comme pour un match exporté puis revu. Cinq onglets :
+
+- **Chiffres** : les deux équipes face à face (possession, tirs, tirs cadrés, buts attendus, passes, passes réussies,
+  corners, tacles, arrêts du gardien, distance parcourue, cartons). La possession est celle que l'écran de match a
+  montrée (`match.possession` dans le fichier, absente des fichiers plus anciens).
+- **Tirs** : la carte des tirs (chaque équipe tire vers le but qu'elle attaque ; un rond d'autant plus grand que
+  l'occasion était belle, plein pour un but), les buts attendus cumulés minute après minute (un point par but, une
+  minute à lire en glissant le doigt), et la liste de tous les tirs.
+- **Chaleur** : où l'équipe a joué (sans son gardien, qui éteindrait tout le reste), ou un joueur choisi ; l'équipe
+  attaque vers la droite, une seule teinte de plus en plus présente, l'échelle réglée sur les cases les plus fréquentées.
+- **Passes** : le réseau de passes (chaque joueur à sa place moyenne, un rond d'autant plus grand qu'il a échangé de
+  passes, un trait entre deux joueurs qui s'en sont fait au moins trois) et les duos qui se sont le plus trouvés.
+- **Joueurs** : minutes, kilomètres, passes réussies sur tentées, tirs, buts attendus, tacles, arrêts.
+
+Comment les chiffres sont tirés : un tir part du dernier coup de pied du tireur avant son issue ; une passe est
+réussie quand le premier à toucher le ballon ensuite (d'une frappe, d'un contrôle, d'un arrêt ou d'un tacle) est un
+coéquipier, manquée s'il est adverse ou si le ballon sort ; un arrêt du gardien est le geste qui suit de près un tir
+arrêté (il capte aussi des centres, qui ne comptent pas) ; la distance additionne les déplacements d'une image à
+l'autre, sans les sauts de la mise en scène. Pas de sprints : les joueurs du noyau courent à pleine vitesse deux fois
+plus souvent que de vrais joueurs (4,6 % du temps au-dessus de 7 m/s), et leur compte tromperait. Un match qui n'a pas
+été joué par le noyau n'a ni frappes ni gestes dans son fichier : son analyse s'en tient aux chiffres et aux tirs.
+Mesuré sur un match du noyau : 109 et 116 km par équipe, 30 tirs ; les passes reflètent le moteur (une équipe à 70 %
+de possession en tente plus de mille).
+
+Les captures ont deux scènes de plus, `match.analyse` (les chiffres) et `match.analyse.passes` (le réseau de passes),
+sur un match joué par le noyau : marquées lourdes (`heavy`), elles passent en dernier, une seule à la fois (deux à la
+fois ont déjà fait tomber un onglet du navigateur de capture), et attendent jusqu'à 90 s la fin du match. Chaque
+commande envoyée à ce navigateur attend sa réponse deux minutes au plus : un onglet figé faisait attendre l'outil des
+heures.
 
 ## Installer le jeu (téléphone, ordinateur)
 

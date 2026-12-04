@@ -6,6 +6,23 @@ export function hexToRgb(hex: string): [number, number, number] {
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
 }
 
+/**
+ * Les couleurs des deux camps dans les statistiques et l'analyse d'un match : la couleur principale de chaque club, ou la
+ * seconde de l'équipe qui se déplace si les deux se confondent (deux maillots blancs), et l'orange s'ils se confondent
+ * encore.
+ */
+export function teamColors(home: readonly [string, string], away: readonly [string, string]): [string, string] {
+  const far = (a: string, b: string): number => {
+    const x = hexToRgb(a);
+    const y = hexToRgb(b);
+    return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+  };
+  let other = away[0];
+  if (far(home[0], other) < 90) other = away[1];
+  if (far(home[0], other) < 90) other = '#ff9b4a';
+  return [home[0], other];
+}
+
 /** Le brassard de capitaine : jaune, ou noir sur un maillot clair (il doit se voir). */
 export function armbandOf(shirt: string): string {
   const [r, g, b] = hexToRgb(shirt);

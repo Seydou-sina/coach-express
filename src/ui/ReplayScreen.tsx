@@ -10,6 +10,7 @@ import { Pitch } from './Pitch';
 import type { MatchFile } from './replay';
 import { createReplayPlayer, replayDriver, type ReplayClock } from './replayPlayer';
 import { highlightsOf, reelLength } from './highlights';
+import { AnalysisScreen } from './AnalysisScreen';
 
 const SPEEDS: { value: number; label: string; hint: string }[] = [
   { value: 0.25, label: '×¼', hint: 'Ralenti, quatre fois plus lent' },
@@ -58,6 +59,7 @@ export function ReplayScreen({
   const reelOn = useRef(reel);
   const at = useRef(0);
   const [reelDone, setReelDone] = useState(false);
+  const [analysis, setAnalysis] = useState(false);
   // Le terrain avance à chaque image ; le reste de l'écran (score, curseur, minute) se met à jour dix fois par seconde.
   // Pendant le résumé, c'est aussi là qu'on passe d'un extrait au suivant.
   const [, setTick] = useState(0);
@@ -122,6 +124,13 @@ export function ReplayScreen({
     const to = player.jump(clock.t, dir);
     if (to !== null) seek(to, true);
   };
+  // L'analyse du match se lit à l'arrêt : la relecture attend qu'on y revienne.
+  const openAnalysis = (): void => {
+    clock.playing = false;
+    setAnalysis(true);
+  };
+
+  if (analysis) return <AnalysisScreen file={file} me={me} onClose={() => setAnalysis(false)} closeLabel="Revenir à la relecture" />;
 
   return (
     <div className="shell shell-match">
@@ -299,6 +308,9 @@ export function ReplayScreen({
                     </button>
                   ))}
                 </div>
+                <button type="button" className="btn" onClick={openAnalysis}>
+                  Analyse du match
+                </button>
                 <button type="button" className="btn btn-quiet" onClick={onClose}>
                   {closeLabel}
                 </button>

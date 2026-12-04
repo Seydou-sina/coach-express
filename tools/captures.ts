@@ -132,10 +132,28 @@ class Browser {
     return new Browser(ws, child, profile);
   }
 
-  send<T>(method: string, params: object = {}, sessionId?: string): Promise<T> {
+  /**
+   * Envoie une commande et attend sa réponse, deux minutes au plus : un onglet figé ou tombé (faute de mémoire, par
+   * exemple, quand deux matchs du noyau se jouent à la fois) ne répond plus jamais, et l'outil restait bloqué des heures.
+   * Sa scène finit alors en erreur, et les autres continuent.
+   */
+  send<T>(method: string, params: object = {}, sessionId?: string, limit = 120_000): Promise<T> {
     const id = this.next++;
     return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`le navigateur ne répond plus (${method}, ${limit / 1000} s)`));
+      }, limit);
+      this.pending.set(id, {
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v as T);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      });
       this.ws.send(JSON.stringify({ id, method, params, sessionId }));
     });
   }
@@ -382,12 +400,16 @@ async function main(): Promise<void> {
         if (done % 10 === 0) console.log(`  ${done} prises…`);
       }
     };
-    // Les planches de mouvements dessinent des dizaines d'images en 3D : elles passent après les écrans du jeu, deux à
-    // la fois, pour ne pas les déranger (un écran pris pendant qu'une planche se dessine peut arriver en retard).
-    const sheets = jobs.filter((j) => j.scene.sheet);
-    const screens = jobs.filter((j) => !j.scene.sheet);
+    // Les planches de mouvements dessinent des dizaines d'images en 3D : elles passent après les écrans du jeu, deux à la
+    // fois, pour ne pas les déranger (un écran pris pendant qu'une planche se dessine peut arriver en retard). Les scènes
+    // lourdes, qui jouent tout un match, passent en dernier et une seule à la fois : deux à la fois ont déjà fait tomber
+    // un onglet.
+    const heavy = jobs.filter((j) => j.scene.heavy);
+    const sheets = jobs.filter((j) => j.scene.sheet && !j.scene.heavy);
+    const screens = jobs.filter((j) => !j.scene.sheet && !j.scene.heavy);
     await Promise.all(Array.from({ length: 4 }, () => worker(screens)));
     await Promise.all(Array.from({ length: 2 }, () => worker(sheets)));
+    await worker(heavy);
   } finally {
     await browser.close();
     await new Promise<void>((r) => server.httpServer.close(() => r()));

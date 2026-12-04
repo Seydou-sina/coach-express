@@ -18,7 +18,7 @@ import { useStore, type PitchView } from '../store';
 import { Crest, EventIcon, fmtRating, StyleDuel, TacticControls, TeamTag } from './bits';
 import { Duel, Head, Icon, Note, PlayerRow, Ring, Tag } from './ds';
 import { Portrait } from './Portrait';
-import { hexToRgb } from './kit';
+import { teamColors } from './kit';
 import { LineupBoard } from './LineupBoard';
 import { FormMark } from './formMark';
 import { TIRED } from '../core/fresh';
@@ -32,6 +32,7 @@ import { shotAtU, SPATIAL_SCENE_MS, spatialDriver } from './spatialLive';
 import { download } from './download';
 import { matchFileName, recordMatch, recordSpatialMatch, type LineupStep, type MatchFile } from './replay';
 import { ReplayScreen } from './ReplayScreen';
+import { AnalysisScreen } from './AnalysisScreen';
 import { PlayerCredits } from './playerCredits';
 import { haptics } from './haptics';
 import { sfx } from './sfx';
@@ -633,6 +634,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
 
   /** Le match rejouable : positions des joueurs et du ballon dix fois par seconde, événements et compositions. */
   const [replay, setReplay] = useState<{ file: MatchFile; reel: boolean } | null>(null);
+  const [analysis, setAnalysis] = useState<MatchFile | null>(null);
   /** Le fichier du match : les vraies positions s'il a été joué par le noyau spatial, sinon le terrain rejoué hors de l'écran. */
   const matchFile = (): MatchFile =>
     spatial.current
@@ -696,6 +698,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
   const tacticOpen = panel && !over && !moment;
 
   if (replay) return <ReplayScreen file={replay.file} reelFirst={replay.reel} me={me} onClose={() => setReplay(null)} closeLabel="Revenir au résultat" />;
+  if (analysis) return <AnalysisScreen file={analysis} me={me} onClose={() => setAnalysis(null)} closeLabel="Revenir au résultat" />;
 
   return (
     <div className="shell shell-match">
@@ -910,6 +913,9 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
               {setup.doneLabel}
             </button>
             <div className="report-more">
+              <button type="button" className="btn" onClick={() => setAnalysis(matchFile())}>
+                Analyse du match
+              </button>
               <button type="button" className="btn" onClick={() => setReplay({ file: matchFile(), reel: true })}>
                 Voir le résumé
               </button>
@@ -1085,19 +1091,5 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
 /** Le poste d'un joueur, en toutes lettres, sous son nom dans les notes du match. */
 const POS_NAME: Record<Pos, string> = { G: 'Gardien', D: 'Défenseur', M: 'Milieu', A: 'Attaquant' };
 
-/**
- * Les couleurs des deux camps pour les duels de statistiques : la couleur principale de chaque club, ou la seconde
- * de l'équipe qui se déplace si les deux se confondent (deux maillots blancs), et l'orange s'ils se confondent encore.
- */
-function sideColors(clubs: readonly [Club, Club]): [string, string] {
-  const far = (a: string, b: string): number => {
-    const x = hexToRgb(a);
-    const y = hexToRgb(b);
-    return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
-  };
-  const home = clubs[0].colors[0];
-  let away = clubs[1].colors[0];
-  if (far(home, away) < 90) away = clubs[1].colors[1];
-  if (far(home, away) < 90) away = '#ff9b4a';
-  return [home, away];
-}
+/** Les couleurs des deux camps pour les duels de statistiques (voir `teamColors`, kit.ts). */
+const sideColors = (clubs: readonly [Club, Club]): [string, string] => teamColors(clubs[0].colors, clubs[1].colors);
