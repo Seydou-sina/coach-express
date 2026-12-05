@@ -44,7 +44,7 @@ interface MessageAction {
 /** Le libellé et l'écran de chaque bouton de message (les règles sont dans core/inbox.ts). */
 const TARGETS: Record<MessageTarget, MessageAction> = {
   offre: { label: "Répondre à l'offre", screen: 'market', sub: 'offre' },
-  medical: { label: 'Centre médical', screen: 'manage', sub: 'medical' },
+  medical: { label: 'Centre médical', screen: 'staff', sub: 'medical' },
   compo: { label: 'Composition', screen: 'squad', sub: 'compo' },
   direction: { label: 'Direction', screen: 'manage', sub: 'direction' },
   finances: { label: 'Finances', screen: 'manage', sub: 'finances' },
@@ -54,16 +54,16 @@ const TARGETS: Record<MessageTarget, MessageAction> = {
   contrats: { label: 'Contrats', screen: 'squad', sub: 'contrats' },
   prets: { label: 'Prêts', screen: 'market', sub: 'prets' },
   progression: { label: 'Progression', screen: 'squad', sub: 'progression' },
-  formation: { label: 'Centre de formation', screen: 'manage', sub: 'formation' },
+  formation: { label: 'Centre de formation', screen: 'staff', sub: 'formation' },
   stade: { label: 'Stade', screen: 'manage', sub: 'stade' },
   acheter: { label: 'Marché', screen: 'market', sub: 'acheter' },
   mercato: { label: 'Mercato', screen: 'market', sub: 'mercato' },
   classement: { label: 'Classement', screen: 'table', sub: 'classement' },
-  coupe: { label: 'Coupe', screen: 'fixtures', sub: 'coupe' },
-  europe: { label: "Coupe d'Europe", screen: 'fixtures', sub: 'europe' },
+  coupe: { label: 'Coupe', screen: 'table', sub: 'coupe' },
+  europe: { label: "Coupe d'Europe", screen: 'table', sub: 'europe' },
   trophees: { label: 'Trophées', screen: 'trophy', sub: 'trophees' },
   vitrine: { label: 'Palmarès', screen: 'trophy', sub: 'vitrine' },
-  identite: { label: 'Identité du club', screen: 'manage', sub: 'identite' },
+  identite: { label: 'Identité du club', screen: 'partie', sub: 'identite' },
   sponsors: { label: 'Sponsors', screen: 'manage', sub: 'sponsors' },
 };
 

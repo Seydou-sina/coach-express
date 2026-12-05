@@ -81,6 +81,8 @@ export interface Player {
   loanOut?: { owner: number; season: number };
   /** Emprunté par le club du joueur : prix de l'option d'achat. */
   loanIn?: { season: number; option: number };
+  /** Joueur du club marqué « À vendre » : le négociateur le vend, si on le lui confie (voir cellule.ts). */
+  forSale?: boolean;
   /** Saison en cours : tirs, buts attendus (xG), passes décisives, arrêts (gardien). */
   shots?: number;
   xg?: number;
@@ -246,6 +248,8 @@ export interface StaffTally {
   coached: number;
   /** Argent économisé à l'achat grâce au négociateur, en k€. */
   saved: number;
+  /** Argent gagné à la vente au-dessus de la valeur, par le négociateur à qui on les a confiées, en k€. */
+  earned?: number;
   /** Argent économisé sur les soins grâce au médecin chef, en k€. */
   care: number;
   /** Joueurs ramenés par les scouts, et joueurs signés parmi eux. */
@@ -299,7 +303,8 @@ export interface Staff {
   tally?: StaffTally;
 }
 /** Les tâches que l'on peut confier à l'adjoint (voir assistant.ts). */
-export type DelegateKey = 'tactic' | 'lineup' | 'subs';
+/** Les tâches qu'on peut confier : à l'adjoint (tactique, composition, changements), au négociateur (ventes), au chef scout (pépites). */
+export type DelegateKey = 'tactic' | 'lineup' | 'subs' | 'sales' | 'youth';
 /** Un match de Coupe des nations, vu de ta sélection (hg : tes buts). */
 export interface NationsGame {
   opp: string;

@@ -1,11 +1,11 @@
-// L'écran Gestion, découpé en sous-onglets : un sujet par page.
-// Finances (l'argent), Stade (recettes et supporters), Entraînement (progrès, staff d'entraînement),
-// Centre médical (blessés, soins, équipe médicale), Centre de formation (jeunes, encadrement) et Sauvegarde.
+// L'écran Gestion, les affaires du club : Direction, Finances (l'argent), Sponsors, Stade (recettes et supporters).
+// Les autres pages de ce fichier vivent ailleurs : Entraînement dans Équipe, Centre médical et Centre de formation dans
+// Staff (voir staffScreen.tsx) ; Identité, Éditeur et Sauvegarde dans Partie (voir partie.tsx).
 
 import { BUILDING_LABEL, buildingEffect, careCost, careLeft, careSlots, homeGate, sponsorIncome, staffWages, upkeep } from '../core/economy';
-import { DIFFICULTY, DIFFICULTY_LABEL, difficultyOf, fmtMoney, MAX_LEVEL, resultBonus, REVEAL_APPS, seasonPrize, SQUAD_MAX, upgradeCost, wageBill, wageOf } from '../core/values';
-import { DeptCard } from './staff';
+import { fmtMoney, MAX_LEVEL, resultBonus, REVEAL_APPS, seasonPrize, SQUAD_MAX, upgradeCost, wageBill, wageOf } from '../core/values';
 import { ProgramCard } from './training';
+import { programOf, SESSIONS, sessionsOn, type SessionKey } from '../core/training';
 import { SponsorsPage } from './sponsors';
 import { ValueCard } from './owner';
 import { subOpen } from '../core/unlocks';
@@ -15,7 +15,6 @@ import { sponsorsWaiting } from '../core/sponsors';
 import { squadOf, standings } from '../core/league';
 import { ovr, POS_LABEL } from '../core/ratings';
 import type { BuildingKey, Game } from '../core/types';
-import { DelegateCard } from './assistant';
 import { useStore } from '../store';
 import { ordinal, SubTabs } from './bits';
 import { FansMeter } from './hooksUi';
@@ -23,20 +22,14 @@ import { Potential } from './ds';
 import { ReportCard } from './marche';
 import { Gauge, Head, Icon, Info, Meter, Note, PlayerFull, PlayerRow, PosBadge, Row, Stat, Tag } from './ds';
 import { Portrait } from './Portrait';
-import { SaveCard } from './SaveCard';
-import { InstallCard } from './InstallCard';
-import { CareersCard } from './Careers';
-import { TipsCard } from './tips';
 import { BoardPage } from './board';
 import { LoanCard, WorksCard } from './stadium';
 import { capacityOf, crowdOf } from '../core/stadium';
-import { STAT_LABEL, STATS } from '../core/development';
+import { FOCUS_SHARE, STAT_LABEL, STATS } from '../core/development';
 import type { Player, Pos, StatKey } from '../core/types';
-import { IdentityPage } from './identity';
-import { WorldEditor } from './editor';
 import { boardAnswer, canAsk, REQUEST_COST, REQUEST_TRUST, trustOf, wageRaise } from '../core/board';
 
-type Tab = 'direction' | 'finances' | 'sponsors' | 'stade' | 'entrainement' | 'medical' | 'formation' | 'identite' | 'editeur' | 'sauvegarde';
+type Tab = 'direction' | 'finances' | 'sponsors' | 'stade';
 
 export function ManageScreen() {
   const game = useStore((s) => s.game)!;
@@ -47,12 +40,6 @@ export function ManageScreen() {
     { id: 'finances', label: 'Finances' },
     { id: 'sponsors', label: 'Sponsors', dot: sponsorsWaiting(game) },
     { id: 'stade', label: 'Stade' },
-    { id: 'entrainement', label: 'Entraînement' },
-    { id: 'medical', label: 'Centre médical', dot: canTreat(game) },
-    { id: 'formation', label: 'Centre de formation', dot: game.youth.length > 0 },
-    { id: 'identite', label: 'Identité' },
-    { id: 'editeur', label: 'Éditeur' },
-    { id: 'sauvegarde', label: 'Sauvegarde' },
   ];
   return (
     <div className="subpage">
@@ -61,29 +48,6 @@ export function ManageScreen() {
       {tab === 'finances' && <Finances game={game} />}
       {tab === 'sponsors' && <SponsorsPage game={game} />}
       {tab === 'stade' && <Stadium game={game} />}
-      {tab === 'entrainement' && <Training game={game} />}
-      {tab === 'medical' && <Medical game={game} />}
-      {tab === 'formation' && <Academy game={game} />}
-      {/* Une page neuve à chaque club (après un changement de club, le formulaire repart de son identité). */}
-      {tab === 'identite' && <IdentityPage key={game.userClubId} game={game} />}
-      {tab === 'editeur' && <WorldEditor game={game} />}
-      {tab === 'sauvegarde' && (
-        <div className="screen screen-save">
-          <div className="col">
-            <SaveCard />
-            <CareersCard />
-          </div>
-          <div className="col">
-            <section className="card ds-section">
-              <Head title="Ta partie" />
-              <Stat label="Difficulté" icon="bolt" value={DIFFICULTY_LABEL[difficultyOf(game)]} note="se choisit au début d'une carrière" />
-              <p className="install-text">{DIFFICULTY[difficultyOf(game)].text}</p>
-            </section>
-            <InstallCard />
-            <TipsCard />
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -420,14 +384,31 @@ function Stadium({ game }: { game: Game }) {
 
 // ---------- Entraînement ----------
 
-/** Le terrain d'entraînement : chaque joueur dans l'atelier de la note qu'il travaille en priorité, les autres au collectif. */
+/** « Finition (séance 1) », « Finition (séances 1 et 3) ». */
+const sessionWithSlots = (s: { key: SessionKey; slots: number[] }): string =>
+  `${SESSIONS[s.key].label} (${s.slots.length > 1 ? `séances ${s.slots.slice(0, -1).join(', ')} et ${s.slots[s.slots.length - 1]}` : `séance ${s.slots[0]}`})`;
+
+/**
+ * Le terrain d'entraînement : chaque joueur dans l'atelier de son axe de travail (Équipe › Progression), les autres
+ * « selon le poste ». Chaque atelier dit quelles séances du programme de la semaine le renforcent : le programme fait
+ * le travail de toute l'équipe, l'atelier dit où vont les points de chacun.
+ */
 function Workshops({ game }: { game: Game }) {
   const openSheet = useStore((s) => s.openSheet);
   const goSub = useStore((s) => s.goSub);
   const squad = squadOf(game, game.userClubId).sort((a, b) => ovr(b) - ovr(a));
-  const groups: { key: StatKey | 'collectif'; label: string; players: Player[] }[] = [
-    ...STATS.map((k) => ({ key: k, label: STAT_LABEL[k], players: squad.filter((p) => p.focus === k) })),
-    { key: 'collectif' as const, label: 'Collectif', players: squad.filter((p) => !p.focus) },
+  const groups: { key: StatKey | 'poste'; label: string; players: Player[]; note: string; on: boolean }[] = [
+    ...STATS.map((k) => {
+      const boost = sessionsOn(game, k);
+      return {
+        key: k,
+        label: STAT_LABEL[k],
+        players: squad.filter((p) => p.focus === k),
+        note: boost.length > 0 ? `Renforcé par ${boost.map(sessionWithSlots).join(', ')}` : 'Aucune séance dédiée cette semaine',
+        on: boost.length > 0,
+      };
+    }),
+    { key: 'poste' as const, label: 'Selon le poste', players: squad.filter((p) => !p.focus), note: 'Leurs progrès suivent leur poste et les séances de la semaine', on: false },
   ];
   return (
     <section className="card training-card">
@@ -437,12 +418,14 @@ function Workshops({ game }: { game: Game }) {
           Choisir les ateliers →
         </button>
       </div>
+      <p className="muted small workshop-week">Cette semaine : {programOf(game).map((k) => SESSIONS[k].label).join(' · ')}</p>
       <div className="training">
         {groups.map((g) => (
           <div key={g.key} className={`workshop workshop-${g.key}`}>
             <h3>
               {g.label} <span className="muted">· {g.players.length}</span>
             </h3>
+            <p className={g.on ? 'workshop-note is-on' : 'workshop-note'}>{g.note}</p>
             <ul>
               {g.players.map((p) => (
                 <li key={p.id}>
@@ -461,7 +444,8 @@ function Workshops({ game }: { game: Game }) {
   );
 }
 
-function Training({ game }: { game: Game }) {
+/** L'entraînement (Équipe › Entraînement) : le programme, le centre, les derniers progrès, et le terrain des ateliers. */
+export function Training({ game }: { game: Game }) {
   const openSheet = useStore((s) => s.openSheet);
   const r = game.report && game.report.season === game.season ? game.report : null;
   const name = (id: number): string => {
@@ -473,8 +457,6 @@ function Training({ game }: { game: Game }) {
       <div className="col">
         <ProgramCard game={game} />
         <BuildingCard game={game} kind="entrainement" />
-        <DeptCard game={game} dept="entrainement" />
-        <DelegateCard game={game} />
         <section className="card">
           <h2>Derniers progrès</h2>
           {!r || r.gains.length === 0 ? (
@@ -506,9 +488,13 @@ function Training({ game }: { game: Game }) {
               Chaque joueur de 28 ans ou moins encore sous son potentiel a une jauge : l'entraînement de chaque journée et chaque match joué la
               remplissent, et pleine, il gagne un point. Jusqu'à 23 ans, elle se remplit trois fois plus vite ; un jeune à potentiel qui enchaîne
               les matchs va plus vite encore, un remplaçant qui ne joue pas avance lentement. Plus un joueur est fort, plus chaque point est long à
-              venir. Le centre d'entraînement et l'intensité accélèrent le tout, et chaque préparateur fait progresser sa note plus vite.
+              venir. Le centre d'entraînement et la charge du programme accélèrent le tout, et chaque préparateur fait progresser sa note plus vite.
             </p>
-            <p>Chaque joueur travaille la note choisie dans Équipe › Progression ; sans choix, il suit le collectif.</p>
+            <p>
+              Le programme de la semaine fait le travail de toute l'équipe. L'atelier de chaque joueur (son axe de travail, dans Équipe › Progression)
+              dit en plus où vont ses points : {Math.round(FOCUS_SHARE * 100)} % à la famille choisie, le reste selon son poste et les séances. Sans atelier, tout suit
+              son poste et les séances.
+            </p>
           </Info>
         </section>
       </div>
@@ -567,10 +553,11 @@ function Availability({ game }: { game: Game }) {
 }
 
 /** Un blessé peut être soigné tout de suite : sert à signaler la page. */
-const canTreat = (g: Game): boolean =>
+export const canTreat = (g: Game): boolean =>
   careLeft(g) > 0 && g.cash >= careCost(g) && squadOf(g, g.userClubId).some((p) => (p.out ?? 0) > 0);
 
-function Medical({ game }: { game: Game }) {
+/** Le centre médical (Staff › Centre médical) : le bâtiment, les soins et les disponibilités. */
+export function Medical({ game }: { game: Game }) {
   const openSheet = useStore((s) => s.openSheet);
   const treat = useStore((s) => s.treat);
   const go = useStore((s) => s.go);
@@ -585,7 +572,6 @@ function Medical({ game }: { game: Game }) {
     <div className="screen screen-med">
       <div className="col">
         <BuildingCard game={game} kind="medical" />
-        <DeptCard game={game} dept="medical" />
       </div>
       <div className="col">
         <section className="card fill ds-section">
@@ -683,7 +669,8 @@ function Medical({ game }: { game: Game }) {
 
 // ---------- Centre de formation ----------
 
-function Academy({ game }: { game: Game }) {
+/** Le centre de formation (Staff › Centre de formation) : le bâtiment, les jeunes à signer et ceux de l'effectif. */
+export function Academy({ game }: { game: Game }) {
   const sign = useStore((s) => s.signYouth);
   const openSheet = useStore((s) => s.openSheet);
   const mine = squadOf(game, game.userClubId);
@@ -693,7 +680,6 @@ function Academy({ game }: { game: Game }) {
     <div className="screen screen-form">
       <div className="col">
         <BuildingCard game={game} kind="formation" />
-        <DeptCard game={game} dept="formation" />
       </div>
       <div className="col">
         <section className="card ds-section">

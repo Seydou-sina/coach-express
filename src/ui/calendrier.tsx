@@ -1,36 +1,27 @@
-// L'écran Calendrier : le championnat, la Coupe et la Coupe d'Europe.
+// Le calendrier (Compétitions, voir competitions.tsx) : le championnat, la Coupe et la Coupe d'Europe.
 
 import { standings } from '../core/league';
 import { ROUNDS } from '../core/world';
 import { leagueName } from '../core/countries';
 import { useStore } from '../store';
-import { Crest, ordinal, SubTabs } from './bits';
+import { Crest, ordinal } from './bits';
 import { Head, Icon, Row, Spark, Stat, Tag } from './ds';
 import { pointsSeries } from './today';
-import { inEuro } from '../core/euro';
 import { CupCard, EuroCard } from './hooksUi';
 import { Legend, Standings } from './classements';
 
-export function FixturesScreen() {
+export function FixturesScreen({ tab }: { tab: 'championnat' | 'coupe' | 'europe' }) {
   const game = useStore((s) => s.game)!;
   const me = game.userClubId;
   const div = game.clubs[me].division;
   const mine = game.fixtures[div].filter((f) => f.home === me || f.away === me).sort((a, b) => a.round - b.round);
-  const tab = (useStore((s) => s.sub.fixtures) as 'championnat' | 'coupe' | 'europe' | undefined) ?? 'championnat';
-  const goSub = useStore((s) => s.goSub);
-  const items: { id: 'championnat' | 'coupe' | 'europe'; label: string; dot?: boolean }[] = [
-    { id: 'championnat', label: 'Championnat' },
-    { id: 'coupe', label: 'Coupe' },
-    { id: 'europe', label: "Coupe d'Europe", dot: inEuro(game) },
-  ];
   const table = standings(game, div);
   const pos = table.findIndex((r) => r.clubId === me) + 1;
   const row = table[pos - 1];
   const points = pointsSeries(game, me);
 
   return (
-    <div className="subpage">
-    <SubTabs items={items} value={tab} onChange={(id) => goSub('fixtures', id)} label="Calendrier" />
+    <>
     {tab === 'coupe' && (
       <div className="screen screen-one">
         <CupCard />
@@ -111,6 +102,6 @@ export function FixturesScreen() {
     </div>
     </div>
     )}
-    </div>
+    </>
   );
 }

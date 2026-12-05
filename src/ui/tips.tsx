@@ -34,8 +34,9 @@ const DEFAULT_SUB: Partial<Record<Screen, string>> = {
   manage: 'finances',
   market: 'acheter',
   squad: 'compo',
-  fixtures: 'championnat',
+  staff: 'staff',
   table: 'classement',
+  partie: 'sauvegarde',
   trophy: 'vitrine',
 };
 
@@ -92,7 +93,7 @@ export const TIPS: Tip[] = [
     when: (c) => (c.where === 'club' || c.where === 'squad') && injured(c.g),
     title: 'Un joueur blessé',
     text: "Un blessé ne peut pas jouer. Au centre médical, tu vois quand il reviendra, et tu peux le soigner pour qu'il revienne plus vite (dès le niveau 2).",
-    go: { label: 'Centre médical', screen: 'manage', sub: 'medical' },
+    go: { label: 'Centre médical', screen: 'staff', sub: 'medical' },
   },
   {
     id: 'fatigue',
@@ -141,19 +142,19 @@ export const TIPS: Tip[] = [
   },
   {
     id: 'buildings',
-    when: (c) => c.where === 'manage' && (c.sub === 'stade' || c.sub === 'entrainement'),
+    when: (c) => (c.where === 'manage' && c.sub === 'stade') || (c.where === 'squad' && c.sub === 'entrainement'),
     title: 'Les bâtiments',
     text: "Chaque bâtiment monte jusqu'au niveau 5 : le stade rapporte, le centre d'entraînement fait progresser, le centre médical soigne, le centre de formation sort de meilleurs jeunes.",
   },
   {
     id: 'medical',
-    when: (c) => c.where === 'manage' && c.sub === 'medical',
+    when: (c) => c.where === 'staff' && c.sub === 'medical',
     title: 'Le centre médical',
     text: "Améliore-le pour soigner tes blessés entre deux matchs (un match d'absence en moins par soin) et pour moins te blesser.",
   },
   {
     id: 'youth',
-    when: (c) => c.where === 'manage' && c.sub === 'formation',
+    when: (c) => c.where === 'staff' && c.sub === 'formation',
     title: 'Le centre de formation',
     text: "Trois jeunes en sortent à chaque saison. Les signer ne coûte que leur salaire. Leur potentiel n'est connu qu'à peu près : il se précise en jouant.",
   },
@@ -234,7 +235,7 @@ export function CoachTip({ where }: { where?: Where }) {
   );
 }
 
-/** Réglages des conseils, dans Gestion › Sauvegarde. */
+/** Réglages des conseils, dans Partie › Sauvegarde. */
 export function TipsCard() {
   const seen = useStore((s) => s.seenTips);
   const off = useStore((s) => s.tipsOff);

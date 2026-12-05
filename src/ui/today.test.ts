@@ -39,7 +39,7 @@ describe('l’accueil « Aujourd’hui »', () => {
     for (const t of tasks) t.go();
     expect(calls).toContain('market/offre');
     expect(calls).toContain(`fiche/${mine[4].id}`);
-    expect(calls).toContain('manage/medical');
+    expect(calls).toContain('staff/medical');
     // Chaque décision a un titre, et un nombre seulement quand il y en a plusieurs à prendre.
     for (const t of tasks) {
       expect(t.title.length).toBeGreaterThan(3);

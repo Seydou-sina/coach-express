@@ -1,5 +1,5 @@
 // L'identité du club du joueur : son nom, son abréviation, ses deux couleurs et le motif de son blason.
-// Le joueur les choisit librement (Gestion › Identité), avec deux règles : être reconnaissable (nom et abréviation
+// Le joueur les choisit librement (Partie › Identité), avec deux règles : être reconnaissable (nom et abréviation
 // uniques) et lisible (deux couleurs assez contrastées pour que le sigle se lise sur le blason).
 
 import { slotOf } from './countries';

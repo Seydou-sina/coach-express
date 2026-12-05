@@ -2955,7 +2955,7 @@ describe('la boîte de réception', () => {
     const g = createWorld(999);
     startCareer(g, 33);
     // Le message de bienvenue mis à part.
-    expect(g.inbox!.at(-1)!.text).toMatch(/^Bienvenue à .* Gestion › Identité/);
+    expect(g.inbox!.at(-1)!.text).toMatch(/^Bienvenue à .* Partie › Identité/);
     g.inbox = [];
     tell(g, 'Premier message.', null, 'Second message : Dupont rejoint Avenir pour 12 k€.');
     expect(g.notice).toContain('Premier message.');
@@ -4358,6 +4358,10 @@ describe("l'interface aux couleurs du club", () => {
     expect(stadiumName('Real Valdemora', 'Espagne', 0)).toBe('Estadio Valdemora');
     expect(stadiumName('Inter Castelvecchio', 'Italie', 1)).toBe('Stadio Comunale di Castelvecchio');
     expect(stadiumName('Celtic Glenmorrow', 'Écosse', 0)).toBe('Glenmorrow Park');
+    // L'adjectif allemand de la ville : régulier, en « e », ou à part.
+    expect(stadiumName('SV Köln', 'Allemagne', 1)).toBe('Kölner Arena');
+    expect(stadiumName('Union Karlsruhe', 'Allemagne', 1)).toBe('Karlsruher Arena');
+    expect(stadiumName('TSV München', 'Allemagne', 3)).toBe('Stadion an der Münchner Straße');
   });
 
   it("reçoit les clubs des championnats étrangers dans un stade à la mesure de leur division", () => {

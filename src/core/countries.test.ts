@@ -1,7 +1,7 @@
 // Les pays du monde : leur création, leurs journées, leurs montées, et le pays du joueur laissé intact.
 
 import { describe, expect, it } from 'vitest';
-import { COUNTRY, countriesOf, divisionCode, divisionName, isAbroadDivision, slotOf, tierOf } from './countries';
+import { COUNTRY, COUNTRY_IDS, countriesOf, divisionCode, divisionName, isAbroadDivision, slotOf, tierOf } from './countries';
 import { completeRound, endSeason, startCareer } from './game';
 import { clubLevel, fixturesOf, standings } from './league';
 import { ABROAD_ID_BASE, addAbroad, CLUBS_PER_DIV, createWorld, DIVISIONS, ROUNDS } from './world';
@@ -47,6 +47,72 @@ describe('un monde de quatre pays', () => {
     expect(home.every((c) => !c.country)).toBe(true);
     expect(COUNTRY.es.prefixes).toContain(home[0].name.split(' ')[0]);
     expect(g.clubs.filter((c) => c.country === 'France')).toHaveLength(40);
+  });
+});
+
+describe('de vraies villes, des clubs inventés', () => {
+  // Les clubs de 40 mondes, chacun avec son pays, sa ville, son préfixe et son rang (0 : première division).
+  const worlds = Array.from({ length: 40 }, (_, i) => createWorld(i + 1, 'fr', { abroad: true }));
+  const clubs = worlds.flatMap((g, w) =>
+    g.clubs.map((c) => {
+      const id = countriesOf(g)[slotOf(c.division)];
+      const [prefix, ...rest] = c.name.split(' ');
+      return { w, id, prefix, city: rest.join(' '), tier: tierOf(c.division) };
+    }),
+  );
+
+  it('chaque pays a ses villes, de la plus grande à la plus petite, et pour certaines les préfixes à éviter', () => {
+    // Autant de villes qu'avant : le tirage du monde, joueurs compris, reste celui de chaque graine.
+    expect(COUNTRY_IDS.map((id) => COUNTRY[id].cities.length)).toEqual([44, 40, 40, 40]);
+    for (const id of COUNTRY_IDS) {
+      const { cities, prefixes, avoid } = COUNTRY[id];
+      expect(new Set(cities).size).toBe(cities.length);
+      for (const [city, list] of Object.entries(avoid)) {
+        expect(cities).toContain(city);
+        for (const prefix of list) expect(prefixes).toContain(prefix);
+        expect(list.length).toBeLessThan(prefixes.length);
+      }
+    }
+  });
+
+  it("ne donne jamais à un club le préfixe d'un vrai club de sa ville", () => {
+    for (const c of clubs) {
+      expect(COUNTRY[c.id].cities).toContain(c.city);
+      expect(COUNTRY[c.id].prefixes).toContain(c.prefix);
+      expect(COUNTRY[c.id].avoid[c.city] ?? []).not.toContain(c.prefix);
+    }
+    // Les préfixes restent variés, même pour une ville qui en écarte plusieurs.
+    expect(new Set(clubs.filter((c) => c.city === 'Barcelona').map((c) => c.prefix)).size).toBeGreaterThan(2);
+    expect(clubs.some((c) => c.city === 'Marseille' && c.prefix === 'Olympique')).toBe(false);
+  });
+
+  it('met les grandes villes en haut : les trois plus grandes toujours en première division, les petites jamais', () => {
+    for (const id of COUNTRY_IDS) {
+      const { cities } = COUNTRY[id];
+      const mine = clubs.filter((c) => c.id === id);
+      const size = (c: { city: string }): number => cities.indexOf(c.city);
+      const top = mine.filter((c) => c.tier === 0);
+      for (const city of cities.slice(0, 3)) expect(top.filter((c) => c.city === city)).toHaveLength(worlds.length);
+      expect(Math.max(...top.map(size))).toBeLessThan(17);
+      // En moyenne, chaque division a des villes plus petites que celle du dessus.
+      const mean = (tier: number): number => {
+        const list = mine.filter((c) => c.tier === tier).map(size);
+        return list.reduce((a, b) => a + b, 0) / list.length;
+      };
+      expect(mean(0)).toBeLessThan(mean(1));
+      expect(mean(1)).toBeLessThan(mean(2));
+      expect(mean(2)).toBeLessThan(mean(3));
+      // Le hasard bouscule l'ordre : la première division change d'une partie à l'autre.
+      const tops = new Set(worlds.map((_, w) => JSON.stringify(top.filter((c) => c.w === w).map((c) => c.city).sort())));
+      expect(tops.size).toBeGreaterThan(10);
+    }
+    // En France, 44 villes pour 40 clubs : les 4 qui manquent sont parmi les plus petites, et pas toujours les mêmes.
+    const french = clubs.filter((c) => c.id === 'fr');
+    for (let w = 0; w < worlds.length; w++) {
+      const present = new Set(french.filter((c) => c.w === w).map((c) => c.city));
+      for (const city of COUNTRY.fr.cities.slice(0, 33)) expect(present).toContain(city);
+    }
+    expect(new Set(french.map((c) => c.city)).size).toBeGreaterThan(40);
   });
 });
 

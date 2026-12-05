@@ -34,7 +34,8 @@ import { negotiateSwap, proposeSwap } from './core/swaps';
 import { acceptSellerPrice, negotiateBuy, negotiateOffer } from './core/economy';
 import type { HaggleOutcome } from './core/haggle';
 import { setIdentity, type Identity } from './core/identity';
-import { editPlayer, renameLeagues, type PlayerEdit } from './core/editor';
+import { editBudgets, editPlayer, renameLeagues, type BudgetEdit, type PlayerEdit } from './core/editor';
+import { setForSale } from './core/cellule';
 import { readWorldFile, toWorldFile, worldGame, worldOf, WorldError } from './core/worldFile';
 import { answerCounter, proposeSale, type ProposalResult } from './core/proposals';
 import { ensureForeignClubs } from './core/euro';
@@ -49,7 +50,8 @@ export type PitchView = '2d' | '3d' | '3d-wide';
 /** Le moteur du match du joueur : le noyau spatial, qui joue chaque joueur (par défaut), ou le moteur par temps forts. */
 export type EngineChoice = 'classic' | 'spatial';
 
-export type Screen = 'club' | 'squad' | 'market' | 'manage' | 'table' | 'fixtures' | 'trophy' | 'match' | 'season' | 'nations' | 'friendly';
+/** Les écrans : les sept onglets (« table » = Compétitions), la Partie (bouton à côté des messages), et le reste. */
+export type Screen = 'club' | 'squad' | 'market' | 'staff' | 'manage' | 'table' | 'trophy' | 'partie' | 'match' | 'season' | 'nations' | 'friendly';
 
 /** Ce qu'a apporté le dernier lien de défi ouvert, ou le match du défi qu'on vient de jouer (voir challenge.ts). */
 export interface ChallengeNews {
@@ -202,6 +204,10 @@ interface Store {
   /** L'éditeur (voir editor.ts) : l'identité de n'importe quel club, un joueur, les noms des divisions d'un pays. */
   editClub: (clubId: number, id: Identity) => void;
   editPlayer: (playerId: number, edit: PlayerEdit) => void;
+  /** Retouche les budgets d'un club dans l'éditeur (caisse, et budget de salaires du sien). */
+  editBudgets: (clubId: number, b: BudgetEdit) => void;
+  /** Marque un joueur « À vendre » pour le négociateur, ou le retire de la vente. */
+  setForSale: (playerId: number, on: boolean) => void;
   renameLeagues: (country: CountryId, names: string[]) => void;
   /** Le fichier monde de la partie (voir worldFile.ts) : son contenu et son nom. */
   exportWorld: () => { name: string; text: string };
@@ -533,6 +539,8 @@ export const useStore = create<Store>()(
         // Avant la carrière, une retouche fait du monde de départ un monde fait à la main (voir Start.tsx).
         editClub: (clubId, id) => update((g) => void (setIdentity(g, clubId, id) && g.userClubId < 0 && (g.custom = true))),
         editPlayer: (playerId, edit) => update((g) => void (editPlayer(g, playerId, edit) && g.userClubId < 0 && (g.custom = true))),
+        editBudgets: (clubId, b) => update((g) => void editBudgets(g, clubId, b)),
+        setForSale: (playerId, on) => update((g) => void setForSale(g, playerId, on)),
         renameLeagues: (country, names) => update((g) => void (renameLeagues(g, country, names) && g.userClubId < 0 && (g.custom = true))),
         exportWorld: () => {
           const g = get().game!;

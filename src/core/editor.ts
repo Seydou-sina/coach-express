@@ -8,9 +8,12 @@
 
 import { SPOT_LINE, spotOf, type Spot } from './attributes';
 import { COUNTRY, defaultLeagueName, type CountryId } from './countries';
+import { wageBudget } from './finances';
 import { tell } from './inbox';
 import { ovr } from './ratings';
 import type { Game, Player } from './types';
+import { round1 } from './util';
+import { wageBill } from './values';
 import { DIVISIONS } from './world';
 
 export const FIRST_MAX = 20;
@@ -77,17 +80,20 @@ export function playerEditRefusal(g: Game, playerId: number, raw: PlayerEdit): s
   return null;
 }
 
+/** Pendant une carrière, la première retouche qui change le jeu la marque « monde modifié », une fois pour toutes. */
+function markEdited(g: Game, what: string): void {
+  if (g.userClubId < 0 || g.edited) return;
+  g.edited = { season: g.season, round: g.round };
+  tell(g, `Tu as retouché ${what} dans l’éditeur : ta carrière porte désormais la mention « monde modifié ».`);
+}
+
 /** Modifie un joueur. Renvoie false si la modification n'est pas possible. */
 export function editPlayer(g: Game, playerId: number, raw: PlayerEdit): boolean {
   if (playerEditRefusal(g, playerId, raw)) return false;
   const p = g.players.find((x) => x.id === playerId)!;
   const e = cleanEdit(raw);
   if (changesPlay(p, e)) {
-    // Pendant une carrière, la première retouche la marque, une fois pour toutes.
-    if (g.userClubId >= 0 && !g.edited) {
-      g.edited = { season: g.season, round: g.round };
-      tell(g, 'Tu as retouché un joueur dans l’éditeur : ta carrière porte désormais la mention « monde modifié ».');
-    }
+    markEdited(g, 'un joueur');
     if (e.spot !== spotOf(p)) {
       p.pos = SPOT_LINE[e.spot];
       p.spot = e.spot;
@@ -136,5 +142,64 @@ export function renameLeagues(g: Game, country: CountryId, raw: string[]): boole
   else all[country] = names;
   if (Object.keys(all).length > 0) g.leagueNames = all;
   else delete g.leagueNames;
+  return true;
+}
+
+// ---------- Les budgets d'un club ----------
+//
+// Pendant une carrière seulement (les caisses des clubs se fixent au début de la carrière) : la caisse de chaque club
+// (pour le sien, c'est aussi son budget de transferts) et, pour le sien, le budget de salaires de la saison. Il tient
+// jusqu'à la fin de la saison ; la direction en fixe un nouveau à la suivante. Comme le bac à sable, une retouche marque
+// la carrière « monde modifié ».
+
+/** La caisse va de 0 à 999 999 k€ ; le budget de salaires, de 0,1 à 9 999 k€ par journée. */
+export const CASH_MAX = 999_999;
+export const WAGES_MIN = 0.1;
+export const WAGES_MAX = 9_999;
+
+/** Les budgets d'un club : sa caisse, et pour le club du joueur, son budget de salaires par journée. */
+export interface BudgetEdit {
+  cash: number;
+  wages?: number;
+}
+
+/** Les budgets d'un club tels qu'ils sont, ou null s'il n'en a pas (avant la carrière, club sans caisse connue). */
+export function budgetsOf(g: Game, clubId: number): BudgetEdit | null {
+  if (g.userClubId < 0) return null;
+  if (clubId === g.userClubId) return { cash: g.cash, wages: wageBudget(g) };
+  const c = g.clubs[clubId];
+  return c && c.cash !== undefined ? { cash: c.cash } : null;
+}
+
+/** Pourquoi ces budgets ne sont pas possibles (null s'ils le sont). */
+export function budgetEditRefusal(g: Game, clubId: number, b: BudgetEdit): string | null {
+  const now = budgetsOf(g, clubId);
+  if (!now) return 'Ce club n’a pas de budget à retoucher.';
+  if (!Number.isFinite(b.cash) || b.cash < 0 || b.cash > CASH_MAX) return `La caisse va de 0 à ${CASH_MAX.toLocaleString('fr-FR')} k€.`;
+  if (clubId === g.userClubId) {
+    if (b.wages === undefined || !Number.isFinite(b.wages) || b.wages < WAGES_MIN || b.wages > WAGES_MAX) {
+      return `Le budget de salaires va de ${WAGES_MIN.toLocaleString('fr-FR')} à ${WAGES_MAX.toLocaleString('fr-FR')} k€ par journée.`;
+    }
+  }
+  return null;
+}
+
+/** Retouche les budgets d'un club. Renvoie false si ce n'est pas possible. */
+export function editBudgets(g: Game, clubId: number, raw: BudgetEdit): boolean {
+  if (budgetEditRefusal(g, clubId, raw)) return false;
+  const now = budgetsOf(g, clubId)!;
+  const cash = round1(raw.cash);
+  const wages = raw.wages === undefined ? undefined : round1(raw.wages);
+  if (cash === round1(now.cash) && (wages === undefined || wages === round1(now.wages ?? 0))) return true;
+  markEdited(g, clubId === g.userClubId ? 'les budgets de ton club' : `la caisse de ${g.clubs[clubId].name}`);
+  if (clubId !== g.userClubId) {
+    g.clubs[clubId].cash = cash;
+    return true;
+  }
+  g.cash = cash;
+  if (wages !== undefined) {
+    // Le budget tient jusqu'à la fin de la saison ; sous la masse salariale, aucune arrivée sans départ (« gelé »).
+    g.wageBudget = { season: g.season, clubId: g.userClubId, owner: g.owner?.kind ?? null, amount: wages, frozen: wages < wageBill(g) };
+  }
   return true;
 }

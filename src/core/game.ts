@@ -26,6 +26,7 @@ import type { Difficulty, Fixture, Game, Player, Tactic } from './types';
 import { DIV_BASE, DIVISIONS, leagueFixtures, makeFixtures, makePlayer, MOVES, nameFor, ROUNDS } from './world';
 import { COUNTRY, countriesOf, divisionCode, isAbroadDivision, moveHome, slotOf, tierOf, leagueName } from './countries';
 import { scoutAfterRound } from './scout';
+import { celluleAfterRound } from './cellule';
 import { endContracts, fillContracts, contractsReminder } from './contracts';
 import { ABROAD, logMove, mercatoAfterRound, mercatoSeasonEnd } from './mercato';
 import { developmentAfterRound } from './development';
@@ -113,7 +114,7 @@ export function startCareer(g: Game, clubId: number, difficulty: Difficulty = 'n
   refreshSponsors(g);
   markValue(g);
   fixWageBudget(g);
-  note(g, `Bienvenue à ${g.clubs[clubId].name} ! Tu peux personnaliser ton club (nom, couleurs, blason) dans Gestion › Identité.`);
+  note(g, `Bienvenue à ${g.clubs[clubId].name} ! Tu peux personnaliser ton club (nom, couleurs, blason) dans Partie › Identité.`);
 }
 
 const matchSeed = (g: Game, div: number, idx: number): number => hashSeed(g.seed, g.season, div, idx, 13);
@@ -561,6 +562,8 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   const showcase = !!mine && g.userClubId >= 0 && onShowcase(g, mine, top3Before);
   afterRound(g, played, mine, (mineResult as MatchResult | null)?.ratings, showcase);
   notes.push(...scoutAfterRound(g));
+  // La cellule de recrutement, si on le lui a confié : ventes du négociateur, pépites signées par le chef scout.
+  notes.push(...celluleAfterRound(g));
   notes.push(...staffAfterRound(g));
   notes.push(...mercatoAfterRound(g));
   notes.push(...developmentAfterRound(g));

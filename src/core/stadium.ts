@@ -241,6 +241,16 @@ function deFr(city: string): string {
   return /^[AEIOUYÀÂÉÈÊËÎÏÔÛÜaeiouy]/.test(city) ? `d’${city}` : `de ${city}`;
 }
 
+/** Les adjectifs allemands qui ne s'obtiennent pas en ajoutant « er » au nom de la ville. */
+const GERMAN_ADJECTIVES: Readonly<Record<string, string>> = {
+  München: 'Münchner', Bremen: 'Bremer', Dresden: 'Dresdner', Hannover: 'Hannoveraner', Münster: 'Münsteraner', Halle: 'Hallenser',
+};
+
+/** « Kölner », « Karlsruher », « Münchner » : l'adjectif allemand d'une ville, pour « Kölner Arena ». */
+export function germanAdjective(city: string): string {
+  return GERMAN_ADJECTIVES[city] ?? (city.endsWith('e') ? `${city}r` : `${city}er`);
+}
+
 /**
  * Le nom du stade d'un club, dans la langue de son pays : celui de sa ville le plus souvent, parfois celui d'une figure
  * du club (un prénom et un nom du pays). Toujours le même pour un club.
@@ -256,7 +266,7 @@ export function stadiumName(name: string, country: string | undefined, seed: num
     case 'Italie':
       return [`Stadio ${city}`, `Stadio Comunale di ${city}`, `Stadio ${person('it').replace('-', ' ')}`, `Stadio Comunale ${city}`][variant];
     case 'Allemagne':
-      return [`Stadion ${city}`, `${city}er Arena`, `${pick(COUNTRY.de.last, 11)}-Stadion`, `Stadion an der ${city}er Straße`][variant];
+      return [`Stadion ${city}`, `${germanAdjective(city)} Arena`, `${pick(COUNTRY.de.last, 11)}-Stadion`, `Stadion an der ${germanAdjective(city)} Straße`][variant];
     case 'Portugal':
       return [`Estádio ${city}`, `Estádio Municipal de ${city}`][variant % 2];
     case 'Angleterre':

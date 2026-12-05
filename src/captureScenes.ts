@@ -5,7 +5,9 @@
 //
 // Rien ici ne touche au navigateur à la lecture du fichier : l'outil de captures et les tests le lisent sous Node.
 
-import { hire, hireRefusal } from './core/staff';
+import { addMember, hire, hireRefusal, holders } from './core/staff';
+import { setDelegate } from './core/assistant';
+import { setForSale } from './core/cellule';
 import { completeRound, endSeason, playAbroadUpTo, startCareer } from './core/game';
 import { nextUserMatch, squadOf } from './core/league';
 import { ovr } from './core/ratings';
@@ -282,6 +284,17 @@ export const SCENES: Scene[] = [
   },
   on('Équipe', 'equipe.contrats', 'Équipe › Contrats', 'petit', 'squad', 'contrats'),
   on('Équipe', 'equipe.progression', 'Équipe › Progression', 'petit', 'squad', 'progression'),
+  on('Équipe', 'equipe.entrainement', 'Équipe › Entraînement', 'grand', 'squad', 'entrainement'),
+  // Un programme chargé : de la finition, l'adversaire étudié, du physique (charge 4, intense).
+  {
+    id: 'equipe.entrainement.programme', group: 'Équipe', title: 'Équipe › Entraînement, un programme de la semaine', base: 'petit',
+    state: (g) => {
+      setSession(g, 0, 'finition');
+      setSession(g, 1, 'adversaire');
+      setSession(g, 2, 'physique');
+      return { screen: 'squad', sub: { squad: 'entrainement' } };
+    },
+  },
   {
     id: 'fiche-joueur', group: 'Équipe', title: 'Fiche du meilleur joueur', base: 'petit', view: 'ecran',
     state: (g) => ({ screen: 'squad', sub: { squad: 'compo' }, sheet: best(g) }),
@@ -332,25 +345,30 @@ export const SCENES: Scene[] = [
     },
   },
   on('Gestion', 'gestion.stade', 'Gestion › Stade', 'grand', 'manage', 'stade'),
-  on('Gestion', 'gestion.entrainement', 'Gestion › Entraînement', 'grand', 'manage', 'entrainement'),
-  // Un programme chargé : de la finition, l'adversaire étudié, du physique (charge 4, intense).
+  on('Gestion', 'gestion.finances.petit', 'Gestion › Finances, petit club', 'petit', 'manage', 'finances'),
+
+  on('Staff', 'staff.staff', 'Staff › Le staff', 'grand', 'staff', 'staff'),
+  // Les délégations à l'œuvre : l'adjoint, le négociateur (deux joueurs à vendre) et le chef scout (les besoins de l'effectif).
   {
-    id: 'gestion.entrainement.programme', group: 'Gestion', title: 'Gestion › Entraînement, un programme de la semaine', base: 'petit',
+    id: 'staff.delegations', group: 'Staff', title: 'Staff › Délégations', base: 'grand',
     state: (g) => {
-      setSession(g, 0, 'finition');
-      setSession(g, 1, 'adversaire');
-      setSession(g, 2, 'physique');
-      return { screen: 'manage', sub: { manage: 'entrainement' } };
+      for (const role of ['adjoint', 'negociateur', 'chefscout'] as const) if (!holders(g, role).length) addMember(g, role, 3, 2);
+      for (const k of ['tactic', 'sales', 'youth'] as const) setDelegate(g, k, true);
+      const squad = squadOf(g, g.userClubId).sort((a, b) => ovr(a) - ovr(b));
+      for (const p of squad.slice(0, 2)) setForSale(g, p.id, true);
+      return { screen: 'staff', sub: { staff: 'delegations' } };
     },
   },
-  on('Gestion', 'gestion.medical', 'Gestion › Centre médical', 'grand', 'manage', 'medical'),
-  on('Gestion', 'gestion.formation', 'Gestion › Centre de formation', 'grand', 'manage', 'formation'),
-  on('Gestion', 'gestion.identite', 'Gestion › Identité', 'grand', 'manage', 'identite'),
-  // L'éditeur du monde (voir core/editor.ts) : la liste des clubs, puis un joueur ouvert dans le bac à sable.
-  on('Gestion', 'gestion.editeur', 'Gestion › Éditeur', 'petit', 'manage', 'editeur'),
+  on('Staff', 'staff.medical', 'Staff › Centre médical', 'grand', 'staff', 'medical'),
+  on('Staff', 'staff.formation', 'Staff › Centre de formation', 'grand', 'staff', 'formation'),
+
+  on('Partie', 'partie.sauvegarde', 'Partie › Sauvegarde', 'grand', 'partie', 'sauvegarde'),
+  on('Partie', 'partie.identite', 'Partie › Identité', 'grand', 'partie', 'identite'),
+  // L'éditeur du monde (voir core/editor.ts) : la liste des clubs, puis un club (ses budgets) et un joueur dans le bac à sable.
+  on('Partie', 'partie.editeur', 'Partie › Éditeur', 'petit', 'partie', 'editeur'),
   {
-    id: 'gestion.editeur.joueur', group: 'Gestion', title: 'Gestion › Éditeur : un joueur dans le bac à sable', base: 'petit',
-    state: () => ({ screen: 'manage', sub: { manage: 'editeur' } }),
+    id: 'partie.editeur.joueur', group: 'Partie', title: 'Partie › Éditeur : un joueur dans le bac à sable', base: 'petit',
+    state: () => ({ screen: 'partie', sub: { partie: 'editeur' } }),
     act: async (t) => {
       document.querySelector<HTMLButtonElement>('.editor-clubs button')?.click();
       await t.until('.identity-form');
@@ -358,14 +376,12 @@ export const SCENES: Scene[] = [
       await t.until('.editor-player');
     },
   },
-  on('Gestion', 'gestion.sauvegarde', 'Gestion › Sauvegarde', 'grand', 'manage', 'sauvegarde'),
-  on('Gestion', 'gestion.finances.petit', 'Gestion › Finances, petit club', 'petit', 'manage', 'finances'),
 
-  on('Classements', 'classement.classement', 'Classements › Classement', 'petit', 'table', 'classement'),
-  on('Classements', 'classement.buteurs', 'Classements › Buteurs et notes', 'petit', 'table', 'buteurs'),
+  on('Compétitions', 'classement.classement', 'Compétitions › Classement', 'petit', 'table', 'classement'),
+  on('Compétitions', 'classement.buteurs', 'Compétitions › Buteurs et notes', 'petit', 'table', 'buteurs'),
   // Le classement d'une division d'un autre pays, à mi-saison (ses journées rattrapées d'un résultat calculé).
   {
-    id: 'classement.etranger', group: 'Classements', title: 'Classements › Classement d’une division étrangère', base: 'petit',
+    id: 'classement.etranger', group: 'Compétitions', title: 'Compétitions › Classement d’une division étrangère', base: 'petit',
     state: (g) => {
       addAbroad(g);
       playAbroadUpTo(g);
@@ -373,11 +389,10 @@ export const SCENES: Scene[] = [
     },
     act: async (t) => t.click('Espagne'),
   },
-  on('Classements', 'classement.stats', 'Classements › Statistiques', 'petit', 'table', 'stats'),
-
-  on('Calendrier', 'calendrier.championnat', 'Calendrier › Championnat', 'petit', 'fixtures', 'championnat'),
-  on('Calendrier', 'calendrier.coupe', 'Calendrier › Coupe', 'petit', 'fixtures', 'coupe'),
-  on('Calendrier', 'calendrier.europe', "Calendrier › Coupe d'Europe", 'grand', 'fixtures', 'europe'),
+  on('Compétitions', 'classement.stats', 'Compétitions › Statistiques', 'petit', 'table', 'stats'),
+  on('Compétitions', 'calendrier.championnat', 'Compétitions › Calendrier', 'petit', 'table', 'calendrier'),
+  on('Compétitions', 'calendrier.coupe', 'Compétitions › Coupe', 'petit', 'table', 'coupe'),
+  on('Compétitions', 'calendrier.europe', "Compétitions › Coupe d'Europe", 'grand', 'table', 'europe'),
 
   on('Palmarès', 'palmares.vitrine', 'Palmarès › Vitrine et saisons', 'reprise', 'trophy', 'vitrine'),
   on('Palmarès', 'palmares.trophees', 'Palmarès › Trophées', 'reprise', 'trophy', 'trophees'),

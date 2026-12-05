@@ -1,4 +1,4 @@
-// L'éditeur du monde (voir core/editor.ts et core/worldFile.ts) : Gestion › Éditeur pendant une carrière, et « Modifier
+// L'éditeur du monde (voir core/editor.ts et core/worldFile.ts) : Partie › Éditeur pendant une carrière, et « Modifier
 // ce monde » sur l'écran « Choisis ton club » avant. Trois parties : les clubs et leurs joueurs (du club au joueur, avec
 // un bouton pour revenir), les noms des divisions, et le fichier monde (l'exporter, en reprendre un).
 
@@ -6,7 +6,7 @@ import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { SPOT_LABEL, SPOTS, spotOf, type Spot } from '../core/attributes';
 import { COUNTRY, countriesOf, defaultLeagueName, type CountryId } from '../core/countries';
 import {
-  AGE_MAX, AGE_MIN, changesPlay, editedPlayer, FIRST_MAX, LAST_MAX, LEAGUE_MAX, leagueNamesOf, leagueNamesRefusal, NOTE_MAX, NOTE_MIN,
+  AGE_MAX, AGE_MIN, budgetEditRefusal, budgetsOf, changesPlay, editedPlayer, FIRST_MAX, LAST_MAX, LEAGUE_MAX, leagueNamesOf, leagueNamesRefusal, NOTE_MAX, NOTE_MIN,
   playerEditOf, playerEditRefusal, type PlayerEdit,
 } from '../core/editor';
 import { squadOf } from '../core/league';
@@ -17,7 +17,8 @@ import { WorldError } from '../core/worldFile';
 import { useStore } from '../store';
 import { Crest, Segmented } from './bits';
 import { download } from './download';
-import { Head, Info, Level, Note, PlayerRow, Row, Tag } from './ds';
+import { Head, Icon, Info, Level, Meter, Note, PlayerRow, Row, Tag } from './ds';
+import { wageBill } from '../core/values';
 import { ClubIdentityForm } from './identity';
 import { CountryPicker, DivPicker } from './classements';
 
@@ -104,7 +105,8 @@ function ClubEditor({ game, clubId, onBack, onPlayer }: { game: Game; clubId: nu
           <ClubIdentityForm game={game} club={club} onSave={(id) => editClub(clubId, id)} />
         </div>
         <div className="col">
-          <section className="card ds-section">
+          {budgetsOf(game, clubId) && <BudgetCard key={`${clubId}-${game.cash}-${game.season}`} game={game} clubId={clubId} />}
+          <section className="card ds-section fill">
             <Head title="Ses joueurs">
               <Tag>{squad.length}</Tag>
             </Head>
@@ -119,6 +121,73 @@ function ClubEditor({ game, clubId, onBack, onPlayer }: { game: Game; clubId: nu
         </div>
       </div>
     </div>
+  );
+}
+
+/** Un montant tapé dans un champ (virgule ou point ; NaN s'il n'en est pas un : la retouche est alors refusée, avec la raison). */
+const amountOf = (s: string): number => (/^\s*\d+([.,]\d*)?\s*$/.test(s) ? Number(s.replace(',', '.')) : Number.NaN);
+
+/**
+ * Les budgets d'un club, pendant une carrière : sa caisse (pour le sien, aussi son budget de transferts) et, pour le sien,
+ * le budget de salaires de la saison, avec la masse salariale en jauge. Retoucher marque la carrière « monde modifié ».
+ */
+function BudgetCard({ game, clubId }: { game: Game; clubId: number }) {
+  const save = useStore((s) => s.editBudgets);
+  const now = budgetsOf(game, clubId)!;
+  const mine = clubId === game.userClubId;
+  const [cash, setCash] = useState(String(now.cash));
+  const [wages, setWages] = useState(String(now.wages ?? ''));
+  const draft = { cash: amountOf(cash), ...(mine ? { wages: amountOf(wages) } : {}) };
+  const refusal = budgetEditRefusal(game, clubId, draft);
+  const changed = draft.cash !== now.cash || (mine && draft.wages !== now.wages);
+  const bill = mine ? wageBill(game) : 0;
+  const shown = mine && Number.isFinite(draft.wages) ? draft.wages! : (now.wages ?? 0);
+  return (
+    <section className="card ds-section budget-card">
+      <Head title="Budgets">{game.edited ? <Tag tone="warn">monde modifié</Tag> : null}</Head>
+      <div className="budget-fields">
+        <label className="budget-field">
+          <span className="budget-label">
+            <Icon name="euro" /> {mine ? 'Caisse et transferts' : 'Caisse'}
+          </span>
+          <span className="budget-input">
+            <input type="text" inputMode="decimal" value={cash} onChange={(e) => setCash(e.target.value)} aria-label="Caisse en k€" />
+            <span>k€</span>
+          </span>
+        </label>
+        {mine && (
+          <label className="budget-field">
+            <span className="budget-label">
+              <Icon name="users" /> Salaires par journée
+            </span>
+            <span className="budget-input">
+              <input type="text" inputMode="decimal" value={wages} onChange={(e) => setWages(e.target.value)} aria-label="Budget de salaires en k€ par journée" />
+              <span>k€</span>
+            </span>
+          </label>
+        )}
+      </div>
+      {mine && (
+        <Meter
+          value={Math.min(bill, shown)}
+          max={Math.max(shown, 0.1)}
+          tone={bill > shown ? 'bad' : bill > shown * 0.9 ? 'warn' : 'good'}
+          label={`Masse salariale ${bill.toLocaleString('fr-FR')} k€ pour un budget de ${shown.toLocaleString('fr-FR')} k€`}
+        />
+      )}
+      {mine && (
+        <p className="budget-bill">
+          masse salariale <strong>{bill.toLocaleString('fr-FR')} k€</strong> · valable jusqu’à la fin de la saison
+        </p>
+      )}
+      {refusal && changed ? <Note tone="warn">{refusal}</Note> : null}
+      <div className="budget-actions">
+        <button type="button" className="btn btn-primary btn-small" disabled={!changed || !!refusal} onClick={() => save(clubId, draft)}>
+          Enregistrer
+        </button>
+        {!game.edited && <span className="muted small">marque la carrière « monde modifié »</span>}
+      </div>
+    </section>
   );
 }
 

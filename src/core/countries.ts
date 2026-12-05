@@ -1,5 +1,6 @@
-// Les pays du monde : quatre championnats de 4 divisions de 10 clubs, aux noms inventés (villes, préfixes de club,
-// prénoms et noms propres à chaque pays). Le pays du joueur porte les divisions 0 à 3 : toute la logique du championnat
+// Les pays du monde : quatre championnats de 4 divisions de 10 clubs, aux clubs inventés dans de vraies villes
+// (villes de la plus grande à la plus petite, préfixes de club, prénoms et noms propres à chaque pays ; pour chaque
+// ville, les préfixes d'un vrai club sont écartés). Le pays du joueur porte les divisions 0 à 3 : toute la logique du championnat
 // (classement, montées, coupe, objectifs, direction) ne voit que lui, comme avant. Les trois autres portent des numéros
 // à part (10 à 13, 20 à 23, 30 à 33 : le rang du pays, puis la division), ignorés par défaut, comme les clubs étrangers
 // inventés pour la Coupe d'Europe (division 9) ; ce qui doit les concerner les cherche exprès : leurs journées, leurs
@@ -7,7 +8,7 @@
 //
 // Changer de pays (une offre d'emploi à l'étranger) échange les numéros : le pays d'arrivée devient celui du joueur.
 
-import { CITIES, FIRST_NAMES, LAST_NAMES, PREFIXES } from './data';
+import { AVOID, CITIES, FIRST_NAMES, LAST_NAMES, PREFIXES } from './data';
 import type { Game } from './types';
 
 export type CountryId = 'fr' | 'es' | 'it' | 'de';
@@ -20,24 +21,66 @@ export interface CountryData {
   in: string;
   /** Ce que le championnat ajoute au niveau de chaque division (un peu plus fort ici, un peu moins là). */
   strength: number;
+  /** Ses villes, de la plus grande à la plus petite (autant qu'avant : le tirage du monde n'en dépend pas). */
   cities: readonly string[];
   prefixes: readonly string[];
+  /** Pour une ville, les préfixes qu'y porte un vrai club (ou un nom trop proche) : jamais tirés pour elle. */
+  avoid: Readonly<Record<string, readonly string[]>>;
   first: readonly string[];
   last: readonly string[];
 }
 
 export const COUNTRY: Record<CountryId, CountryData> = {
-  fr: { id: 'fr', name: 'France', in: 'en France', strength: 0, cities: CITIES, prefixes: PREFIXES, first: FIRST_NAMES, last: LAST_NAMES },
+  fr: { id: 'fr', name: 'France', in: 'en France', strength: 0, cities: CITIES, prefixes: PREFIXES, avoid: AVOID, first: FIRST_NAMES, last: LAST_NAMES },
   es: {
     id: 'es', name: 'Espagne', in: 'en Espagne', strength: 1,
     cities: [
-      'Valdemora', 'San Lorián', 'Almendral', 'Torreclara', 'Villarosa', 'Puerto Alcázar', 'Montesol', 'Riobravo',
-      'Santa Olaya', 'Castrovento', 'Peñaluna', 'Alcarria Alta', 'Fuenterrubia', 'Navalmonte', 'Sierramar', 'Villasol',
-      'Campo Dorado', 'Arenablanca', 'Monteluz', 'Valdehierro', 'Robledal', 'Puenteclaro', 'Alhamar', 'Los Pinarejos',
-      'Montesalvo', 'Cuevasol', 'Valdecielo', 'Santamar', 'Lomaverde', 'Riosereno', 'Belmonte del Mar', 'Cerroazul',
-      'Vallehondo', 'Aguasantas', 'Miravalle', 'Palomarejo', 'Oliveral', 'San Bartolo del Monte', 'Ventisca', 'Altaluz',
+      'Madrid', 'Barcelona', 'Valencia', 'Sevilla', 'Zaragoza', 'Málaga', 'Murcia', 'Palma', 'Las Palmas', 'Bilbao',
+      'Alicante', 'Córdoba', 'Valladolid', 'Vigo', 'Gijón', 'Vitoria', 'A Coruña', 'Granada', 'Elche', 'Oviedo',
+      'Pamplona', 'Tenerife', 'Almería', 'Santander', 'San Sebastián', 'Cádiz', 'Getafe', 'Huelva', 'Salamanca', 'Albacete',
+      'Castellón', 'Burgos', 'León', 'Tarragona', 'Girona', 'Logroño', 'Jaén', 'Leganés', 'Huesca', 'Ferrol',
     ],
     prefixes: ['Real', 'Atlético', 'Deportivo', 'Club', 'Racing', 'Unión', 'Sporting', 'CD', 'CF', 'UD'],
+    avoid: {
+      Madrid: ['Real', 'Atlético', 'Club', 'Racing', 'CF'],
+      Barcelona: ['Real', 'Club', 'Deportivo', 'CF', 'Atlético'],
+      Valencia: ['CF', 'UD'],
+      Sevilla: ['Real', 'Atlético', 'CF'],
+      Zaragoza: ['Real'],
+      Málaga: ['CF', 'CD', 'Atlético'],
+      Murcia: ['Real'],
+      Palma: ['Real', 'Club', 'Deportivo', 'Atlético'],
+      'Las Palmas': ['UD'],
+      Bilbao: ['Atlético', 'Club'],
+      Alicante: ['CF'],
+      Córdoba: ['CF'],
+      Valladolid: ['Real'],
+      Vigo: ['Real', 'Club'],
+      Gijón: ['Real', 'Sporting'],
+      Vitoria: ['Deportivo'],
+      'A Coruña': ['Real', 'Club', 'Deportivo'],
+      Granada: ['CF'],
+      Elche: ['CF'],
+      Oviedo: ['Real'],
+      Pamplona: ['Atlético', 'Club'],
+      Tenerife: ['CD'],
+      Almería: ['UD'],
+      Santander: ['Real', 'Racing'],
+      'San Sebastián': ['Real'],
+      Cádiz: ['CF'],
+      Getafe: ['CF'],
+      Huelva: ['Real', 'Club'],
+      Salamanca: ['UD'],
+      Castellón: ['CD'],
+      Burgos: ['CF'],
+      León: ['Deportivo'],
+      Tarragona: ['Club'],
+      Girona: ['CF'],
+      Logroño: ['CD', 'UD'],
+      Jaén: ['Real'],
+      Leganés: ['CD'],
+      Ferrol: ['Racing'],
+    },
     first: [
       'Álvaro', 'Iker', 'Sergio', 'Pablo', 'Javier', 'Diego', 'Raúl', 'Adrián', 'Hugo', 'Daniel', 'Marcos', 'Rubén',
       'Iván', 'Óscar', 'Mario', 'Alejandro', 'David', 'Carlos', 'Jorge', 'Gonzalo', 'Unai', 'Aitor', 'Mikel', 'Borja',
@@ -53,14 +96,46 @@ export const COUNTRY: Record<CountryId, CountryData> = {
   it: {
     id: 'it', name: 'Italie', in: 'en Italie', strength: 1,
     cities: [
-      'Castelvecchio', 'Bellaterra', 'Montefiore', 'Valdarna', 'Roccadoro', 'Porto Lucente', 'San Vitaliano', 'Torrebruna',
-      'Villafranca Alta', 'Campobello', 'Monteverde', 'Acquaviva Nuova', 'Pietralunga', 'Santa Coralia', 'Valbrenta',
-      'Collealto', 'Fontechiara', 'Rivadoro', 'Castelmare', 'Borgolieto', 'Lagobianco', 'Serravalle Nuova', 'Montemarino',
-      'Ponteluna', 'Sassoferro', 'Vallescura', 'Casalverde', 'Rocchetta Blu', 'Poggiorosso', 'Terranova Alta',
-      'Marina di Corvo', 'San Leucio Alto', 'Belvento', 'Calascura', 'Fiumerosso', 'Cortenova', 'Pianobello', 'Montesole',
-      'Valdolce', 'Isolalba',
+      'Roma', 'Milano', 'Napoli', 'Torino', 'Palermo', 'Genova', 'Bologna', 'Firenze', 'Bari', 'Catania',
+      'Venezia', 'Verona', 'Messina', 'Padova', 'Trieste', 'Brescia', 'Parma', 'Taranto', 'Modena', 'Reggio Calabria',
+      'Perugia', 'Livorno', 'Ravenna', 'Cagliari', 'Foggia', 'Salerno', 'Ferrara', 'Bergamo', 'Udine', 'Lecce',
+      'Pescara', 'Monza', 'Como', 'Cosenza', 'Ascoli', 'Cremona', 'Frosinone', 'Empoli', 'Vicenza', 'La Spezia',
     ],
     prefixes: ['AC', 'US', 'SS', 'Inter', 'Juventina', 'Sporting', 'Virtus', 'Atletico', 'Pro', 'Calcio'],
+    avoid: {
+      Roma: ['SS', 'Atletico'],
+      Milano: ['AC', 'Inter'],
+      Napoli: ['SS', 'Calcio'],
+      Torino: ['Juventina', 'Calcio', 'AC'],
+      Palermo: ['US'],
+      Bologna: ['Calcio'],
+      Firenze: ['AC'],
+      Bari: ['SS'],
+      Catania: ['Calcio'],
+      Venezia: ['AC'],
+      Verona: ['Virtus'],
+      Messina: ['AC'],
+      Padova: ['Calcio'],
+      Trieste: ['US'],
+      Brescia: ['Calcio'],
+      Parma: ['Calcio', 'AC'],
+      Perugia: ['AC', 'Calcio'],
+      Livorno: ['Calcio'],
+      Cagliari: ['Calcio'],
+      Foggia: ['Calcio', 'US'],
+      Salerno: ['US'],
+      Bergamo: ['Virtus'],
+      Udine: ['Calcio'],
+      Lecce: ['US'],
+      Monza: ['AC'],
+      Como: ['Calcio'],
+      Cosenza: ['Calcio'],
+      Ascoli: ['Calcio'],
+      Cremona: ['US'],
+      Frosinone: ['Calcio'],
+      Vicenza: ['Calcio'],
+      'La Spezia': ['Calcio'],
+    },
     first: [
       'Matteo', 'Lorenzo', 'Giorgio', 'Alessandro', 'Francesco', 'Andrea', 'Marco', 'Luca', 'Davide', 'Simone', 'Federico',
       'Riccardo', 'Tommaso', 'Gabriele', 'Emanuele', 'Stefano', 'Nicolò', 'Filippo', 'Pietro', 'Daniele', 'Antonio',
@@ -76,13 +151,46 @@ export const COUNTRY: Record<CountryId, CountryData> = {
   de: {
     id: 'de', name: 'Allemagne', in: 'en Allemagne', strength: 0,
     cities: [
-      'Kaltenfeld', 'Mühlenbach', 'Steinhagen am See', 'Rosenwald', 'Eichenhorst', 'Lindenhall', 'Waldkronen', 'Grünsee',
-      'Hohenstadt', 'Sonnenfeld', 'Birkenheim', 'Falkenau', 'Bergkirchen', 'Tannenbrück', 'Weidenstadt', 'Ostermark',
-      'Silberau', 'Kronfeld', 'Ahrental', 'Felsburg', 'Holzbrück', 'Lerchenfeld', 'Moosbach', 'Brunnstadt', 'Rabenhorst',
-      'Eisenthal', 'Wolkenberg', 'Seeburg am Rhein', 'Dornbusch', 'Kalkheim', 'Reichenau Nord', 'Blumenhall', 'Nebelstedt',
-      'Sturmfeld', 'Hagenbrück', 'Erlenhorst', 'Wiesenau', 'Morgenstadt', 'Schattenfeld', 'Goldwiesen',
+      'Berlin', 'Hamburg', 'München', 'Köln', 'Frankfurt', 'Stuttgart', 'Düsseldorf', 'Leipzig', 'Dortmund', 'Essen',
+      'Bremen', 'Dresden', 'Hannover', 'Nürnberg', 'Duisburg', 'Bochum', 'Wuppertal', 'Bielefeld', 'Bonn', 'Münster',
+      'Mannheim', 'Karlsruhe', 'Augsburg', 'Wiesbaden', 'Mönchengladbach', 'Gelsenkirchen', 'Aachen', 'Braunschweig', 'Kiel', 'Chemnitz',
+      'Halle', 'Magdeburg', 'Freiburg', 'Krefeld', 'Mainz', 'Lübeck', 'Erfurt', 'Oberhausen', 'Rostock', 'Kassel',
     ],
     prefixes: ['FC', 'SV', 'VfB', 'TSV', 'Borussia', 'Eintracht', 'Fortuna', 'Union', 'SpVgg', 'Rot-Weiss'],
+    avoid: {
+      Berlin: ['Union', 'FC', 'Borussia'],
+      Hamburg: ['SV', 'FC'],
+      München: ['FC', 'TSV'],
+      Köln: ['FC', 'Fortuna'],
+      Frankfurt: ['Eintracht', 'Rot-Weiss'],
+      Stuttgart: ['VfB'],
+      Düsseldorf: ['Fortuna'],
+      Leipzig: ['FC', 'VfB'],
+      Dortmund: ['Borussia'],
+      Essen: ['Rot-Weiss'],
+      Bremen: ['SV'],
+      Hannover: ['SV'],
+      Nürnberg: ['FC'],
+      Duisburg: ['SV'],
+      Wuppertal: ['SV'],
+      Mannheim: ['SV'],
+      Augsburg: ['FC'],
+      Wiesbaden: ['SV'],
+      Mönchengladbach: ['Borussia'],
+      Gelsenkirchen: ['FC'],
+      Braunschweig: ['Eintracht'],
+      Chemnitz: ['FC'],
+      Halle: ['FC'],
+      Magdeburg: ['FC'],
+      Freiburg: ['FC'],
+      Krefeld: ['FC'],
+      Mainz: ['TSV'],
+      Lübeck: ['VfB'],
+      Erfurt: ['FC', 'Rot-Weiss'],
+      Oberhausen: ['Rot-Weiss'],
+      Rostock: ['FC'],
+      Kassel: ['SV'],
+    },
     first: [
       'Lukas', 'Jonas', 'Felix', 'Leon', 'Maximilian', 'Paul', 'Niklas', 'Tim', 'Jan', 'Moritz', 'Florian', 'Tobias', 'Julian',
       'Fabian', 'Kevin', 'Marcel', 'Dennis', 'Sebastian', 'Philipp', 'David', 'Kai', 'Nico', 'Timo', 'Malte', 'Lennart',

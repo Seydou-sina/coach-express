@@ -7,8 +7,8 @@ import { BEATS, STYLES } from './ratings';
 import { makeRng } from './rng';
 import { attachSpatial } from './spatialMatch';
 import {
-  DEFAULT_PROGRAM, DRILL_CAP, factorsAt, familyTilt, learn, loadFactors, loadOf, prepFor, PREP_BOOST, PREP_BOOST_COUNTER, programOf, setSession,
-  SET_PIECE_GOAL, SET_PIECE_SPREAD,
+  DEFAULT_PROGRAM, DRILL_CAP, factorsAt, familyTilt, learn, loadFactors, loadOf, prepFor, PREP_BOOST, PREP_BOOST_COUNTER, programOf, sessionsOn,
+  setSession, SET_PIECE_GOAL, SET_PIECE_SPREAD,
 } from './training';
 import type { Game, Player } from './types';
 import { createWorld } from './world';
@@ -29,6 +29,18 @@ describe("l'entraînement en séances", () => {
     expect(loadOf(g)).toBe(3);
     expect(loadFactors(g)).toEqual({ gauge: 1, risk: 1, drain: 1, rest: 1 });
     expect(familyTilt(g, fieldPlayer(g))).toEqual({ att: 1, def: 1, phy: 1, men: 1 });
+  });
+
+  it('dit à chaque atelier quelles séances de la semaine le renforcent', () => {
+    const g = fresh();
+    expect(sessionsOn(g, 'att')).toEqual([]);
+    setSession(g, 0, 'finition');
+    setSession(g, 1, 'puissance');
+    setSession(g, 2, 'finition');
+    // La finition travaille l'attaque (deux fois), la séance de force le physique et le jeu de tête (l'attaque aussi).
+    expect(sessionsOn(g, 'att')).toEqual([{ key: 'finition', slots: [1, 3] }, { key: 'puissance', slots: [2] }]);
+    expect(sessionsOn(g, 'phy')).toEqual([{ key: 'puissance', slots: [2] }]);
+    expect(sessionsOn(g, 'men')).toEqual([]);
   });
 
   it('retrouve l’intensité d’une vieille sauvegarde, et l’oublie dès qu’on touche au programme', () => {

@@ -190,6 +190,21 @@ export function drillAfterRound(g: Game, squad: Player[]): void {
 }
 
 /**
+ * Les séances de la semaine qui travaillent une famille de notes (« Finition » pour l'attaque…), chacune avec ses
+ * créneaux (de 1 à 3) : ce que le terrain d'entraînement montre au-dessus de chaque atelier.
+ */
+export function sessionsOn(g: Game, family: StatKey): { key: SessionKey; slots: number[] }[] {
+  const out: { key: SessionKey; slots: number[] }[] = [];
+  programOf(g).forEach((key, i) => {
+    if (!SESSIONS[key].details?.some((d) => FAMILY_OF[d] === family)) return;
+    const seen = out.find((x) => x.key === key);
+    if (seen) seen.slots.push(i + 1);
+    else out.push({ key, slots: [i + 1] });
+  });
+  return out;
+}
+
+/**
  * Le penchant du programme pour chaque famille : les points de progression d'un joueur vont un peu plus souvent à une
  * famille qu'il travaille (+40 % par séance). 1 partout sans séance spécialisée.
  */

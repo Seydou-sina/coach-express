@@ -23,6 +23,7 @@ import { WINTER_ROUND } from '../core/hooks';
 import { Potential } from './ds';
 import { subOpen } from '../core/unlocks';
 import { StartingEleven } from './club';
+import { Training } from './gestion';
 
 /** Ce qu'il faut savoir d'un joueur de l'effectif d'un coup d'œil : la mention la plus importante, ou rien. */
 function squadAlert(p: Player): { text: string; tone: 'bad' | 'warn' | 'info' | 'fire'; title?: string } | null {
@@ -88,7 +89,7 @@ function SquadRow({ p, dim, onOpen }: { p: Player; dim?: boolean; onOpen: () => 
 
 export function SquadScreen() {
   const game = useStore((s) => s.game)!;
-  const tab = (useStore((s) => s.sub.squad) as 'compo' | 'consignes' | 'vestiaire' | 'contrats' | 'progression' | undefined) ?? 'compo';
+  const tab = (useStore((s) => s.sub.squad) as 'compo' | 'consignes' | 'vestiaire' | 'contrats' | 'progression' | 'entrainement' | undefined) ?? 'compo';
   const goSub = useStore((s) => s.goSub);
   const ending = expiring(game).length;
   return (
@@ -101,6 +102,7 @@ export function SquadScreen() {
             { id: 'vestiaire', label: 'Vestiaire' },
             { id: 'contrats', label: ending ? `Contrats (${ending} en fin)` : 'Contrats', dot: ending > 0 && game.round >= WINTER_ROUND },
             { id: 'progression', label: 'Progression' },
+            { id: 'entrainement', label: 'Entraînement' },
           ] as { id: typeof tab; label: string; dot?: boolean }[]
         ).filter((x) => subOpen(game, 'squad', x.id) || x.id === tab)}
         value={tab}
@@ -112,6 +114,7 @@ export function SquadScreen() {
       {tab === 'vestiaire' && <DressingPage game={game} />}
       {tab === 'contrats' && <ContractsPage game={game} />}
       {tab === 'progression' && <DevelopmentPage game={game} />}
+      {tab === 'entrainement' && <Training game={game} />}
     </div>
   );
 }

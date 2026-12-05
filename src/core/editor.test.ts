@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { spotOf } from './attributes';
 import { divisionCode, divisionName, leagueName, moveHome } from './countries';
-import { changesPlay, editPlayer, playerEditOf, playerEditRefusal, renameLeagues } from './editor';
+import { budgetEditRefusal, budgetsOf, CASH_MAX, changesPlay, editBudgets, editPlayer, playerEditOf, playerEditRefusal, renameLeagues, WAGES_MAX } from './editor';
+import { budgetRefusal, wageBudget } from './finances';
 import { completeRound, startCareer } from './game';
 import { squadOf, standings } from './league';
 import { identityOf, identityRefusal, setIdentity } from './identity';
@@ -191,5 +192,47 @@ describe('les mondes à partager', () => {
     expect(read(shuffled)).toMatch(/division/);
     expect(read({ ...base, countries: ['fr', 'fr', 'it', 'de'] })).toMatch(/pays/);
     expect(read(base)).toBe('');
+  });
+});
+
+describe('les budgets du club', () => {
+  it('se retouchent pendant une carrière : caisse, budget de salaires, et la carrière est marquée', () => {
+    const g = career();
+    expect(budgetsOf(g, g.userClubId)).toEqual({ cash: g.cash, wages: wageBudget(g) });
+    expect(editBudgets(g, g.userClubId, { cash: 1234.56, wages: 42 })).toBe(true);
+    expect(g.cash).toBe(1234.6);
+    expect(wageBudget(g)).toBe(42);
+    expect(g.edited).toEqual({ season: g.season, round: g.round });
+    // La caisse d'un club de l'ordinateur aussi ; elle n'a pas de budget de salaires.
+    const other = g.clubs.find((c) => c.id !== g.userClubId && c.cash !== undefined)!;
+    expect(budgetsOf(g, other.id)).toEqual({ cash: other.cash });
+    expect(editBudgets(g, other.id, { cash: 5000 })).toBe(true);
+    expect(other.cash).toBe(5000);
+  });
+
+  it('ne marque rien si rien ne change, et refuse les montants impossibles', () => {
+    const g = career();
+    const now = budgetsOf(g, g.userClubId)!;
+    expect(editBudgets(g, g.userClubId, now)).toBe(true);
+    expect(g.edited).toBeUndefined();
+    expect(budgetEditRefusal(g, g.userClubId, { cash: -1, wages: 10 })).toMatch(/caisse/);
+    expect(budgetEditRefusal(g, g.userClubId, { cash: 10, wages: 0 })).toMatch(/salaires/);
+    expect(budgetEditRefusal(g, g.userClubId, { cash: CASH_MAX + 1, wages: 10 })).toMatch(/caisse/);
+    expect(editBudgets(g, g.userClubId, { cash: 10, wages: WAGES_MAX + 1 })).toBe(false);
+    expect(g.edited).toBeUndefined();
+  });
+
+  it('n’existent pas avant la carrière (les caisses se fixent au début)', () => {
+    const g = world();
+    expect(budgetsOf(g, 0)).toBeNull();
+    expect(editBudgets(g, 0, { cash: 10 })).toBe(false);
+  });
+
+  it('le budget de salaires retouché tient jusqu’à la fin de la saison', () => {
+    const g = career();
+    editBudgets(g, g.userClubId, { cash: g.cash, wages: 3 });
+    expect(budgetRefusal(g, 50)).toMatch(/Budget de salaires dépassé/);
+    g.season++;
+    expect(wageBudget(g)).not.toBe(3);
   });
 });

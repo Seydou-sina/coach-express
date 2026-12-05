@@ -8,7 +8,7 @@ import type { Game } from '../core/types';
 import { DIV_NAMES, DIVISIONS, MOVES } from '../core/world';
 import { COUNTRY, countriesOf, divisionCode, slotOf, tierOf, leagueName } from '../core/countries';
 import { useStore } from '../store';
-import { Crest, FormDots, ordinal, SeasonRating, SubTabs } from './bits';
+import { Crest, FormDots, ordinal, SeasonRating } from './bits';
 import { Head, Info, Note, PlayerRow, Stat } from './ds';
 import { StatsPage } from './stats';
 
@@ -95,10 +95,8 @@ export function Legend({ div: division }: { div: number }) {
   );
 }
 
-export function TableScreen() {
+export function TableScreen({ tab }: { tab: 'classement' | 'buteurs' | 'stats' }) {
   const game = useStore((s) => s.game)!;
-  const tab = (useStore((s) => s.sub.table) as 'classement' | 'buteurs' | 'stats' | undefined) ?? 'classement';
-  const goSub = useStore((s) => s.goSub);
   const openSheet = useStore((s) => s.openSheet);
   const [div, setDiv] = useState(game.clubs[game.userClubId].division);
   const me = game.userClubId;
@@ -116,17 +114,7 @@ export function TableScreen() {
   const myRow = table.findIndex((r) => r.clubId === me);
   const mineRow = table[myRow];
   return (
-    <div className="subpage">
-      <SubTabs
-        items={[
-          { id: 'classement', label: 'Classement' },
-          { id: 'buteurs', label: 'Buteurs et notes' },
-          { id: 'stats', label: 'Statistiques' },
-        ]}
-        value={tab}
-        onChange={(id) => goSub('table', id)}
-        label="Classements"
-      />
+    <>
       {tab === 'classement' && (
         <div className="screen screen-table">
           <section className="card ds-section">
@@ -245,7 +233,7 @@ export function TableScreen() {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }
 

@@ -42,7 +42,7 @@ describe('les scènes de capture', () => {
   }, LONG);
 
   it('règlent chacune un écran qui existe, à partir de leur partie', () => {
-    const screens = ['club', 'squad', 'market', 'manage', 'table', 'fixtures', 'trophy', 'match'];
+    const screens = ['club', 'squad', 'market', 'staff', 'manage', 'table', 'trophy', 'partie', 'match'];
     for (const scene of SCENES) {
       if (!scene.base) continue;
       const g = game(scene.base);

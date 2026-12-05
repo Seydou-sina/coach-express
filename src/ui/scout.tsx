@@ -12,7 +12,6 @@ import {
 import { fullName, memberById, scoutsOf } from '../core/staff';
 import type { Game, Pos, ScoutBand, ScoutCriteria, StatKey } from '../core/types';
 import { useStore } from '../store';
-import { DeptCard } from './staff';
 import { isWindowOpen } from '../core/transfers';
 import { BudgetRoom } from './marcheCommun';
 import { Head, Icon, Info, Meter, Note, PlayerFull, Row, Tag } from './ds';
@@ -168,7 +167,6 @@ export function ScoutPage({ game }: { game: Game }) {
   return (
     <div className="screen screen-scout">
       <div className="col">
-        <DeptCard game={game} dept="recrutement" />
         <section className="card ds-section">
           <Head title="Missions en cours">{sc.missions.length > 0 && <Tag tone="info">{sc.missions.length}</Tag>}</Head>
           {sc.missions.length === 0 ? (

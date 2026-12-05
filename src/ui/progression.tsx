@@ -104,7 +104,10 @@ function Plan({ game, p }: { game: Game; p: Player }) {
         </div>
       </fieldset>
       <Note icon="target">
-        {p.focus ? `${pct(FOCUS_SHARE)} de ses progrès iront en ${STAT_LABEL[p.focus].toLowerCase()}.` : 'Ses progrès vont aux notes utiles à son poste.'} ★ : ce qui
+        {p.focus
+          ? `${pct(FOCUS_SHARE)} de ses progrès iront en ${STAT_LABEL[p.focus].toLowerCase()}, le reste selon son poste et le programme de la semaine.`
+          : 'Ses progrès vont aux notes utiles à son poste, et un peu plus aux familles que travaille le programme de la semaine.'}{' '}
+        ★ : ce qui
         compte le plus pour un {POS_LABEL[p.pos].toLowerCase()}.
       </Note>
 

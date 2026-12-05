@@ -161,13 +161,21 @@ export type ProposalResult =
   | { kind: 'rupture'; reason: string }
   | { kind: 'refuse'; reason: string };
 
-/** La vente elle-même : l'argent, le pourcentage à la revente, le départ du joueur. */
+/** La vente faite à ta proposition, et son message. */
 function sell(g: Game, p: Player, c: Club, amount: number, sellOn: boolean): void {
+  const where = completeSale(g, p, c, amount, sellOn);
+  tell(g, `${p.first} ${p.last} rejoint ${where} pour ${amount} k€, après ta proposition${sellOn ? ` (tu gardes ${Math.round(SELL_ON_PCT * 100)} % de sa prochaine revente)` : ''}.`);
+}
+
+/**
+ * La vente elle-même, sans message : l'argent, le pourcentage à la revente, le départ du joueur. Renvoie l'acheteur tel
+ * qu'on l'écrit (avec son pays s'il est étranger). Sert aussi au négociateur (voir cellule.ts).
+ */
+export function completeSale(g: Game, p: Player, c: Club, amount: number, sellOn: boolean): string {
   g.quickSold = { window: saleWindow(g), count: quickSalesDone(g) + 1 };
   g.cash = Math.round((g.cash + amount) * 10) / 10;
   if (sellOn) p.sellOn = { clubId: g.userClubId, pct: SELL_ON_PCT };
   const where = isAbroad(c) ? `${c.name} (${c.country ?? 'étranger'})` : c.name;
-  tell(g, `${p.first} ${p.last} rejoint ${where} pour ${amount} k€, après ta proposition${sellOn ? ` (tu gardes ${Math.round(SELL_ON_PCT * 100)} % de sa prochaine revente)` : ''}.`);
   removePlayer(g, p.id);
   if (isWorldBuyer(c)) {
     // Le bout du monde : il quitte le jeu.
@@ -182,6 +190,7 @@ function sell(g: Game, p: Player, c: Club, amount: number, sellOn: boolean): voi
     g.players.push({ ...strip(p), clubId: c.id });
     c.lineup = [];
   } else sellToAi(g, p, c.id, amount);
+  return where;
 }
 
 /** Une négociation : 4 propositions au plus ; sans accord, le club y met fin. */

@@ -13,7 +13,10 @@ import type { Game, Player, Pos } from '../core/types';
 import { useStore } from '../store';
 import { subOpen } from '../core/unlocks';
 import { Stars, SubTabs } from './bits';
-import { PlayerFull, Tag } from './ds';
+import { Icon, Info, PlayerFull, Tag } from './ds';
+import { delegated } from '../core/assistant';
+import { NEGO_MARGIN } from '../core/cellule';
+import { fullName, holders, staffLevel } from '../core/staff';
 import { ScoutPage } from './scout';
 import { FreeAgentsPage, MercatoPage } from './mercato';
 import { LoansPage } from './loans';
@@ -24,7 +27,7 @@ import { HaggleBox, outcomeText } from './haggle';
 import { isElite, live } from '../core/haggle';
 import { MarketFacts } from './marcheCommun';
 
-type SellView = 'reserve' | 'bench' | 'on' | 'all';
+type SellView = 'reserve' | 'bench' | 'on' | 'all' | 'vente';
 type MarketTab = 'acheter' | 'libres' | 'vendre' | 'echanges' | 'prets' | 'scout' | 'mercato' | 'offre';
 
 /** Niveau du titulaire le plus faible à chaque poste : sert à repérer les vrais renforts. */
@@ -208,20 +211,24 @@ export function MarketScreen() {
   const on = validLineup(game, club);
   const bench = validBench(game, club, on);
   const roleOf = (id: number): SellView => (on.includes(id) ? 'on' : bench.includes(id) ? 'bench' : 'reserve');
-  const counts = { reserve: 0, bench: 0, on: 0, all: squad.length };
+  const counts = { reserve: 0, bench: 0, on: 0, all: squad.length, vente: squad.filter((p) => p.forSale).length };
   for (const p of squad) counts[roleOf(p.id)]++;
+  const setForSale = useStore((s) => s.setForSale);
+  const byNego = delegated(game, 'sales');
+  const nego = holders(game, 'negociateur')[0];
   const [view, setView] = useState<SellView>(counts.reserve > 0 ? 'reserve' : 'all');
   /** Garder 20 % de la prochaine revente sur les ventes immédiates (le club paie 10 % de moins). */
   const [keepPct, setKeepPct] = useState(false);
   const salePrice = (p: Player): number => (keepPct ? sellOnAmount(quickSalePrice(p, game)) : quickSalePrice(p, game));
   const sorted = squad
-    .filter((p) => view === 'all' || roleOf(p.id) === view)
+    .filter((p) => view === 'all' || (view === 'vente' ? !!p.forSale : roleOf(p.id) === view))
     .sort((a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a));
   const views: [SellView, string][] = [
     ['reserve', `Réserve (${counts.reserve})`],
     ['bench', `Remplaçants (${counts.bench})`],
     ['on', `Titulaires (${counts.on})`],
     ['all', `Tous (${counts.all})`],
+    ['vente', `À vendre (${counts.vente})`],
   ];
 
   const tab = (useStore((s) => s.sub.market) as MarketTab | undefined) ?? 'acheter';
@@ -359,9 +366,32 @@ export function MarketScreen() {
             </button>
           ))}
         </div>
-        <p className="muted small">
-          Vente immédiate à 60 % de la valeur, à un club qui peut payer (bouton grisé sinon) ; au-delà de 2 par mercato, le prix baisse de 20 % à chaque vente (60 % du prix normal au plus bas ; les joueurs de niveau 91 et plus y échappent). Pour mieux vendre : propose le joueur à un club qui en a besoin, à ton prix. Minimum {SQUAD_MIN} joueurs.
-        </p>
+        <div className="sell-nego">
+          <Icon name="swap" />
+          {nego ? (
+            <span>
+              <strong>{fullName(nego)}</strong> (négociateur){' '}
+              {byNego ? (
+                <Tag tone="good">vend les « À vendre » · +{Math.round(NEGO_MARGIN * 100 * staffLevel(game, 'negociateur'))} %</Tag>
+              ) : (
+                <Tag>ventes non confiées</Tag>
+              )}
+            </span>
+          ) : (
+            <span className="muted">Pas de négociateur</span>
+          )}
+          <button type="button" className="btn btn-small btn-quiet" onClick={() => goSub('staff', 'delegations')}>
+            Délégations
+          </button>
+        </div>
+        <Info label="Comment vendre">
+          <p>
+            Vente immédiate à 60 % de la valeur, à un club qui peut payer (bouton grisé sinon) ; au-delà de 2 par mercato, le prix baisse de 20 % à
+            chaque vente (60 % du prix normal au plus bas ; les joueurs de niveau 91 et plus y échappent). Pour mieux vendre : propose le joueur à
+            un club qui en a besoin, à ton prix, ou marque-le « À vendre » et confie la vente au négociateur (jamais sous sa valeur). Minimum{' '}
+            {SQUAD_MIN} joueurs.
+          </p>
+        </Info>
         <label className="small swap-sellon">
           <input type="checkbox" checked={keepPct} onChange={(e) => setKeepPct(e.target.checked)} /> Garder {Math.round(SELL_ON_PCT * 100)} % de leur prochaine revente
           (prix −{Math.round(SELL_ON_DISCOUNT * 100)} %) : utile pour un jeune qui va percer
@@ -379,6 +409,7 @@ export function MarketScreen() {
                 <th scope="col">Vendre</th>
                 <th scope="col">Proposer</th>
                 <th scope="col">Prêter</th>
+                <th scope="col">Négociateur</th>
               </tr>
             </thead>
             <tbody>
@@ -432,6 +463,18 @@ export function MarketScreen() {
                         </button>
                       );
                     })()}
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className={p.forSale ? 'btn btn-small btn-row is-on' : 'btn btn-small btn-row'}
+                      aria-pressed={!!p.forSale}
+                      disabled={!!p.loanIn}
+                      title={p.forSale ? `Le négociateur le vend, au moins ${fmtMoney(valueOf(p))}` : 'Le confier au négociateur'}
+                      onClick={() => setForSale(p.id, !p.forSale)}
+                    >
+                      {p.forSale ? '✓ À vendre' : 'À vendre'}
+                    </button>
                   </td>
                 </tr>
               ))}

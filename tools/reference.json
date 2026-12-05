@@ -146,92 +146,92 @@
   },
   "niveau+0_points": {
    "label": "Points par match avec 0 points de niveau en plus",
-   "value": 1.373,
+   "value": 1.315,
    "tol": 0.1
   },
   "niveau+0_buts": {
    "label": "Buts marqués par match avec 0 points de niveau en plus",
-   "value": 1.233,
+   "value": 1.153,
    "tol": 0.12
   },
   "avantageDomicile": {
    "label": "Points par match à domicile, à forces égales",
-   "value": 1.496,
+   "value": 1.508,
    "tol": 0.1
   },
   "niveau+5_points": {
    "label": "Points par match avec 5 points de niveau en plus",
-   "value": 2.006,
+   "value": 1.933,
    "tol": 0.1
   },
   "niveau+5_buts": {
    "label": "Buts marqués par match avec 5 points de niveau en plus",
-   "value": 1.708,
+   "value": 1.611,
    "tol": 0.12
   },
   "niveau+10_points": {
    "label": "Points par match avec 10 points de niveau en plus",
-   "value": 2.44,
+   "value": 2.36,
    "tol": 0.1
   },
   "niveau+10_buts": {
    "label": "Buts marqués par match avec 10 points de niveau en plus",
-   "value": 2.399,
+   "value": 2.274,
    "tol": 0.12
   },
   "niveau+20_points": {
    "label": "Points par match avec 20 points de niveau en plus",
-   "value": 2.909,
+   "value": 2.908,
    "tol": 0.1
   },
   "niveau+20_buts": {
    "label": "Buts marqués par match avec 20 points de niveau en plus",
-   "value": 4.29,
+   "value": 4.133,
    "tol": 0.12
   },
   "style_possession_contre_possession": {
    "label": "Points par match : possession contre possession",
-   "value": 1.335,
+   "value": 1.328,
    "tol": 0.12
   },
   "style_possession_contre_contre": {
    "label": "Points par match : possession contre contre",
-   "value": 1.697,
+   "value": 1.678,
    "tol": 0.12
   },
   "style_possession_contre_pressing": {
    "label": "Points par match : possession contre pressing",
-   "value": 1.093,
+   "value": 1.062,
    "tol": 0.12
   },
   "style_contre_contre_possession": {
    "label": "Points par match : contre contre possession",
-   "value": 1.097,
+   "value": 1.135,
    "tol": 0.12
   },
   "style_contre_contre_contre": {
    "label": "Points par match : contre contre contre",
-   "value": 1.292,
+   "value": 1.293,
    "tol": 0.12
   },
   "style_contre_contre_pressing": {
    "label": "Points par match : contre contre pressing",
-   "value": 1.642,
+   "value": 1.635,
    "tol": 0.12
   },
   "style_pressing_contre_possession": {
    "label": "Points par match : pressing contre possession",
-   "value": 1.555,
+   "value": 1.522,
    "tol": 0.12
   },
   "style_pressing_contre_contre": {
    "label": "Points par match : pressing contre contre",
-   "value": 1.01,
+   "value": 0.962,
    "tol": 0.12
   },
   "style_pressing_contre_pressing": {
    "label": "Points par match : pressing contre pressing",
-   "value": 1.442,
+   "value": 1.412,
    "tol": 0.12
   },
   "esprit_defensif_points": {
@@ -241,27 +241,27 @@
   },
   "esprit_defensif_pour": {
    "label": "Buts marqués : defensif contre équilibré",
-   "value": 1.052,
+   "value": 1.001,
    "tol": 0.12
   },
   "esprit_defensif_contre": {
    "label": "Buts encaissés : defensif contre équilibré",
-   "value": 1.106,
+   "value": 1.058,
    "tol": 0.12
   },
   "esprit_equilibre_points": {
    "label": "Points par match : equilibre contre équilibré",
-   "value": 1.324,
+   "value": 1.334,
    "tol": 0.1
   },
   "esprit_equilibre_pour": {
    "label": "Buts marqués : equilibre contre équilibré",
-   "value": 1.199,
+   "value": 1.164,
    "tol": 0.12
   },
   "esprit_equilibre_contre": {
    "label": "Buts encaissés : equilibre contre équilibré",
-   "value": 1.25,
+   "value": 1.218,
    "tol": 0.12
   },
   "esprit_offensif_points": {
@@ -271,12 +271,12 @@
   },
   "esprit_offensif_pour": {
    "label": "Buts marqués : offensif contre équilibré",
-   "value": 1.552,
+   "value": 1.51,
    "tol": 0.12
   },
   "esprit_offensif_contre": {
    "label": "Buts encaissés : offensif contre équilibré",
-   "value": 1.544,
+   "value": 1.478,
    "tol": 0.12
   }
  }

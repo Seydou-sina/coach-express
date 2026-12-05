@@ -141,7 +141,7 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
     son état en étiquettes ; ses quinze notes détaillées en jauges, famille par famille (la note de la famille en tête,
     ses deux points forts étoilés ; pour un gardien, son métier d'abord) ; sa valeur, son salaire et son contrat en chiffres clés ; sa fraîcheur et son moral en jauges ; sa
     saison avec la courbe de ses dernières notes ; son caractère et ses engagements en lignes.
-  - **Gestion › Entraînement** : les visages sur le terrain d'entraînement, les progrès en lignes, les explications à la
+  - **Équipe › Entraînement** : les visages sur le terrain d'entraînement, les progrès en lignes, les explications à la
     demande ; et l'adjoint, dont les tâches tiennent en trois cases à cocher.
   - **Le staff** (médical, entraînement, formation, recrutement) : une carte par personne, son métier en pictogramme,
     ses notes en jauges sur 5, ce qu'elle apporte ; les candidats dans un volet qui se déplie. Le bâtiment de chaque
@@ -157,7 +157,7 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
   - **Marché** : les échanges, les prêts et les pourcentages à la revente avec les visages ; le mercato en lignes (d'où
     vers où, montant) et les budgets des clubs en jauges ; les négociations avec leurs tours en lignes et les
     propositions restantes en jauge.
-  - **Gestion › Identité, Sauvegarde** et **les messages** : en-têtes, bandeaux et explications à la demande ; les
+  - **Partie › Identité, Sauvegarde** et **les messages** : en-têtes, bandeaux et explications à la demande ; les
     carrières rangées en lignes ; un pictogramme et une couleur par sujet de message.
   - **L'accueil** : trois promesses en pictogrammes, un gros bouton « Commencer une carrière », les crédits des modèles
     3D à la demande ; le choix du club en cartes à ses couleurs, avec son niveau en grand.
@@ -171,13 +171,13 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
 
 ## Sauvegardes
 
-La partie est enregistrée automatiquement dans le navigateur où l'on joue. L'onglet Gestion › Sauvegarde permet aussi
+La partie est enregistrée automatiquement dans le navigateur où l'on joue. Partie › Sauvegarde permet aussi
 d'**exporter la sauvegarde** dans un fichier `.json`, et de **reprendre une sauvegarde** depuis un fichier
 (aussi possible depuis l'écran d'accueil). Un fichier déposé dans `sauvegardes/` peut être lu avec `npm run save`.
 Ces fichiers ne sont pas enregistrés dans git.
 
 **Plusieurs carrières** : « Nouvelle carrière » (en-tête) range la carrière en cours dans « Mes carrières » au lieu de
-l'effacer. On les reprend depuis l'écran d'accueil ou Gestion › Sauvegarde (8 carrières de côté au plus, chacune dans
+l'effacer. On les reprend depuis l'écran d'accueil ou Partie › Sauvegarde (8 carrières de côté au plus, chacune dans
 son propre emplacement du navigateur ; reprendre une sauvegarde depuis un fichier range aussi la carrière en cours).
 Les carrières de côté sont rangées dans IndexedDB, le grand stockage du navigateur (des centaines de Mo) ; leur liste et
 la carrière en cours restent dans le stockage local, qui se lit tout de suite au démarrage. Une partie pèse environ
@@ -188,10 +188,18 @@ secours. Ranger, reprendre et importer une partie prennent donc un instant (`src
 
 ## Les autres pays
 
-Le monde compte quatre pays inventés : la France, l'Espagne, l'Italie et l'Allemagne, chacun avec son championnat de
-4 divisions de 10 clubs, ses villes, ses noms de club (« Real », « CD », « UD » ; « AC », « Virtus » ; « FC », « VfB »,
-« Borussia »…), ses prénoms et ses noms de joueurs. L'Espagne et l'Italie sont un peu plus fortes (+1 de niveau dans
-chaque division), l'Allemagne vaut la France (`src/core/countries.ts`).
+Le monde compte quatre pays : la France, l'Espagne, l'Italie et l'Allemagne, chacun avec son championnat de 4 divisions
+de 10 clubs, ses noms de club (« Real », « CD », « UD » ; « AC », « Virtus » ; « FC », « VfB », « Borussia »…), ses
+prénoms et ses noms de joueurs. L'Espagne et l'Italie sont un peu plus fortes (+1 de niveau dans chaque division),
+l'Allemagne vaut la France (`src/core/countries.ts`).
+
+- **De vraies villes, des clubs inventés** : chaque club porte le nom d'une vraie ville (« Unión Barcelona », « Racing
+  Marseille », « Calcio Roma », « SV Berlin »), mais aucun n'est un vrai club : pour chaque ville, les préfixes de ses
+  vrais clubs sont écartés (pas d'« Olympique » à Marseille, ni de « Real » à Madrid). Les joueurs restent inventés.
+- **Selon leur taille** : les villes sont rangées de la plus grande à la plus petite, et le hasard ne bouscule cet ordre
+  que de quelques places. Les trois plus grandes de chaque pays commencent toujours en Division 1, et les villes
+  au-delà de la 17e jamais. En France, les 4 villes sur 44 qui n'ont pas de club sont parmi les plus petites. Une graine
+  donne toujours les mêmes joueurs qu'avant : seuls les noms des clubs ont changé.
 
 - **Choisir son pays** : l'écran « Choisis ton club » commence par « Ton pays ». En changer garde le même monde (et ses
   retouches, voir « L'éditeur du monde ») : ce pays devient le tien, le tien part à l'étranger. Le pays est rappelé dans
@@ -199,7 +207,7 @@ chaque division), l'Allemagne vaut la France (`src/core/countries.ts`).
 - **Leurs saisons** : les trois autres championnats jouent leur journée en même temps que le tien. Leurs matchs ne sont
   pas simulés : le score est tiré des niveaux des deux onze (une loi de Poisson ; sur une saison, 2,41 buts par match et
   27 % de nuls), si bien qu'une journée des quatre pays prend le même temps qu'une journée d'un seul (environ 0,1 s).
-  Montées, descentes, retraites et jeunes de leur pays suivent les mêmes règles que chez toi. Classements › Classement
+  Montées, descentes, retraites et jeunes de leur pays suivent les mêmes règles que chez toi. Compétitions › Classement
   et Buteurs ont un choix du pays, sous celui de la division.
 - **La Coupe d'Europe** se tire parmi les cinq premiers de chaque Division 1 étrangère (15 clubs, plus le tien) : de
   vrais clubs, dont on a suivi la saison, à la place des 15 grands clubs étrangers inventés.
@@ -217,14 +225,18 @@ chaque division), l'Allemagne vaut la France (`src/core/countries.ts`).
 
 ## L'éditeur du monde
 
-Gestion › Éditeur pendant une carrière, et « Modifier ce monde » sur l'écran « Choisis ton club » avant
+Partie › Éditeur pendant une carrière, et « Modifier ce monde » sur l'écran « Choisis ton club » avant
 (`src/core/editor.ts`, `src/core/worldFile.ts`, `src/ui/editor.tsx`). Trois parties :
 
 - **Clubs et joueurs** : on choisit un pays et une division, puis un club (son nom, son abréviation, ses couleurs, son
-  blason : le formulaire de Gestion › Identité, pour n'importe quel club), puis un de ses joueurs : son prénom et son nom,
+  blason : le formulaire de Partie › Identité, pour n'importe quel club), puis un de ses joueurs : son prénom et son nom,
   et dans le **bac à sable** son âge (15 à 45 ans), son poste précis, ses quatre notes (5 à 99 ; ses notes détaillées
   suivent) et son potentiel (jamais sous son niveau à son poste). Son visage et son caractère, tirés de son identifiant,
   ne changent pas. Changer de poste refait la composition de son club.
+  - **Budgets**, sur la page d'un club, pendant une carrière seulement : la caisse de n'importe quel club (0 à
+    999 999 k€ ; pour le tien, c'est aussi ton budget de transferts) et, pour ton club, le budget de salaires par
+    journée (0,1 à 9 999 k€, avec la masse salariale en jauge), valable jusqu'à la fin de la saison. Retoucher un budget
+    marque la carrière « monde modifié », comme retoucher un joueur.
 - **Noms des divisions** : les quatre divisions de chaque pays (« Ligue des Étoiles » au lieu de « Division 1 ») ; un nom
   vide garde le nom d'origine. Les nouveaux noms remplacent « Division n » partout (`leagueName`, dans countries.ts), et
   suivent leur pays quand l'entraîneur en change.
@@ -933,7 +945,7 @@ après un but. Un match de 90 minutes tient en une minute et demie environ. `par
 refuse une autre sorte de fichier ou une version inconnue.
 
 **Revoir un match.** « Revoir le match », en fin de match, rejoue ce fichier à l'écran ; « Revoir un match exporté »
-(écran d'accueil et Gestion › Sauvegarde) ouvre un fichier déjà téléchargé. La relecture se regarde en 2D, en 3D ou en
+(écran d'accueil et Partie › Sauvegarde) ouvre un fichier déjà téléchargé. La relecture se regarde en 2D, en 3D ou en
 3D large, avec pause, ralenti (×¼, ×½), accéléré (×2), un curseur pour se déplacer dans le match, « Occasion
 précédente / suivante », et la liste des temps forts : un clic sur l'un d'eux y saute. Tout ce qu'on voit vient du
 fichier (`src/ui/replayPlayer.ts` remet le terrain dans l'état du fichier, `ReplayScreen.tsx` est l'écran) : rien n'est
@@ -981,7 +993,7 @@ publication prend deux à trois minutes.
 
 Une fois `dist/` mis en ligne sur un site en https (n'importe quel hébergement de fichiers statiques, même dans un
 sous-dossier), le jeu s'installe comme une application : bouton « Installer le jeu » (Chrome, Edge, Android), ou
-menu Partager › « Sur l'écran d'accueil » sur iPhone. Gestion › Sauvegarde explique la marche à suivre.
+menu Partager › « Sur l'écran d'accueil » sur iPhone. Partie › Sauvegarde explique la marche à suivre.
 Une fois installé, il se lance et se joue sans connexion (`public/sw.js`). Sur iPhone, l'application installée a sa
 propre sauvegarde : exporter la partie dans le navigateur, puis la reprendre dans l'application.
 
@@ -1208,9 +1220,13 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   `haptics.ts` fait vibrer le téléphone.
 - Les écrans de la barre de navigation, un fichier chacun : `club.tsx` (Club, et le onze de départ sur un terrain),
   `equipe.tsx` (Équipe : effectif et composition), `marche.tsx` (Marché ; ses petites pièces communes dans
-  `marcheCommun.tsx`), `gestion.tsx` (Gestion), `classements.tsx` (Classements, et le classement d'une division que
-  reprennent les autres écrans), `calendrier.tsx` (Calendrier), `hooksUi.tsx` (Palmarès) ; et `finDeSaison.tsx` (le
-  bilan de fin de saison).
+  `marcheCommun.tsx`), `staffScreen.tsx` (Staff : le staff en tuiles, les délégations ; le centre médical et le centre
+  de formation viennent de `gestion.tsx`), `gestion.tsx` (Gestion, et les pages Entraînement, Centre médical et Centre
+  de formation), `competitions.tsx` (Compétitions, qui réunit les pages de `classements.tsx` — et le classement d'une
+  division que reprennent les autres écrans — et de `calendrier.tsx`), `hooksUi.tsx` (Palmarès), `partie.tsx` (le
+  bouton Partie : Sauvegarde, Identité, Éditeur) ; et `finDeSaison.tsx` (le bilan de fin de saison).
+- `src/core/cellule.ts` — la cellule de recrutement quand on lui confie le travail : le négociateur vend les joueurs
+  « À vendre », le chef scout signe les pépites utiles ; les besoins de l'effectif ligne par ligne.
 - Le terrain animé du match : `src/ui/pitchSim.ts` place les joueurs et le ballon et met en scène les occasions, sans rien
   dessiner ; `Pitch2D.tsx` le dessine vu du dessus, `Pitch3D.tsx` le filme en 3D (three.js) ; `Pitch.tsx` choisit la vue.
   `opening.ts` trace le survol du stade avant le coup d'envoi (le plan d'ouverture).
@@ -1501,7 +1517,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 ## Ce que contient le jeu
 
 - 3 niveaux de difficulté, choisis au début de la carrière : facile (caisse 80 k€, recettes +20 %, adversaires −4 %),
-  normal, difficile (caisse 35 k€, recettes −10 %, adversaires +4 %). Rappelés dans Gestion › Sauvegarde.
+  normal, difficile (caisse 35 k€, recettes −10 %, adversaires +4 %). Rappelés dans Partie › Sauvegarde.
 - 4 pays (France, Espagne, Italie, Allemagne) de 4 divisions de 10 clubs inventés, 18 joueurs par club au départ. Ton effectif peut monter à 30.
 - Chaque joueur a un poste précis parmi douze (gardien ; latéral gauche, défenseur central, latéral droit ; milieu
   défensif, milieu gauche, central, droit, offensif ; ailier gauche, avant-centre, ailier droit), parfois un second,
@@ -1718,31 +1734,39 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   adroit devant le but cadre plus souvent, un ailier rapide prend son défenseur de vitesse, un bon gardien arrête
   davantage (voir « Le huitième tour »). Le moteur par temps forts, lui, ne connaît que le niveau du joueur à sa place.
 - Feuille de match : 11 titulaires et 7 remplaçants au plus ; les autres joueurs sont en réserve.
-- Un sujet par page : Gestion (Finances, Stade, Entraînement, Centre médical, Centre de formation, Identité, Éditeur, Sauvegarde), Marché (Acheter, Libres,
-  Vendre, Scout, Mercato, Offre reçue), Classements (Classement, Buteurs, avec le choix du pays), Calendrier (Championnat, Coupe, Coupe d'Europe), Palmarès (Vitrine,
-  Trophées, Records). L'écran Club résume le reste et renvoie à la bonne page.
+- Navigation rangée par métier : Club · Équipe (Effectif, Composition, Tactique, Entraînement…) · Marché (Acheter, Libres,
+  Vendre, Scout, Mercato, Offre reçue) · Staff (Le staff, Délégations, Centre médical, Centre de formation) · Gestion
+  (Direction, Finances, Sponsors, Stade) · Compétitions (Classement, Calendrier, Coupe, Coupe d'Europe, Buteurs et notes,
+  Statistiques) · Palmarès (Vitrine, Trophées, Records). Ce qui touche à la partie elle-même est derrière le bouton
+  **Partie**, à côté des messages : Sauvegarde, Identité, Éditeur. L'écran Club résume le reste et renvoie à la bonne page.
+  - Staff › Le staff : les quatre services en tuiles (qui occupe chaque poste, sa note en points, les postes libres) ; le
+    service choisi en détail à côté (personnes, stages, candidats).
+  - Staff › Délégations : l'adjoint, le négociateur et le chef scout côte à côte, leurs tâches en interrupteurs, et ce
+    qu'ils font en ce moment (le plan contre le prochain adversaire, les joueurs à vendre et leur prix, les besoins de
+    l'effectif ligne par ligne).
 - Ambiance stade : pelouse tondue en bandes sous les projecteurs, ligne médiane et rond central à la craie, en-tête en
   tableau d'affichage, titres et chiffres en police condensée (Barlow Condensed, livrée avec le jeu : elle marche sans
   connexion). Sur ordinateur, chaque colonne descend jusqu'en bas de l'écran : ton onze sur un terrain (écran Club),
   le onze probable de l'adversaire (Composition), les notes des joueurs à vendre (Marché), la forme des 5 derniers
   matchs (Classement), le classement à côté du calendrier, le parcours du club saison après saison (Palmarès).
 - Tes couleurs partout : onglet actif, boutons principaux, liseré de l'en-tête et col des maillots sur le terrain
-  prennent les couleurs choisies dans Gestion › Identité (éclaircies si besoin pour rester lisibles).
+  prennent les couleurs choisies dans Partie › Identité (éclaircies si besoin pour rester lisibles).
 - Sur téléphone, les 7 onglets sont dans une barre fixe en bas de l'écran, avec un pictogramme chacun.
 - Avant-match : la sortie du tunnel, les deux onze face à face (numéro, poste, niveau), l'affluence et l'enjeu ;
   « Entrer sur le terrain » laisse place au coup d'envoi. Places du stade selon son niveau (2 500 à 30 000).
 - Stade : la foule remplit les tribunes selon l'humeur des supporters, sous les projecteurs ; places et affluence.
-  Entraînement : le terrain des ateliers (Attaque, Défense, Physique, Mental, Collectif). Centre médical : les
+  Entraînement : le terrain des ateliers (Attaque, Défense, Physique, Mental, Selon le poste), chacun avec les séances
+  de la semaine qui le renforcent. Centre médical : les
   disponibles poste par poste. Scout : la carte des voyages (un clic choisit le pays).
 - Composition : à la souris, on glisse un joueur sur un autre pour les échanger (au doigt, on touche l'un puis
   l'autre) ; un joueur hors de son poste est entouré de rouge.
 - Petites animations (coupées si le système demande de réduire les animations) : la caisse défile jusqu'au nouveau
   montant, une étoile s'allume pour chaque joueur qui progresse, le dernier trophée descend dans la vitrine.
 - Guide des premiers pas : une bulle de conseil explique chaque écran la première fois qu'on y vient (19 conseils ;
-  ceux des bases seulement pendant la première saison). On peut les masquer ou les revoir dans Gestion › Sauvegarde.
+  ceux des bases seulement pendant la première saison). On peut les masquer ou les revoir dans Partie › Sauvegarde.
 - Boîte de réception (bouton Messages de l'en-tête, avec le nombre de messages non lus) : chaque message du club
   (transferts, blessures, contrats, primes, coupes, trophées) y est gardé, rangé par journée et filtrable par sujet.
-- Identité du club (Gestion › Identité) : nom (3 à 24 caractères), abréviation (2 à 4), deux couleurs (palette ou
+- Identité du club (Partie › Identité) : nom (3 à 24 caractères), abréviation (2 à 4), deux couleurs (palette ou
   couleur libre) et motif du blason (uni, rayures, moitiés, écharpe, chevron), avec un aperçu en direct. Nom et
   abréviation uniques, et deux couleurs assez contrastées pour que le sigle reste lisible. Gratuit ; un nouveau nom est
   annoncé dans la boîte de réception. Un message de bienvenue y mène dès le début de la carrière.
@@ -1758,12 +1782,12 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - Informations à la demande : fiche joueur complète au clic sur un nom, détails repliables (recettes, règles),
   tableaux filtrés (feuille de match, réserve, tous).
 - Analyse : buts attendus (xG) de chaque tir, étalonnés sur les vrais buts (affichés en direct pendant le match) ;
-  Classements › Statistiques avec les chiffres de l'équipe sur la saison (buts et xG pour et contre, tirs, possession,
+  Compétitions › Statistiques avec les chiffres de l'équipe sur la saison (buts et xG pour et contre, tirs, possession,
   avec ce que dit l'écart), ceux des joueurs (buts, passes décisives, tirs, xG, arrêts, note) et les meilleurs passeurs.
   Le rapport sur l'adversaire montre aussi sa forme et ses buteurs.
 - Notes de match de 3 à 10 pour chaque joueur et homme du match (résultat, buts, passes, buts encaissés, arrêts,
   cartons) : affichées en fin de match, en moyenne de saison dans l'effectif et la fiche joueur, classées dans
-  Classements › Buteurs et notes. Une excellente saison fait monter la demande de salaire, une saison ratée la baisse.
+  Compétitions › Buteurs et notes. Une excellente saison fait monter la demande de salaire, une saison ratée la baisse.
 - Match minute par minute avec commentaires, pause à la mi-temps, vitesses ×1, ×2 et ×4.
 - Trois vues du terrain, au choix pendant le match (boutons 2D, 3D, 3D large ; le choix est gardé d'un match à l'autre) :
   en 3D, un stade sous les projecteurs (gradins en marches coupés d'escaliers, virages aux coins, tribunes à deux
@@ -1827,7 +1851,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
     manqué en championnat remet la série à zéro.
   - Un joueur ordinaire qui joue progresse en moyenne comme avant ; un remplaçant qui ne joue pas, un peu moins vite.
     Les joueurs des autres clubs gardent l'ancien tirage au sort, de même vitesse moyenne.
-  - Programme de la semaine (`src/core/training.ts`, Gestion › Entraînement) : trois créneaux, une séance dans chacun,
+  - Programme de la semaine (`src/core/training.ts`, Équipe › Entraînement) : trois créneaux, une séance dans chacun,
     qui restent en place d'une journée à l'autre. Douze séances : jeu collectif (la séance de base), huit séances de
     spécialisation (finition et jeu de tête, passes et vision, dribble et centres, tacle et marquage, physique : vitesse
     et endurance, puissance : force et jeu de tête, mental : sang-froid et activité, gardiens : réflexes et sorties),
@@ -1891,6 +1915,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - Plan de progression (Équipe › Progression) : un axe de travail par joueur (attaque, défense, physique ou mental :
   70 % de ses progrès y vont), et la reconversion à un autre poste en 2 à 10 journées selon l'âge, le centre
   d'entraînement et l'adjoint, avec le niveau qu'il aurait à chaque poste. Un gardien reste gardien.
+  L'axe s'ajoute au programme de la semaine : l'axe dit où vont les points du joueur, le programme façonne son profil
+  (notes détaillées) et donne un peu plus de points aux familles qu'il travaille. Sur le terrain d'entraînement
+  (Équipe › Entraînement), chaque atelier (Attaque, Défense, Physique, Mental, Selon le poste) dit quelles séances de
+  la semaine le renforcent.
 - Une caisse : billetterie, sponsors, primes de résultat et de classement ; salaires et entretien.
 - Sponsors (Gestion › Sponsors) : trois emplacements, le maillot (toujours), l'équipementier (à partir de la Division 3)
   et le nom du stade (stade de niveau 3), ces deux derniers valant chacun un dixième du maillot. Pour un emplacement
@@ -2020,13 +2048,13 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - Un staff de personnes, en quatre services et 16 postes. Chaque personne a un nom, un modèle (stagiaire, diplômé,
   confirmé, expert) et une seule spécialité notée de 1 à 5 : un poste vide ne donne rien. Le prix d'embauche et le salaire
   montent avec la note.
-  - Équipe médicale (Gestion › Centre médical) : médecin chef (absences plus courtes, soins moins chers, un soin de plus
+  - Équipe médicale (Staff › Centre médical) : médecin chef (absences plus courtes, soins moins chers, un soin de plus
     quand il est très bon), kiné (moins de blessures), ostéopathe (moins de fatigue en match, récupération plus
     rapide entre les matchs).
-  - Staff d'entraînement (Gestion › Entraînement) : adjoint (contrôle du jeu, tâches déléguées, reconversions plus
+  - Staff d'entraînement (Équipe › Entraînement) : adjoint (contrôle du jeu, tâches déléguées, reconversions plus
     courtes) et quatre préparateurs, un par note : attaque, défense, physique, mental. Chacun fait progresser sa note
     plus vite (jusqu'à +20 % environ).
-  - Encadrement des jeunes (Gestion › Centre de formation) : directeur du centre (potentiel des jeunes), éducateur
+  - Encadrement des jeunes (Staff › Centre de formation) : directeur du centre (potentiel des jeunes), éducateur
     (leur niveau à la sortie), observateur (potentiel exact des jeunes).
   - Cellule de recrutement (Marché › Scout) : chef scout et deux scouts de terrain (une mission chacun), analyste
     (potentiel exact du marché, rapports plus fiables), négociateur (prix du marché et des recrues en baisse).
@@ -2104,10 +2132,19 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   en dernier avec une fanfare et la foule. Un bouton « Tout afficher » la passe ; elle s'affiche d'un coup pour qui
   préfère moins d'animations. Une étape franchie sonne aussi une fanfare, une seule fois, avec un reflet doré sur le
   bandeau « Franchi ! ». Le réglage du son du jeu s'applique.
-- Déléguer à l'adjoint (Gestion › Entraînement, ou la case à cocher dans Équipe) : la tactique match après match (le style
+- Déléguer à l'adjoint (Staff › Délégations, ou la case à cocher dans Équipe) : la tactique match après match (le style
   qui contre l'adversaire, l'état d'esprit selon le rapport de force, les consignes conseillées ; la formation reste la
   tienne), la composition (meilleur onze et meilleur banc disponibles) et les changements pendant le match (joueurs épuisés).
   Il faut un entraîneur adjoint ; chaque tâche se reprend en décochant.
+- Confier les ventes au négociateur (Staff › Délégations, `src/core/cellule.ts`) : tu marques des joueurs « À vendre »
+  (Marché › Vendre, colonne Négociateur) ; pendant le mercato, après chaque journée, il les vend au club qui paie le plus,
+  jamais sous leur valeur, et demande 5 % de plus par point de négociation (une offre reçue pour un de ces joueurs est
+  négociée de même). La saturation du marché (−20 % par vente au-delà de 2) s'applique : un joueur sans acheteur à sa
+  valeur attend la journée suivante. Ce qu'il gagne au-dessus de la valeur s'affiche dans son bilan de saison.
+- Confier les pépites au chef scout (Staff › Délégations) : pendant le mercato, il signe les pépites des rapports qui
+  comblent un manque (une ligne de l'effectif trop courte, deux joueurs par place et deux gardiens, ou sans aucun joueur
+  de 21 ans ou moins) et dont le potentiel estimé atteint le niveau de l'équipe. Les besoins sont recalculés après
+  chaque signature ; la caisse doit suffire. Il ne lance pas de mission lui-même.
 - Recherche ciblée du scout : en plus du pays, du poste et de l'âge, tu lui donnes tes critères (qualité recherchée,
   niveau minimum, potentiel minimum, budget maximum). Il observe plus de joueurs et ne propose que ceux qui les
   remplissent tous, les plus forts sur la qualité demandée d'abord (frais de mission +30 %) ; trop exigeant, il revient

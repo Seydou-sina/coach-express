@@ -79,6 +79,11 @@ export function ProgramCard({ game }: { game: Game }) {
           La charge des trois séances fait l'intensité de la semaine : 3, c'est la normale. Un blessé ne s'entraîne pas. Les séances de préparation
           comptent pour chaque match tant qu'elles sont au programme.
         </p>
+        <p>
+          Le programme s'ajoute à l'atelier de chaque joueur (son axe de travail, voir le terrain d'entraînement) : l'atelier dit où vont ses
+          points de progression, le programme façonne son profil. Un joueur de l'atelier Attaque qui suit une séance de finition gagne ses points en
+          attaque, et sa finition prend du relief.
+        </p>
       </Info>
     </section>
   );

@@ -70,7 +70,7 @@ export const budgets = (g: Game, division: number): { clubId: number; cash: numb
 /** Un joueur qui quitte un club n'emporte ni contrat, ni forme du moment, ni sanctions. */
 export function strip(p: Player): Player {
   const out = { ...p };
-  for (const k of ['contract', 'wage', 'talks', 'fire', 'out', 'banned', 'yellows', 'focus', 'retrain', 'bonus', 'clause', 'promise', 'morale', 'talked', 'investor', 'prog', 'progCoach', 'streak'] as const) delete out[k];
+  for (const k of ['contract', 'wage', 'talks', 'fire', 'out', 'banned', 'yellows', 'focus', 'retrain', 'bonus', 'clause', 'promise', 'morale', 'talked', 'investor', 'prog', 'progCoach', 'streak', 'forSale'] as const) delete out[k];
   return out;
 }
 

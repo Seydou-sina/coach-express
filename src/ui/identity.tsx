@@ -1,4 +1,4 @@
-// Gestion › Identité : le nom, l'abréviation, les couleurs et le motif du blason du club, avec un aperçu en direct.
+// Partie › Identité : le nom, l'abréviation, les couleurs et le motif du blason du club, avec un aperçu en direct.
 
 import { useId, useState } from 'react';
 import {
@@ -46,7 +46,7 @@ function useIdentityDraft(game: Game, club: Club) {
   return { draft, setDraft, set, clean, refusal, changed, preview, ratio };
 }
 
-/** Le formulaire de l'identité d'un club : celle du sien (Gestion › Identité), ou de n'importe lequel (l'éditeur). */
+/** Le formulaire de l'identité d'un club : celle du sien (Partie › Identité), ou de n'importe lequel (l'éditeur). */
 function IdentityFields({ club, state, onSave, title }: { club: Club; state: ReturnType<typeof useIdentityDraft>; onSave: (id: Identity) => void; title: string }) {
   const nameId = useId();
   const shortId = useId();

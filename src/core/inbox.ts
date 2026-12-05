@@ -64,7 +64,7 @@ export const MESSAGE_RULES: MessageRule[] = [
   { test: /^Nouveau rival|^Pour te détrôner|recrutent une star|^Actualité :/, target: 'classement' },
   { test: /^Mercato :/, target: 'mercato' },
   { test: /centre de formation/i, target: 'formation' },
-  { test: /Gestion › Identité|s'appelle désormais/, target: 'identite' },
+  { test: /(Gestion|Partie) › Identité|s'appelle désormais/, target: 'identite' },
 ];
 
 export const ruleOf = (text: string): MessageRule | undefined => MESSAGE_RULES.find((r) => r.test.test(text));

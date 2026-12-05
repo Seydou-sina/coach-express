@@ -132,7 +132,7 @@ interface Task {
 }
 
 /** Les décisions qui attendent l'entraîneur, de la plus pressante à la moins pressante. */
-export function tasksOf(game: Game, act: { goSub: (screen: 'squad' | 'market' | 'manage', sub: string) => void; openSheet: (id: number) => void }): Task[] {
+export function tasksOf(game: Game, act: { goSub: (screen: 'squad' | 'market' | 'manage' | 'staff', sub: string) => void; openSheet: (id: number) => void }): Task[] {
   const out: Task[] = [];
   const mine = squadOf(game, game.userClubId);
   const o = game.offer;
@@ -174,7 +174,7 @@ export function tasksOf(game: Game, act: { goSub: (screen: 'squad' | 'market' | 
     out.push({
       key: 'absents', icon: 'medic', count: absent.length,
       title: absent.length > 1 ? `${absent.length} absents` : `${shortName(absent[0])} est absent`, sub: absent.slice(0, 3).map((p) => `${shortName(p)} (${(p.out ?? 0) > 0 ? `${p.out} m.` : 'suspendu'})`).join(', '),
-      go: () => act.goSub('manage', 'medical'),
+      go: () => act.goSub('staff', 'medical'),
     });
   }
   const finds = game.scouting.finds.length;
@@ -187,7 +187,7 @@ export function tasksOf(game: Game, act: { goSub: (screen: 'squad' | 'market' | 
   if (game.youth.length > 0) {
     out.push({
       key: 'jeunes', icon: 'cap', count: game.youth.length, title: game.youth.length > 1 ? `${game.youth.length} jeunes à signer` : 'Un jeune à signer', sub: 'Centre de formation',
-      go: () => act.goSub('manage', 'formation'),
+      go: () => act.goSub('staff', 'formation'),
     });
   }
   return out;

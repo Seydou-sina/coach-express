@@ -136,13 +136,40 @@ export function nameFor(rng: Rng, p: Player, country: CountryData): void {
 }
 
 /**
+ * Combien le hasard bouscule l'ordre des villes par taille : une ville ne passe que devant celles qui la suivent de
+ * moins de 8 places. Les trois plus grandes commencent toujours en première division, celles d'après la 17e jamais.
+ */
+export const SIZE_SLACK = 8;
+
+/**
+ * Les 40 villes d'un pays, de la première division à la dernière : la liste du pays va de la plus grande à la plus
+ * petite, et le hasard la bouscule un peu. Le mélange est celui d'avant (il ne fait que départager les villes) : le
+ * reste du tirage, les joueurs compris, ne change pas.
+ */
+function citiesBySize(rng: Rng, all: readonly string[]): string[] {
+  const shuffled = shuffle(rng, [...all]);
+  const rank = new Map(shuffled.map((city, pos) => [city, all.indexOf(city) + (SIZE_SLACK * pos) / all.length]));
+  return [...all].sort((a, b) => rank.get(a)! - rank.get(b)!).slice(0, DIVISIONS * CLUBS_PER_DIV);
+}
+
+/**
+ * Le préfixe d'un club, parmi ceux qu'aucun vrai club de sa ville ne porte (pas d'« Olympique » à Marseille) : aucun
+ * nom n'est celui d'un vrai club. Le tirage est celui d'avant, réparti sur les préfixes permis : rien d'autre ne bouge.
+ */
+function clubPrefix(rng: Rng, country: CountryData, city: string): string {
+  const avoid = country.avoid[city] ?? [];
+  const allowed = country.prefixes.filter((p) => !avoid.includes(p));
+  return allowed[Math.floor(rnd(rng) * country.prefixes.length) % allowed.length];
+}
+
+/**
  * Les 4 divisions de 10 clubs d'un pays, ajoutées aux clubs et aux joueurs : `slot` est son rang (0 : le pays du
- * joueur, aux divisions 0 à 3), `nextId` donne les identifiants des joueurs. Pour la France, le tirage est exactement
- * celui d'avant les autres pays : le monde d'une graine ne change pas.
+ * joueur, aux divisions 0 à 3), `nextId` donne les identifiants des joueurs. Les clubs portent le nom d'une vraie ville,
+ * les grandes en haut ; leurs joueurs sont ceux qu'une graine a toujours donnés.
  */
 function buildLeague(rng: Rng, country: CountryData, slot: number, clubs: Club[], players: Player[], nextId: () => number): void {
   const french = country.id === 'fr';
-  const cities = shuffle(rng, [...country.cities]).slice(0, DIVISIONS * CLUBS_PER_DIV);
+  const cities = citiesBySize(rng, country.cities);
   const shorts = new Set<string>();
   const first = clubs.length;
   for (let d = 0; d < DIVISIONS; d++) {
@@ -154,7 +181,7 @@ function buildLeague(rng: Rng, country: CountryData, slot: number, clubs: Club[]
       const formation: FormationId = rnd(rng) < 0.5 ? pick(rng, ['4-4-2', '4-3-3'] as const) : pick(rng, FORMATION_IDS);
       clubs.push({
         id,
-        name: `${pick(rng, country.prefixes)} ${city}`,
+        name: `${clubPrefix(rng, country, city)} ${city}`,
         short: shortName(city, shorts),
         colors: COLORS[(id * 7 + rint(rng, 0, 2)) % COLORS.length],
         division: divisionCode(slot, d),

@@ -9,10 +9,11 @@ import { ManageScreen } from './ui/gestion';
 import { MarketScreen } from './ui/marche';
 import { nationsFixture } from './core/coach';
 import { PlayerSheet } from './ui/PlayerSheet';
-import { TableScreen } from './ui/classements';
+import { CompetitionsScreen } from './ui/competitions';
+import { StaffScreen } from './ui/staffScreen';
+import { PartieScreen } from './ui/partie';
 import { ClubScreen } from './ui/club';
 import { SquadScreen } from './ui/equipe';
-import { FixturesScreen } from './ui/calendrier';
 import { SeasonEnd } from './ui/finDeSaison';
 import { Start } from './ui/Start';
 import { expiring } from './core/contracts';
@@ -98,12 +99,17 @@ function useClubColors(colors: [string, string] | undefined): void {
 const NAV_ICONS: Record<string, string> = {
   club: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
   squad: 'M8 4l-5 3 2 4 2-1v10h10V10l2 1 2-4-5-3c-1 2-2.5 3-4 3S9 6 8 4z',
+  staff: 'M3 10h11a5 5 0 1 1-4.500 7L3 14zM14 10V7h4',
   market: 'M4 8h13l-3-3M20 16H7l3 3',
   manage: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   table: 'M4 6h16M4 12h16M4 18h16M8 3v18',
   fixtures: 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4',
   trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8',
 };
+
+/** Le pictogramme du bouton Partie : un engrenage. */
+const PARTIE_ICON =
+  'M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6zM12 2.5l1.6 2.3 2.7-.7.7 2.7 2.5 1.2-1 2.6 1 2.6-2.5 1.2-.7 2.7-2.7-.7L12 21.5l-1.6-2.3-2.7.7-.7-2.7-2.5-1.2 1-2.6-1-2.6 2.5-1.2.7-2.7 2.7.7z';
 
 function NavIcon({ id }: { id: string }) {
   return (
@@ -117,9 +123,9 @@ const TABS: { id: Screen; label: string; short?: string }[] = [
   { id: 'club', label: 'Club' },
   { id: 'squad', label: 'Équipe' },
   { id: 'market', label: 'Marché' },
+  { id: 'staff', label: 'Staff' },
   { id: 'manage', label: 'Gestion' },
-  { id: 'table', label: 'Classements', short: 'Classement' },
-  { id: 'fixtures', label: 'Calendrier' },
+  { id: 'table', label: 'Compétitions', short: 'Compét.' },
   { id: 'trophy', label: 'Palmarès' },
 ];
 
@@ -214,11 +220,11 @@ export default function App() {
               <span className="nav-label">{t.label}</span>
               {t.short && <span className="nav-short">{t.short}</span>}
               {((t.id === 'market' && (game.offer || game.scouting.finds.length > 0)) ||
-                (t.id === 'squad' && game.round >= WINTER_ROUND && expiring(game).length > 0) || (t.id === 'manage' && game.youth.length > 0) || (t.id === 'club' && (game.rewards || game.story || game.camp))) && (
+                (t.id === 'squad' && game.round >= WINTER_ROUND && expiring(game).length > 0) || (t.id === 'staff' && game.youth.length > 0) || (t.id === 'club' && (game.rewards || game.story || game.camp))) && (
                 <span
                   className="nav-dot"
                   role="img"
-                  aria-label={t.id === 'market' ? 'une offre ou un rapport du scout à étudier' : t.id === 'squad' ? 'des contrats à prolonger' : t.id === 'manage' ? 'des jeunes à signer' : 'une décision à prendre'}
+                  aria-label={t.id === 'market' ? 'une offre ou un rapport du scout à étudier' : t.id === 'squad' ? 'des contrats à prolonger' : t.id === 'staff' ? 'des jeunes à signer' : 'une décision à prendre'}
                 />
               )}
             </button>
@@ -231,6 +237,18 @@ export default function App() {
           </strong>
         </p>
         <InboxButton />
+        <button
+          type="button"
+          className={current === 'partie' ? 'btn btn-small partie-btn is-on' : 'btn btn-small partie-btn'}
+          aria-current={current === 'partie' ? 'page' : undefined}
+          onClick={() => go('partie')}
+          title="Sauvegarde, identité du club, éditeur du monde"
+        >
+          <svg className="partie-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path d={PARTIE_ICON} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          Partie
+        </button>
         <InstallButton />
       </header>
       {/* Chaque écran arrive en fondu (rien si le système demande de réduire les animations). */}
@@ -238,10 +256,11 @@ export default function App() {
         {current === 'club' && <ClubScreen />}
         {current === 'squad' && <SquadScreen />}
         {current === 'market' && <MarketScreen />}
+        {current === 'staff' && <StaffScreen />}
         {current === 'manage' && <ManageScreen />}
-        {current === 'table' && <TableScreen />}
-        {current === 'fixtures' && <FixturesScreen />}
+        {current === 'table' && <CompetitionsScreen />}
         {current === 'trophy' && <TrophyScreen />}
+        {current === 'partie' && <PartieScreen />}
       </main>
       <CoachTip />
       <InboxDialog />

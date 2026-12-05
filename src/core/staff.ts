@@ -545,7 +545,7 @@ export function staffAfterRound(g: Game): string[] {
     m.course.left--;
     if (m.course.left <= 0) notes.push(finishCourse(m));
   }
-  if (ensureCandidates(g, g.round + 1)) notes.push('Staff : de nouveaux candidats se présentent pour ce mercato (Gestion, et Marché › Scout pour le recrutement).');
+  if (ensureCandidates(g, g.round + 1)) notes.push('Staff : de nouveaux candidats se présentent pour ce mercato (Staff › Le staff).');
   return notes;
 }
 
@@ -565,7 +565,7 @@ export const seasonTally = (g: Game): StaffTally | null => (g.staff.tally?.seaso
 export function credit(g: Game, key: Exclude<keyof StaffTally, 'season'>, n = 1): void {
   if (g.userClubId < 0 || !(n > 0)) return;
   const t = tallyOf(g);
-  t[key] = round1(t[key] + n);
+  t[key] = round1((t[key] ?? 0) + n);
 }
 
 const count = (n: number, one: string, many: string): string => `${n} ${n > 1 ? many : one}`;
@@ -586,6 +586,7 @@ export function tallyParts(g: Game, dept: DeptKey): string[] {
   } else if (dept === 'recrutement') {
     if (t.found > 0) parts.push(`${count(t.found, 'joueur ramené', 'joueurs ramenés')} par tes scouts${t.signed > 0 ? ` (${count(t.signed, 'signé', 'signés')})` : ''}`);
     if (t.saved >= 0.5) parts.push(`${spared(t.saved)} à l'achat`);
+    if ((t.earned ?? 0) >= 0.5) parts.push(`${(t.earned ?? 0).toLocaleString('fr-FR')} k€ gagnés à la vente, au-dessus de la valeur`);
   }
   return parts;
 }
