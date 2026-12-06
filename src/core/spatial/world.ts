@@ -10,7 +10,7 @@
 
 import type { PlayerMap } from '../match';
 import { BEATS, levelAt, slotsOf, spotsOf, trueLevel } from '../ratings';
-import { abilityOf, type AbilityKey } from '../abilities';
+import { giftsOf, type Gifts } from '../abilities';
 import { playOf, roleAt, type PlayerOrders, type PlayRole, type RoleEffect } from '../roles';
 import { setPiecesOf, type SetPieces } from '../setPieces';
 import { detailsOf, spotFit, type DetailKey, type Spot } from '../attributes';
@@ -105,8 +105,8 @@ export interface Body {
   rush: number;
   /** L'avantage de style déjà ajouté à ses qualités (voir `setEdges`). */
   edge: number;
-  /** Sa capacité spéciale, s'il en a une (voir abilities.ts). */
-  ability: AbilityKey | null;
+  /** Ses capacités spéciales, chacune avec sa force de 0 à 1 selon son niveau (voir abilities.ts). */
+  gifts: Gifts;
   /** Le rôle demandé à sa place (voir roles.ts), ou null : il joue comme le veut son poste. */
   role: PlayRole | null;
   /** Ce que changent son rôle et ses consignes individuelles (voir `playOf`, dans roles.ts). */
@@ -173,8 +173,13 @@ export interface Restart {
   age: number;
   /** Le temps écoulé quand le tireur est arrivé au ballon (absent tant qu'il n'y est pas). */
   at?: number;
-  /** Sur un corner joué à deux (voir setPieces.ts) : le coéquipier qui vient près du drapeau recevoir le ballon. */
+  /**
+   * Sur un corner joué à deux, ou un coup franc sur un côté joué court (voir setPieces.ts) : le coéquipier qui vient
+   * près du ballon le recevoir.
+   */
   mate?: number;
+  /** Un coup franc sur un côté que l'équipe va centrer (voir setPieces.ts) : ses grands montent comme sur un corner. */
+  cross?: boolean;
 }
 
 export type SpatialEventType =
@@ -230,9 +235,9 @@ export interface Spatial {
   /**
    * Le ballon vient d'être frappé : par qui, vers quel coéquipier, et si c'est un tir. `offside` : le receveur était hors
    * jeu quand le ballon est parti. `penalty` : l'issue décidée d'un penalty. `cross` : c'est un centre ; `header` : un
-   * tir de la tête.
+   * tir de la tête. `corner` : le centre d'un corner ; `fk` : celui d'un coup franc sur un côté joué « centré ».
    */
-  kick: { from: Ref; to: Ref | null; shot: boolean; offside?: boolean; penalty?: 'goal' | 'save' | 'miss'; through?: boolean; cross?: boolean; header?: boolean; corner?: boolean } | null;
+  kick: { from: Ref; to: Ref | null; shot: boolean; offside?: boolean; penalty?: 'goal' | 'save' | 'miss'; through?: boolean; cross?: boolean; header?: boolean; corner?: boolean; fk?: boolean } | null;
   /** La remise en jeu que le porteur est en train de jouer (null en jeu courant). */
   taken: RestartKind | null;
   /** Sur un corner joué à deux en train d'être joué : le coéquipier venu près du drapeau (-1 sinon). */
@@ -478,7 +483,7 @@ export function makeBody(
     work: ability(n.work, c.work, bonus),
     rush: ability(n.rush, c.rush, bonus),
     edge: 0,
-    ability: gifted ? abilityOf(gifted) : null,
+    gifts: gifted ? giftsOf(gifted) : {},
     role: null,
     play: {},
   };

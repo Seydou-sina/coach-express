@@ -109,8 +109,8 @@ function measureGift(c: Gift, gifted: boolean, seedBase: number): number {
   for (let k = 0; k < matches; k++) {
     const w = createSpatial(seedBase + k, [{ on, formation: FORMATION }, { on, formation: FORMATION }], pm);
     // Personne n'a de capacité, sauf l'équipe à domicile quand on la lui donne.
-    for (const team of w.teams) for (const p of team) p.ability = null;
-    if (gifted) for (const p of w.teams[0].slice(1)) p.ability = c.ability;
+    for (const team of w.teams) for (const p of team) p.gifts = {};
+    if (gifted) for (const p of w.teams[0].slice(1)) p.gifts = { [c.ability]: 1 };
     runSpatial(w, MINUTES * 60);
     sum += c.metric(w);
   }

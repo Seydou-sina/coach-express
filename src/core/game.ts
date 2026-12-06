@@ -18,6 +18,7 @@ import { firedOffer, jobOffers, switchClub } from './jobs';
 import { makeObjectives, settleObjectives } from './objectives';
 import { ensurePeriod, periodAfterMatch } from './period';
 import { prepFor, SET_PIECE_GOAL } from './training';
+import { clubHabits } from './setPieces';
 import { finishCamp, newCamp } from './camp';
 import { openIntl, playIntl } from './intl';
 import { inviteTrials } from './trials';
@@ -32,6 +33,7 @@ import { celluleAfterRound } from './cellule';
 import { endContracts, fillContracts, contractsReminder } from './contracts';
 import { ABROAD, logMove, mercatoAfterRound, mercatoSeasonEnd } from './mercato';
 import { developmentAfterRound } from './development';
+import { studyAfterRound } from './study';
 import { note, tell, summarize } from './inbox';
 import { boardAfterMatch, boardVerdict, nextSeasonTrust, winterWarning } from './board';
 import { checkPromises, moraleAfterMatch, playingTimeAfterMatch } from './morale';
@@ -175,7 +177,8 @@ function userMods(g: Game, m: MatchState, f: { home: number; away: number }, lea
     t.boosts.push({ att, def, ctl, until: 90 });
   }
   // Les séances de la semaine : l'adversaire préparé, les coups de pied arrêtés répétés (voir training.ts).
-  const prep = prepFor(g, side === 0 ? f.away : f.home);
+  const oppId = side === 0 ? f.away : f.home;
+  const prep = prepFor(g, oppId);
   if (prep.boost !== 1) t.boosts.push({ att: prep.boost, def: prep.boost, ctl: prep.boost, until: 90 });
   if (prep.setPieces) t.rehearsed = SET_PIECE_GOAL;
   const adjoint = holders(g, 'adjoint').length > 0;
@@ -184,6 +187,9 @@ function userMods(g: Game, m: MatchState, f: { home: number; away: number }, lea
   if (kineDrain(g) !== 1) t.drain = kineDrain(g);
   t.medical = medicalInMatch(g);
   t.care = careInMatch(g);
+  // Les habitudes de l'adversaire sur coups de pied arrêtés (voir setPieces.ts), celles que montre le rapport.
+  const o = m.teams[side === 0 ? 1 : 0];
+  if (g.clubs[oppId]) o.tactic = { ...o.tactic, setPieces: { ...clubHabits(g, oppId), ...o.tactic.setPieces } };
 }
 
 // ---------- Cartons, blessures, suspensions ----------
@@ -581,6 +587,8 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   notes.push(...staffAfterRound(g));
   notes.push(...mercatoAfterRound(g));
   notes.push(...developmentAfterRound(g));
+  // Les élèves travaillent leur capacité (voir study.ts), après le repos de la semaine.
+  notes.push(...studyAfterRound(g));
   // Un emplacement qui s'ouvre en cours de saison (stade agrandi) attire aussitôt des offres.
   if (refreshSponsors(g)) notes.push('Sponsors : de nouvelles offres t\'attendent (Gestion › Sponsors).');
   // Ce que le staff a fait aujourd'hui figure aussi dans le bilan de la journée.

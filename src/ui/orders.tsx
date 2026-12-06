@@ -1,15 +1,12 @@
-// Équipe › Consignes : les consignes d'équipe, le capitaine et le tireur, et le rapport sur le prochain adversaire.
+// Équipe › Consignes : les consignes d'équipe, le capitaine, et le rapport sur le prochain adversaire. Les tireurs et le
+// plan des coups de pied arrêtés ont leur onglet (voir setPiecesPage.tsx).
 
 import { form, nextUserMatch, squadOf, validBench, validLineup } from '../core/league';
 import {
   adviceAgainst, FAST_GAP, LINE, ORDER_HELP, ORDER_LABEL, ordersOf, PASSING, PRESS, speedGap, WIDTH,
 } from '../core/orders';
 import { autoLineup, ovr, POS_LABEL, slotsOf, STYLE_LABEL } from '../core/ratings';
-import { detailOf } from '../core/attributes';
-import { abilityOf } from '../core/abilities';
-import {
-  CORNER_AIM_LABEL, CORNER_AIMS, CORNER_AUTO_TEXT, TAKER_KINDS, TAKER_LABEL, takerOf, withCornerAim, withTaker, type CornerAim, type TakerKind,
-} from '../core/setPieces';
+import { clubHabits, planText } from '../core/setPieces';
 import type { Game, Instructions, Player } from '../core/types';
 import { useStore } from '../store';
 import { Crest, FormDots, StyleDuel } from './bits';
@@ -59,16 +56,9 @@ export function OrdersControls({ value, onChange, compact, disabled }: { value: 
 
 const name = (p: Player): string => `${p.first[0]}. ${p.last}`;
 
-/** Les notes qui comptent pour chaque sorte de coup de pied arrêté, et la capacité spéciale qui va avec. */
-function takerNotes(p: Player, k: TakerKind): string {
-  const gift = abilityOf(p);
-  if (k === 'penalty') return `sang-froid ${detailOf(p, 'sfr')} · finition ${detailOf(p, 'fin')}${gift === 'penalty' ? ' · spécialiste' : ''}`;
-  if (k === 'freekick') return `finition ${detailOf(p, 'fin')}${gift === 'coupfranc' ? ' · spécialiste' : ''}`;
-  return `centre ${detailOf(p, 'cen')}${gift === 'centreur' ? ' · centreur' : ''}`;
-}
-
 export function OrdersPage({ game }: { game: Game }) {
   const setTactic = useStore((s) => s.setTactic);
+  const goSub = useStore((s) => s.goSub);
   const club = game.clubs[game.userClubId];
   const tactic = club.tactic;
   const orders = ordersOf(tactic);
@@ -103,12 +93,6 @@ export function OrdersPage({ game }: { game: Game }) {
 
   const oppLevel = opp ? Math.round(squadOf(game, opp.id).map(ovr).sort((x, y) => y - x).slice(0, 11).reduce((t, x) => t + x, 0) / 11) : 0;
   const captain = tactic.captain !== undefined ? byId.get(tactic.captain) : undefined;
-  // Les tireurs désignés (ceux qui ne sont plus sur la feuille de match comptent comme « automatique »).
-  const takerAt = (k: TakerKind): number | '' => {
-    const id = takerOf(tactic, k);
-    return id !== undefined && sheet.some((p) => p.id === id) ? id : '';
-  };
-  const aim = tactic.setPieces?.aim;
 
   return (
     <div className="screen screen-orders">
@@ -123,7 +107,11 @@ export function OrdersPage({ game }: { game: Game }) {
 
       <div className="col">
         <section className="card ds-section">
-          <Head title="Capitaine et coups de pied arrêtés" />
+          <Head title="Capitaine">
+            <button type="button" className="btn btn-small" onClick={() => goSub('squad', 'arretes')}>
+              Coups de pied arrêtés
+            </button>
+          </Head>
           {captain && (
             <ul className="ds-list">
               <li>
@@ -145,41 +133,8 @@ export function OrdersPage({ game }: { game: Game }) {
               ))}
             </select>
           </label>
-          {TAKER_KINDS.map((k) => (
-            <label className="field" key={k}>
-              <span>{TAKER_LABEL[k].label}</span>
-              <select value={takerAt(k)} onChange={(e) => setTactic(withTaker(tactic, k, e.target.value === '' ? null : Number(e.target.value)))}>
-                <option value="">{TAKER_LABEL[k].auto}</option>
-                {sheet
-                  .filter((p) => p.pos !== 'G')
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {name(p)} · {takerNotes(p, k)}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          ))}
-          <label className="field">
-            <span>Combinaison sur corner</span>
-            <select value={aim ?? ''} onChange={(e) => setTactic(withCornerAim(tactic, e.target.value === '' ? null : (e.target.value as CornerAim)))}>
-              <option value="">Au choix du tireur</option>
-              {CORNER_AIMS.map((a) => (
-                <option key={a} value={a}>
-                  {CORNER_AIM_LABEL[a].label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="muted small order-help">{aim ? CORNER_AIM_LABEL[aim].text : CORNER_AUTO_TEXT}</p>
-          <Info label="À quoi servent-ils ?">
+          <Info label="À quoi sert-il ?">
             <p>Le capitaine donne un peu plus de maîtrise (selon son mental) et calme les esprits : moins de cartons. S'il ne joue pas, l'équipe n'a pas de capitaine.</p>
-            <p>
-              Chaque tireur désigné frappe ses coups de pied arrêtés s'il est sur le terrain. Sorti, expulsé, ou trop loin du ballon pour un corner ou un coup
-              franc, il est remplacé par le choix automatique. Sur un coup franc bien placé (à moins de 28 mètres, dans l'axe), le tireur tente sa chance d'autant
-              plus souvent qu'il est adroit, et presque toujours s'il en a fait sa spécialité.
-            </p>
-            <p>La combinaison sur corner ne compte que dans les matchs joués avec le moteur où chaque joueur est sur le terrain.</p>
           </Info>
         </section>
       </div>
@@ -211,6 +166,18 @@ export function OrdersPage({ game }: { game: Game }) {
                   note="de ses attaquants"
                 />
               </div>
+              <Row
+                className="opp-row"
+                lead={<Icon name="ball" />}
+                title="Ses coups de pied arrêtés"
+                sub={planText(clubHabits(game, opp.id))}
+                wrap
+                end={
+                  <button type="button" className="btn btn-small" onClick={() => goSub('squad', 'arretes')}>
+                    Répondre
+                  </button>
+                }
+              />
               {danger.length > 0 && (
                 <div className="sq-group">
                   <h3>À surveiller</h3>

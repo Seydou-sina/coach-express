@@ -12,13 +12,15 @@ import { completeRound, endSeason, playAbroadUpTo, startCareer } from './core/ga
 import { nextUserMatch, squadOf, userSquad } from './core/league';
 import { ovr } from './core/ratings';
 import { withOrder, withRole } from './core/roles';
-import { withCornerAim, withTaker } from './core/setPieces';
+import { withCornerAim, withPlan, withTaker } from './core/setPieces';
 import { answerPress, makePress } from './core/press';
 import { cadresOf, shiftCohesion } from './core/dressing';
 import { shareTeam } from './core/challenge';
 import { identityOf } from './core/identity';
 import { offersFor, refreshSponsors, signSponsor, SLOTS } from './core/sponsors';
 import { setSession } from './core/training';
+import { learnable } from './core/study';
+import { abilityOf } from './core/abilities';
 import { chooseDest, playCampSession, runCampTests } from './core/camp';
 import { resolveCampEvent } from './core/campEvents';
 import { advanceDeadline } from './core/deadline';
@@ -446,16 +448,20 @@ export const SCENES: Scene[] = [
       return { screen: 'squad', sub: { squad: 'vestiaire' } };
     },
   },
+  // L'onglet des coups de pied arrêtés, réglages par défaut : six dans la surface, défense en zone, deux devant.
+  on('Équipe', 'equipe.arretes', 'Équipe › Coups de pied arrêtés', 'petit', 'squad', 'arretes'),
   // Des coups de pied arrêtés réglés : le meilleur joueur aux penalties, un milieu aux corners, une combinaison au
-  // premier poteau.
+  // premier poteau ; montée massive, défense individuelle, un seul devant, coups francs centrés.
   {
-    id: 'equipe.coups-de-pied', group: 'Équipe', title: 'Équipe › Consignes, des coups de pied arrêtés réglés', base: 'petit',
+    id: 'equipe.coups-de-pied', group: 'Équipe', title: 'Équipe › Coups de pied arrêtés réglés', base: 'petit',
     state: (g) => {
       const club = g.clubs[g.userClubId];
       const squad = [...squadOf(g, g.userClubId)].filter((p) => p.pos !== 'G').sort((a, b) => ovr(b) - ovr(a) || a.id - b.id);
       const mid = squad.find((p) => p.pos === 'M') ?? squad[1];
-      club.tactic = withCornerAim(withTaker(withTaker(club.tactic, 'penalty', squad[0].id), 'corner', mid.id), 'near');
-      return { screen: 'squad', sub: { squad: 'consignes' } };
+      let t = withCornerAim(withTaker(withTaker(club.tactic, 'penalty', squad[0].id), 'corner', mid.id), 'near');
+      t = withPlan(withPlan(withPlan(withPlan(t, 'up', 'massif'), 'defend', 'homme'), 'stay', 1), 'wide', 'centre');
+      club.tactic = t;
+      return { screen: 'squad', sub: { squad: 'arretes' } };
     },
   },
   on('Équipe', 'equipe.contrats', 'Équipe › Contrats', 'petit', 'squad', 'contrats'),
@@ -469,6 +475,25 @@ export const SCENES: Scene[] = [
       setSession(g, 1, 'adversaire');
       setSession(g, 2, 'physique');
       return { screen: 'squad', sub: { squad: 'entrainement' } };
+    },
+  },
+  on('Équipe', 'equipe.capacites', 'Équipe › Capacités', 'petit', 'squad', 'capacites'),
+  // Trois élèves au travail (un adjoint solide ouvre les trois places) : un débutant, un en bronze, un en argent ; et un
+  // joueur qui maîtrise déjà une capacité apprise.
+  {
+    id: 'equipe.capacites.eleves', group: 'Équipe', title: 'Équipe › Capacités, trois élèves', base: 'petit',
+    state: (g) => {
+      g.staff.members = g.staff.members.filter((m) => m.role !== 'adjoint');
+      addMember(g, 'adjoint', 5, 3);
+      const free = [...squadOf(g, g.userClubId)].filter((p) => p.pos !== 'G' && !abilityOf(p)).sort((a, b) => a.id - b.id);
+      const keys = free.slice(0, 4).map((p) => learnable(p)[0]);
+      free[0].study = { key: keys[0], pts: 30 };
+      free[1].learned = { [keys[1]]: 1 };
+      free[1].study = { key: keys[1], pts: 90 };
+      free[2].learned = { [keys[2]]: 2 };
+      free[2].study = { key: keys[2], pts: 120 };
+      free[3].learned = { [keys[3]]: 3 };
+      return { screen: 'squad', sub: { squad: 'capacites' } };
     },
   },
   {

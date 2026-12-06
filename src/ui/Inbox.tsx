@@ -54,6 +54,7 @@ const TARGETS: Record<MessageTarget, MessageAction> = {
   contrats: { label: 'Contrats', screen: 'squad', sub: 'contrats' },
   prets: { label: 'Prêts', screen: 'market', sub: 'prets' },
   progression: { label: 'Progression', screen: 'squad', sub: 'progression' },
+  capacites: { label: 'Capacités', screen: 'squad', sub: 'capacites' },
   formation: { label: 'Centre de formation', screen: 'staff', sub: 'formation' },
   stade: { label: 'Stade', screen: 'manage', sub: 'stade' },
   acheter: { label: 'Marché', screen: 'market', sub: 'acheter' },

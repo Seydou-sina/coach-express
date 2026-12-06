@@ -4,17 +4,21 @@
 //
 //   npm run coups-de-pied                              400 essais par réglage (deux minutes environ)
 //   npm run coups-de-pied -- --essais 1500             davantage d'essais
-//   npm run coups-de-pied -- --seulement tireurs       les tireurs seulement (ou : combinaisons)
+//   npm run coups-de-pied -- --seulement tireurs       les tireurs seulement (ou : combinaisons, plan)
 //
 // Il vérifie que le bon tireur désigné fait mieux que le mauvais (penalty, coup franc direct, corner), et que chaque
 // combinaison sur corner tient sa promesse : le centre arrive au point demandé et le meilleur joueur de tête le reprend,
 // ou, joué à deux, le centre part de plus près. Il donne aussi, pour information, les buts et les tirs de chaque
 // combinaison, et les tirs encaissés juste après. Code de sortie 1 si une vérification échoue.
+//
+// Le plan (« --seulement plan ») : combien montent sur nos corners, comment l'adversaire les défend, combien il laisse
+// devant, et ce qu'on fait d'un coup franc sur un côté. Chaque réglage doit avoir son prix : plus de buts contre plus de
+// contres, plus de défenseurs contre moins de contre-attaques.
 
 import { detailOf, type DetailKey } from '../src/core/attributes';
 import { playerMap, squadOf } from '../src/core/league';
 import { autoLineup } from '../src/core/ratings';
-import { CORNER_AIM_LABEL, CORNER_AIMS, type CornerAim, type SetPieces } from '../src/core/setPieces';
+import { CORNER_AIM_LABEL, CORNER_AIMS, CORNER_DEFENCES, CORNER_UPS, STAY_UPS, type CornerAim, type SetPieces } from '../src/core/setPieces';
 import { cornerRunners } from '../src/core/spatial/brain';
 import { DT } from '../src/core/spatial/ball';
 import { setRestart } from '../src/core/spatial/kicks';
@@ -49,21 +53,23 @@ const onB = autoLineup(B, FORMATION);
 /** Ce qui suit un coup de pied arrêté de l'équipe à domicile. */
 interface Outcome {
   goals: number; shots: number; onTarget: number; headers: number; starHeaders: number; crossesOk: number; kept: number; against: number;
+  /** L'adversaire a ramené le ballon à moins de 35 mètres de notre but dans les 15 secondes : une contre-attaque rapide. */
+  reach: number;
   /** Les centres partis du corner ou du coéquipier qui l'a joué à deux : d'où ils partent (distance au but). */
   crossFrom: number; crossN: number;
   /** Là où le centre est repris (première touche) : distance à la ligne de but, et écart à l'axe du côté du tireur (+). */
   metDepth: number; metSide: number; metN: number;
 }
-const none = (): Outcome => ({ goals: 0, shots: 0, onTarget: 0, headers: 0, starHeaders: 0, crossesOk: 0, kept: 0, against: 0, crossFrom: 0, crossN: 0, metDepth: 0, metSide: 0, metN: 0 });
+const none = (): Outcome => ({ goals: 0, shots: 0, onTarget: 0, headers: 0, starHeaders: 0, crossesOk: 0, kept: 0, against: 0, reach: 0, crossFrom: 0, crossN: 0, metDepth: 0, metSide: 0, metN: 0 });
 
 /**
  * Joue `TRIALS` coups de pied arrêtés de cette sorte pour l'équipe à domicile, avec ces réglages, et relève ce qui suit
- * dans les 12 secondes après la frappe (les tirs adverses : dans les 20 secondes).
+ * dans les 12 secondes après la frappe (les tirs adverses : dans les 30 secondes ; les contre-attaques rapides : 15).
  */
-function bench(kind: RestartKind, sp: SetPieces, seedBase: number): Outcome {
+function bench(kind: RestartKind, sp: SetPieces, seedBase: number, theirs: SetPieces = {}, wide = false): Outcome {
   const out = none();
   const tactic: Tactic = { formation: FORMATION, style: 'possession', mentality: 'equilibre', setPieces: sp };
-  const plain: Tactic = { formation: FORMATION, style: 'possession', mentality: 'equilibre' };
+  const plain: Tactic = { formation: FORMATION, style: 'possession', mentality: 'equilibre', setPieces: theirs };
   for (let k = 0; k < TRIALS; k++) {
     const w = createSpatial(seedBase + k, [{ on: onA, formation: FORMATION, tactic }, { on: onB, formation: FORMATION, tactic: plain }], pm);
     w.stoppages = false;
@@ -73,6 +79,8 @@ function bench(kind: RestartKind, sp: SetPieces, seedBase: number): Outcome {
     // Un corner d'un côté ou de l'autre ; le coup franc direct à 22 mètres, dans l'axe ; le penalty.
     const top = k % 2 === 0;
     if (kind === 'corner') setRestart(w, 'corner', 0, W - 0.5, top ? 0.5 : 67.5);
+    // Le coup franc sur un côté : à 24 à 28 mètres de la ligne de but, à 26 mètres de l'axe.
+    else if (kind === 'freekick' && wide) setRestart(w, 'freekick', 0, W - 24 - (k % 5), top ? MID - 26 : MID + 26);
     else if (kind === 'freekick') setRestart(w, 'freekick', 0, W - 22, MID + ((k % 7) - 3));
     else setRestart(w, 'penalty', 0, W - 11, MID);
     const side = top ? -1 : 1;
@@ -83,7 +91,8 @@ function bench(kind: RestartKind, sp: SetPieces, seedBase: number): Outcome {
     let read = w.events.length;
     const crossesOk = w.stats.crossesOk[0];
     const onTarget = w.stats.onTarget[0];
-    for (let t = 0; t < Math.round(40 / DT) && !w.finished; t++) {
+    let reached = false;
+    for (let t = 0; t < Math.round(50 / DT) && !w.finished; t++) {
       stepSpatial(w);
       for (; read < w.events.length; read++) {
         const e = w.events[read];
@@ -110,9 +119,13 @@ function bench(kind: RestartKind, sp: SetPieces, seedBase: number): Outcome {
           out.metSide += (e.y - MID) * side;
           out.metN++;
         }
-        if (since <= 20 && e.s === 1 && (e.type === 'shot' || (e.type === 'header' && w.kick?.header))) out.against++;
+        if (since <= 30 && e.s === 1 && (e.type === 'shot' || (e.type === 'header' && w.kick?.header))) out.against++;
       }
-      if (kicked >= 0 && (w.tick - kicked) * DT >= 20) break;
+      if (kicked >= 0 && !reached && (w.tick - kicked) * DT <= 15 && w.owner?.s === 1 && w.ball.x < 35) {
+        reached = true;
+        out.reach++;
+      }
+      if (kicked >= 0 && (w.tick - kicked) * DT >= 30) break;
       // L'équipe a-t-elle encore le ballon 12 secondes après la frappe ?
       if (kicked >= 0 && w.tick - kicked === Math.round(12 / DT) && w.owner?.s === 0) out.kept++;
     }
@@ -147,7 +160,7 @@ const check = (ok: boolean, text: string): void => {
 console.log(`\nLes coups de pied arrêtés dans le noyau spatial : ${TRIALS} essais par réglage, deux équipes jumelles\n`);
 
 // --- Les tireurs désignés : le moins bon, puis le meilleur, sur les mêmes graines ---
-if (ONLY !== 'combinaisons') {
+if (ONLY === '' || ONLY === 'tireurs') {
   console.log('Les tireurs désignés (le moins bon → le meilleur)');
   const byPen = ranked((p) => d(p, 'sfr') + d(p, 'fin'));
   const [pw, pt] = [byPen[byPen.length - 1], byPen[0]];
@@ -169,7 +182,7 @@ if (ONLY !== 'combinaisons') {
 }
 
 // --- Les combinaisons sur corner, comparées au choix du tireur ---
-if (ONLY !== 'tireurs') {
+if (ONLY === '' || ONLY === 'combinaisons') {
   console.log('\nLes combinaisons sur corner, sur 100 corners : buts, tirs, têtes au but (dont le meilleur joueur de tête),');
   console.log('ballons gardés 12 s après, tirs encaissés dans les 20 s ; d’où part le centre, et où il est repris (m)\n');
   const results = new Map<CornerAim | 'auto', Outcome>();
@@ -195,6 +208,50 @@ if (ONLY !== 'tireurs') {
   }
   const short = at('short');
   check(short.crossFrom / Math.max(1, short.crossN) < auto.crossFrom / Math.max(1, auto.crossN) - 3, `Joué à deux : le centre part de plus près du but (${mean(auto.crossFrom, auto.crossN).trim()} → ${mean(short.crossFrom, short.crossN).trim()} m)`);
+}
+
+// --- Le plan des coups de pied arrêtés ---
+if (ONLY === '' || ONLY === 'plan') {
+  const line = (label: string, o: Outcome): void =>
+    console.log(`  ${label.padEnd(22)} buts ${per100(o.goals)}  tirs ${per100(o.shots)}  têtes ${per100(o.headers)}  gardés ${per100(o.kept)}  contres subis ${per100(o.against)}  repris ${per100(o.reach)}`);
+  console.log('\nNos corners, sur 100 : combien montent dans la surface');
+  const up = new Map(CORNER_UPS.map((u) => [u, bench('corner', { up: u }, 85000)] as const));
+  for (const [u, o] of up) line(u, o);
+  const [pru, nor, mas] = [up.get('prudent')!, up.get('normal')!, up.get('massif')!];
+  check(mas.shots > pru.shots, `Massif : plus de tirs que prudent (${per100(pru.shots).trim()} → ${per100(mas.shots).trim()})`);
+  check(mas.reach > pru.reach, `Massif : l’adversaire ramène plus souvent le ballon près de notre but que face à prudent (${per100(pru.reach).trim()} → ${per100(mas.reach).trim()})`);
+  check(nor.shots >= pru.shots, `Normal : au moins autant de tirs que prudent (${per100(pru.shots).trim()} → ${per100(nor.shots).trim()})`);
+
+  console.log('\nLes corners adverses, sur 100 : buts et tirs de l’attaque, contres de la défense (« contres subis » par l’attaque)');
+  const def = new Map(CORNER_DEFENCES.map((d) => [d, bench('corner', {}, 86000, { defend: d })] as const));
+  for (const [d, o] of def) line(`défense ${d}`, o);
+  const zone = def.get('zone')!;
+  for (const d of ['homme', 'mixte'] as const) {
+    const o = def.get(d)!;
+    check(o.goals <= zone.goals * 1.6 + 1 && o.goals >= zone.goals * 0.4 - 1, `Défense ${d} : ni passoire ni mur face à la zone (buts ${per100(zone.goals).trim()} → ${per100(o.goals).trim()})`);
+  }
+  // Contre un attaquant qui monte en masse : la zone, la défense à la culotte, la défense mixte.
+  line('massif contre zone', bench('corner', { up: 'massif' }, 86500, { defend: 'zone' }));
+  line('massif contre culotte', bench('corner', { up: 'massif' }, 86500, { defend: 'homme' }));
+  line('massif contre mixte', bench('corner', { up: 'massif' }, 86500, { defend: 'mixte' }));
+
+  console.log('\nLes corners adverses, sur 100 : combien restent devant');
+  const stay = new Map(STAY_UPS.map((n) => [n, bench('corner', {}, 87000, { stay: n })] as const));
+  for (const [n, o] of stay) line(`${n} devant`, o);
+  const [s0, s2] = [stay.get(0)!, stay.get(2)!];
+  check(s2.reach > s0.reach, `Deux devant : plus de contre-attaques rapides qu’à dix derrière (${per100(s0.reach).trim()} → ${per100(s2.reach).trim()})`);
+  check(s2.shots >= s0.shots, `Deux devant : l’attaque tire au moins autant qu’à dix derrière (${per100(s0.shots).trim()} → ${per100(s2.shots).trim()})`);
+
+  console.log('\nLes coups francs sur un côté, sur 100 (à 24-28 m de la ligne, 26 m de l’axe)');
+  const fkAuto = bench('freekick', {}, 88000, {}, true);
+  const fkCross = bench('freekick', { wide: 'centre' }, 88000, {}, true);
+  const fkShort = bench('freekick', { wide: 'court' }, 88000, {}, true);
+  line('au choix du tireur', fkAuto);
+  line('centré', fkCross);
+  line('court', fkShort);
+  check(fkCross.headers > fkAuto.headers, `Centré : plus de têtes qu’au choix du tireur (${per100(fkAuto.headers).trim()} → ${per100(fkCross.headers).trim()})`);
+  check(fkShort.reach < fkCross.reach, `Court : moins de contre-attaques qu’en centrant (${per100(fkCross.reach).trim()} → ${per100(fkShort.reach).trim()})`);
+  check(fkCross.shots > fkShort.shots, `Centré : plus de tirs que joué court (${per100(fkShort.shots).trim()} → ${per100(fkCross.shots).trim()})`);
 }
 
 console.log(`\n${failed === 0 ? 'Chaque réglage tient sa promesse.' : `${failed} vérification(s) sans l'effet attendu.`} (${((Date.now() - started) / 1000).toFixed(0)} s)`);

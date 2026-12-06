@@ -12,7 +12,7 @@ const INBOX_MAX = 120;
 export type MessageTarget =
   | 'offre' | 'medical' | 'compo' | 'direction' | 'finances' | 'libres' | 'scout' | 'echanges' | 'contrats' | 'prets'
   | 'progression' | 'formation' | 'stade' | 'acheter' | 'mercato' | 'classement' | 'coupe' | 'europe' | 'trophees' | 'vitrine'
-  | 'identite' | 'sponsors';
+  | 'identite' | 'sponsors' | 'capacites';
 
 export interface MessageRule {
   test: RegExp;
@@ -48,6 +48,7 @@ export const MESSAGE_RULES: MessageRule[] = [
   { test: /^Échange conclu/, target: 'compo' },
   { test: /est prêté à|revient de son prêt|^Fin du prêt|^Option levée/, target: 'prets' },
   { test: /a fini sa reconversion/, target: 'progression' },
+  { test: /^Capacités : /, target: 'capacites' },
   { test: /^Pour garder .* prolongé/, target: 'contrats' },
   { test: /^Staff : .*(kiné|médecin chef)/, target: 'medical' },
   { test: /^Étape franchie|^Trophées de la saison|^Prix de la Division/, target: 'vitrine' },

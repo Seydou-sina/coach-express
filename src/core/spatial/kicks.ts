@@ -4,7 +4,7 @@
 import { rnd } from '../rng';
 import { newBall, stepBall } from './ball';
 import { GOAL_HALF, GOAL_HEIGHT, H, MID, W } from './pitch';
-import { ABILITY_EFFECT } from '../abilities';
+import { ABILITY_EFFECT, mix } from '../abilities';
 import { isOffside } from './rules';
 import { TUNE } from './tune';
 import { bodyOf, clamp, dirOf, emit, goalX, len, other, type Ref, type RestartKind, type Spatial } from './world';
@@ -112,14 +112,14 @@ export function pass(w: Spatial, from: Ref, to: Ref, high = false): void {
 export function throughPass(w: Spatial, from: Ref, to: Ref, tx: number, ty: number, high = false): void {
   const exempt = w.taken === 'throw' || w.taken === 'corner' || w.taken === 'goalkick';
   const offside = !exempt && isOffside(w, from.s, bodyOf(w, to));
-  kickTo(w, from, tx, ty, to, high, bodyOf(w, from).ability === 'passeur' ? ABILITY_EFFECT.passeur.spread : 1);
+  kickTo(w, from, tx, ty, to, high, mix(1, ABILITY_EFFECT.passeur.spread, bodyOf(w, from).gifts.passeur));
   if (w.kick) {
     w.kick.through = true;
     if (offside) w.kick.offside = true;
   }
   // Les défenseurs qui font face au jeu, devant le point visé, doivent se retourner avant de courir après le ballon :
   // plus longtemps quand la passe vient d'un spécialiste de la dernière passe, qui les prend à contre-pied.
-  const turn = bodyOf(w, from).ability === 'passeur' ? ABILITY_EFFECT.passeur.turn : 0.45;
+  const turn = mix(0.45, ABILITY_EFFECT.passeur.turn, bodyOf(w, from).gifts.passeur);
   const s = from.s;
   const target = s === 0 ? tx : W - tx;
   w.teams[other(s)].forEach((q, i) => {
@@ -163,14 +163,17 @@ export function crossBall(w: Spatial, from: Ref, to: Ref, tx: number, ty: number
   // Un centreur met le ballon là où il le veut.
   const spread =
     spreadOf(w, from, 0.04, d, 450, bodyOf(w, from).crossing) *
-    (bodyOf(w, from).ability === 'centreur' ? ABILITY_EFFECT.centreur.spread : 1) *
+    mix(1, ABILITY_EFFECT.centreur.spread, bodyOf(w, from).gifts.centreur) *
     // Un coup de pied arrêté répété à l'entraînement (voir training.ts) : le centre part plus juste.
     (w.taken === 'corner' || w.taken === 'freekick' || w.taken === 'indirect' ? w.rehearsed[from.s] : 1);
+  // Le coup franc sur un côté que l'équipe a choisi de centrer : ses grands sont montés comme sur un corner.
+  const fk = w.taken === 'freekick' && w.setPieces[from.s].wide === 'centre';
   strike(w, from, tx, ty, crossSpeed(d, lift), lift, spread, to, false);
   if (w.kick) {
     w.kick.cross = true;
     if (offside) w.kick.offside = true;
     if (exempt) w.kick.corner = true;
+    if (fk) w.kick.fk = true;
   }
   w.stats.passes[from.s]++;
   w.stats.crosses[from.s]++;
@@ -186,7 +189,7 @@ export function headerShot(w: Spatial, from: Ref): void {
   const ty = MID + (rnd(w.rng) - 0.5) * 2 * (GOAL_HALF - 0.5);
   const speed = 12 + rnd(w.rng) * 4 + p.heading * 3;
   // Un bon joueur de tête cadre nettement plus souvent (de −30 % à +30 % d'imprécision autour du joueur moyen).
-  const spread = spreadOf(w, from, TUNE.headSpread * (1.3 - 0.6 * p.heading), d, 120, p.heading) * (p.ability === 'aerien' ? ABILITY_EFFECT.aerien.spread : 1);
+  const spread = spreadOf(w, from, TUNE.headSpread * (1.3 - 0.6 * p.heading), d, 120, p.heading) * mix(1, ABILITY_EFFECT.aerien.spread, p.gifts.aerien);
   const z0 = clamp(b.z, 0.5, 2.6);
   const t = d / speed;
   // La hauteur visée, entre le sol et la barre ; l'erreur du joueur l'envoie parfois au-dessus.
@@ -234,13 +237,21 @@ export function shoot(w: Spatial, from: Ref): void {
   // Les capacités spéciales : le tireur de coups francs sur un coup franc direct, le renard des surfaces de près, la
   // frappe de loin de loin. Chacune rend le tir plus précis, les deux premières le placent aussi plus souvent.
   const E = ABILITY_EFFECT;
-  const gift = p.ability === 'coupfranc' && w.taken === 'freekick' ? E.coupfranc : p.ability === 'renard' && d < E.renard.within ? E.renard : p.ability === 'loin' && d > E.loin.beyond ? { spread: E.loin.spread, placed: 0 } : null;
-  const placed = rnd(w.rng) < TUNE.placed + 0.5 * (finish - 0.5) + (gift?.placed ?? 0);
+  const g = p.gifts;
+  const gift =
+    w.taken === 'freekick' && g.coupfranc
+      ? { spread: E.coupfranc.spread, placed: E.coupfranc.placed, t: g.coupfranc }
+      : d < E.renard.within && g.renard
+        ? { spread: E.renard.spread, placed: E.renard.placed, t: g.renard }
+        : d > E.loin.beyond && g.loin
+          ? { spread: E.loin.spread, placed: 0, t: g.loin }
+          : null;
+  const placed = rnd(w.rng) < TUNE.placed + 0.5 * (finish - 0.5) + (gift ? mix(0, gift.placed, gift.t) : 0);
   const across = rnd(w.rng);
   const ty = placed ? MID + open * (GOAL_HALF - 0.6) * (0.45 + 0.55 * across) : MID + (across - 0.5) * 2 * (GOAL_HALF - 0.6);
   const speed = 23 + rnd(w.rng) * 6;
   // Un bon finisseur cadre aussi nettement plus souvent (de −30 % à +30 % d'imprécision autour du joueur moyen).
-  const spread = spreadOf(w, from, TUNE.shotSpread * (1.3 - 0.6 * finish), d, 160, finish) * (gift?.spread ?? 1);
+  const spread = spreadOf(w, from, TUNE.shotSpread * (1.3 - 0.6 * finish), d, 160, finish) * (gift ? mix(1, gift.spread, gift.t) : 1);
   // L'élévation qu'il faut pour arriver à la hauteur voulue, plus l'erreur du tireur : c'est elle qui envoie le ballon au-dessus.
   const t = d / speed;
   const lift = (rnd(w.rng) * 2.1 + 4.905 * t * t) / t + noise(w) * spread * 14;
@@ -259,7 +270,7 @@ export function penaltyKick(w: Spatial, from: Ref): void {
   // Le tireur de penalties marque plus souvent ; face à un pare-penalties, tout le monde marque moins.
   const keeper = w.teams[other(from.s)][0];
   const scoreP = clamp(
-    0.68 + 0.1 * p.calm + 0.06 * p.finish + (p.ability === 'penalty' ? ABILITY_EFFECT.penalty.score : 0) - (keeper?.ability === 'parepenalty' ? ABILITY_EFFECT.parepenalty.score : 0),
+    0.68 + 0.1 * p.calm + 0.06 * p.finish + mix(0, ABILITY_EFFECT.penalty.score, p.gifts.penalty) - mix(0, ABILITY_EFFECT.parepenalty.score, keeper?.gifts.parepenalty),
     0.5, 0.93,
   );
   const u = rnd(w.rng);
@@ -317,7 +328,10 @@ export function setRestart(w: Spatial, kind: RestartKind, s: 0 | 1, x: number, y
   };
   const sp = w.setPieces[s];
   const near = kind === 'freekick' && Math.abs(goalX(s) - x) < 32;
-  const chosen = kind === 'penalty' ? named(sp.penalty, Infinity) : near ? named(sp.freekick, TAKER_REACH) : kind === 'corner' ? named(sp.corner, TAKER_REACH) : -1;
+  // Un coup franc sur un côté que l'équipe centre : c'est le tireur de corners qui le frappe (voir setPieces.ts).
+  const wide = kind === 'freekick' && wideFreeKick(s, x, y) ? sp.wide : undefined;
+  const chosen =
+    kind === 'penalty' ? named(sp.penalty, Infinity) : wide === 'centre' ? named(sp.corner, TAKER_REACH) : near ? named(sp.freekick, TAKER_REACH) : kind === 'corner' ? named(sp.corner, TAKER_REACH) : -1;
   let taker = 0;
   // L'engagement : l'avant-centre (le dernier de la formation) ; le penalty : le plus calme et le plus adroit ; un coup
   // franc près du but : le plus adroit ; la touche, le corner et les autres coups francs : le plus proche. Le tireur
@@ -325,13 +339,20 @@ export function setRestart(w: Spatial, kind: RestartKind, s: 0 | 1, x: number, y
   if (chosen > 0) taker = chosen;
   else if (kind === 'kickoff') taker = best((i) => i);
   // Un spécialiste passe devant les autres : le tireur de penalties, le tireur de coups francs, le centreur au corner.
-  else if (kind === 'penalty') taker = best((i) => team[i].calm + team[i].finish + (team[i].ability === 'penalty' ? 2 : 0));
-  else if (near) taker = best((i) => team[i].finish + (team[i].ability === 'coupfranc' ? 2 : 0));
+  else if (kind === 'penalty') taker = best((i) => team[i].calm + team[i].finish + mix(0, 2, team[i].gifts.penalty));
+  // Le coup franc centré : le meilleur centreur à moins de quarante mètres, sinon le plus proche.
+  else if (wide === 'centre') {
+    taker = best((i) => {
+      const d = len(team[i].x - x, team[i].y - y);
+      return (d < 40 ? 100 * team[i].crossing + mix(0, 1000, team[i].gifts.centreur) : 0) - d;
+    });
+  }
+  else if (near) taker = best((i) => team[i].finish + mix(0, 2, team[i].gifts.coupfranc));
   // (Le centreur ne traverse pas tout le terrain pour un corner : il le tire s'il est à moins de quarante mètres.)
   else if (kind === 'corner') {
     taker = best((i) => {
       const d = len(team[i].x - x, team[i].y - y);
-      return (team[i].ability === 'centreur' && d < 40 ? 1000 : 0) - d;
+      return (d < 40 ? mix(0, 1000, team[i].gifts.centreur) : 0) - d;
     });
   }
   else if (kind !== 'goalkick') taker = best((i) => -len(team[i].x - x, team[i].y - y));
@@ -339,19 +360,29 @@ export function setRestart(w: Spatial, kind: RestartKind, s: 0 | 1, x: number, y
   else if (kind === 'corner') w.stats.corners++;
   else if (kind === 'goalkick') w.stats.goalKicks++;
   w.restart = { kind, s, x, y, taker, wait: kind === 'kickoff' || kind === 'penalty' ? 2.5 : kind === 'freekick' ? 1.8 : 1.6, age: 0 };
-  // Un corner joué à deux : le joueur de champ le plus proche de la place près du drapeau (ni le tireur, ni un attaquant,
-  // qui va dans la surface) vient l'y recevoir.
-  if (kind === 'corner' && sp.aim === 'short') {
+  if (wide === 'centre') w.restart.cross = true;
+  // Un corner joué à deux, ou un coup franc sur un côté joué court : le joueur de champ le plus proche de la place près du
+  // ballon (ni le tireur, ni un attaquant, qui va dans la surface) vient l'y recevoir.
+  if ((kind === 'corner' && sp.aim === 'short') || wide === 'court') {
     const [mx, my] = shortSpot(s, x, y);
     const mate = best((i) => (i === taker || team[i].slot === 'A' ? -1000 : 0) - len(team[i].x - mx, team[i].y - my));
     if (mate > 0 && mate !== taker) w.restart.mate = mate;
   }
 }
 
-/** Où vient se placer le coéquipier d'un corner joué à deux : à une dizaine de mètres du drapeau, vers le but. */
+/**
+ * Où vient se placer le coéquipier d'un corner joué à deux (ou d'un coup franc joué court) : à une dizaine de mètres du
+ * ballon, un peu en retrait et vers l'axe, hors des 9,15 mètres que l'adversaire doit laisser.
+ */
 export function shortSpot(s: 0 | 1, x: number, y: number): [number, number] {
   return [x - dirOf(s) * 6, y + (y < MID ? 7 : -7)];
 }
+
+/**
+ * Un coup franc sur un côté, près de la surface adverse : d'où l'on peut centrer (à moins de 32 mètres de la ligne de
+ * but, à plus de 11 mètres de l'axe, comme un centre en jeu).
+ */
+export const wideFreeKick = (s: 0 | 1, x: number, y: number): boolean => Math.abs(goalX(s) - x) < 32 && Math.abs(y - MID) > 11;
 
 /**
  * La chance qu'un tireur tente sa chance au but sur un coup franc : à moins de 28 mètres du but et dans l'axe (à moins de
@@ -363,7 +394,7 @@ export function directChance(w: Spatial, r: Ref): number {
   const p = bodyOf(w, r);
   const d = len(goalX(r.s) - p.x, MID - p.y);
   if (r.i === 0 || d > 28 || Math.abs(p.y - MID) > 12) return 0;
-  return clamp(0.1 + 0.9 * (p.finish - 0.45) + (28 - d) * 0.015 + (p.ability === 'coupfranc' ? 0.45 : 0), 0.03, 0.9);
+  return clamp(0.1 + 0.9 * (p.finish - 0.45) + (28 - d) * 0.015 + mix(0, 0.45, p.gifts.coupfranc), 0.03, 0.9);
 }
 
 /** La distance (mètres) au-delà de laquelle un tireur désigné laisse un corner ou un coup franc au choix automatique. */

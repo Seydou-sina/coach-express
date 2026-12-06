@@ -1315,3 +1315,86 @@ html.capture .derby-flame { animation: none; }
 .fan-official.is-out .fan-move { color: #ff8a80; }
 .fan-official.is-in .fan-move { color: #8ee6a8; }
 .fan-free { font-size: var(--fs-xs); font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; }
+
+/* Équipe › Coups de pied arrêtés : un petit terrain par situation, les choix dessous (voir ui/setPiecesPage.tsx). */
+@media (min-width: 1100px) and (min-height: 560px) {
+  .screen-setpieces { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.spz-pitch { display: block; width: 100%; max-height: 190px; margin: 0 auto var(--sp-3); overflow: hidden; border-radius: 10px; }
+.spz-grass { fill: var(--pitch); }
+.spz-lines { fill: none; stroke: rgba(255, 255, 255, 0.55); stroke-width: 0.3; }
+.spz-spot { fill: rgba(255, 255, 255, 0.7); stroke: none; }
+.spz-goal { fill: rgba(255, 255, 255, 0.18); stroke: #fff; stroke-width: 0.35; }
+.spz-dot { stroke-width: 0.45; }
+.spz-dot.is-star { stroke: #ffd84d; stroke-width: 0.9; }
+.spz-ball path { fill: none; stroke: #fff; stroke-width: 0.4; stroke-dasharray: 1.2 0.9; }
+.spz-ball circle { fill: #fff; }
+.spz-ball.is-faint { opacity: 0.35; }
+.spz-facing { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.spz-facing .crest { flex: none; }
+.spz-choice { margin-bottom: var(--sp-2); }
+.spz-choice .order-help { margin: 4px 0 0; }
+.spz-taker-row { display: flex; align-items: center; gap: var(--sp-2); }
+.spz-taker-row select { flex: 1 1 auto; min-width: 0; }
+.spz-auto { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--panel-2); border: 1px dashed var(--line); color: var(--muted); font-weight: 800; }
+/* Équipe › Capacités : les élèves, les médailles et le choix (voir ui/abilitiesPage.tsx et ui/abilityArt.tsx). */
+.abl-glyph { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.abl-glyph .abl-fill { fill: currentColor; stroke: none; }
+.abl-badge { --medal: var(--line); flex: none; display: inline-grid; place-items: center; border-radius: 50%; background: var(--panel-2); border: 2px dashed var(--medal); color: var(--muted); }
+.abl-badge.g1, .abl-medal.m1, .abl-chip.g1 { --medal: #d08b52; }
+.abl-badge.g2, .abl-medal.m2, .abl-chip.g2 { --medal: #cfd8e2; }
+.abl-badge.g3, .abl-medal.m3, .abl-chip.g3 { --medal: #ffd84d; }
+.abl-badge.g1, .abl-badge.g2, .abl-badge.g3 { border-style: solid; color: var(--medal); background: color-mix(in srgb, var(--medal) 16%, var(--panel-2)); }
+.abl-medals { display: inline-flex; gap: 6px; margin: 2px 0; }
+.abl-medal { width: 15px; height: 15px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--medal) 55%, transparent); }
+.abl-medal.is-on { background: var(--medal); border-color: var(--medal); box-shadow: 0 0 6px color-mix(in srgb, var(--medal) 55%, transparent); }
+.abl-medal.is-next { background: conic-gradient(var(--medal) calc(var(--p, 0) * 1turn), transparent 0); }
+.abl-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.abl-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 190px;
+  padding: var(--sp-3) var(--sp-2); border-radius: var(--r-md); background: var(--panel-2); border: 1px solid var(--line); text-align: center;
+}
+.abl-tile strong { font-size: var(--fs-sm); }
+.abl-tile small { color: var(--muted); font-size: var(--fs-xs); }
+.abl-tile.is-student { border-color: color-mix(in srgb, #ffd84d 35%, var(--line)); }
+.abl-tile.is-free { border-style: dashed; color: var(--muted); }
+.abl-tile.is-locked { opacity: 0.55; color: var(--muted); }
+.abl-plus { font: 800 30px / 1 var(--font-display); color: var(--good); }
+.abl-lock { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.abl-who { position: relative; padding: 0; border: 0; background: none; cursor: pointer; }
+.abl-who .abl-badge { position: absolute; right: -10px; bottom: -4px; }
+.abl-label { font-size: var(--fs-xs); font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
+.abl-eta { min-height: 2.5em; }
+.abl-team { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.abl-team li { display: grid; grid-template-columns: auto 8.5em minmax(0, 1fr); align-items: center; gap: var(--sp-2); }
+.abl-team-name { font-size: var(--fs-sm); font-weight: 700; }
+.abl-team-who { display: flex; flex-wrap: wrap; gap: 4px; }
+.abl-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 2px; border-radius: var(--r-pill); border: 1px solid var(--medal);
+  background: var(--panel-2); color: var(--text); font-size: var(--fs-xs); font-weight: 700; cursor: pointer;
+}
+.abl-picks { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: grid; gap: var(--sp-2); }
+.abl-pick { display: grid; gap: 6px var(--sp-3); align-items: center; padding: var(--sp-2); border-radius: var(--r-md); background: var(--panel-2); }
+.abl-pick-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-width: 0; }
+@media (min-width: 1100px) {
+  .abl-pick { grid-template-columns: 11.5em minmax(0, 1fr); }
+  .abl-pick-head { flex-direction: column; align-items: flex-start; }
+}
+.abl-pick-who { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.abl-pick-who > span { display: grid; min-width: 0; }
+.abl-pick-who small { color: var(--muted); font-size: var(--fs-xs); }
+.abl-has { display: inline-flex; gap: 4px; }
+.abl-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.abl-opt {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 3px 11px 3px 4px; border-radius: var(--r-pill);
+  border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: var(--fs-xs); font-weight: 700; cursor: pointer;
+}
+.abl-opt small { color: var(--muted); font-weight: 600; }
+.abl-opt:hover:not(:disabled) { border-color: var(--accent); }
+.abl-opt:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (max-width: 480px) {
+  .abl-tile { min-height: 0; padding: var(--sp-2) 4px; }
+  .abl-team li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+  .abl-team-name { margin-right: 2px; }
+  .abl-team-who { display: contents; }
+}

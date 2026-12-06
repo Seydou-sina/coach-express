@@ -1,7 +1,7 @@
 // Les capacités spéciales : qui en a une, et ce que chacune change dans les deux moteurs de match.
 
 import { describe, expect, it } from 'vitest';
-import { ABILITIES, ABILITY_KEYS, ABILITY_SHARE, abilityOf, keeperBoost, playBoost, type AbilityKey } from './abilities';
+import { ABILITIES, ABILITY_KEYS, ABILITY_SHARE, abilityOf, giftsOf, keeperBoost, playBoost, type AbilityKey, type Gifts } from './abilities';
 import { SPOT_LINE, spotOf, type Spot } from './attributes';
 import { playerMap, squadOf } from './league';
 import { autoLineup } from './ratings';
@@ -83,14 +83,15 @@ describe('les capacités dans le noyau spatial', () => {
   const pm = playerMap(g);
   const side = (clubId: number) => ({ on: autoLineup(squadOf(g, clubId), '4-4-2'), formation: '4-4-2' as const });
   /** Un match à l'arrêt, tout le monde le long de la touche : le tireur (l'avant-centre de l'équipe à l'extérieur) est seul. */
+  const one = (a: AbilityKey | null): Gifts => (a ? { [a]: 1 } : {});
   function alone(seed: number, d: number, ability: AbilityKey | null, keeperGift: AbilityKey | null = null): Spatial {
     const w = createSpatial(seed, [side(30), side(31)], pm);
     w.restart = null;
-    for (const team of w.teams) team.forEach((q, i) => ([q.x, q.y, q.vx, q.vy, q.ability] = [20 + i * 6, H - 1, 0, 0, null]));
+    for (const team of w.teams) team.forEach((q, i) => ([q.x, q.y, q.vx, q.vy, q.gifts] = [20 + i * 6, H - 1, 0, 0, {}]));
     const keeper = w.teams[0][0];
-    [keeper.x, keeper.y, keeper.ability] = [1.2, MID, keeperGift];
+    [keeper.x, keeper.y, keeper.gifts] = [1.2, MID, one(keeperGift)];
     const shooter = w.teams[1][10];
-    [shooter.x, shooter.y, shooter.ability] = [d, MID, ability];
+    [shooter.x, shooter.y, shooter.gifts] = [d, MID, one(ability)];
     [w.ball.x, w.ball.y] = [d - 0.7, MID];
     w.owner = { s: 1, i: 10 };
     return w;
@@ -159,7 +160,7 @@ describe('les capacités dans le noyau spatial', () => {
       for (let k = 0; k < 400; k++) {
         const w = alone(8000 + k, 9, attacker);
         const marker = w.teams[0][2];
-        [marker.x, marker.y, marker.ability] = [9.9, MID + 0.4, defender];
+        [marker.x, marker.y, marker.gifts] = [9.9, MID + 0.4, one(defender)];
         [w.ball.x, w.ball.y, w.ball.z] = [9, MID, 2];
         w.owner = null;
         aerial(w, { s: 1, i: 10 }, 1);
@@ -174,7 +175,7 @@ describe('les capacités dans le noyau spatial', () => {
 
   it('chaque joueur entre sur le terrain avec sa capacité', () => {
     const w = createSpatial(1, [side(30), side(31)], pm);
-    for (const team of w.teams) for (const b of team) expect(b.ability).toBe(abilityOf(pm.get(b.id)!));
+    for (const team of w.teams) for (const b of team) expect(b.gifts).toEqual(giftsOf(pm.get(b.id)!));
     expect(W).toBe(105);
   });
 });

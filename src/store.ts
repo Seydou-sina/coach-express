@@ -4,6 +4,8 @@ import { answerOffer, buyListing, sellNow, signYouth, treatPlayer, upgradeBuildi
 import { fmtMoney } from './core/values';
 import { dismiss, hire, startCourse } from './core/staff';
 import { setSession, type SessionKey } from './core/training';
+import { startStudy, stopStudy } from './core/study';
+import type { AbilityKey } from './core/abilities';
 import { negotiateSponsor, signSponsor, type SponsorHaggle } from './core/sponsors';
 import { openAll } from './core/unlocks';
 import { completeCupRound, completeEuroRound, completeRound, endSeason, startCareer } from './core/game';
@@ -144,6 +146,9 @@ interface Store {
   negotiateSponsor: (offerId: number) => SponsorHaggle;
   /** Met une séance dans un créneau du programme de la semaine (voir training.ts). */
   setSession: (slot: number, key: SessionKey) => void;
+  /** Met un joueur au travail sur une capacité spéciale, ou arrête son travail (voir study.ts). */
+  startStudy: (playerId: number, key: AbilityKey) => void;
+  stopStudy: (playerId: number) => void;
   /** Envoie un membre du staff en stage de qualification : sa spécialité, ou sa direction pour un chef. */
   trainStaff: (memberId: number, what: 'skill' | 'lead') => void;
   /** Soigne un blessé au centre médical : un match d'absence en moins. */
@@ -567,6 +572,8 @@ export const useStore = create<Store>()(
           return res;
         },
         setSession: (slot, key) => update((g) => void setSession(g, slot, key)),
+        startStudy: (playerId, key) => update((g) => void startStudy(g, playerId, key)),
+        stopStudy: (playerId) => update((g) => void stopStudy(g, playerId)),
         dismissStaff: (memberId) => update((g) => void dismiss(g, memberId)),
         trainStaff: (memberId, what) => update((g) => void startCourse(g, memberId, what)),
         inboxOpen: false,

@@ -19,7 +19,10 @@ import { DetailNotes, Gauge, Icon, Info, Level, Note, PosBadge, Row, Spark, spot
 import { canTalk, moraleOf, moraleWord } from '../core/morale';
 import { promiseView, starterRefusal } from '../core/promises';
 import { PromiseTrack } from './promises';
-import { ABILITIES, abilityOf } from '../core/abilities';
+import { ABILITIES, abilitiesOf, GRADE_LABEL, gradeOf } from '../core/abilities';
+import { learnable, roundsTo, studyShare } from '../core/study';
+import { plural } from '../core/util';
+import { ABILITY_SHORT, AbilityBadge, Medals } from './abilityArt';
 import { ORDER_KEYS, ORDERS, withOrder } from '../core/roles';
 import { HIDDEN_KEYS, HIDDEN_LABEL, HIDDEN_TEXT, HIDDEN_WORDS, hiddenOf, knows, matchesToKnow, traitOf, TRAITS } from '../core/character';
 import { isWindowOpen } from '../core/transfers';
@@ -57,6 +60,7 @@ export function PlayerSheet() {
   const promiseXi = useStore((s) => s.promiseXi);
   const openSwap = useStore((s) => s.openSwap);
   const setTactic = useStore((s) => s.setTactic);
+  const goSub = useStore((s) => s.goSub);
   const ref = useRef<HTMLDialogElement>(null);
   const found = game && id !== null ? findPlayer(game, id) : null;
 
@@ -213,10 +217,48 @@ export function PlayerSheet() {
             </div>
           )}
           <ul className="ds-list">
-            {/* Sa capacité spéciale : ce qu'il fait mieux que les autres. */}
-            {abilityOf(found.p) && (
+            {/* Ses capacités spéciales : ce qu'il fait mieux que les autres, de naissance ou apprises, et leur niveau. */}
+            {abilitiesOf(found.p).map(({ key, grade }) => (
+              <li key={key}>
+                <Row
+                  className="owner-row"
+                  lead={<AbilityBadge k={key} grade={grade} size={30} />}
+                  title={ABILITIES[key].label}
+                  sub={`Capacité spéciale (${GRADE_LABEL[grade]}). ${ABILITIES[key].text}`}
+                  wrap
+                />
+              </li>
+            ))}
+            {/* Son travail en cours, ou ce qu'il pourrait apprendre (Équipe › Capacités). */}
+            {game && found.where === 'mine' && (found.p.study || learnable(found.p).length > 0) && (
               <li>
-                <Row className="owner-row" lead={<Icon name="star" />} title={ABILITIES[abilityOf(found.p)!].label} sub={`Capacité spéciale. ${ABILITIES[abilityOf(found.p)!].text}`} wrap />
+                <Row
+                  className="owner-row"
+                  lead={found.p.study ? <AbilityBadge k={found.p.study.key} grade={gradeOf(found.p, found.p.study.key)} size={30} /> : <Icon name="star" />}
+                  title={found.p.study ? `Apprend : ${ABILITY_SHORT[found.p.study.key]}` : 'Capacités à apprendre'}
+                  sub={
+                    found.p.study ? (
+                      <>
+                        <Medals grade={gradeOf(found.p, found.p.study.key)} share={studyShare(found.p)} /> or dans {plural(roundsTo(game, found.p, found.p.study.key), 'journée')}
+                      </>
+                    ) : (
+                      learnable(found.p).map((k) => ABILITY_SHORT[k]).join(', ')
+                    )
+                  }
+                  end={
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      onClick={() => {
+                        close();
+                        goSub('squad', 'capacites');
+                      }}
+                    >
+                      Capacités
+                    </button>
+                  }
+                  wrap
+                />
               </li>
             )}
             {traitOf(found.p) && (

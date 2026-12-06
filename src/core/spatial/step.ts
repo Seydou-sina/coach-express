@@ -1,13 +1,14 @@
 // Un pas de match du noyau spatial (20 ms) : chacun court vers ce qu'il veut, le ballon suit son porteur ou sa course,
 // et les rencontres se règlent : contrôle, interception, tacle, arrêt du gardien, sortie.
 
-import { ABILITY_EFFECT } from '../abilities';
+import { ABILITY_EFFECT, mix } from '../abilities';
 import { rnd } from '../rng';
 import { DT, stepBall, type Ball } from './ball';
 import { act, aims, foresee, shotChance } from './brain';
 import { ballOut, directChance, headAway, headerShot, setRestart, shoot } from './kicks';
 import { foul, foulChance, HALF_TIME, referee } from './rules';
 import { TUNE } from './tune';
+import { crowdEdge } from '../setPieces';
 import { GOAL_HALF, H, W } from './pitch';
 import { bodyOf, clamp, emit, len, other, type Body, type Ref, type Restart, type RestartKind, type Spatial } from './world';
 
@@ -185,7 +186,8 @@ function stepRestart(w: Spatial): void {
     taker.vx = taker.vy = 0;
   }
   if (r.age < r.wait || !there) return;
-  if (r.kind === 'corner' && r.age - (r.at ?? 0) < CORNER_SETTLE) return;
+  // Sur un corner, ou un coup franc que l'équipe va centrer, chacun a le temps de monter dans la surface.
+  if ((r.kind === 'corner' || r.cross) && r.age - (r.at ?? 0) < CORNER_SETTLE) return;
   // Le corner attend que le gardien monté soit arrivé dans la surface adverse.
   const keeper = w.teams[r.s][0];
   if (w.order?.keeperUp && w.order.s === r.s && Math.abs(keeper.x - (r.s === 0 ? W : 0)) > 20 && r.age < 14) return;
@@ -245,7 +247,7 @@ function carry(w: Spatial, r: Ref): void {
   }
   // Le duel : le tacle du défenseur contre la conduite de balle du porteur, et la force de l'un contre celle de l'autre.
   // Un récupérateur le gagne plus souvent, un dribbleur le perd moins (leurs capacités spéciales).
-  const gift = (q.ability === 'tacleur' ? ABILITY_EFFECT.tacleur.duel : 0) - (o.ability === 'dribbleur' ? ABILITY_EFFECT.dribbleur.duel : 0);
+  const gift = mix(0, ABILITY_EFFECT.tacleur.duel, q.gifts.tacleur) - mix(0, ABILITY_EFFECT.dribbleur.duel, o.gifts.dribbleur);
   if (rnd(w.rng) < clamp(TUNE.duel + 0.55 * (q.tackle - o.touch) + 0.15 * (q.power - o.power) + gift, 0.08, 0.75)) {
     w.stats.tackles[ref.s]++;
     emit(w, 'tackle', ref);
@@ -477,7 +479,10 @@ export function aerial(w: Spatial, first: Ref, from: 0 | 1): void {
     // de l'attaquant).
     const pa = clamp(TUNE.aerial + 0.3 * (bodyOf(w, att).heading - bodyOf(w, def).heading) + 0.1 * (bodyOf(w, att).power - bodyOf(w, def).power) + (first.s === from ? 0.05 : -0.05)
       // Le roi des airs, en attaque comme en défense.
-      + (bodyOf(w, att).ability === 'aerien' ? ABILITY_EFFECT.aerien.duel : 0) - (bodyOf(w, def).ability === 'aerien' ? ABILITY_EFFECT.aerien.duel : 0), 0.15, 0.7);
+      + mix(0, ABILITY_EFFECT.aerien.duel, bodyOf(w, att).gifts.aerien) - mix(0, ABILITY_EFFECT.aerien.duel, bodyOf(w, def).gifts.aerien)
+      // Sur un corner ou un coup franc centré, le nombre compte (voir setPieces.ts) : plus d'attaquants ou moins de défenseurs
+      // que d'habitude, et l'attaquant gagne plus souvent.
+      + (w.kick?.corner || w.kick?.fk ? crowdEdge(w.setPieces[from], w.setPieces[other(from)]) : 0), 0.15, 0.7);
     win = rnd(w.rng) < pa ? att : def;
     bodyOf(w, win === att ? def : att).lock = 0.5;
   }

@@ -4,7 +4,7 @@
 // La planche « ?capture=design » (src/ui/dsBoard.tsx) les montre toutes : c'est leur documentation.
 
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
-import { ABILITIES, abilityOf } from '../core/abilities';
+import { ABILITIES, abilitiesOf, GRADE_LABEL } from '../core/abilities';
 import { DETAIL_LABEL, DETAIL_TEXT, detailsOf, familiesOf, familyOrder, secondSpotOf, SPOT_LABEL, spotOf, strengthsOf, type DetailKey } from '../core/attributes';
 import { REVEAL_APPS } from '../core/values';
 import { FRESH_LABEL, freshOf, freshState } from '../core/fresh';
@@ -518,7 +518,7 @@ export function Notes({ p }: { p: Player }) {
  * étiquettes (`tags`), une ligne d'explication (`why`), et les boutons (`children`).
  */
 export function PlayerFull({ p, onOpen, meta, tags, why, children }: { p: Player; onOpen?: () => void; meta?: ReactNode; tags?: ReactNode; why?: ReactNode; children?: ReactNode }) {
-  const gift = abilityOf(p);
+  const gifts = abilitiesOf(p);
   return (
     <div className={`ds-pc ds-pc-full pos-${p.pos}`}>
       <div className="ds-pc-top">
@@ -544,14 +544,15 @@ export function PlayerFull({ p, onOpen, meta, tags, why, children }: { p: Player
         <Level value={ovr(p)} />
       </div>
       <Notes p={p} />
-      {(tags || gift) && (
+      {(tags || gifts.length > 0) && (
         <div className="ds-tags">
-          {/* Sa capacité spéciale, s'il en a une : ce qu'il fait mieux que les autres. */}
-          {gift && (
-            <Tag tone="warn" title={ABILITIES[gift].text}>
-              ★ {ABILITIES[gift].label}
+          {/* Ses capacités spéciales, s'il en a : ce qu'il fait mieux que les autres (le niveau, si elle n'est pas en or). */}
+          {gifts.map(({ key, grade }) => (
+            <Tag key={key} tone="warn" title={ABILITIES[key].text}>
+              ★ {ABILITIES[key].label}
+              {grade < 3 ? ` (${GRADE_LABEL[grade]})` : ''}
             </Tag>
-          )}
+          ))}
           {tags}
         </div>
       )}

@@ -13,9 +13,10 @@
 
 import { rnd } from '../rng';
 import { stepBall } from './ball';
-import { crossBall, kickTo, pass, passPoint, penaltyKick, pressurePenalty, pressureOn, shoot, shortSpot, throughPass } from './kicks';
+import { crossBall, kickTo, pass, passPoint, penaltyKick, pressurePenalty, pressureOn, shoot, shortSpot, throughPass, wideFreeKick } from './kicks';
+import { BOX_SPOTS, defendOf, markLag, MIXED_ZONES, stayOf, UP_COUNT, upOf, ZONE_SPOTS, type CornerUp } from '../setPieces';
 import { benchSpot, depthOf, offsideLine } from './rules';
-import { ABILITY_EFFECT } from '../abilities';
+import { ABILITY_EFFECT, mix } from '../abilities';
 import type { RoleEffect } from '../roles';
 import { TUNE } from './tune';
 import { FOLLOW, GOAL_HALF, H, MID, W } from './pitch';
@@ -234,7 +235,7 @@ export function options(w: Spatial, r: Ref): Option[] {
     for (let k = 0; k < foes.length; k++) {
       const q = foes[k];
       if (q.off) continue;
-      const turn = k > 0 && depthOf(q.x, s) < runTo ? (p.ability === 'passeur' ? ABILITY_EFFECT.passeur.turn : 0.45) : 0;
+      const turn = k > 0 && depthOf(q.x, s) < runTo ? mix(0.45, ABILITY_EFFECT.passeur.turn, p.gifts.passeur) : 0;
       foeTime = Math.min(foeTime, Math.max(0, len(q.x - tx, q.y - ty) - 1) / q.top + 0.2 + turn);
     }
     // Au sol, elle doit se faufiler entre les défenseurs ; lobée, elle passe par-dessus mais met plus de temps, et se
@@ -304,7 +305,7 @@ export function options(w: Spatial, r: Ref): Option[] {
       const m = w.teams[s][who];
       const q = rival > 0 ? foes[rival] : null;
       const win = clamp(0.4 + (td - ta) * 0.8 + (q ? 0.25 * (m.heading - q.heading) + 0.08 * (m.power - q.power) : 0.3), 0.08, 0.85);
-      const deliver = clamp(0.88 - (1 - p.crossing) * 0.25 - pressurePenalty(press) - d * 0.004 + (p.ability === 'centreur' ? ABILITY_EFFECT.centreur.deliver : 0), 0.35, 0.95);
+      const deliver = clamp(0.88 - (1 - p.crossing) * 0.25 - pressurePenalty(press) - d * 0.004 + mix(0, ABILITY_EFFECT.centreur.deliver, p.gifts.centreur), 0.35, 0.95);
       const prob = deliver * (1 - claim) * win;
       const head = shotChance(tx, ty, s) * 0.5;
       // Raté, il laisse souvent un second ballon ou un corner.
@@ -321,7 +322,7 @@ export function options(w: Spatial, r: Ref): Option[] {
       const tx = clamp(p.x + dir * 9, 2, W - 2);
       // Un adversaire qui peut couper sa route ne lui prend pas le ballon à coup sûr : il y a duel,
       // d'autant plus souvent perdu que le porteur manque de toucher de balle.
-      const keep = clamp(laneSafety(w, s, p.x, p.y, tx, ty, p.top * 0.85, false, false, (0.8 - 0.3 * p.touch) * (p.ability === 'dribbleur' ? 0.8 : 1)), 0.05, 0.95);
+      const keep = clamp(laneSafety(w, s, p.x, p.y, tx, ty, p.top * 0.85, false, false, (0.8 - 0.3 * p.touch) * mix(1, 0.8, p.gifts.dribbleur)), 0.05, 0.95);
       // Une consigne de dribbler plus (ou moins) rend la conduite plus (ou moins) tentante.
       const flair = roleOf(p).carry ?? 1;
       const u = keep * openThreat(w, tx, ty, s) * flair - ((1 - keep) * lost) / flair;
@@ -344,8 +345,11 @@ export function options(w: Spatial, r: Ref): Option[] {
   // Les capacités spéciales : la frappe de loin tente sa chance de plus loin ; le tireur de coups francs veut tirer le
   // sien ; le renard des surfaces sait ce qu'il vaut de près.
   const far = len(goalX(s) - p.x, MID - p.y);
-  const longer = p.ability === 'loin' && far > ABILITY_EFFECT.loin.beyond ? ABILITY_EFFECT.loin.threshold : 1;
-  const keen = p.ability === 'coupfranc' && w.taken === 'freekick' ? ABILITY_EFFECT.coupfranc.want : p.ability === 'renard' && far < ABILITY_EFFECT.renard.within ? 1.15 : p.ability === 'loin' && far > ABILITY_EFFECT.loin.beyond ? 1.2 : 1;
+  const longer = far > ABILITY_EFFECT.loin.beyond ? mix(1, ABILITY_EFFECT.loin.threshold, p.gifts.loin) : 1;
+  const keen =
+    (w.taken === 'freekick' ? mix(1, ABILITY_EFFECT.coupfranc.want, p.gifts.coupfranc) : 1) *
+    (far < ABILITY_EFFECT.renard.within ? mix(1, 1.15, p.gifts.renard) : 1) *
+    (far > ABILITY_EFFECT.loin.beyond ? mix(1, 1.2, p.gifts.loin) : 1);
   if (sc > TUNE.shotMin * (1 - 0.25 * eager) * (1 - TUNE.longShot * packed) * longer * (roleOf(p).shot ?? 1) && r.i !== 0) {
     const block = laneSafety(w, s, p.x, p.y, goalX(s), MID, 25, false, true);
     const prob = sc * (0.4 + 0.6 * block) * (0.75 + 0.2 * p.finish + 0.15 * p.calm) * (press < 1.5 ? 0.75 : 1) * keen;
@@ -431,6 +435,8 @@ export function act(w: Spatial): void {
   if (r.i === 0) opts = opts.filter((o) => o.kind !== 'carry' && o.kind !== 'shoot');
   // La combinaison sur corner : le centre va où l'entraîneur l'a demandé, ou le tireur sert le coéquipier venu près de lui.
   if (w.taken === 'corner' && w.mustPass) opts = cornerRoutine(w, r, opts);
+  // Le coup franc sur un côté : centré, ou joué court vers le coéquipier venu près du ballon.
+  if (w.taken === 'freekick' && w.mustPass) opts = wideRoutine(w, r, opts);
   const pick = choose(w, r, opts);
   if (w.trace) {
     const top = [...opts].sort((a, b) => b.u - a.u).slice(0, 5);
@@ -630,7 +636,7 @@ export function foresee(w: Spatial): void {
       const km = meet(w, keeper);
       const own = s === 0 ? 0 : W;
       // Sur un centre, il ne sort que dans sa petite surface ou presque. Un gardien sûr de ses sorties va plus loin.
-      const zone = w.kick?.cross ? 5 + 4 * keeper.rush : 16 + 12 * keeper.rush + (keeper.ability === 'libero' ? ABILITY_EFFECT.libero.reach : 0);
+      const zone = w.kick?.cross ? 5 + 4 * keeper.rush : 16 + 12 * keeper.rush + mix(0, ABILITY_EFFECT.libero.reach, keeper.gifts.libero);
       if (Math.abs(km.x - own) < zone && Math.abs(km.y - MID) < 24 && (!spot || km.t <= (chaser > 0 ? meet(w, team[chaser]).t : Infinity) + 0.2)) {
         chaser = 0;
         spot = km;
@@ -785,7 +791,11 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
       // Sur un coup franc proche du but, les trois défenseurs les plus proches font le mur.
       const wall = s !== r.s && r.kind === 'freekick' && Math.abs(goal - r.x) < 32 ? wallOf(w, s, r.x, r.y, goal) : null;
       let cornerBox: number[] | null = null;
-      let cornerZone: number[] | null = null;
+      let guard: Guard | null = null;
+      // Un corner, ou un coup franc sur un côté que l'équipe va centrer : ses grands montent dans la surface, l'adversaire
+      // la défend (en zone, à la culotte ou mixte, avec un, deux ou aucun joueur laissé devant).
+      const setPiece = r.kind === 'corner' || r.cross === true;
+      const fk = r.kind !== 'corner';
       for (let i = 0; i < team.length; i++) {
         if (s === r.s && i === r.taker) {
           put(out, i, r.x, r.y, 1);
@@ -801,32 +811,30 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
           put(out, i, brick.x, brick.y, 1);
           continue;
         }
-        // Sur un corner, l'équipe qui le tire envoie ses attaquants, deux défenseurs et un milieu dans la surface ;
-        // l'autre défend en zone, devant son but.
-        if (r.kind === 'corner') {
+        // Le coéquipier d'un corner joué à deux, ou d'un coup franc joué court, vient près du ballon.
+        if (s === r.s && i === r.mate) {
+          const [mx, my] = shortSpot(s, r.x, r.y);
+          put(out, i, mx, my, 1);
+          continue;
+        }
+        // Sur un corner, l'équipe qui le tire envoie ses attaquants, deux défenseurs et un milieu dans la surface (plus ou
+        // moins selon sa consigne) ; l'autre défend devant son but.
+        if (setPiece) {
           // Le gardien monté pour le dernier corner se poste au point de penalty.
-          if (s === r.s && i === 0 && w.order?.keeperUp && w.order.s === s) {
+          if (!fk && s === r.s && i === 0 && w.order?.keeperUp && w.order.s === s) {
             put(out, i, goal - dirOf(r.s) * 9, MID + (r.y < MID ? 2 : -2), 1);
             continue;
           }
           if (s === r.s) {
-            if (i === r.mate) {
-              const [mx, my] = shortSpot(s, r.x, r.y);
-              put(out, i, mx, my, 1);
-              continue;
-            }
-            const k = (cornerBox ??= cornerRunners(w, s, r.taker, r.mate ?? -1)).indexOf(i);
+            const k = (cornerBox ??= cornerRunners(w, s, r.taker, r.mate ?? -1, fk)).indexOf(i);
             if (k >= 0) {
-              boxInto(slot(out, i), s, k, r.y, Infinity, true, aimedAt(w, s, k));
+              // Sur un coup franc, le hors-jeu compte : chacun se poste à la hauteur du dernier défenseur, pas plus loin.
+              boxInto(slot(out, i), s, k, r.y, fk ? offsideLine(w, s) : Infinity, true, fk ? undefined : aimedAt(w, s, k));
               continue;
             }
-          } else {
-            const k = (cornerZone ??= zonal(w, s)).indexOf(i);
-            if (k >= 0) {
-              const [zx, zy] = ZONE[k];
-              put(out, i, goal - dirOf(r.s) * zx, MID + zy, 1);
-              continue;
-            }
+          } else if (i > 0) {
+            guard ??= cornerGuard(w, s, cornerRunners(w, r.s, r.taker, r.mate ?? -1, fk), wall);
+            if (guardInto(slot(out, i), w, i, guard, r.s, r)) continue;
           }
         }
         const a = i === 0 ? keeperInto(slot(out, i), w, s) : postInto(slot(out, i), w, s, team[i], 'other', 0);
@@ -959,12 +967,19 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
     const attacking = w.last?.s === s;
     // Le centre est en l'air : ceux qui sont dans la surface y restent, et chaque défenseur tient son attaquant.
     const kick = w.kick;
-    const box = kick?.cross && attacking ? (kick.corner ? cornerRunners(w, s, kick.from.i, -1) : runners(w, s, true, kick.from.i)) : null;
+    // Le centre d'un corner, ou d'un coup franc centré : ceux qui sont montés attaquent leur place.
+    const setCross = !!kick?.cross && (!!kick.corner || !!kick.fk);
+    const box = kick?.cross && attacking ? (setCross ? cornerRunners(w, s, kick.from.i, -1, !kick.corner) : runners(w, s, true, kick.from.i)) : null;
+    // En face, à la culotte ou en défense mixte, chacun garde son attaquant ou sa zone pendant le vol du ballon. (En zone,
+    // les défenseurs suivent l'attaquant qu'ils marquaient avant le coup de pied arrêté, comme avant ces consignes.)
+    const guard =
+      setCross && !attacking && kick && defendOf(w.setPieces[s]) !== 'zone' ? cornerGuard(w, s, cornerRunners(w, kick.from.s, kick.from.i, -1, !kick.corner), null) : null;
     const foes = w.teams[other(s)];
     const own = s === 0 ? 0 : W;
     for (let i = 0; i < team.length; i++) {
       if (chase && i === chase.i) put(out, i, chase.x, chase.y, 1);
       else if (box && box.includes(i)) boxInto(slot(out, i), s, box.indexOf(i), bodyOf(w, kick!.from).y, Infinity, true, kick!.corner ? aimedAt(w, s, box.indexOf(i)) : undefined);
+      else if (guard && i > 0 && guardInto(slot(out, i), w, i, guard, kick!.from.s, null)) continue;
       else if (kick?.cross && !attacking && i > 0 && (w.roles[s].marks[i] ?? -1) >= 0) {
         const f = foes[w.roles[s].marks[i]];
         const dx = own - f.x;
@@ -1018,9 +1033,10 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
  * Les joueurs qui montent dans la surface sur un corner, rangés par place (voir `BOX`). Avec une combinaison vers un
  * point (premier poteau, point de penalty, second poteau), le meilleur joueur de tête prend la place de ce point.
  */
-export function cornerRunners(w: Spatial, s: 0 | 1, taker: number, mate: number): number[] {
-  const list = runners(w, s, true, taker, mate);
-  const aim = w.setPieces[s].aim;
+export function cornerRunners(w: Spatial, s: 0 | 1, taker: number, mate: number, fk = false): number[] {
+  const list = runners(w, s, true, taker, mate, upOf(w.setPieces[s]));
+  // Sur un coup franc centré, pas de combinaison : chacun prend sa place habituelle.
+  const aim = fk ? undefined : w.setPieces[s].aim;
   if (!aim || aim === 'short' || list.length === 0) return list;
   const team = w.teams[s];
   const aerial = (i: number): number => team[i].heading + 0.3 * team[i].power;
@@ -1057,6 +1073,14 @@ function aimedAt(w: Spatial, s: 0 | 1, k: number): readonly [number, number] | u
  * La combinaison sur corner (voir setPieces.ts) : ne garder que le centre vers le point demandé, ou la passe au
  * coéquipier venu près du drapeau. Si l'option manque (personne pour reprendre ce centre), le tireur choisit lui-même.
  */
+function wideRoutine(w: Spatial, r: Ref, opts: Option[]): Option[] {
+  const p = bodyOf(w, r);
+  const wide = w.setPieces[r.s].wide;
+  if (!wide || !wideFreeKick(r.s, p.x, p.y)) return opts;
+  const kept = wide === 'centre' ? opts.filter((o) => o.kind === 'cross') : opts.filter((o) => o.kind === 'pass' && o.to === w.takenMate);
+  return kept.length > 0 ? kept : opts;
+}
+
 function cornerRoutine(w: Spatial, r: Ref, opts: Option[]): Option[] {
   const aim = w.setPieces[r.s].aim;
   if (!aim) return opts;
@@ -1074,7 +1098,12 @@ function cornerRoutine(w: Spatial, r: Ref, opts: Option[]): Option[] {
   return kept.length > 0 ? kept : opts;
 }
 
-function runners(w: Spatial, s: 0 | 1, corner: boolean, except: number, also = -1): number[] {
+/**
+ * Ceux qui vont dans la surface, rangés par place (voir `BOX_SPOTS`). `corner` : sur un coup de pied arrêté (ou pendant le
+ * vol d'un centre), les défenseurs montés y vont aussi, selon la consigne `up` : aucun (prudent), les deux plus axiaux
+ * (normal), ou tous sauf le plus rapide, qui reste couvrir (massif, avec tous les milieux).
+ */
+function runners(w: Spatial, s: 0 | 1, corner: boolean, except: number, also = -1, up: CornerUp = 'normal'): number[] {
   const team = w.teams[s];
   const out: number[] = [];
   let mid = -1;
@@ -1089,27 +1118,30 @@ function runners(w: Spatial, s: 0 | 1, corner: boolean, except: number, also = -
   }
   out.push(...keen);
   if (mid >= 0 && keen.length === 0) out.push(mid);
-  if (corner) {
+  if (corner && up !== 'prudent') {
     const backs = team
       .map((p, i) => ({ i, c: p.off || p.slot !== 'D' || i === except || i === also || depthOf(p.x, s) < W / 2 ? Infinity : Math.abs(p.ay - MID) }))
       .filter((b) => b.c < Infinity)
       .sort((a, b) => a.c - b.c || a.i - b.i)
       .slice(0, 2);
     for (const b of backs) out.push(b.i);
+    if (up === 'massif') {
+      // Tout le monde monte, les milieux d'abord, sauf un défenseur (le plus rapide) qui reste couvrir la contre-attaque.
+      const left: number[] = [];
+      for (let i = 1; i < team.length; i++) if (!team[i].off && i !== except && i !== also && !out.includes(i)) left.push(i);
+      const rank = (i: number): number => (team[i].slot === 'D' ? 0 : team[i].slot === 'M' ? 1 : 2);
+      const cover = [...left].sort((a, b) => rank(a) - rank(b) || team[b].top - team[a].top || a - b)[0];
+      out.push(...left.filter((i) => i !== cover).sort((a, b) => rank(b) - rank(a) || a - b));
+    }
   }
-  return out.slice(0, BOX.length);
+  return out.slice(0, corner ? UP_COUNT[up] : UP_COUNT.normal);
 }
 
-/**
- * Les places d'attaque dans la surface, en mètres depuis la ligne de but et depuis l'axe (positif : du côté du centre) :
- * premier poteau, point de penalty, second poteau, puis l'entrée de la surface et les deux côtés du point de penalty.
- */
-const BOX: readonly [number, number][] = [[6, 3], [11, -1], [7, -5], [15, 2], [10, 6], [12, -7]];
 
 /** Écrit dans `a` la `k`-ième place d'attaque dans la surface, sans se mettre hors jeu (`line` : la ligne du hors-jeu). */
 function boxInto(a: Aim, s: 0 | 1, k: number, fromY: number, line: number, now: boolean, at?: readonly [number, number]): Aim {
   const side = fromY < MID ? -1 : 1;
-  const [fx, fy] = at ?? BOX[k];
+  const [fx, fy] = at ?? BOX_SPOTS[k];
   let x = goalX(s) - dirOf(s) * fx;
   if (depthOf(x, s) > line - 0.4) x = s === 0 ? line - 0.4 : W - line + 0.4;
   a.x = x;
@@ -1119,19 +1151,103 @@ function boxInto(a: Aim, s: 0 | 1, k: number, fromY: number, line: number, now: 
   return a;
 }
 
-/** La défense en zone sur un corner : les huit joueurs de champ les plus défensifs, chacun à sa place devant le but. */
-function zonal(w: Spatial, s: 0 | 1): number[] {
+/**
+ * Ceux qui défendent un corner : les `n` joueurs de champ les plus défensifs (huit si deux restent devant), hors du mur
+ * d'un coup franc.
+ */
+function zonal(w: Spatial, s: 0 | 1, n: number, skip: Map<number, unknown> | null): number[] {
   const rank = { G: 3, D: 0, M: 1, A: 2 } as const;
   return w.teams[s]
-    .map((p, i) => ({ i, r: i === 0 || p.off ? Infinity : rank[p.slot] }))
+    .map((p, i) => ({ i, r: i === 0 || p.off || skip?.has(i) ? Infinity : rank[p.slot] }))
     .filter((p) => p.r < Infinity)
     .sort((a, b) => a.r - b.r || a.i - b.i)
-    .slice(0, ZONE.length)
+    .slice(0, n)
     .map((p) => p.i);
 }
-/** Les places de la défense en zone, en mètres depuis la ligne de but et depuis l'axe. */
-const ZONE: readonly [number, number][] = [[1.5, 3.5], [1.5, -3.5], [5, 0], [6, 4.5], [6, -4.5], [10, 2.5], [10, -2.5], [15, 0]];
 
+/** La défense d'un corner : pour chaque joueur, sa place de `ZONE_SPOTS` ou l'attaquant qu'il marque (-1 : ni l'un ni l'autre). */
+export interface Guard {
+  zone: number[];
+  mark: number[];
+}
+
+/**
+ * Qui défend quoi sur un corner (ou un coup franc centré) adverse, selon la consigne (voir setPieces.ts). En zone, chacun
+ * sa place devant le but. À la culotte, le meilleur joueur de tête prend le meilleur des attaquants montés (`foes`), et
+ * ainsi de suite ; ceux qui restent sans attaquant gardent une zone, les poteaux d'abord. En défense mixte, les trois
+ * meilleurs joueurs de tête gardent le cœur des six mètres et les autres marquent. Ceux qui restent devant n'en sont pas.
+ */
+export function cornerGuard(w: Spatial, s: 0 | 1, foes: number[], wall: Map<number, unknown> | null): Guard {
+  const team = w.teams[s];
+  const sp = w.setPieces[s];
+  const zone = new Array<number>(team.length).fill(-1);
+  const mark = new Array<number>(team.length).fill(-1);
+  const list = zonal(w, s, Math.min(10 - stayOf(sp), ZONE_SPOTS.length), wall);
+  const how = defendOf(sp);
+  if (how === 'zone') {
+    list.forEach((i, k) => (zone[i] = k));
+    return { zone, mark };
+  }
+  const theirs = w.teams[other(s)];
+  const aerial = (p: Body): number => p.heading + 0.3 * p.power;
+  const ours = [...list].sort((a, b) => aerial(team[b]) - aerial(team[a]) || a - b);
+  const used = new Set<number>();
+  let markers = ours;
+  if (how === 'mixte') {
+    ours.slice(0, MIXED_ZONES.length).forEach((i, k) => {
+      zone[i] = MIXED_ZONES[k];
+      used.add(MIXED_ZONES[k]);
+    });
+    markers = ours.slice(MIXED_ZONES.length);
+  }
+  const targets = foes.filter((j) => j > 0 && !theirs[j].off).sort((a, b) => aerial(theirs[b]) - aerial(theirs[a]) || a - b);
+  markers.forEach((i, k) => {
+    if (k < targets.length) mark[i] = targets[k];
+    else {
+      let z = 0;
+      while (used.has(z)) z++;
+      used.add(z);
+      zone[i] = z;
+    }
+  });
+  return { zone, mark };
+}
+
+/**
+ * Écrit dans `a` la place d'un défenseur sur un corner de l'équipe `att` : sa zone, ou un mètre côté but de son
+ * attaquant, là où celui-ci était il y a un instant (`markLag` : un mauvais marqueur suit la course avec retard). `r` : la
+ * remise en jeu pas encore jouée (il reste alors à 9,15 mètres du ballon). Faux s'il n'a ni l'une ni l'autre : il garde sa
+ * place habituelle.
+ */
+function guardInto(a: Aim, w: Spatial, i: number, g: Guard, att: 0 | 1, r: { x: number; y: number } | null): boolean {
+  const goal = goalX(att);
+  const z = g.zone[i];
+  const m = g.mark[i];
+  if (z >= 0) {
+    const [zx, zy] = ZONE_SPOTS[z];
+    a.x = goal - dirOf(att) * zx;
+    a.y = MID + zy;
+  } else if (m >= 0) {
+    const f = w.teams[att][m];
+    const lag = markLag(w.teams[other(att)][i].mark);
+    const fx = f.x - f.vx * lag;
+    const fy = f.y - f.vy * lag;
+    const dx = goal - fx;
+    const dy = MID - fy;
+    const d = Math.max(1, len(dx, dy));
+    a.x = fx + dx / d;
+    a.y = fy + dy / d;
+  } else return false;
+  a.k = 1;
+  if (r) {
+    const d = len(a.x - r.x, a.y - r.y);
+    if (d < 9.15 && d > 1e-6) {
+      a.x = r.x + ((a.x - r.x) / d) * 9.15;
+      a.y = r.y + ((a.y - r.y) / d) * 9.15;
+    }
+  }
+  return true;
+}
 /** Le mur : les trois défenseurs les plus proches, à 9,15 mètres du ballon, sur la ligne qui va du ballon au but. */
 function wallOf(w: Spatial, s: 0 | 1, bx: number, by: number, goal: number): Map<number, { x: number; y: number }> {
   const dx = goal - bx;

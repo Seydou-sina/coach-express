@@ -27,7 +27,7 @@ export interface Feature {
 export const FEATURES: Feature[] = [
   { key: 'market', at: 1, title: 'Le marché', text: 'Achète des renforts, signe des joueurs libres, vends ceux qui ne jouent pas.', screen: 'market', sub: 'acheter' },
   { key: 'manage', at: 1, title: 'La gestion du club', text: 'Ta caisse, ce qu’elle rapporte et ce qu’elle coûte, la direction et ses objectifs.', screen: 'manage', sub: 'finances' },
-  { key: 'progression', at: 2, title: 'La progression des joueurs', text: 'La jauge de chaque joueur, son axe de travail, et les reconversions de poste.', screen: 'squad', sub: 'progression' },
+  { key: 'progression', at: 2, title: 'La progression des joueurs', text: 'La jauge de chaque joueur, son axe de travail, les reconversions de poste, et les capacités à apprendre.', screen: 'squad', sub: 'progression' },
   { key: 'staff', at: 2, title: 'Le staff et les bâtiments', text: 'Engage ton staff, confie-lui des tâches, et agrandis le centre médical et le centre de formation.', screen: 'staff', sub: 'staff' },
   { key: 'sponsors', at: 3, title: 'Les sponsors', text: 'Trois offres pour ton maillot : un fixe sûr, ou des primes si tu vises haut.', screen: 'manage', sub: 'sponsors' },
   { key: 'stade', at: 3, title: 'Le stade', text: 'Agrandis ton stade, ajoute des places VIP et des loges : plus de recettes à chaque match à domicile.', screen: 'manage', sub: 'stade' },
@@ -46,7 +46,7 @@ export const ALL_OPEN = Math.max(...FEATURES.map((f) => f.at));
 /** Les sous-onglets de chaque écran qui ne s'ouvrent qu'en chemin, et la partie dont ils dépendent. */
 export const SUB_FEATURE: Partial<Record<string, Partial<Record<string, FeatureKey>>>> = {
   market: { echanges: 'echanges', prets: 'prets', scout: 'scout', mercato: 'mercato' },
-  squad: { progression: 'progression', contrats: 'contrats', vestiaire: 'vestiaire', entrainement: 'staff' },
+  squad: { progression: 'progression', contrats: 'contrats', vestiaire: 'vestiaire', entrainement: 'staff', capacites: 'progression' },
   manage: { stade: 'stade', sponsors: 'sponsors' },
 };
 /** Les écrans principaux qui ne s'ouvrent qu'en chemin. */

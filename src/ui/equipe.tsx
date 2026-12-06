@@ -23,6 +23,8 @@ import { expiring } from '../core/contracts';
 import { WINTER_ROUND } from '../core/hooks';
 import { Potential } from './ds';
 import { subOpen } from '../core/unlocks';
+import { SetPiecesPage } from './setPiecesPage';
+import { AbilitiesPage } from './abilitiesPage';
 import { StartingEleven } from './club';
 import { Training } from './gestion';
 
@@ -96,7 +98,7 @@ function SquadRow({ p, dim, onOpen }: { p: Player; dim?: boolean; onOpen: () => 
 
 export function SquadScreen() {
   const game = useStore((s) => s.game)!;
-  const tab = (useStore((s) => s.sub.squad) as 'compo' | 'consignes' | 'vestiaire' | 'contrats' | 'progression' | 'entrainement' | undefined) ?? 'compo';
+  const tab = (useStore((s) => s.sub.squad) as 'compo' | 'consignes' | 'arretes' | 'vestiaire' | 'contrats' | 'progression' | 'entrainement' | 'capacites' | undefined) ?? 'compo';
   const goSub = useStore((s) => s.goSub);
   const ending = expiring(game).length;
   return (
@@ -106,10 +108,12 @@ export function SquadScreen() {
           [
             { id: 'compo', label: 'Composition' },
             { id: 'consignes', label: 'Consignes' },
+            { id: 'arretes', label: 'Coups de pied arrêtés' },
             { id: 'vestiaire', label: 'Vestiaire' },
             { id: 'contrats', label: ending ? `Contrats (${ending} en fin)` : 'Contrats', dot: ending > 0 && game.round >= WINTER_ROUND },
             { id: 'progression', label: 'Progression' },
             { id: 'entrainement', label: 'Entraînement' },
+            { id: 'capacites', label: 'Capacités' },
           ] as { id: typeof tab; label: string; dot?: boolean }[]
         ).filter((x) => subOpen(game, 'squad', x.id) || x.id === tab)}
         value={tab}
@@ -118,10 +122,12 @@ export function SquadScreen() {
       />
       {tab === 'compo' && <LineupPage />}
       {tab === 'consignes' && <OrdersPage game={game} />}
+      {tab === 'arretes' && <SetPiecesPage game={game} />}
       {tab === 'vestiaire' && <DressingPage game={game} />}
       {tab === 'contrats' && <ContractsPage game={game} />}
       {tab === 'progression' && <DevelopmentPage game={game} />}
       {tab === 'entrainement' && <Training game={game} />}
+      {tab === 'capacites' && <AbilitiesPage game={game} />}
     </div>
   );
 }
@@ -179,7 +185,7 @@ function LineupPage() {
         <DelegateToggle game={game} task="tactic" label="Laisser l'adjoint régler la tactique avant chaque match" />
         <Info label="Le duel des styles">
           <p>Le pressing étouffe la possession, la possession use la contre-attaque, la contre-attaque punit le pressing.</p>
-          <p>Pressing, défense, largeur, jeu de passes, capitaine et tireur : onglet Consignes.</p>
+          <p>Pressing, défense, largeur, jeu de passes et capitaine : onglet Consignes. Tireurs, corners et coups francs : onglet Coups de pied arrêtés.</p>
         </Info>
       </section>
       {opp && <StartingEleven game={game} clubId={opp.id} title="Leur onze probable" compact />}

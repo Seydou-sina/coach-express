@@ -17,7 +17,7 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run calibrate` | Rejoue avec le noyau spatial le championnat type et l'effet du niveau de la référence, sur 4 processus, et compare chaque mesure à `tools/reference.json` (6 minutes environ ; `-- --set skill=3,home=0.03` pour essayer d'autres réglages ; `-- --league 0 --levels 0,5,10,20 --level 400` pour l'effet du niveau seul, sur plusieurs écarts, comme la référence) |
 | `npm run tactics` | Vérifie que chaque consigne tactique déplace sa mesure dans le noyau spatial (quelques minutes ; `-- --only pressing` pour une seule consigne, `-- --matches 24` pour plus de matchs) |
 | `npm run styles` | Vérifie que les styles se battent comme pierre-feuille-ciseaux dans le noyau spatial : les six duels entre deux équipes jumelles (dix minutes environ ; `-- --matches 48` pour plus de matchs, `-- --plus 10` pour voir l'effet du niveau selon le style, `-- --set wary=0.3` pour essayer un réglage) |
-| `npm run coups-de-pied` | Rejoue des centaines de penalties, coups francs et corners pour vérifier les tireurs désignés et chaque combinaison sur corner (deux minutes environ ; `-- --essais 1500` pour plus d'essais, `-- --seulement tireurs` ou `combinaisons`) |
+| `npm run coups-de-pied` | Rejoue des centaines de penalties, coups francs et corners pour vérifier les tireurs désignés, chaque combinaison sur corner et le plan (combien montent, la défense, combien restent devant, les coups francs sur un côté) (cinq minutes environ ; `-- --essais 1500` pour plus d'essais, `-- --seulement tireurs`, `combinaisons` ou `plan`) |
 | `npm run roles` | Vérifie que chaque rôle (latéral offensif, ailier intérieur, attaquant de profondeur…) et chaque consigne individuelle (tirer, dribbler, passes, presser) change ce qu'il promet dans le noyau spatial (quelques minutes ; `-- --only lat` pour un seul duel de rôles, `-- --only press` pour une seule consigne, `-- --matches 16` pour plus de matchs) |
 | `npm run notes` | Vérifie que chaque qualité des joueurs (passe, dribble, finition, tacle, réflexes du gardien…) déplace sa mesure dans le noyau spatial (un quart d'heure environ ; `-- --only finish` pour une seule qualité, `-- --matches 16` pour plus de matchs, `-- --capacites` pour les capacités spéciales seulement) |
 | `npm run affiches` | Joue chaque rencontre de deux styles dans le noyau spatial et dit d'où viennent les buts et les tirs (quelques minutes ; `-- --only contre/possession` pour une seule affiche, `-- --matches 16` pour plus de matchs) |
@@ -146,14 +146,21 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
   - **Le staff** (médical, entraînement, formation, recrutement) : une carte par personne, son métier en pictogramme,
     ses notes en jauges sur 5, ce qu'elle apporte ; les candidats dans un volet qui se déplie. Le bâtiment de chaque
     service avec son niveau en jauge ; l'infirmerie, les suspensions et les disponibles avec les visages.
-  - **Équipe › Consignes** : le prochain adversaire en ligne et en chiffres clés (pressing, défense, jeu, vitesse),
-    ses buteurs avec leur visage, les conseils de l'adjoint en lignes à appliquer ; le capitaine, les tireurs désignés
-    et la combinaison sur corner.
+  - **Équipe › Consignes** : le prochain adversaire en ligne et en chiffres clés (pressing, défense, jeu, vitesse,
+    ses coups de pied arrêtés), ses buteurs avec leur visage, les conseils de l'adjoint en lignes à appliquer ; le
+    capitaine.
+  - **Équipe › Coups de pied arrêtés** : trois petits terrains dessinés (nos corners, leurs corners, les coups francs)
+    qui montrent les places de tes joueurs face à celles du prochain adversaire, selon ses habitudes ; un bouton par
+    choix et son effet en une ligne ; les tireurs avec leur visage.
   - **Équipe › Vestiaire** : la cohésion en jauge, avec son effet en match et ce qui l'a fait bouger ; les trois cadres
     avec leur visage, ce qui fait leur influence et leur humeur ; l'ambiance (moral moyen, heureux, mécontents).
   - **Club, avant un match qui compte** : la conférence de presse, sous la carte du prochain match.
   - **Équipe › Progression** : l'effectif en lignes avec la jauge de progression de chacun ; le plan du joueur choisi,
     ses notes en jauges et sa reconversion en jauge.
+  - **Équipe › Capacités** : les places d'élève en tuiles (le visage, le pictogramme de la capacité, trois médailles
+    bronze, argent, or dont la suivante se remplit, le temps qu'il reste) ; les capacités de l'équipe, qui les a et à
+    quel niveau ; les joueurs qui apprendraient le plus vite, chacun avec ce qu'il peut travailler et le temps qu'il
+    lui faudrait pour l'or.
   - **Marché** : les échanges, les prêts et les pourcentages à la revente avec les visages ; le mercato en lignes (d'où
     vers où, montant) et les budgets des clubs en jauges ; les négociations avec leurs tours en lignes et les
     propositions restantes en jauge.
@@ -1204,8 +1211,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/agents.ts` — les agents : qui ils sont (nom et profil, tirés de l'identifiant d'origine du joueur), leur commission.
 - `src/core/press.ts`, `src/core/dressing.ts`, `src/ui/dressing.tsx` — la vie du club : les conférences de presse (quand, quelles questions, ce que font les réponses, le pari) ; le vestiaire (cadres, cohésion, réactions aux décisions) et sa page.
 - `src/core/challenge.ts`, `src/core/origin.ts`, `src/ui/challenges.tsx` — défier un ami : l'équipe qui voyage, le lien (code, empreinte, compression), le match amical et l'historique ; les identifiants des joueurs invités ; l'onglet du Palmarès.
-- `src/core/setPieces.ts` — les coups de pied arrêtés : les tireurs désignés (penalties, coups francs, corners), la combinaison sur corner, et l'ancien tireur unique.
-- `src/core/abilities.ts` — les capacités spéciales : qui en a une (tirée de son identifiant, selon son poste précis), et ce que chacune change dans les deux moteurs de match.
+- `src/core/setPieces.ts` — les coups de pied arrêtés : les tireurs désignés (penalties, coups francs, corners), la combinaison sur corner, l'ancien tireur unique, le plan (combien montent, la défense des corners adverses, combien restent devant, les coups francs sur un côté) et les habitudes des clubs de l'ordinateur.
+- `src/ui/setPiecesPage.tsx` — Équipe › Coups de pied arrêtés : les petits terrains, les choix et les tireurs.
+- `src/core/abilities.ts` — les capacités spéciales : qui en a une (tirée de son identifiant, selon son poste précis), leurs niveaux (bronze, argent, or) et ce que chacune change dans les deux moteurs de match.
+- `src/core/study.ts`, `src/ui/abilitiesPage.tsx`, `src/ui/abilityArt.tsx` — les capacités à entraîner : les places d'élève, le rythme d'apprentissage, les niveaux, et l'onglet Équipe › Capacités avec les pictogrammes et les médailles.
 - `src/core/attributes.ts` — le joueur en détail : son poste précis (douze postes, parfois un second) et ses quinze notes
   détaillées (avec trois notes de gardien), tirés de son identifiant et de sa ligne, comme l'apparence. Les quatre notes
   du joueur sont celles de quatre familles ; chaque note détaillée s'en écarte selon son poste et lui-même, et la
@@ -1597,7 +1606,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   ballon plus haut ni qu'ils s'usent davantage ; elle a maintenant sa portée et son coût, comme le pressing haut d'une
   équipe. Et le goût d'un joueur pour la passe en profondeur multipliait aussi la valeur d'une passe qui n'en valait
   pas la peine, la rendant plus repoussante encore : il ne joue plus que dans le bon sens.
-- Coups de pied arrêtés (`src/core/setPieces.ts`, Équipe › Consignes, carte « Capitaine et coups de pied arrêtés ») :
+- Coups de pied arrêtés (`src/core/setPieces.ts`, onglet Équipe › Coups de pied arrêtés) :
   un tireur pour les penalties, un pour les coups francs, un pour les corners, et une combinaison sur corner. Chaque
   tireur désigné frappe s'il est sur le terrain ; sorti, expulsé, ou à plus de 50 m du ballon pour un corner ou un coup
   franc, le choix automatique prend le relais (le plus calme et le plus adroit pour un penalty, le meilleur finisseur
@@ -1611,7 +1620,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   | Premier poteau, point de penalty, second poteau | le meilleur joueur de tête de ceux qui montent se poste sur ce point, et le centre ne va que là (le point de penalty vise 10 m : de 11 m, une tête n'a pas assez de chances pour être tentée, et le joueur l'amortissait) |
   | Joué à deux | un milieu ou un défenseur vient à une dizaine de mètres du drapeau, et le tireur le sert |
 
-  Seul le noyau joue la combinaison ; les clubs de l'ordinateur n'en choisissent pas, ni de tireurs. `npm run
+  Seul le noyau joue la combinaison ; les clubs de l'ordinateur n'en choisissent pas, ni de tireurs (mais ils ont un
+  plan : voir plus bas). `npm run
   coups-de-pied` (`tools/setpieces.ts`) rejoue directement des centaines de coups de pied arrêtés entre deux équipes
   jumelles placées comme sur une attaque (sur un match, il n'y a qu'une dizaine de corners : trop peu pour juger). Sur
   400 essais par réglage : le meilleur tireur marque 72 penalties sur 100, le moins bon 61 ; le meilleur centreur fait
@@ -1637,6 +1647,38 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   meilleur 64 (15 tirs cadrés au lieu de 3). Il y en a environ quatre par match, toutes équipes confondues. Une frappe
   directe finit au fond deux à trois fois sur cent : c'est peu (cinq à sept dans le vrai football), mais le noyau tient
   la référence (2,47 buts par match pour 2,37, dans la marge d'erreur).
+  Le plan des coups de pied arrêtés (2026-12-06, onglet Équipe › Coups de pied arrêtés) : combien montent dans la
+  surface sur nos corners et nos coups francs centrés (prudent 3, normal 6, massif 8 : tous sauf le défenseur le plus
+  rapide), la défense des corners adverses (en zone ; individuelle, le meilleur joueur de tête sur le leur et ainsi de
+  suite ; mixte, les trois meilleurs de la tête aux six mètres et les autres qui marquent), combien restent devant
+  (deux, un, personne : à dix, les deux attaquants gardent les coins de l'entrée de la surface), et le coup franc sur un
+  côté (à moins de 32 m de la ligne, à plus de 11 m de l'axe : au choix du tireur, centré — le tireur de corners le
+  frappe et les grands montent, hors jeu compris — ou joué court vers un coéquipier qui vient près du ballon). Réglages
+  absents = comportement d'avant : le calibrage du noyau ne bouge pas. Trois règles leur donnent un prix
+  (`crowdEdge`, `markLag`, dans setPieces.ts) : dans un duel aérien sur corner ou coup franc centré, chaque attaquant
+  monté au-delà de six donne +2,5 points de chance à l'attaquant, chaque défenseur au-delà de huit −4 ; face à une
+  défense individuelle, les écrans des attaquants montés gênent les marqueurs (+2 points par attaquant au-delà de deux,
+  la moitié face à une défense mixte) ; et un marqueur suit la course de son attaquant avec un retard qui dépend de sa
+  note de marquage (0,1 s pour le meilleur, 0,55 s pour le pire). Les clubs de l'ordinateur ont leurs habitudes
+  (`habitsOf`) : une équipe de grands monte en masse, marque à la culotte et centre ses coups francs ; une équipe de
+  contre-attaque reste prudente et laisse deux joueurs devant ; une équipe défensive défend à dix ; un peu de hasard,
+  fixe pour chaque club, fait varier les autres. Le rapport sur le prochain adversaire (Consignes) les donne, et les
+  petits terrains de l'onglet les dessinent en face des tiennes. `npm run coups-de-pied -- --seulement plan`, sur 900
+  essais par réglage (pour 100 coups de pied arrêtés ; « contres » : l'adversaire ramène le ballon à moins de 35 m de
+  notre but dans les 15 secondes) :
+
+  | Réglage | Buts | Tirs | Contres |
+  |---|---|---|---|
+  | Nos corners : prudent / normal / massif | 3,7 / 3,1 / 6,3 | 43 / 50 / 55 | 1,7 / 1,1 / 3,1 |
+  | Leurs corners (attaque normale) : zone / individuelle / mixte | 6,7 / 4,4 / 5,2 | 53 / 45 / 45 | — |
+  | Leurs corners (attaque massive) : zone / individuelle / mixte | 5,2 / 4,1 / 3,9 | 57 / 60 / 55 | — |
+  | Leurs corners : personne / un / deux devant (nos contres) | 4,2 / 4,7 / 4,6 | 45 / 48 / 51 | 1,7 / 1,4 / 2,2 |
+  | Coup franc sur un côté : au choix / centré / court | 0,1 / 0,9 / 0,7 | 4 / 11 / 8 | 1,9 / 3,4 / 1,2 |
+
+  Les buts restent du bruit à cette échelle (un écart de 1,5 sur 100 n'est pas sûr) ; les tirs ne le sont pas. Monter
+  en masse rapporte des tirs et coûte des contres ; la défense individuelle vaut mieux que la zone face à une attaque
+  normale, plus face à une montée massive (les écrans) ; défendre à dix enlève des tirs à l'adversaire, laisser deux
+  joueurs devant donne un peu plus de contres. Le coup franc centré tire le plus, le court expose le moins.
 - Défier un ami (`src/core/challenge.ts`, Palmarès › Défis entre amis), sans serveur ni compte : un défi en
   aller-retour qui voyage dans des liens à envoyer (par message). Celui qui le lance envoie un lien avec son équipe
   (son onze, son banc, toute sa tactique : rôles, consignes, coups de pied arrêtés) ; son ami l'ouvre et joue l'aller
@@ -2346,6 +2388,19 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   penalties). Avec les capacités, le championnat du noyau tient la référence (420 matchs : 2,30 buts, 24,4 tirs, 8,2
   cadrés, 2,53 points par match avec 10 points de niveau en plus), et cinq carrières d'essai sur six sont en Division 1
   après dix saisons (la sixième est première de Division 2).
+
+  Les capacités à entraîner (2026-12-06, `src/core/study.ts`, onglet Équipe › Capacités) : un joueur peut aussi
+  apprendre une capacité de son poste, deux au plus en comptant celle de naissance. Une, deux ou trois places d'élève
+  selon l'entraîneur adjoint (une note de 2 environ ouvre la deuxième, de 3 la troisième). Chaque journée de
+  championnat donne des points à l'élève : 100 pour le bronze, 150 de plus pour l'argent, 200 de plus pour l'or. Le
+  bronze donne 40 % de l'effet, l'argent 70 %, l'or tout l'effet, comme une capacité de naissance (`GRADE_SHARE`, et
+  `mix` qui rend les deux bouts tels quels : sans capacité apprise, les matchs sont identiques au bit près). Le rythme :
+  30 points par journée, fois l'âge (×1,5 à 18 ans, ×0,45 au-delà de 36), le talent (ses notes détaillées liées au geste,
+  ×0,78 à 30, ×1,4 à 80), le préparateur qui l'enseigne (+15 % par niveau) et les séances de la semaine qui travaillent
+  les mêmes notes (+15 % chacune). Sur les effectifs de départ (16 clubs) : le bronze en 3 journées (2 à 5), l'or en 12
+  (9 à 19 ; 9 avant 22 ans, 18 après 30), sur une saison de 18 journées. Le prix : 3 points de fraîcheur par semaine
+  de travail ; un blessé s'arrête sans rien perdre ; un joueur qui part garde ses niveaux, pas son travail en cours.
+  Seul le club du joueur entraîne des capacités.
 
   Deux défauts plus anciens ont été corrigés en chemin, révélés par des matchs de test qui avaient changé : un tir
   qu'un joueur de champ récupérait sans que le noyau le signale (une tête trop molle) restait sans issue jusqu'au

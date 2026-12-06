@@ -3798,6 +3798,7 @@ describe('les règles des messages', () => {
     'Échange conclu avec Avenir Montsérac : Seydou Picard arrive, Sofiane Fournier part (tu ajoutes 184 k€).',
     'Erwan Renard est prêté à Racing Grisemont (Division 2) jusqu’à la fin de la saison.',
     "Jules Barbier a fini sa reconversion : défenseur hier, milieu aujourd'hui (niveau 74).",
+    'Capacités : Hugo Pradel passe au niveau argent en Frappe de loin.',
     "Pour garder 16 joueurs, la direction a prolongé d'un an Bamba, Renard.",
     'Staff : ton kiné évite une blessure à Hugo Pradel.',
     'Prix de la Division 4 : joueur de la saison Hugo Pradel (ton club) ; 2 de tes joueurs dans le onze type (H. Pradel, A. Bamba).',

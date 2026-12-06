@@ -1,7 +1,7 @@
 // Les règles du noyau spatial (étape 5) : fautes et cartons, coups francs et penalties, hors-jeu, mi-temps et fin du
 // match, fatigue, blessures et remplacements.
 
-import { ABILITY_EFFECT } from '../abilities';
+import { ABILITY_EFFECT, mix } from '../abilities';
 import { playOf } from '../roles';
 import { dayNoise, frailty, traitLift } from '../character';
 import { levelAt, slotsOf, spotsOf } from '../ratings';
@@ -66,7 +66,7 @@ export function foulChance(w: Spatial, fouler: Ref): number {
   // et dans sa propre surface, où la faute coûte un penalty, chacun fait bien plus attention.
   const base = clamp(0.05 + (1 - q.tackle) * 0.1 + (plan.pressers > 1 ? 0.03 : 0) + (q.energy < 0.6 ? 0.03 : 0), 0.03, 0.25);
   // Une tête brûlée accroche plus souvent, un professionnel moins (son caractère, voir character.ts).
-  return base * (q.yellow ? 0.5 : 1) * (inOwnBox(fouler.s, w.ball.x, w.ball.y) ? TUNE.boxFoul : 1) * (w.hot.includes(q.id) ? 1.8 : 1) * Math.sqrt(q.rash) * (q.ability === 'tacleur' ? ABILITY_EFFECT.tacleur.fouls : 1);
+  return base * (q.yellow ? 0.5 : 1) * (inOwnBox(fouler.s, w.ball.x, w.ball.y) ? TUNE.boxFoul : 1) * (w.hot.includes(q.id) ? 1.8 : 1) * Math.sqrt(q.rash) * mix(1, ABILITY_EFFECT.tacleur.fouls, q.gifts.tacleur);
 }
 
 /**
@@ -308,7 +308,7 @@ function tire(w: Spatial): void {
       const v2 = (p.vx * p.vx + p.vy * p.vy) / (p.topBase * p.topBase);
       // Un joueur endurant se fatigue un tiers moins vite qu'un joueur qui ne l'est pas ; celui à qui l'on demande de
       // presser plus, un peu plus vite.
-      p.energy = Math.max(0, p.energy - DT * (2.5e-5 + 1.7e-4 * v2) * press * w.drain[s] * (1.2 - 0.4 * p.stamina) * (p.ability === 'infatigable' ? ABILITY_EFFECT.infatigable.drain : 1) * (p.play.drain ?? 1));
+      p.energy = Math.max(0, p.energy - DT * (2.5e-5 + 1.7e-4 * v2) * press * w.drain[s] * (1.2 - 0.4 * p.stamina) * mix(1, ABILITY_EFFECT.infatigable.drain, p.gifts.infatigable) * (p.play.drain ?? 1));
       if (refresh) {
         p.top = p.topBase * (0.82 + 0.18 * p.energy);
         p.acc = p.accBase * (0.8 + 0.2 * p.energy);

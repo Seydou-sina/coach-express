@@ -7,6 +7,7 @@ import type { ChallengeRecord } from './challenge';
 import type { Press, PressBet } from './press';
 import type { Dressing } from './dressing';
 import type { CountryId } from './countries';
+import type { AbilityKey, Grade } from './abilities';
 
 export type Pos = 'G' | 'D' | 'M' | 'A';
 export type Style = 'possession' | 'contre' | 'pressing';
@@ -68,6 +69,13 @@ export interface Player {
   drill?: Partial<Record<DetailKey, number>>;
   /** Joueur du club : reconversion en cours vers un autre poste. */
   retrain?: { to: Pos; left: number; total: number };
+  /**
+   * Les capacités spéciales qu'il a apprises à l'entraînement, et leur niveau (1 bronze, 2 argent, 3 or ; voir
+   * study.ts). Celle de naissance n'y est pas : elle est tirée de son identifiant (abilities.ts).
+   */
+  learned?: Partial<Record<AbilityKey, Grade>>;
+  /** Joueur du club, élève : la capacité qu'il travaille, et ses points vers le niveau suivant (voir study.ts). */
+  study?: { key: AbilityKey; pts: number };
   /** Somme et nombre des notes de match de la saison (moyenne = rsum / rn). */
   rsum?: number;
   rn?: number;

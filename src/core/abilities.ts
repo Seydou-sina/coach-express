@@ -4,6 +4,10 @@
 // Comme le poste précis et les notes détaillées, la capacité est tirée une fois pour toutes de l'identifiant du joueur :
 // les sauvegardes n'ont rien à garder. Elle dépend de son poste précis (un gardien arrête les penalties, il ne les tire
 // pas) : un joueur reconverti sur une autre ligne peut donc en changer, ou la perdre.
+//
+// Une capacité s'apprend aussi à l'entraînement (voir study.ts), en trois niveaux : bronze, argent, or. Chaque niveau
+// donne une part de l'effet ; celle de naissance est en or. Deux capacités au plus par joueur, celle de naissance
+// comprise. Les apprises sont gardées dans la partie (`Player.learned`).
 
 import { spotOf, type Spot } from './attributes';
 import { hashSeed, makeRng, rnd } from './rng';
@@ -48,7 +52,10 @@ const BY_SPOT: Record<Spot, readonly AbilityKey[]> = {
   AD: ['dribbleur', 'centreur', 'loin', 'dribbleur'],
 };
 
-type Who = Pick<Player, 'id' | 'pos' | 'spot' | 'detailSeed'>;
+/** Les capacités qu'un joueur peut avoir à un poste (de naissance ou en les apprenant). */
+export const abilitiesAt = (spot: Spot): AbilityKey[] => [...new Set(BY_SPOT[spot])];
+
+type Who = Pick<Player, 'id' | 'pos' | 'spot' | 'detailSeed'> & Partial<Pick<Player, 'learned'>>;
 const drawn = new Map<string, AbilityKey | null>();
 
 /** La capacité spéciale d'un joueur, ou null s'il n'en a pas : tirée de son identifiant, selon son poste précis. */
@@ -68,7 +75,45 @@ export function abilityOf(p: Who): AbilityKey | null {
   }
   return a;
 }
-export const hasAbility = (p: Who, a: AbilityKey): boolean => abilityOf(p) === a;
+// ---------- Les niveaux ----------
+
+/** Le niveau d'une capacité : 1 bronze, 2 argent, 3 or. */
+export type Grade = 1 | 2 | 3;
+export const GRADES: readonly Grade[] = [1, 2, 3];
+export const GRADE_LABEL: Record<Grade, string> = { 1: 'bronze', 2: 'argent', 3: 'or' };
+/** La part de l'effet que donne chaque niveau. */
+export const GRADE_SHARE: Record<Grade, number> = { 1: 0.4, 2: 0.7, 3: 1 };
+/** Deux capacités au plus par joueur, celle de naissance comprise. */
+export const MAX_ABILITIES = 2;
+
+/** Ses capacités, celle de naissance d'abord (en or), puis les apprises, chacune avec son niveau. */
+export function abilitiesOf(p: Who): { key: AbilityKey; grade: Grade }[] {
+  const born = abilityOf(p);
+  const out: { key: AbilityKey; grade: Grade }[] = born ? [{ key: born, grade: 3 }] : [];
+  for (const k of ABILITY_KEYS) {
+    const g = p.learned?.[k];
+    if (g && k !== born) out.push({ key: k, grade: g });
+  }
+  return out;
+}
+/** Le niveau d'une capacité chez lui, 0 s'il ne l'a pas. */
+export function gradeOf(p: Who, a: AbilityKey): 0 | Grade {
+  return abilityOf(p) === a ? 3 : (p.learned?.[a] ?? 0);
+}
+export const hasAbility = (p: Who, a: AbilityKey): boolean => gradeOf(p, a) > 0;
+
+/** La force de chacune de ses capacités, de 0 à 1 (la part de l'effet que donne son niveau). */
+export type Gifts = Partial<Record<AbilityKey, number>>;
+export function giftsOf(p: Who): Gifts {
+  const out: Gifts = {};
+  for (const { key, grade } of abilitiesOf(p)) out[key] = GRADE_SHARE[grade];
+  return out;
+}
+/**
+ * De `a` (sans la capacité) à `b` (son effet entier), selon sa force `t`. Les deux bouts sont rendus tels quels : un
+ * joueur sans capacité ou avec une capacité en or joue exactement comme avant les niveaux.
+ */
+export const mix = (a: number, b: number, t: number | undefined): number => (!t || t <= 0 ? a : t >= 1 ? b : a + (b - a) * t);
 
 // ---------- Ce que chaque capacité change, dans les deux moteurs de match ----------
 
@@ -122,10 +167,14 @@ const PLAY_BOOST: Partial<Record<AbilityKey, { plays: readonly string[]; boost: 
  * récupérateur, infatigable, gardien libéro) n'y comptent pas : ce moteur ne connaît pas les positions.
  */
 export function playBoost(shooter: Who | undefined, play: string): number {
-  const a = shooter ? abilityOf(shooter) : null;
-  const b = a ? PLAY_BOOST[a] : undefined;
-  return b && b.plays.includes(play) ? b.boost : 1;
+  if (!shooter) return 1;
+  let boost = 1;
+  for (const { key, grade } of abilitiesOf(shooter)) {
+    const b = PLAY_BOOST[key];
+    if (b && b.plays.includes(play)) boost *= mix(1, b.boost, GRADE_SHARE[grade]);
+  }
+  return boost;
 }
 /** Ce que le gardien adverse change à la chance de marquer un penalty (1 : rien). */
 export const keeperBoost = (keeper: Who | undefined, play: string): number =>
-  play === 'penalty' && keeper && hasAbility(keeper, 'parepenalty') ? 0.88 : 1;
+  play === 'penalty' && keeper ? mix(1, 0.88, giftsOf(keeper).parepenalty) : 1;

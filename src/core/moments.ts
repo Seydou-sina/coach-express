@@ -8,7 +8,7 @@ import {
   EXTRA_END, forceShot, FULL_TIME, info, maxSubs, penaltyTakers, playThroughInjury, powers, replacementFor, setPiece, substitute, takePenalty,
   type MatchState, type PlayerMap,
 } from './match';
-import { hasAbility, playBoost } from './abilities';
+import { giftsOf, mix, playBoost } from './abilities';
 import { takerOf } from './setPieces';
 import { rnd } from './rng';
 import { BEATS, ovr, slotsOf, STYLE_LABEL, STYLES } from './ratings';
@@ -61,7 +61,7 @@ export function freeKick(m: MatchState, side: 0 | 1, pm: PlayerMap): FreeKick {
 
   const chosen = field.find((x) => x.p.id === takerOf(t.tactic, 'freekick'));
   // Sans tireur désigné : le tireur de coups francs s'il y en a un sur le terrain, sinon le meilleur attaquant.
-  const kicker = (p: Player): number => p.att + (hasAbility(p, 'coupfranc') ? 30 : 0);
+  const kicker = (p: Player): number => p.att + mix(0, 30, giftsOf(p).coupfranc);
   const striker = chosen ? chosen.p : [...field].sort((a, b) => kicker(b.p) - kicker(a.p))[0].p;
   const others = field.filter((x) => x.p.id !== striker.id);
   const target = [...others].sort((a, b) => b.p.phy - a.p.phy)[0].p;
@@ -76,7 +76,7 @@ export function freeKick(m: MatchState, side: 0 | 1, pm: PlayerMap): FreeKick {
     target,
     crosser,
     // Un centreur au départ du ballon, un roi des airs à l'arrivée.
-    crossChance: clamp((0.1 + (target.phy - keeper) * 0.003) * playBoost(target, 'fkcross') * (hasAbility(crosser, 'centreur') ? 1.2 : 1), 0.05, 0.26),
+    crossChance: clamp((0.1 + (target.phy - keeper) * 0.003) * playBoost(target, 'fkcross') * mix(1, 1.2, giftsOf(crosser).centreur), 0.05, 0.26),
   };
 }
 
