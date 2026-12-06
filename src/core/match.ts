@@ -96,6 +96,8 @@ export interface MatchTeam extends TeamInit {
   /** Minute d'entrée des remplaçants, minute de sortie des joueurs remplacés ou expulsés : pour compter le temps de jeu. */
   entered?: Record<number, number>;
   left?: Record<number, number>;
+  /** Le dernier changement, pour l'annuler tant que le jeu n'a pas repris (même minute). */
+  lastSub?: { outId: number; inId: number; minute: number; slot: number; bench: number; hurt: boolean; hot: boolean; injured: boolean; hotFlag: boolean; event: number };
   boosts: Boost[];
   /** Coups de pied arrêtés répétés à l'entraînement (voir training.ts) : leurs chances de but, multipliées d'autant. */
   rehearsed?: number;
@@ -636,6 +638,10 @@ export function substitute(m: MatchState, side: 0 | 1, outId: number, inId: numb
   const slot = t.on.indexOf(outId);
   const b = t.bench.indexOf(inId);
   if (m.finished || t.subs >= maxSubs(m) || slot < 0 || b < 0 || t.sentOff.includes(outId)) return false;
+  t.lastSub = {
+    outId, inId, minute: m.minute, slot, bench: b, hurt: t.hurt.includes(outId), hot: t.hot.includes(outId),
+    injured: m.flags.injured === outId, hotFlag: m.flags.hot === outId, event: m.events.length,
+  };
   t.hurt = t.hurt.filter((id) => id !== outId);
   t.hot = t.hot.filter((id) => id !== outId);
   if (m.flags.injured === outId) delete m.flags.injured;
@@ -669,6 +675,40 @@ export function swapBeforeKickoff(m: MatchState, side: 0 | 1, outId: number, inI
   t.energy[inId] = entryEnergy(t, inId);
   return true;
 }
+
+/**
+ * Annule le dernier changement tant que le jeu n'a pas repris (même minute) : le joueur sorti revient à sa place, le
+ * remplaçant retourne sur le banc, et le changement n'est plus compté.
+ */
+export function undoSubstitute(m: MatchState, side: 0 | 1): boolean {
+  const t = m.teams[side];
+  const u = t.lastSub;
+  if (!u || m.finished || u.minute !== m.minute || t.on[u.slot] !== u.inId) return false;
+  t.on[u.slot] = u.outId;
+  t.bench.splice(Math.min(u.bench, t.bench.length), 0, u.inId);
+  t.off = t.off.filter((id) => id !== u.outId);
+  if (u.hurt) t.hurt = [...t.hurt, u.outId];
+  if (u.hot) t.hot = [...t.hot, u.outId];
+  if (u.injured) m.flags.injured = u.outId;
+  if (u.hotFlag) m.flags.hot = u.outId;
+  const entered = { ...t.entered };
+  delete entered[u.inId];
+  t.entered = entered;
+  const left = { ...t.left };
+  delete left[u.outId];
+  t.left = left;
+  delete t.energy[u.inId];
+  t.subs--;
+  if (m.events[u.event]?.type === 'sub' && m.events[u.event].playerId === u.inId) m.events.splice(u.event, 1);
+  delete t.lastSub;
+  return true;
+}
+
+/** Le changement qu'on peut encore annuler (le jeu n'a pas repris), ou null. */
+export const undoableSub = (m: MatchState, side: 0 | 1): { outId: number; inId: number } | null => {
+  const u = m.teams[side].lastSub;
+  return u && !m.finished && u.minute === m.minute && m.teams[side].on[u.slot] === u.inId ? { outId: u.outId, inId: u.inId } : null;
+};
 
 /** Change la tactique en cours de match. Si la formation change, les 11 joueurs sont replacés. */
 export function setTactic(m: MatchState, side: 0 | 1, tactic: Tactic, pm: PlayerMap): void {

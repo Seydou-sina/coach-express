@@ -21,7 +21,7 @@ import { completeEuroRound, targetBoost, topClubsRecruit } from './game';
 import { clubLevel } from './league';
 import { completeCupRound, completeRound, createUserMatch, endSeason, startCareer, teamInit } from './game';
 import { nextUserMatch, form, playerMap, validBench, squadOf, standings, validLineup } from './league';
-import { createMatch, MAX_SUBS, maxSubs, powers, resultOf, simulate, stepMinute, substitute } from './match';
+import { createMatch, MAX_SUBS, maxSubs, powers, resultOf, simulate, stepMinute, substitute, undoableSub, undoSubstitute } from './match';
 import { applyChoice, LATE_MINUTE, nextMoment } from './moments';
 import { makeRng, rnd } from './rng';
 import { autoLineup, FIRE_BONUS, FORMATION_IDS, levelAt, ovr, slotsOf } from './ratings';
@@ -175,6 +175,27 @@ describe('match', () => {
     expect(t.off).toContain(firstOut);
     expect(t.bench).not.toContain(firstOut);
     expect(new Set(t.on).size).toBe(11);
+  });
+  it('annule le dernier changement tant que le jeu n’a pas repris', () => {
+    const m = createMatch(12, teamInit(g, 30, false), teamInit(g, 31, true));
+    for (let i = 0; i < 30; i++) stepMinute(m, pm);
+    const t = m.teams[0];
+    const on = [...t.on];
+    const bench = [...t.bench];
+    const events = m.events.length;
+    expect(substitute(m, 0, on[5], bench[1], pm)).toBe(true);
+    expect(undoableSub(m, 0)).toEqual({ outId: on[5], inId: bench[1] });
+    expect(undoSubstitute(m, 0)).toBe(true);
+    expect(t.on).toEqual(on);
+    expect(t.bench).toEqual(bench);
+    expect(t.off).toEqual([]);
+    expect(t.subs).toBe(0);
+    expect(m.events).toHaveLength(events);
+    // Une fois le jeu reparti, le changement est définitif.
+    expect(substitute(m, 0, on[5], bench[1], pm)).toBe(true);
+    stepMinute(m, pm);
+    expect(undoableSub(m, 0)).toBeNull();
+    expect(undoSubstitute(m, 0)).toBe(false);
   });
 });
 
@@ -922,14 +943,15 @@ describe('staff', () => {
     g.buildings.formation = 3;
     addMember(g, 'directeur', 2, 2);
     addMember(g, 'chefscout', 2, 2);
-    g.clubs[36].division = 2;
+    // Trois postes au recrutement : chef scout, analyste… (le centre de recrutement au niveau 3).
+    g.buildings.recrutement = 3;
     for (const role of ['observateur', 'analyste'] as const) {
       const expert = { member: makeMember(g, makeRng(3), role, 5), fee: 10 };
       g.staff.candidates.push(expert);
       expect(hire(g, expert.member.id)).toBe(true);
     }
     expect([...g.youth, ...g.market.map((l) => l.player)].every((p) => p.hidden === undefined)).toBe(true);
-    g.clubs[36].division = 3;
+    g.buildings.recrutement = 3;
     addMember(g, 'negociateur', 4);
     const without = fresh();
     completeRound(g);

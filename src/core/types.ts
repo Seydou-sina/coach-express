@@ -219,7 +219,7 @@ export interface Records {
 }
 
 export type StatKey = 'att' | 'def' | 'phy' | 'men';
-export type BuildingKey = 'stade' | 'entrainement' | 'formation' | 'medical';
+export type BuildingKey = 'stade' | 'entrainement' | 'formation' | 'medical' | 'recrutement';
 /** Les quatre services du club. Les trois premiers dépendent d'un bâtiment, le recrutement de la division. */
 export type DeptKey = 'medical' | 'entrainement' | 'formation' | 'recrutement';
 /** Les métiers du staff. Le premier de chaque service en est le chef. */
@@ -643,7 +643,7 @@ export interface Objective {
 }
 
 export interface Game {
-  version: 16;
+  version: 17;
   seed: number;
   season: number;
   /** Prochaine journée à jouer (0 à 17). 18 = saison terminée. */

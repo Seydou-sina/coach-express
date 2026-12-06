@@ -9,7 +9,7 @@ import type { Game } from './types';
 import { DIVISIONS, MOVES, ROUNDS } from './world';
 import { COUNTRY, countriesOf, divisionCode, slotOf, leagueName } from './countries';
 import { initScouting } from './scout';
-import { initStaff } from './staff';
+import { initStaff, LEGACY_RECRUIT_LEVEL } from './staff';
 import { resetSponsors } from './sponsors';
 import { initContracts } from './contracts';
 import { resetBoard } from './board';
@@ -149,7 +149,7 @@ export function switchClub(g: Game, clubId: number): string {
   club.lineup = [];
   const div = club.division;
   const level = BUILDINGS_BY_DIV[div] ?? 1;
-  g.buildings = { stade: level, entrainement: level, formation: level, medical: level };
+  g.buildings = { stade: level, entrainement: level, formation: level, medical: level, recrutement: Math.max(level, LEGACY_RECRUIT_LEVEL[div] ?? 1) };
   g.careUsed = 0;
   // Le staff reste à l'ancien club (les scouts emportent leur connaissance des pays, et leurs rapports restent là-bas).
   // Un club de Division 1 a déjà un chef dans chaque service.

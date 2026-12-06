@@ -8,7 +8,7 @@ import { initCareer } from './economy';
 import { initHooks } from './hooks';
 import type { Game, Scouting, Staff } from './types';
 import { COUNTRIES } from './scout';
-import { staffFromLevels } from './staff';
+import { LEGACY_RECRUIT_LEVEL, staffFromLevels } from './staff';
 import { emptyScouting, emptyStaff } from './world';
 import { refreshSponsors } from './sponsors';
 import { initContracts } from './contracts';
@@ -17,7 +17,7 @@ import { initStatures } from './rivals';
 import { hashSeed, makeRng, rint } from './rng';
 
 /** Version actuelle de la sauvegarde. À augmenter, avec une étape dans migrate(), dès que Game change. */
-export const SAVE_VERSION = 16;
+export const SAVE_VERSION = 17;
 export const SAVE_APP = 'coach-express';
 
 export interface SaveState {
@@ -52,7 +52,7 @@ export function migrate(state: unknown, version: number): unknown {
     g.report = null;
     g.notice = null;
     g.cash = 0;
-    g.buildings = { stade: 1, entrainement: 1, formation: 1, medical: 1 };
+    g.buildings = { stade: 1, entrainement: 1, formation: 1, medical: 1, recrutement: 1 };
     if (g.userClubId >= 0) initCareer(g, g.userClubId);
   }
   if (version < 3 && s?.game) {
@@ -147,8 +147,15 @@ export function migrate(state: unknown, version: number): unknown {
   if (version < 16 && s?.game) {
     // Sauvegarde d'avant le dévoilement progressif : une partie déjà commencée garde tous ses écrans ouverts.
     const g = s.game;
-    g.version = 16;
     if (g.userClubId >= 0) g.unlockAll = true;
+  }
+  if (version < 17 && s?.game) {
+    // Sauvegarde d'avant le centre de recrutement : il prend le niveau qui ouvre autant de postes que la division
+    // en ouvrait (5 en Division 1, 3 en D2, 2 en D3, 1 en D4).
+    const g = s.game;
+    const div = g.userClubId >= 0 ? g.clubs[g.userClubId]?.division ?? 3 : 3;
+    g.buildings.recrutement ??= LEGACY_RECRUIT_LEVEL[div] ?? 1;
+    g.version = 17;
   }
   return s;
 }

@@ -55,7 +55,7 @@ export function ManageScreen() {
 // ---------- Bloc commun : un bâtiment (le staff de chaque service est dans staff.tsx) ----------
 
 
-function BuildingCard({ game, kind, title }: { game: Game; kind: BuildingKey; title?: string }) {
+export function BuildingCard({ game, kind, title }: { game: Game; kind: BuildingKey; title?: string }) {
   const upgrade = useStore((s) => s.upgrade);
   const level = game.buildings[kind];
   const cost = upgradeCost(level);

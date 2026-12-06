@@ -141,11 +141,13 @@ export function repayLoan(g: Game): boolean {
 /** Places du stade selon son niveau (pour l'affichage : la recette se calcule ailleurs). */
 const CAPACITY = [2500, 4500, 8000, 13000, 20000, 30000];
 
+/** Les places d'un stade de ce niveau, avec ses places VIP et ses loges (hors travaux). */
+export const placesAt = (level: number, s: { vip: number; loges: number }): number =>
+  CAPACITY[Math.max(0, Math.min(MAX_LEVEL, level))] + 300 * s.vip + 100 * s.loges;
+
 /** Le nombre de places du stade, travaux compris (une partie des tribunes est fermée pendant un chantier). */
 export function capacityOf(g: Game): number {
-  const level = Math.max(0, Math.min(MAX_LEVEL, g.buildings.stade));
-  const s = seatsOf(g);
-  return Math.round((CAPACITY[level] + 300 * s.vip + 100 * s.loges) * worksFactor(g));
+  return Math.round(placesAt(g.buildings.stade, seatsOf(g)) * worksFactor(g));
 }
 
 /**

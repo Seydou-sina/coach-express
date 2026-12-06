@@ -1754,7 +1754,7 @@ html.capture body::after { top: min(50%, 50vh); }
 .deleg-tags .tag, .deleg-tags .ds-tag { margin-left: 0; }
 .deleg-sub { display: flex; align-items: center; gap: var(--sp-3); font-weight: 700; font-size: var(--fs-sm); }
 .deleg-sales { display: grid; gap: var(--sp-2); }
-.deleg-sales li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-4); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--c-well); }
+.deleg-sales li { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; align-items: center; gap: var(--sp-4); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--c-well); }
 .deleg-player { display: inline-flex; align-items: center; gap: var(--sp-4); min-width: 0; text-align: left; }
 .deleg-player span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deleg-price { font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1797,3 +1797,32 @@ html.capture body::after { top: min(50%, 50vh); }
 @media (prefers-reduced-motion: reduce) {
   .deleg-knob, .deleg-knob::after, .staff-tile { transition: none; }
 }
+
+/* ---------- Éditeur › Installations et Staff ---------- */
+.stepper { display: inline-flex; align-items: center; gap: var(--sp-3); }
+.stepper .btn { min-width: 30px; min-height: 30px; padding: 0 8px; }
+.stepper strong { min-width: 1.4em; text-align: center; font-variant-numeric: tabular-nums; }
+.infra-card { display: grid; gap: var(--sp-4); }
+.infra-list { display: grid; gap: var(--sp-2); }
+.infra-row { display: grid; grid-template-columns: minmax(0, 11em) auto minmax(0, 1fr); align-items: center; gap: var(--sp-3) var(--sp-5); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-md); background: var(--c-well); }
+.infra-row.is-changed { box-shadow: inset 3px 0 0 var(--club); }
+.infra-name { display: flex; align-items: center; gap: var(--sp-3); font-weight: 700; font-size: var(--fs-sm); }
+.infra-name .ds-icon { color: var(--club); }
+.infra-effect { color: var(--muted); font-size: var(--fs-xs); }
+@media (max-width: 700px) {
+  .infra-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .infra-effect { grid-column: 1 / -1; }
+}
+.staff-editor-dept { display: grid; gap: var(--sp-2); }
+.staff-editor-dept + .staff-editor-dept { margin-top: var(--sp-4); }
+.staff-editor-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: var(--sp-4); width: 100%; padding: var(--sp-3) var(--sp-4); border: 1px solid transparent; border-radius: var(--r-md); background: var(--c-well); color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.staff-editor-row:hover { border-color: var(--c-line-strong); }
+.staff-editor-row.is-on { border-color: var(--club); }
+.staff-editor-notes { font-variant-numeric: tabular-nums; font-weight: 700; }
+.staff-form { display: grid; gap: var(--sp-4); padding: var(--sp-4); margin-top: var(--sp-2); border-radius: var(--r-md); border: 1px solid var(--line); }
+.staff-form-notes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); }
+
+/* Match : les joueurs sortis, à part ; le dernier changement, qu'on peut encore annuler. */
+.bench-gone { opacity: 0.6; }
+.undo-sub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--c-well); font-size: var(--fs-sm); }
+.undo-sub .btn { margin-left: auto; }

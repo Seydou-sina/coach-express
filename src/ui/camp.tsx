@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { DETAIL_LABEL } from '../core/attributes';
 import {
-  adjointDrill, CAMP_DRILLS, CAMP_TITLE, campFreshness, campLeft, campRisk, type Camp, type CampDrill, type CampReport, type CampRow,
+  adjointDrill, CAMP_DRILLS, CAMP_GROWTH, CAMP_TITLE, campFreshness, campLeft, campRisk, type Camp, type CampDrill, type CampReport, type CampRow,
 } from '../core/camp';
 import { STAT_LABEL } from '../core/development';
 import { userSquad } from '../core/league';
@@ -53,7 +53,14 @@ export function CampCard({ game }: { game: Game }) {
   return (
     <section className="card moment camp" aria-labelledby="camp-title">
       <p className="kicker">{left > 0 ? `Séance ${n + 1} sur ${camp.total}` : 'Stage terminé'}</p>
-      <h2 id="camp-title">{CAMP_TITLE[camp.kind]}</h2>
+      <h2 id="camp-title">
+        {CAMP_TITLE[camp.kind]}
+        {CAMP_GROWTH[camp.kind] > 1 && (
+          <Tag tone="good" title="Chaque séance de présaison fait progresser trois fois plus qu'une séance de la trêve">
+            progrès ×{CAMP_GROWTH[camp.kind]}
+          </Tag>
+        )}
+      </h2>
       {n === 0 && <p className="lead">{INTRO[camp.kind]}</p>}
       <ol className="camp-steps" aria-label="Les séances du stage">
         {Array.from({ length: camp.total }, (_, i) => (

@@ -34,7 +34,7 @@ import { negotiateSwap, proposeSwap } from './core/swaps';
 import { acceptSellerPrice, negotiateBuy, negotiateOffer } from './core/economy';
 import type { HaggleOutcome } from './core/haggle';
 import { setIdentity, type Identity } from './core/identity';
-import { editBudgets, editPlayer, renameLeagues, type BudgetEdit, type PlayerEdit } from './core/editor';
+import { editBudgets, editInfra, editPlayer, editStaff, renameLeagues, type BudgetEdit, type InfraEdit, type PlayerEdit, type StaffEdit } from './core/editor';
 import { setForSale } from './core/cellule';
 import { readWorldFile, toWorldFile, worldGame, worldOf, WorldError } from './core/worldFile';
 import { answerCounter, proposeSale, type ProposalResult } from './core/proposals';
@@ -206,6 +206,8 @@ interface Store {
   editPlayer: (playerId: number, edit: PlayerEdit) => void;
   /** Retouche les budgets d'un club dans l'éditeur (caisse, et budget de salaires du sien). */
   editBudgets: (clubId: number, b: BudgetEdit) => void;
+  editInfra: (b: InfraEdit) => void;
+  editStaff: (memberId: number, e: StaffEdit) => void;
   /** Marque un joueur « À vendre » pour le négociateur, ou le retire de la vente. */
   setForSale: (playerId: number, on: boolean) => void;
   renameLeagues: (country: CountryId, names: string[]) => void;
@@ -540,6 +542,8 @@ export const useStore = create<Store>()(
         editClub: (clubId, id) => update((g) => void (setIdentity(g, clubId, id) && g.userClubId < 0 && (g.custom = true))),
         editPlayer: (playerId, edit) => update((g) => void (editPlayer(g, playerId, edit) && g.userClubId < 0 && (g.custom = true))),
         editBudgets: (clubId, b) => update((g) => void editBudgets(g, clubId, b)),
+        editInfra: (b) => update((g) => void editInfra(g, b)),
+        editStaff: (memberId, e) => update((g) => void editStaff(g, memberId, e)),
         setForSale: (playerId, on) => update((g) => void setForSale(g, playerId, on)),
         renameLeagues: (country, names) => update((g) => void (renameLeagues(g, country, names) && g.userClubId < 0 && (g.custom = true))),
         exportWorld: () => {

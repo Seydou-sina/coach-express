@@ -5,7 +5,7 @@ import { EURO_ROUND_NAMES } from '../core/euro';
 import { createUserMatch } from '../core/game';
 import { playerMap } from '../core/league';
 import {
-  controlShare, FULL_TIME, maxSubs, rateMatch, resultOf, setTactic, stepMinute, substitute, swapBeforeKickoff, swapSlots,
+  controlShare, FULL_TIME, maxSubs, rateMatch, resultOf, setTactic, stepMinute, substitute, swapBeforeKickoff, swapSlots, undoableSub, undoSubstitute,
   type MatchEvent, type MatchResult, type MatchState, type PlayerMap,
 } from '../core/match';
 import { applyChoice, nextMoment } from '../core/moments';
@@ -201,7 +201,8 @@ export function MatchScreen() {
             <MatchHype game={game} oppId={opp.id} kind={uf.kind} />
           </>
         ),
-        freeLineup: false,
+        // Avant le coup d'envoi, échanger avec le banc ne coûte pas de changement (le titulaire reste sur le banc).
+        freeLineup: true,
         doneLabel: 'Voir les autres résultats',
         onDone: (result) => commitRound(uf, result),
         backLabel: 'Revenir au club',
@@ -874,7 +875,25 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
               benchLocked={mine.subs >= maxSubs(m)}
               sentOff={mine.sentOff}
               hurt={mine.hurt}
+              gone={mine.off}
             />
+            )}
+            {!ordersView && undoableSub(m, me) && (
+              <p className="undo-sub">
+                <span>
+                  {pm.get(undoableSub(m, me)!.inId)?.last} remplace {pm.get(undoableSub(m, me)!.outId)?.last}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  onClick={() => {
+                    undoSubstitute(m, me);
+                    bump();
+                  }}
+                >
+                  Annuler ce changement
+                </button>
+              </p>
             )}
           </div>
         )}

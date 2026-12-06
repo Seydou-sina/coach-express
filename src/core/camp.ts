@@ -76,6 +76,11 @@ export const CAMP_DRILL_KEYS = Object.keys(CAMP_DRILLS) as CampDrill[];
 /** Le nombre de séances de chaque stage. */
 export const CAMP_TOTAL: Record<CampKind, number> = { presaison: 6, treve: 4 };
 export const CAMP_TITLE: Record<CampKind, string> = { presaison: 'Stage de présaison', treve: 'Stage de la trêve' };
+/**
+ * Le stage de présaison fait beaucoup progresser : chaque séance y vaut trois fois une séance de la trêve (jauge de
+ * progression et notes détaillées). Six séances de présaison valent ainsi à peu près une demi-saison d'entraînement.
+ */
+export const CAMP_GROWTH: Record<CampKind, number> = { presaison: 3, treve: 1 };
 /** Points de fraîcheur qu'une séance de charge 1 coûte à un joueur de champ au physique moyen. */
 export const CAMP_FRESH = 6;
 /** La récupération : la part de la fraîcheur manquante qu'elle rend. */
@@ -182,14 +187,14 @@ export function playCampSession(g: Game, drill: CampDrill): CampReport | null {
         const fams = familiesOf(p);
         const dk = keys.find((k) => fams[FAMILY_OF[k]].includes(k));
         const was = dk ? (p.drill?.[dk] ?? 0) : 0;
-        learn(p, keys, learnRate(p) * boost * growthFactor(p) * CAMP_DRILL);
+        learn(p, keys, learnRate(p) * boost * growthFactor(p) * CAMP_DRILL * CAMP_GROWTH[camp.kind]);
         if (dk) {
           row.dk = dk;
           row.dv = Math.round(((p.drill?.[dk] ?? 0) - was) * 100) / 100;
         }
       }
       // La jauge de progression.
-      const res = progressInCamp(g, p, d.days * (p.id === star ? 2 : 1), rng);
+      const res = progressInCamp(g, p, d.days * (p.id === star ? 2 : 1) * CAMP_GROWTH[camp.kind], rng);
       row.gauge = res.gauge;
       if (res.gains.length > 0) row.points = res.gains.map((x) => x.stat);
       // La fraîcheur : la charge, pesée comme un match (un bon physique encaisse mieux, un gardien court peu).

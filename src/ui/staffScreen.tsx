@@ -4,10 +4,10 @@
 
 import { useState, type ReactNode } from 'react';
 import { ADJOINT_TASKS, canDelegate, DELEGATE_HELP, DELEGATE_LABEL, DELEGATE_ROLE, delegated } from '../core/assistant';
-import { askingPrice, forSaleOf, NEGO_MARGIN, squadNeeds, usefulPepite, YOUNG_AGE } from '../core/cellule';
+import { askingPrice, forSaleOf, NEGO_MARGIN, saleStatus, squadNeeds, usefulPepite, YOUNG_AGE } from '../core/cellule';
 import { nextUserMatch } from '../core/league';
 import {
-  chiefRole, DEPT_LABEL, deptCapacity, fullName, holders, membersOf, ROLE_LABEL, seasonTally, staffLevel,
+  chiefRole, DEPT_BUILDING, DEPT_LABEL, deptCapacity, fullName, holders, membersOf, ROLE_LABEL, seasonTally, staffLevel,
 } from '../core/staff';
 import { isWindowOpen, windowText } from '../core/transfers';
 import type { DelegateKey, DeptKey, Game, RoleKey } from '../core/types';
@@ -17,7 +17,7 @@ import { useStore } from '../store';
 import { assistantBrief } from './assistant';
 import { SubTabs } from './bits';
 import { Icon, Info, Meter, PosBadge, Tag, type IconName } from './ds';
-import { Academy, canTreat, Medical } from './gestion';
+import { Academy, BuildingCard, canTreat, Medical } from './gestion';
 import { Portrait } from './Portrait';
 import { DeptCard } from './staff';
 
@@ -97,6 +97,7 @@ function StaffPage({ game }: { game: Game }) {
       </div>
       <div className="col">
         <DeptCard key={dept} game={game} dept={dept} />
+        <BuildingCard game={game} kind={DEPT_BUILDING[dept]} />
       </div>
     </div>
   );
@@ -227,6 +228,7 @@ function SalesStatus({ game }: { game: Game }) {
               <span className="deleg-price" title="sa valeur → le prix que demande le négociateur">
                 {fmtMoney(valueOf(p))} → <strong>{fmtMoney(askingPrice(game, p))}</strong>
               </span>
+              <SaleChip status={saleStatus(game, p)} />
               <button type="button" className="btn btn-small btn-quiet" onClick={() => setForSale(p.id, false)} aria-label={`Retirer ${p.first} ${p.last} de la vente`}>
                 ✕
               </button>
@@ -239,6 +241,14 @@ function SalesStatus({ game }: { game: Game }) {
       </button>
     </div>
   );
+}
+
+/** Où en est la vente : le négociateur vend après la prochaine journée, ou attend. */
+function SaleChip({ status }: { status: ReturnType<typeof saleStatus> }) {
+  if (status === 'acheteur') return <Tag tone="good" title="Il le vend après la prochaine journée">acheteur trouvé</Tag>;
+  if (status === 'attente') return <Tag tone="warn" title="Aucun club ne paie encore sa valeur : il attend, sans jamais vendre en dessous">attend</Tag>;
+  // Mercato fermé : l'étiquette du haut le dit déjà.
+  return null;
 }
 
 /** Les besoins de l'effectif, ligne par ligne, et les pépites des rapports qui y répondent. */

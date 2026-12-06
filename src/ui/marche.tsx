@@ -378,10 +378,12 @@ export function MarketScreen() {
               )}
             </span>
           ) : (
-            <span className="muted">Pas de négociateur</span>
+            <span>
+              <Tag tone="bad">pas de négociateur</Tag> pour vendre les « À vendre »
+            </span>
           )}
-          <button type="button" className="btn btn-small btn-quiet" onClick={() => goSub('staff', 'delegations')}>
-            Délégations
+          <button type="button" className="btn btn-small btn-quiet" onClick={() => goSub('staff', nego ? 'delegations' : 'staff')}>
+            {nego ? 'Délégations' : 'Engager'}
           </button>
         </div>
         <Info label="Comment vendre">
@@ -469,8 +471,14 @@ export function MarketScreen() {
                       type="button"
                       className={p.forSale ? 'btn btn-small btn-row is-on' : 'btn btn-small btn-row'}
                       aria-pressed={!!p.forSale}
-                      disabled={!!p.loanIn}
-                      title={p.forSale ? `Le négociateur le vend, au moins ${fmtMoney(valueOf(p))}` : 'Le confier au négociateur'}
+                      disabled={!!p.loanIn || (!nego && !p.forSale)}
+                      title={
+                        p.forSale
+                          ? `Le négociateur le vend, au moins ${fmtMoney(valueOf(p))}`
+                          : nego
+                            ? 'Le confier au négociateur'
+                            : 'Engage d’abord un négociateur (Staff › Le staff)'
+                      }
                       onClick={() => setForSale(p.id, !p.forSale)}
                     >
                       {p.forSale ? '✓ À vendre' : 'À vendre'}

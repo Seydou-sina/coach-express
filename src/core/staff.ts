@@ -80,32 +80,29 @@ export const fullName = (m: StaffMember): string => `${m.first} ${m.last}`;
 
 // ---------- Les postes ouverts ----------
 
-const DEPT_BUILDING: Partial<Record<DeptKey, BuildingKey>> = { medical: 'medical', entrainement: 'entrainement', formation: 'formation' };
+export const DEPT_BUILDING: Record<DeptKey, BuildingKey> = { medical: 'medical', entrainement: 'entrainement', formation: 'formation', recrutement: 'recrutement' };
 /** Postes ouverts selon le niveau du centre médical ou du centre de formation (1 à 5). */
 const POSTS_BY_LEVEL = [1, 1, 2, 2, 3];
-/** Postes ouverts au recrutement selon la division (Division 1 à 4). */
-const POSTS_BY_DIVISION = [5, 3, 2, 1];
+/** Postes ouverts au recrutement selon la division (Division 1 à 4) : le niveau du centre de recrutement d'une partie d'avant lui. */
+export const LEGACY_RECRUIT_LEVEL = [5, 3, 2, 1];
+/** Les services où chaque niveau du bâtiment ouvre un poste (cinq postes chacun). */
+const ONE_PER_LEVEL: DeptKey[] = ['entrainement', 'recrutement'];
 
 export const deptSize = (dept: DeptKey): number => DEPT_ROLES[dept].reduce((n, r) => n + roleMax(r), 0);
 
-/** Nombre de postes ouverts dans un service : il grandit avec le bâtiment (ou, pour le recrutement, avec la division). */
+/** Nombre de postes ouverts dans un service : il grandit avec son bâtiment. */
 export function deptCapacity(g: Game, dept: DeptKey): number {
-  if (dept === 'recrutement') return POSTS_BY_DIVISION[g.clubs[g.userClubId]?.division ?? 3] ?? 1;
-  const level = g.buildings[DEPT_BUILDING[dept]!];
-  return dept === 'entrainement' ? Math.min(5, level) : (POSTS_BY_LEVEL[level - 1] ?? 1);
+  const level = g.buildings[DEPT_BUILDING[dept]] ?? 1;
+  return ONE_PER_LEVEL.includes(dept) ? Math.min(5, level) : (POSTS_BY_LEVEL[level - 1] ?? 1);
 }
 
 /** Ce qu'il faut pour ouvrir le poste suivant, dit en clair ; null si tous les postes sont ouverts. */
 export function nextPost(g: Game, dept: DeptKey): string | null {
   const now = deptCapacity(g, dept);
   if (now >= deptSize(dept)) return null;
-  if (dept === 'recrutement') {
-    const div = g.clubs[g.userClubId].division;
-    return div > 0 ? `Un poste de plus en Division ${div}` : null;
-  }
-  const key = DEPT_BUILDING[dept]!;
-  for (let level = g.buildings[key] + 1; level <= 5; level++) {
-    const then = dept === 'entrainement' ? level : POSTS_BY_LEVEL[level - 1];
+  const key = DEPT_BUILDING[dept];
+  for (let level = (g.buildings[key] ?? 1) + 1; level <= 5; level++) {
+    const then = ONE_PER_LEVEL.includes(dept) ? level : POSTS_BY_LEVEL[level - 1];
     if (then > now) return `Un poste de plus au niveau ${level} du bâtiment`;
   }
   return null;

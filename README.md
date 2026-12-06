@@ -237,6 +237,11 @@ Partie › Éditeur pendant une carrière, et « Modifier ce monde » sur l'écr
     999 999 k€ ; pour le tien, c'est aussi ton budget de transferts) et, pour ton club, le budget de salaires par
     journée (0,1 à 9 999 k€, avec la masse salariale en jauge), valable jusqu'à la fin de la saison. Retoucher un budget
     marque la carrière « monde modifié », comme retoucher un joueur.
+  - **Installations** et **Staff**, sur la page de ton club (la colonne de droite choisit Joueurs, Budgets,
+    Installations ou Staff) : le niveau de chaque bâtiment (le stade dit son nombre de places), les places VIP et les
+    loges ; chaque membre du staff, son nom, sa note et, pour un chef de service, sa direction. Un bâtiment ne descend
+    pas sous les postes occupés ; un chantier en cours sur ce qu'on fixe est annulé. Renommer ne marque rien, le reste
+    marque la carrière « monde modifié ».
 - **Noms des divisions** : les quatre divisions de chaque pays (« Ligue des Étoiles » au lieu de « Division 1 ») ; un nom
   vide garde le nom d'origine. Les nouveaux noms remplacent « Division n » partout (`leagueName`, dans countries.ts), et
   suivent leur pays quand l'entraîneur en change.
@@ -446,6 +451,9 @@ moteur actuel et ne change rien au jeu tant qu'il ne tient pas la référence ci
   et son accélération suivent son énergie. Un joueur fauché se blesse parfois : il est remplacé s'il reste un changement,
   sinon il joue diminué. Le noyau fait les changements d'une équipe qui les lui laisse : à la 60e, 70e et 80e minute, le
   joueur le plus fatigué sort, cinq changements au plus.
+- **Tes changements** : avant le coup d'envoi, titulaires et remplaçants s'échangent librement, sans compter de
+  changement. Pendant le match, un changement fait pendant la pause s'annule (« Annuler ce changement ») tant que le jeu
+  n'a pas repris ; les joueurs sortis restent visibles, en grisé, sous « Sortis ».
 
 Le noyau avance par pas fixes de 20 ms et n'utilise que l'addition, la multiplication, la division et la racine carrée,
 qui donnent le même résultat sur toutes les machines : la même graine redonne le même match au bit près, ce que prouve
@@ -1894,9 +1902,12 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   - « Laisser l'adjoint finir » joue les séances restantes (du fond, du physique, un amical, du repos sous 72 de
     fraîcheur moyenne) ; si le match commence avant la fin, l'adjoint termine le stage de lui-même. À la fin, une
     semaine de repos rend une partie de la fraîcheur, et le bilan part dans les messages.
-  - Sur 24 clubs (6 mondes) : un stage de présaison de fond donne environ 8 points de note à l'effectif (un jeune en
-    gagne environ un) et laisse 83 de fraîcheur à la reprise ; six séances de physique en blessent environ un ; celui
-    de l'adjoint, prudent, rapporte environ 4,4 points et laisse 87 de fraîcheur.
+  - Le stage de présaison fait beaucoup progresser : chaque séance y vaut trois fois une séance de la trêve (jauge de
+    progression et notes détaillées, `CAMP_GROWTH` dans camp.ts). Mesuré en Division 4 : +0,56 de niveau moyen par
+    joueur, presque autant qu'une saison de 18 journées (+0,61), contre +0,19 avant.
+  - Sur 24 clubs (6 mondes), avant ce triplement : un stage de présaison de fond donnait environ 8 points de note à
+    l'effectif et laissait 83 de fraîcheur à la reprise ; six séances de physique en blessent environ un ; celui de
+    l'adjoint, prudent, rapportait environ 4,4 points et laisse 87 de fraîcheur.
 - Fraîcheur physique entre les matchs : chaque joueur a une fraîcheur de 0 à 100, qui sert d'énergie au coup d'envoi
   (dans les deux moteurs de match, et pour un remplaçant qui entre). Elle vaut pour tous les clubs.
   - Un match la fait baisser selon le temps joué : 21 points pour 90 minutes d'un joueur de champ au physique moyen,
@@ -2017,11 +2028,13 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   du stade est fermée (75 % ouvert pour un agrandissement, 90 % pour des places). Un chantier à la fois.
 - Banque (Gestion › Finances) : un emprunt jusqu'à 60 k€ × l'échelle de la division, remboursé à chaque journée sur
   une saison (+10 %) ou deux (+18 %), ou en avance (5 % de réduction). Il faut l'aval de la direction (confiance 30).
-- 4 bâtiments à 5 niveaux : stade (recettes), centre d'entraînement (progression), centre de formation (jeunes),
+- 5 bâtiments à 5 niveaux : stade (recettes), centre d'entraînement (progression), centre de formation (jeunes),
   centre médical (moins de blessures, absences plus courtes, et jusqu'à 3 soins payants entre deux matchs :
-  chaque soin retire un match d'absence à un blessé).
-- Après chaque match, une carte de récompense à choisir parmi 3, tirées de 13 (argent, joueur en feu, soins express,
-  prêt d'un club ami…), sans revoir les mêmes d'un match à l'autre.
+  chaque soin retire un match d'absence à un blessé), centre de recrutement (un poste de plus dans la cellule de
+  recrutement à chaque niveau).
+- Après chaque match, une carte de récompense à choisir parmi 3, tirées de 12 (argent, joueur en feu, soins express,
+  travail spécifique…), sans revoir les mêmes d'un match à l'autre. Plus aucune n'offre de joueur (l'ancienne carte
+  « Prêt d'un club ami » a disparu ; déjà tirée dans une vieille partie, elle se joue encore).
 - 12 petites histoires à 2 choix (la star veut partir, clash dans le vestiaire, retour précipité…), qui pèsent sur le
   match suivant, et la trêve hivernale après la 9e journée (3 choix : un stage de 4 séances au soleil, un tournoi lucratif,
   le repos complet).
@@ -2056,11 +2069,13 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
     plus vite (jusqu'à +20 % environ).
   - Encadrement des jeunes (Staff › Centre de formation) : directeur du centre (potentiel des jeunes), éducateur
     (leur niveau à la sortie), observateur (potentiel exact des jeunes).
-  - Cellule de recrutement (Marché › Scout) : chef scout et deux scouts de terrain (une mission chacun), analyste
+  - Cellule de recrutement (Staff › Le staff, centre de recrutement) : chef scout et deux scouts de terrain (une mission chacun), analyste
     (potentiel exact du marché, rapports plus fiables), négociateur (prix du marché et des recrues en baisse).
   - Le chef de service s'engage en premier. Sa note de direction ajoute 3 % par point à l'effet de tout son service.
   - Postes ouverts : 1, 2 puis 3 aux niveaux 1, 3 et 5 du centre médical et du centre de formation ; un par niveau du
-    centre d'entraînement ; au recrutement 1 en Division 4, 2 en Division 3, 3 en Division 2, 5 en Division 1.
+    centre d'entraînement et du centre de recrutement (un bâtiment comme les autres, de 1 à 5, qui s'améliore dans
+    Staff › Le staff). Une nouvelle carrière le reçoit au niveau qui ouvre autant de postes que la division en ouvrait
+    avant lui (1 en Division 4, 2 en D3, 3 en D2, 5 en D1) ; une partie d'avant lui aussi (sauvegarde version 17).
   - Candidats : pour chaque métier un stagiaire toujours disponible, et trois autres candidats par service, renouvelés
     au début de la saison et à la trêve (journée 9). Les meilleurs modèles se présentent dans les divisions du haut.
   - Remplacer quelqu'un coûte, en plus de la prime du nouveau, quatre journées de salaire de l'ancien. Un chef ne part
@@ -2137,7 +2152,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   tienne), la composition (meilleur onze et meilleur banc disponibles) et les changements pendant le match (joueurs épuisés).
   Il faut un entraîneur adjoint ; chaque tâche se reprend en décochant.
 - Confier les ventes au négociateur (Staff › Délégations, `src/core/cellule.ts`) : tu marques des joueurs « À vendre »
-  (Marché › Vendre, colonne Négociateur) ; pendant le mercato, après chaque journée, il les vend au club qui paie le plus,
+  (Marché › Vendre, colonne Négociateur : impossible sans négociateur au club, et marquer un joueur lui confie les
+  ventes du même coup ; chaque joueur marqué dit dans Délégations s'il a un acheteur à sa valeur ou s'il attend) ; pendant le mercato, après chaque journée, il les vend au club qui paie le plus,
   jamais sous leur valeur, et demande 5 % de plus par point de négociation (une offre reçue pour un de ces joueurs est
   négociée de même). La saturation du marché (−20 % par vente au-delà de 2) s'applique : un joueur sans acheteur à sa
   valeur attend la journée suivante. Ce qu'il gagne au-dessus de la valeur s'affiche dans son bilan de saison.

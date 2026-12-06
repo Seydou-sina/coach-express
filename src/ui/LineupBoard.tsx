@@ -28,6 +28,8 @@ interface Props {
   reserve?: number[];
   /** L'adjoint compose l'équipe : on regarde, on n'échange pas. */
   readOnly?: boolean;
+  /** Pendant un match : les joueurs remplacés, qui ne peuvent plus revenir (montrés à part, pour ne pas les perdre de vue). */
+  gone?: number[];
 }
 
 const ROWS: Pos[] = ['A', 'M', 'D', 'G'];
@@ -39,7 +41,7 @@ const DRAG_START = 6;
  * Terrain vu du dessus : on touche un joueur, puis un autre, pour les échanger. À la souris, on peut aussi glisser un joueur
  * sur un autre. Au doigt, le toucher-toucher reste la règle : la page doit pouvoir défiler.
  */
-export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTitle, benchLocked, sentOff, hurt, reserve, readOnly }: Props) {
+export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTitle, benchLocked, sentOff, hurt, reserve, readOnly, gone }: Props) {
   const [sel, setSel] = useState<number | null>(null);
   const [drag, setDrag] = useState<{ id: number; dx: number; dy: number; over: number | null } | null>(null);
   const start = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
@@ -48,9 +50,10 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
   const slots = slotsOf(formation);
   const spots = spotsOf(formation);
 
-  const group = (x: number): string => (on.includes(x) ? 'on' : bench.includes(x) ? 'bench' : 'reserve');
+  const group = (x: number): string => (on.includes(x) ? 'on' : bench.includes(x) ? 'bench' : gone?.includes(x) ? 'gone' : 'reserve');
   /** Deux remplaçants, ou deux joueurs de la réserve : rien à échanger. */
-  const swappable = (a: number, b: number): boolean => a !== b && !(group(a) === group(b) && group(a) !== 'on');
+  const swappable = (a: number, b: number): boolean =>
+    a !== b && group(a) !== 'gone' && group(b) !== 'gone' && !(group(a) === group(b) && group(a) !== 'on');
 
   const choose = (id: number): void => {
     if (readOnly) return;
@@ -130,9 +133,10 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
     const hurtNow = hurt?.includes(p.id) ?? false;
     // Hors match : un blessé ou un suspendu ne peut pas être aligné.
     const absent = !energy && ((p.out ?? 0) > 0 ? `blessé ${p.out} m.` : (p.banned ?? 0) > 0 ? 'suspendu' : null);
-    const locked = (slot === null && benchLocked && sel === null) || red || !!absent;
+    const out = gone?.includes(p.id) ?? false;
+    const locked = (slot === null && benchLocked && sel === null) || red || !!absent || out;
     // La mention la plus importante : il ne peut pas jouer, il joue hors de son poste, ou il est fatigué.
-    const note = red ? 'expulsé' : hurtNow ? 'blessé' : absent || (off ? 'hors poste' : astray ? `plutôt ${mine}` : worn && state ? FRESH_LABEL[state] : undefined);
+    const note = out ? 'sorti' : red ? 'expulsé' : hurtNow ? 'blessé' : absent || (off ? 'hors poste' : astray ? `plutôt ${mine}` : worn && state ? FRESH_LABEL[state] : undefined);
     const noteTone = red || hurtNow || absent || off ? 'bad' : 'warn';
     return (
       <PlayerChip
@@ -197,6 +201,12 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, energy, benchTit
       </div>
       <h3 className="bench-title">{benchTitle ?? 'Remplaçants'}</h3>
       <div className="bench">{benchPlayers.map((p) => chip(p, null))}</div>
+      {gone && gone.length > 0 && (
+        <>
+          <h3 className="bench-title">Sortis · ne peuvent plus revenir</h3>
+          <div className="bench bench-gone">{sortPlayers(gone).map((p) => chip(p, null))}</div>
+        </>
+      )}
       {reserve && (
         <details className="reserve">
           <summary>

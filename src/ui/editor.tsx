@@ -6,18 +6,22 @@ import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { SPOT_LABEL, SPOTS, spotOf, type Spot } from '../core/attributes';
 import { COUNTRY, countriesOf, defaultLeagueName, type CountryId } from '../core/countries';
 import {
-  AGE_MAX, AGE_MIN, budgetEditRefusal, budgetsOf, changesPlay, editedPlayer, FIRST_MAX, LAST_MAX, LEAGUE_MAX, leagueNamesOf, leagueNamesRefusal, NOTE_MAX, NOTE_MIN,
-  playerEditOf, playerEditRefusal, type PlayerEdit,
+  AGE_MAX, AGE_MIN, budgetEditRefusal, budgetsOf, changesPlay, editedPlayer, FIRST_MAX, infraEditRefusal, infraOf, LAST_MAX, LEAGUE_MAX, leagueNamesOf,
+  leagueNamesRefusal, NOTE_MAX, NOTE_MIN, playerEditOf, playerEditRefusal, staffEditOf, staffEditRefusal, type InfraEdit, type PlayerEdit, type StaffEdit,
 } from '../core/editor';
+import { BUILDING_KEYS, BUILDING_LABEL, buildingEffect } from '../core/economy';
+import { placesAt, SEAT_MAX } from '../core/stadium';
+import { DEPT_KEYS, DEPT_LABEL, isChief, membersOf, ROLE_LABEL, SKILL_MAX } from '../core/staff';
+import { MAX_LEVEL } from '../core/values';
 import { squadOf } from '../core/league';
 import { ovr, POS_ORDER, STYLE_LABEL } from '../core/ratings';
-import type { Game, Player } from '../core/types';
+import type { BuildingKey, Game, Player } from '../core/types';
 import { DIVISIONS } from '../core/world';
 import { WorldError } from '../core/worldFile';
 import { useStore } from '../store';
 import { Crest, Segmented } from './bits';
 import { download } from './download';
-import { Head, Icon, Info, Level, Meter, Note, PlayerRow, Row, Tag } from './ds';
+import { Head, Icon, Info, Level, Meter, Note, PlayerRow, Row, Tag, type IconName } from './ds';
 import { wageBill } from '../core/values';
 import { ClubIdentityForm } from './identity';
 import { CountryPicker, DivPicker } from './classements';
@@ -93,6 +97,23 @@ function ClubEditor({ game, clubId, onBack, onPlayer }: { game: Game; clubId: nu
   const editClub = useStore((s) => s.editClub);
   const club = game.clubs[clubId];
   const squad = [...squadOf(game, clubId)].sort((a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a));
+  // Pour son club, pendant une carrière : un choix de ce que montre la colonne de droite (rien ne défile en plus).
+  const mine = clubId === game.userClubId && game.userClubId >= 0;
+  const [side, setSide] = useState<ClubSide>('joueurs');
+  const players = (
+    <section className="card ds-section fill">
+      <Head title="Ses joueurs">
+        <Tag>{squad.length}</Tag>
+      </Head>
+      <ul className="ds-list">
+        {squad.map((p) => (
+          <li key={p.id}>
+            <PlayerRow p={p} full sub={<span>{SPOT_LABEL[spotOf(p)]} · {p.age} ans</span>} onOpen={() => onPlayer(p.id)} label={`Modifier ${p.first} ${p.last}`} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
   return (
     <div className="editor-page">
       <p className="editor-back">
@@ -105,20 +126,181 @@ function ClubEditor({ game, clubId, onBack, onPlayer }: { game: Game; clubId: nu
           <ClubIdentityForm game={game} club={club} onSave={(id) => editClub(clubId, id)} />
         </div>
         <div className="col">
-          {budgetsOf(game, clubId) && <BudgetCard key={`${clubId}-${game.cash}-${game.season}`} game={game} clubId={clubId} />}
-          <section className="card ds-section fill">
-            <Head title="Ses joueurs">
-              <Tag>{squad.length}</Tag>
-            </Head>
+          {mine ? (
+            <>
+              <Segmented legend="Ton club" options={CLUB_SIDES} label={(s) => CLUB_SIDE_LABEL[s]} value={side} onChange={setSide} />
+              {side === 'joueurs' && players}
+              {side === 'budgets' && <BudgetCard key={`${clubId}-${game.cash}-${game.season}`} game={game} clubId={clubId} />}
+              {side === 'installations' && <InfraCard key={JSON.stringify(infraOf(game))} game={game} />}
+              {side === 'staff' && <StaffEditorCard game={game} />}
+            </>
+          ) : (
+            <>
+              {budgetsOf(game, clubId) && <BudgetCard key={`${clubId}-${game.cash}-${game.season}`} game={game} clubId={clubId} />}
+              {players}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type ClubSide = 'joueurs' | 'budgets' | 'installations' | 'staff';
+const CLUB_SIDES: readonly ClubSide[] = ['joueurs', 'budgets', 'installations', 'staff'];
+const CLUB_SIDE_LABEL: Record<ClubSide, string> = { joueurs: 'Joueurs', budgets: 'Budgets', installations: 'Installations', staff: 'Staff' };
+
+const BUILDING_ICON: Record<BuildingKey, IconName> = { stade: 'stadium', entrainement: 'whistle', formation: 'cap', medical: 'medic', recrutement: 'eye' };
+
+/** Un niveau à régler : − valeur +. */
+function Stepper({ value, min, max, onChange, label }: { value: number; min: number; max: number; onChange: (n: number) => void; label: string }) {
+  return (
+    <span className="stepper" role="group" aria-label={label}>
+      <button type="button" className="btn btn-small" disabled={value <= min} onClick={() => onChange(value - 1)} aria-label={`${label} : moins`}>
+        −
+      </button>
+      <strong aria-live="polite">{value}</strong>
+      <button type="button" className="btn btn-small" disabled={value >= max} onClick={() => onChange(value + 1)} aria-label={`${label} : plus`}>
+        +
+      </button>
+    </span>
+  );
+}
+
+/** Les installations du club : chaque bâtiment (le stade dit sa capacité), les places VIP et les loges. */
+function InfraCard({ game }: { game: Game }) {
+  const save = useStore((s) => s.editInfra);
+  const now = infraOf(game)!;
+  const [draft, setDraft] = useState<InfraEdit>(now);
+  const refusal = infraEditRefusal(game, draft);
+  const changed = JSON.stringify(draft) !== JSON.stringify(now);
+  const setLevel = (k: BuildingKey, n: number) => setDraft({ ...draft, buildings: { ...draft.buildings, [k]: n } });
+  return (
+    <section className="card ds-section infra-card">
+      <Head title="Installations">{game.edited ? <Tag tone="warn">monde modifié</Tag> : null}</Head>
+      <ul className="infra-list">
+        {BUILDING_KEYS.map((k) => (
+          <li key={k} className={draft.buildings[k] !== now.buildings[k] ? 'infra-row is-changed' : 'infra-row'}>
+            <span className="infra-name">
+              <Icon name={BUILDING_ICON[k]} /> {BUILDING_LABEL[k]}
+            </span>
+            <Stepper value={draft.buildings[k]} min={1} max={MAX_LEVEL} onChange={(n) => setLevel(k, n)} label={BUILDING_LABEL[k]} />
+            <span className="infra-effect">
+              {k === 'stade' ? `${placesAt(draft.buildings.stade, draft).toLocaleString('fr-FR')} places` : buildingEffect(game, k, draft.buildings[k])}
+            </span>
+          </li>
+        ))}
+        <li className={draft.vip !== now.vip ? 'infra-row is-changed' : 'infra-row'}>
+          <span className="infra-name">
+            <Icon name="star" /> Places VIP
+          </span>
+          <Stepper value={draft.vip} min={0} max={SEAT_MAX} onChange={(n) => setDraft({ ...draft, vip: n })} label="Places VIP" />
+          <span className="infra-effect">+300 places et +6 % de recette par niveau</span>
+        </li>
+        <li className={draft.loges !== now.loges ? 'infra-row is-changed' : 'infra-row'}>
+          <span className="infra-name">
+            <Icon name="home" /> Loges
+          </span>
+          <Stepper value={draft.loges} min={0} max={SEAT_MAX} onChange={(n) => setDraft({ ...draft, loges: n })} label="Loges" />
+          <span className="infra-effect">+100 places et +10 % de recette par niveau</span>
+        </li>
+      </ul>
+      {refusal && changed ? <Note tone="warn">{refusal}</Note> : null}
+      <div className="budget-actions">
+        <button type="button" className="btn btn-primary btn-small" disabled={!changed || !!refusal} onClick={() => save(draft)}>
+          Enregistrer
+        </button>
+        {changed && (
+          <button type="button" className="btn btn-small btn-quiet" onClick={() => setDraft(now)}>
+            Annuler
+          </button>
+        )}
+        {!game.edited && <span className="muted small">marque la carrière « monde modifié »</span>}
+      </div>
+    </section>
+  );
+}
+
+/** Le staff du club : chaque membre en ligne ; le choisir ouvre sa fiche (nom, note, direction pour un chef). */
+function StaffEditorCard({ game }: { game: Game }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const total = game.staff.members.length;
+  return (
+    <section className="card ds-section fill staff-editor">
+      <Head title="Staff">
+        <Tag>{total}</Tag>
+      </Head>
+      {total === 0 && <p className="muted small">Personne au staff.</p>}
+      {DEPT_KEYS.map((d) => {
+        const members = membersOf(game, d);
+        if (members.length === 0) return null;
+        return (
+          <div key={d} className="staff-editor-dept">
+            <p className="deleg-sub">{DEPT_LABEL[d]}</p>
             <ul className="ds-list">
-              {squad.map((p) => (
-                <li key={p.id}>
-                  <PlayerRow p={p} full sub={<span>{SPOT_LABEL[spotOf(p)]} · {p.age} ans</span>} onOpen={() => onPlayer(p.id)} label={`Modifier ${p.first} ${p.last}`} />
+              {members.map((m) => (
+                <li key={m.id}>
+                  <button type="button" className={open === m.id ? 'staff-editor-row is-on' : 'staff-editor-row'} aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>
+                    <span className="staff-tile-role">{ROLE_LABEL[m.role]}</span>
+                    <strong className="staff-tile-name">
+                      {m.first} {m.last}
+                    </strong>
+                    <span className="staff-editor-notes">
+                      {m.skill}/{SKILL_MAX}
+                      {m.lead !== undefined && <span className="muted"> · dir. {m.lead}</span>}
+                    </span>
+                  </button>
+                  {open === m.id && <StaffMemberForm key={`${m.id}-${m.skill}-${m.lead}-${m.first}-${m.last}`} game={game} id={m.id} />}
                 </li>
               ))}
             </ul>
-          </section>
-        </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+function StaffMemberForm({ game, id }: { game: Game; id: number }) {
+  const save = useStore((s) => s.editStaff);
+  const now = staffEditOf(game, id)!;
+  const m = game.staff.members.find((x) => x.id === id)!;
+  const [draft, setDraft] = useState<StaffEdit>(now);
+  const refusal = staffEditRefusal(game, id, draft);
+  const changed = JSON.stringify(draft) !== JSON.stringify(now);
+  const plays = draft.skill !== now.skill || draft.lead !== now.lead;
+  return (
+    <div className="staff-form">
+      <div className="budget-fields">
+        <label className="budget-field">
+          <span className="budget-label">Prénom</span>
+          <span className="budget-input">
+            <input type="text" value={draft.first} maxLength={FIRST_MAX} onChange={(e) => setDraft({ ...draft, first: e.target.value })} />
+          </span>
+        </label>
+        <label className="budget-field">
+          <span className="budget-label">Nom</span>
+          <span className="budget-input">
+            <input type="text" value={draft.last} maxLength={LAST_MAX} onChange={(e) => setDraft({ ...draft, last: e.target.value })} />
+          </span>
+        </label>
+      </div>
+      <div className="staff-form-notes">
+        <span className="budget-label">{ROLE_LABEL[m.role]}</span>
+        <Stepper value={draft.skill} min={1} max={SKILL_MAX} onChange={(n) => setDraft({ ...draft, skill: n })} label="Note" />
+        {isChief(m.role) && (
+          <>
+            <span className="budget-label">Direction</span>
+            <Stepper value={draft.lead ?? 1} min={1} max={SKILL_MAX} onChange={(n) => setDraft({ ...draft, lead: n })} label="Direction" />
+          </>
+        )}
+      </div>
+      {refusal && changed ? <Note tone="warn">{refusal}</Note> : null}
+      <div className="budget-actions">
+        <button type="button" className="btn btn-primary btn-small" disabled={!changed || !!refusal} onClick={() => save(id, draft)}>
+          Enregistrer
+        </button>
+        {plays && !game.edited && <span className="muted small">marque la carrière « monde modifié »</span>}
       </div>
     </div>
   );

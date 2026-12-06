@@ -241,7 +241,7 @@ export function createWorld(seed: number, home: CountryId = 'fr', opts: { abroad
   buildLeague(rng, COUNTRY[home], 0, clubs, players, () => pid++);
 
   const g: Game = {
-    version: 16,
+    version: 17,
     seed,
     season: 1,
     round: 0,
@@ -252,7 +252,7 @@ export function createWorld(seed: number, home: CountryId = 'fr', opts: { abroad
     fixtures: makeFixtures(clubs, seed, 1),
     history: [],
     cash: 0,
-    buildings: { stade: 1, entrainement: 1, formation: 1, medical: 1 },
+    buildings: { stade: 1, entrainement: 1, formation: 1, medical: 1, recrutement: 1 },
     market: [],
     youth: [],
     offer: null,

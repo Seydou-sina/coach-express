@@ -220,16 +220,8 @@ function makeRewards(g: Game, rng: Rng, won: boolean): Reward[] {
           ? null
           : { kind: 'youthfind', title: 'Pépite repérée', text: 'Ton recruteur déniche un jeune de plus : il rejoint le centre de formation, prêt à signer.' },
     },
-    {
-      kind: 'loan',
-      make: () => {
-        if (mine.length >= SQUAD_MAX) return null;
-        const avg = mine.reduce((s, p) => s + ovr(p), 0) / Math.max(1, mine.length);
-        const pos = pick(rng, ['D', 'M', 'A'] as Pos[]);
-        const p = makePlayer(rng, g.nextPlayerId++, g.userClubId, pos, avg + 3, rint(rng, 22, 27));
-        return { kind: 'loan', title: "Prêt d'un club ami", text: `${playerName(p)} (${pos === 'D' ? 'défenseur' : pos === 'M' ? 'milieu' : 'attaquant'}, niveau ${ovr(p)}) rejoint l'équipe gratuitement jusqu'à la fin de la saison.`, player: p };
-      },
-    },
+    // Plus de carte « Prêt d'un club ami » (un joueur offert) : une carte déjà tirée dans une vieille partie se joue encore
+    // (voir applyReward).
     {
       kind: 'mental',
       make: () => {

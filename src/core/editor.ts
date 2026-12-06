@@ -7,13 +7,16 @@
 // marqué : c'est le monde de départ, comme une base de données qu'on se serait faite.
 
 import { SPOT_LINE, spotOf, type Spot } from './attributes';
+import { BUILDING_KEYS, BUILDING_LABEL } from './economy';
+import { SEAT_MAX, seatsOf } from './stadium';
+import { DEPT_BUILDING, deptCapacity, DEPT_KEYS, isChief, memberById, membersOf, ROLE_LABEL, SKILL_MAX } from './staff';
 import { COUNTRY, defaultLeagueName, type CountryId } from './countries';
 import { wageBudget } from './finances';
 import { tell } from './inbox';
 import { ovr } from './ratings';
-import type { Game, Player } from './types';
+import type { BuildingKey, Game, Player } from './types';
 import { round1 } from './util';
-import { wageBill } from './values';
+import { MAX_LEVEL, wageBill } from './values';
 import { DIVISIONS } from './world';
 
 export const FIRST_MAX = 20;
@@ -201,5 +204,94 @@ export function editBudgets(g: Game, clubId: number, raw: BudgetEdit): boolean {
     // Le budget tient jusqu'à la fin de la saison ; sous la masse salariale, aucune arrivée sans départ (« gelé »).
     g.wageBudget = { season: g.season, clubId: g.userClubId, owner: g.owner?.kind ?? null, amount: wages, frozen: wages < wageBill(g) };
   }
+  return true;
+}
+
+// ---------- Les installations et le staff du club du joueur ----------
+// Pendant une carrière seulement : le niveau de chaque bâtiment (le stade donne sa capacité), les places VIP et les loges,
+// et chaque membre du staff (son nom, sa note, sa direction pour un chef de service). Changer un nom ne change rien au
+// jeu ; le reste marque la carrière « monde modifié ».
+
+/** Les installations : le niveau de chaque bâtiment (1 à 5), les places VIP et les loges (0 à 3). */
+export interface InfraEdit {
+  buildings: Record<BuildingKey, number>;
+  vip: number;
+  loges: number;
+}
+
+/** Les installations du club du joueur telles qu'elles sont, ou null avant la carrière. */
+export function infraOf(g: Game): InfraEdit | null {
+  if (g.userClubId < 0) return null;
+  const s = seatsOf(g);
+  return { buildings: { ...g.buildings }, vip: s.vip, loges: s.loges };
+}
+
+
+/** Pourquoi ces installations ne sont pas possibles (null si elles le sont). */
+export function infraEditRefusal(g: Game, raw: InfraEdit): string | null {
+  if (!infraOf(g)) return 'Les installations se retouchent pendant une carrière.';
+  if (BUILDING_KEYS.some((k) => !isInt(raw.buildings[k], 1, MAX_LEVEL))) return `Chaque bâtiment va du niveau 1 au niveau ${MAX_LEVEL}.`;
+  if (!isInt(raw.vip, 0, SEAT_MAX) || !isInt(raw.loges, 0, SEAT_MAX)) return `Places VIP et loges vont de 0 à ${SEAT_MAX}.`;
+  // Un service ne perd pas de poste occupé : il faut d'abord libérer quelqu'un.
+  const then = { ...g, buildings: raw.buildings } as Game;
+  for (const dept of DEPT_KEYS) {
+    const n = membersOf(g, dept).length;
+    if (deptCapacity(then, dept) < n) return `${BUILDING_LABEL[DEPT_BUILDING[dept]]} : ${n} personnes y travaillent, il ne peut pas descendre si bas.`;
+  }
+  return null;
+}
+
+/** Retouche les installations du club du joueur. Renvoie false si ce n'est pas possible. */
+export function editInfra(g: Game, raw: InfraEdit): boolean {
+  if (infraEditRefusal(g, raw)) return false;
+  const now = infraOf(g)!;
+  const changed = BUILDING_KEYS.filter((k) => raw.buildings[k] !== now.buildings[k]);
+  const seats = raw.vip !== now.vip || raw.loges !== now.loges;
+  if (changed.length === 0 && !seats) return true;
+  markEdited(g, 'les installations de ton club');
+  // Un chantier en cours sur ce qu'on vient de fixer n'a plus lieu d'être.
+  const w = g.works;
+  if (w && ((w.kind === 'stade' && changed.includes('stade')) || (w.kind === 'vip' && raw.vip !== now.vip) || (w.kind === 'loges' && raw.loges !== now.loges))) delete g.works;
+  g.buildings = { ...raw.buildings };
+  g.seats = { vip: raw.vip, loges: raw.loges };
+  return true;
+}
+
+/** Ce qu'on peut changer d'un membre du staff : son nom, sa note (1 à 5) et, pour un chef de service, sa direction. */
+export interface StaffEdit {
+  first: string;
+  last: string;
+  skill: number;
+  lead?: number;
+}
+
+export const staffEditOf = (g: Game, id: number): StaffEdit | null => {
+  const m = memberById(g, id);
+  return m ? { first: m.first, last: m.last, skill: m.skill, ...(m.lead !== undefined ? { lead: m.lead } : {}) } : null;
+};
+
+/** Pourquoi cette retouche n'est pas possible (null si elle l'est). */
+export function staffEditRefusal(g: Game, id: number, raw: StaffEdit): string | null {
+  const m = memberById(g, id);
+  if (g.userClubId < 0 || !m) return 'Choisis un membre du staff.';
+  const first = cleanText(raw.first);
+  const last = cleanText(raw.last);
+  if (first.length < 1 || first.length > FIRST_MAX) return `Le prénom fait 1 à ${FIRST_MAX} caractères.`;
+  if (last.length < 1 || last.length > LAST_MAX) return `Le nom fait 1 à ${LAST_MAX} caractères.`;
+  if (!isInt(raw.skill, 1, SKILL_MAX)) return `Sa note va de 1 à ${SKILL_MAX}.`;
+  if (isChief(m.role) && !isInt(raw.lead ?? 0, 1, SKILL_MAX)) return `Sa direction va de 1 à ${SKILL_MAX}.`;
+  return null;
+}
+
+/** Retouche un membre du staff. Renvoie false si ce n'est pas possible. */
+export function editStaff(g: Game, id: number, raw: StaffEdit): boolean {
+  if (staffEditRefusal(g, id, raw)) return false;
+  const m = memberById(g, id)!;
+  const lead = isChief(m.role) ? raw.lead : undefined;
+  if (raw.skill !== m.skill || (lead !== undefined && lead !== m.lead)) markEdited(g, `${ROLE_LABEL[m.role].toLowerCase()} ${m.last}`);
+  m.first = cleanText(raw.first);
+  m.last = cleanText(raw.last);
+  m.skill = raw.skill;
+  if (lead !== undefined) m.lead = lead;
   return true;
 }

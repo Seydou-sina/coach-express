@@ -3,7 +3,7 @@
 // - le chef scout signe, parmi les pépites des rapports, celles qui comblent un manque de l'effectif.
 // Les deux travaillent pendant le mercato, après chaque journée (voir game.ts).
 
-import { delegated } from './assistant';
+import { delegated, setDelegate } from './assistant';
 import { answerOffer, offerLimit, squadRef } from './economy';
 import { ensureForeignClubs } from './euro';
 import { userSquad } from './league';
@@ -23,13 +23,25 @@ export const NEGO_MARGIN = 0.05;
 /** Les joueurs du club marqués « À vendre » (ni prêtés, ni empruntés). */
 export const forSaleOf = (g: Game): Player[] => userSquad(g).filter((p) => p.forSale && !p.loanIn && !p.loanOut);
 
-/** Marque un joueur « À vendre », ou le retire de la vente. Un joueur emprunté ne se vend pas. */
+/**
+ * Marque un joueur « À vendre » (c'est le confier au négociateur : la vente lui est confiée du même coup), ou le retire
+ * de la vente. Sans négociateur au club, rien à marquer. Un joueur emprunté ne se vend pas.
+ */
 export function setForSale(g: Game, playerId: number, on: boolean): boolean {
   const p = g.players.find((x) => x.id === playerId && x.clubId === g.userClubId);
-  if (!p || (on && p.loanIn)) return false;
-  if (on) p.forSale = true;
-  else delete p.forSale;
+  if (!p || (on && (p.loanIn || !holders(g, 'negociateur').length))) return false;
+  if (on) {
+    p.forSale = true;
+    if (!delegated(g, 'sales')) setDelegate(g, 'sales', true);
+  } else delete p.forSale;
   return true;
+}
+
+/** Où en est la vente d'un joueur marqué : mercato fermé, ou pas d'acheteur à sa valeur pour l'instant. */
+export function saleStatus(g: Game, p: Player): 'ferme' | 'attente' | 'acheteur' {
+  if (!isWindowOpen(g)) return 'ferme';
+  const buyer = bestBuyer(g, p);
+  return buyer && buyer.max >= valueOf(p) ? 'acheteur' : 'attente';
 }
 
 /** Le prix que demande le négociateur : sa valeur, plus sa marge. Sans négociateur, la valeur. */

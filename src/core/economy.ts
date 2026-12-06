@@ -5,7 +5,7 @@ import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from '.
 import { ovr } from './ratings';
 import type { BuildingKey, Fixture, Game, Player, Pos, StatKey } from './types';
 import { isAbroadDivision, tierOf } from './countries';
-import { CARE_DISCOUNT, credit, doubt, ensureCandidates, EXTRA_CARE, initStaff, staffLevel, staffNewSeason, staffWages } from './staff';
+import { CARE_DISCOUNT, credit, doubt, ensureCandidates, EXTRA_CARE, initStaff, LEGACY_RECRUIT_LEVEL, staffLevel, staffNewSeason, staffWages } from './staff';
 import { GROW, progressAfterRound, type Gain } from './progress';
 import { loadFactors } from './training';
 import { sponsorPerRound } from './sponsors';
@@ -27,12 +27,13 @@ export const START_CASH = 50;
 
 const UPKEEP_PER_LEVEL = 0.3;
 
-export const BUILDING_KEYS: BuildingKey[] = ['stade', 'entrainement', 'formation', 'medical'];
+export const BUILDING_KEYS: BuildingKey[] = ['stade', 'entrainement', 'formation', 'medical', 'recrutement'];
 export const BUILDING_LABEL: Record<BuildingKey, string> = {
   stade: 'Stade',
   entrainement: "Centre d'entraînement",
   formation: 'Centre de formation',
   medical: 'Centre médical',
+  recrutement: 'Centre de recrutement',
 };
 
 // ---------- Centre médical ----------
@@ -87,6 +88,7 @@ export function buildingEffect(g: Game, key: BuildingKey, level: number): string
   if (key === 'stade') return `${fmtMoney(ticketIncome(g, level))} par match à domicile`;
   if (key === 'entrainement') return `Progression des joueurs ×${TRAINING[level - 1].toLocaleString('fr-FR')}`;
   if (key === 'medical') return medicalEffect(level);
+  if (key === 'recrutement') return `${level} poste${level > 1 ? 's' : ''} dans la cellule de recrutement (chef scout, scouts, analyste, négociateur)`;
   return `Jeunes de niveau ${youthLevel(g, level)} environ, potentiel ${level >= 4 ? 'très élevé' : level >= 2 ? 'élevé' : 'correct'}`;
 }
 
@@ -249,7 +251,8 @@ export function removePlayer(g: Game, playerId: number): void {
 export function initCareer(g: Game, clubId: number): void {
   g.userClubId = clubId;
   g.cash = DIFFICULTY[difficultyOf(g)].cash;
-  g.buildings = { stade: 1, entrainement: 1, formation: 1, medical: 1 };
+  // Le centre de recrutement ouvre d'emblée autant de postes qu'en ouvrait la division (1 en Division 4).
+  g.buildings = { stade: 1, entrainement: 1, formation: 1, medical: 1, recrutement: LEGACY_RECRUIT_LEVEL[g.clubs[clubId]?.division ?? 3] ?? 1 };
   g.careUsed = 0;
   initStaff(g);
   initScouting(g);
