@@ -103,8 +103,9 @@ export interface Body {
   work: number;
   /** Pour un gardien : ses sorties. Son jeu au pied lui tient lieu de passe et de contrôle. */
   rush: number;
-  /** L'avantage de style déjà ajouté à ses qualités (voir `setEdges`). */
+  /** L'avantage de style déjà ajouté à ses qualités (voir `setEdges`), et celui du contre. */
   edge: number;
+  edgeAtt?: number;
   /** Ses capacités spéciales, chacune avec sa force de 0 à 1 selon son niveau (voir abilities.ts). */
   gifts: Gifts;
   /** Le rôle demandé à sa place (voir roles.ts), ou null : il joue comme le veut son poste. */
@@ -295,6 +296,17 @@ export interface Spatial {
   formations: [FormationId, FormationId];
   /** Les notes moyennes des titulaires du match, qualité par qualité : c'est par rapport à elles que se règlent les joueurs. */
   centres: Centres;
+  /**
+   * Les mêmes moyennes vues de chaque équipe, une fois les gros écarts adoucis (voir `sideCentresOf`), et l'avance de
+   * niveau de l'équipe à domicile sur l'autre, en points (négative si elle est la plus faible).
+   */
+  sideCentres?: [Centres, Centres];
+  gap?: number;
+  /**
+   * Le bloc bas de chaque équipe (voir `setEdges`) : ce qu'une équipe défensive dominée ajoute à sa chance de contrer
+   * un tir, de gagner un duel devant sa surface et d'arrêter un tir ; les tirs adverses sont aussi moins précis.
+   */
+  low?: [number, number];
   bench: [number[], number[]];
   subs: [number, number];
   /** Les changements que le noyau fait lui-même : s'il les fait, combien sont prévus, combien attendent un arrêt de jeu. */
@@ -424,6 +436,34 @@ export function centresOf(teams: [SpatialTeam, SpatialTeam], pm: PlayerMap): Cen
   return out;
 }
 
+/** L'avance de niveau de l'équipe à domicile sur l'autre, en points : la moyenne des écarts de ses joueurs de champ, qualité par qualité (hors vitesse). */
+export function gapOf(teams: [SpatialTeam, SpatialTeam], pm: PlayerMap): number {
+  const mean = (s: 0 | 1, k: QualityKey): number => {
+    const list = teams[s].on.slice(1).map((id) => notesOf(pm, id)[k]);
+    return list.reduce((t, x) => t + x, 0) / Math.max(1, list.length);
+  };
+  const keys = QUALITY_KEYS.filter((k) => k !== 'quick' && !KEEPER_ONLY.includes(k));
+  return (99 * keys.reduce((t, k) => t + mean(0, k) - mean(1, k), 0)) / keys.length;
+}
+
+/**
+ * Les moyennes du match vues de chaque équipe. Tant que l'écart de niveau entre les deux onze ne dépasse pas
+ * `TUNE.gapKnee` points, ce sont les mêmes. Au-delà, l'écart est adouci : chaque équipe est comparée à une moyenne
+ * décalée, comme si le plus fort l'était un peu moins et le plus faible un peu plus.
+ */
+export function sideCentresOf(centres: Centres, gap: number): [Centres, Centres] {
+  const size = Math.abs(gap);
+  if (size <= TUNE.gapKnee) return [centres, centres];
+  // Ce que chaque équipe perd (la plus forte) ou gagne (la plus faible), en notes de 0 à 1.
+  const shift = ((size - TUNE.gapKnee) * (1 - TUNE.gapSlope)) / 2 / 99;
+  const side = (stronger: boolean): Centres => {
+    const out = { ...centres };
+    for (const k of Object.keys(out) as (keyof Centres)[]) out[k] += stronger ? shift : -shift;
+    return out;
+  };
+  return [side(gap > 0), side(gap < 0)];
+}
+
 const MIDDLE = Object.fromEntries([...QUALITY_KEYS, 'tech'].map((k) => [k, 0.5])) as Centres;
 
 /**
@@ -457,7 +497,7 @@ export function makeBody(
   const n = dayNotes(notesOf(pm, id), pm, id, slots[i], lift, spot);
   const c = centres;
   // D'un joueur lent (6 m/s) à un sprinteur (8,6 m/s) ; l'accélération suit.
-  const quick = ability(n.quick, c.quick, bonus);
+  const quick = ability(n.quick, c.quick, bonus, TUNE.pace);
   const top = 6 + 2.6 * quick;
   const acc = 3.2 + 2.3 * quick;
   // Il démarre dans son camp, tourné vers le but adverse.
@@ -492,10 +532,12 @@ export function makeBody(
 /** Met deux équipes en place pour le coup d'envoi. */
 export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], pm: PlayerMap): Spatial {
   const centres = centresOf(teams, pm);
+  const gap = gapOf(teams, pm);
+  const sideCentres = sideCentresOf(centres, gap);
   const side = (s: 0 | 1): Body[] => {
     // Le caractère : le meneur sur le terrain et les grands soirs (le meneur compte tant qu'il est là au coup d'envoi),
     // et le jour de chacun (sa régularité).
-    return teams[s].on.map((id, i) => makeBody(s, teams[s].formation, i, id, pm, centres, traitLift({ id }, teams[s]) + dayNoise(id, seed), spotsOf(teams[s].formation)[i]));
+    return teams[s].on.map((id, i) => makeBody(s, teams[s].formation, i, id, pm, sideCentres[s], traitLift({ id }, teams[s]) + dayNoise(id, seed), spotsOf(teams[s].formation)[i]));
   };
   const home = side(0);
   const away = side(1);
@@ -539,6 +581,8 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
     pm,
     formations: [teams[0].formation, teams[1].formation],
     centres,
+    sideCentres,
+    gap,
     bench: [[...(teams[0].bench ?? [])], [...(teams[1].bench ?? [])]],
     subs: [0, 0],
     autoSubs: [teams[0].autoSubs ?? true, teams[1].autoSubs ?? true],
@@ -602,17 +646,45 @@ const EDGED = ['tech', 'tackle', 'calm', 'keep', 'pass', 'touch', 'finish', 'cro
  * est retiré avant d'ajouter le nouveau.
  */
 export function setEdges(w: Spatial): void {
+  const clampQ = (v: number): number => Math.min(0.97, Math.max(0.05, v));
   for (const s of [0, 1] as const) {
+    const o = s === 0 ? 1 : 0;
     const mine = w.plans[s].style;
-    const theirs = w.plans[s === 0 ? 1 : 0].style;
-    const want = mine && theirs && BEATS[mine] === theirs ? TUNE.styleEdge : 0;
+    const theirs = w.plans[o].style;
+    const want = mine && theirs && BEATS[mine] === theirs ? (mine === 'possession' ? TUNE.edgePossession : mine === 'contre' ? TUNE.edgeContre : TUNE.styleEdge) : 0;
+    // Le bloc bas et le contre d'une équipe dominée (voir `dominance`).
+    const d = dominance(w, s);
+    (w.low ??= [0, 0])[s] = w.plans[s].mentality === 'defensif' ? TUNE.lowBlock * d : 0;
+    const wantAtt = mine === 'contre' ? TUNE.counterPunch * d + (w.plans[o].mentality === 'offensif' ? TUNE.counterOpen : 0) : 0;
     for (const p of w.teams[s]) {
       const delta = want - p.edge;
-      if (delta === 0) continue;
-      for (const k of EDGED) p[k] = Math.min(0.97, Math.max(0.05, p[k] + delta));
-      p.edge = want;
+      if (delta !== 0) {
+        for (const k of EDGED) p[k] = clampQ(p[k] + delta);
+        p.edge = want;
+      }
+      const dAtt = wantAtt - (p.edgeAtt ?? 0);
+      if (dAtt !== 0) {
+        for (const k of COUNTER) p[k] = clampQ(p[k] + dAtt);
+        p.edgeAtt = wantAtt;
+      }
     }
   }
+}
+
+/** Les qualités d'attaque qu'élève le contre d'une équipe dominée. */
+const COUNTER = ['finish', 'pass', 'touch', 'vision', 'calm'] as const;
+
+/**
+ * À quel point une équipe est dominée, de 0 (pas du tout) à 1,5 : son retard de niveau en dizaines de points, compté
+ * au-delà de deux points, l'avantage de style de l'adversaire valant trois points de plus. À forces égales : 0.
+ */
+export function dominance(w: Spatial, s: 0 | 1): number {
+  const o = s === 0 ? 1 : 0;
+  const behind = (s === 0 ? -1 : 1) * (w.gap ?? 0);
+  const mine = w.plans[s].style;
+  const theirs = w.plans[o].style;
+  const beaten = mine && theirs && BEATS[theirs] === mine ? 3 : 0;
+  return Math.min(1.5, Math.max(0, (behind + beaten - 2) / 10));
 }
 
 /** Le temps écoulé depuis le coup d'envoi, en secondes. */

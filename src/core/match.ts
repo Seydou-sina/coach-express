@@ -26,7 +26,7 @@ const XG_SCALE = 1.1;
 
 export const TUNE = {
   /** Probabilité de tir par minute et par équipe, à forces égales. */
-  shotRate: 0.126,
+  shotRate: 0.13,
   /** Poids du contrôle du jeu dans le partage des occasions. */
   ctlExp: 2.0,
   /** Poids du rapport attaque/défense dans le nombre de tirs. */
@@ -34,12 +34,12 @@ export const TUNE = {
   /** Poids du rapport attaque/défense dans la qualité des tirs. */
   goalExp: 1.3,
   /** Avantage à domicile sur l'attaque et le contrôle. */
-  home: 1.055,
+  home: 1.07,
   /** Bonus du style qui bat celui de l'adversaire. */
   styleBonus: 1.06,
   /** Types de tir : lointain, occasion, grosse occasion, penalty. */
   shotMix: [50, 35, 13, 2],
-  shotGoal: [0.026, 0.094, 0.28, 0.76],
+  shotGoal: [0.0285, 0.102, 0.305, 0.76],
   /** Énergie perdue par minute pour un joueur moyen. */
   drain: 0.6,
   /** Points de niveau perdus par un joueur à bout de forces. */
@@ -49,7 +49,33 @@ export const TUNE = {
    * 55 points d'écart multiplient la force par e (environ 2,7).
    */
   scale: 55,
+  /**
+   * Les gros écarts : au-delà de `gapKnee` (10 points de niveau d'écart, en logarithme du rapport de forces), le
+   * surplus ne compte plus que pour `gapSlope`. Un club de deux divisions au-dessus reste grand favori, mais l'exploit
+   * existe (une fois sur quinze environ, au lieu d'une fois sur cent).
+   */
+  gapKnee: 10 / 55,
+  gapSlope: 0.4,
+  /**
+   * Le bloc bas : une équipe défensive que l'adversaire domine (sa part du jeu sous `dominated`) défend d'autant mieux
+   * qu'elle est dominée (`lowBlock` par point de part du jeu manquant). À forces égales, rien ne change.
+   */
+  dominated: 0.45,
+  lowBlock: 1.9,
+  /**
+   * Le contre : une équipe de contre-attaque dominée attaque d'autant mieux qu'elle a peu le ballon (`counterPunch`),
+   * et un peu mieux encore face à une équipe offensive, qui laisse des espaces (`counterOpen`).
+   */
+  counterPunch: 2,
+  counterOpen: 0.04,
 };
+
+/** Un rapport de forces, adouci au-delà d'un gros écart (voir `TUNE.gapKnee`). */
+export function soften(ratio: number): number {
+  const x = Math.log(ratio);
+  const a = Math.abs(x);
+  return a <= TUNE.gapKnee ? ratio : Math.exp(Math.sign(x) * (TUNE.gapKnee + (a - TUNE.gapKnee) * TUNE.gapSlope));
+}
 
 const MENTALITY_MOD: Record<Mentality, { att: number; def: number }> = {
   defensif: { att: 0.89, def: 1.1 },
@@ -585,9 +611,25 @@ function shotCore(m: MatchState, side: 0 | 1, ratio: number, gkLevel: number, pm
 
 /** Part du jeu contrôlée par l'équipe à domicile à cet instant (entre 0 et 1). */
 export function controlShare(m: MatchState, pm: PlayerMap): number {
-  const c0 = Math.pow(powers(m, 0, pm).ctl, TUNE.ctlExp);
-  const c1 = Math.pow(powers(m, 1, pm).ctl, TUNE.ctlExp);
-  return c0 / (c0 + c1);
+  return shareOf(powers(m, 0, pm), powers(m, 1, pm));
+}
+const shareOf = (home: Powers, away: Powers): number => {
+  const c = Math.pow(soften(home.ctl / away.ctl), TUNE.ctlExp);
+  return c / (1 + c);
+};
+
+/**
+ * Le rapport attaque / défense d'une équipe face à l'autre, à cet instant : les forces, adoucies au-delà d'un gros
+ * écart, puis ce que les réglages d'une équipe dominée y changent (le bloc bas de l'adversaire, son propre contre).
+ * `share` : la part du jeu de l'équipe qui attaque.
+ */
+function attackRatio(m: MatchState, side: 0 | 1, A: Powers, D: Powers, share: number): number {
+  const t = m.teams[side].tactic;
+  const o = m.teams[side === 0 ? 1 : 0].tactic;
+  let ratio = soften(A.att / D.def);
+  if (o.mentality === 'defensif') ratio /= 1 + TUNE.lowBlock * Math.max(0, TUNE.dominated - (1 - share));
+  if (t.style === 'contre') ratio *= 1 + TUNE.counterPunch * Math.max(0, TUNE.dominated - share) + (o.mentality === 'offensif' ? TUNE.counterOpen : 0);
+  return ratio;
 }
 
 /** Une occasion provoquée, par exemple une contre-attaque après un coup franc raté. */
@@ -596,7 +638,8 @@ export function forceShot(m: MatchState, side: 0 | 1, kind: 0 | 1 | 2 | 3, pm: P
   const A = powers(m, side, pm);
   const D = powers(m, other, pm);
   // Un tir forcé n'attend jamais de décision : il est toujours résolu.
-  const ev = shot(m, side, A.att / D.def, D.gk, pm, kind)!;
+  const home = side === 0 ? shareOf(A, D) : shareOf(D, A);
+  const ev = shot(m, side, attackRatio(m, side, A, D, side === 0 ? home : 1 - home), D.gk, pm, kind)!;
   m.events.push(ev);
   return ev;
 }
@@ -952,15 +995,13 @@ export function stepMinute(m: MatchState, pm: PlayerMap): MatchEvent[] {
   }
 
   const P = [powers(m, 0, pm), powers(m, 1, pm)];
-  const c0 = Math.pow(P[0].ctl, TUNE.ctlExp);
-  const c1 = Math.pow(P[1].ctl, TUNE.ctlExp);
-  const share = c0 / (c0 + c1);
+  const share = shareOf(P[0], P[1]);
   m.poss += share;
 
   for (const side of [0, 1] as const) {
     const other = side === 0 ? 1 : 0;
     const sh = side === 0 ? share : 1 - share;
-    const ratio = P[side].att / P[other].def;
+    const ratio = attackRatio(m, side, P[side], P[other], sh);
     const pShot = TUNE.shotRate * 2 * sh * Math.pow(ratio, TUNE.shotExp);
     if (rnd(m.rng) < pShot) {
       const ev = shot(m, side, ratio, P[other].gk, pm);

@@ -153,6 +153,8 @@ describe('le porteur du ballon', () => {
     const wrong = (calm: number, worse: number): number => {
       const w = blank(5);
       w.teams[0][6].calm = calm;
+      // Une bonne vision du jeu, pour ne mesurer que le sang-froid.
+      w.teams[0][6].vision = 0.9;
       const pair = [option(0.1, 9), option(worse, 10)];
       let n = 0;
       for (let k = 0; k < 2000; k++) if (choose(w, { s: 0, i: 6 }, pair) !== pair[0]) n++;
@@ -160,7 +162,7 @@ describe('le porteur du ballon', () => {
     };
     // Deux options presque égales (7 % d'écart) : tous deux hésitent, le nerveux bien plus souvent.
     expect(wrong(1, 0.093)).toBeLessThan(0.3);
-    expect(wrong(0, 0.093)).toBeGreaterThan(wrong(1, 0.093) + 0.1);
+    expect(wrong(0, 0.093)).toBeGreaterThan(wrong(1, 0.093) + 0.08);
     // Une option nettement moins bonne (25 % d'écart) : le calme ne la prend jamais, le nerveux parfois.
     expect(wrong(1, 0.075)).toBe(0);
     expect(wrong(0, 0.075)).toBeGreaterThan(0.1);

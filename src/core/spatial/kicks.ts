@@ -251,7 +251,9 @@ export function shoot(w: Spatial, from: Ref): void {
   const ty = placed ? MID + open * (GOAL_HALF - 0.6) * (0.45 + 0.55 * across) : MID + (across - 0.5) * 2 * (GOAL_HALF - 0.6);
   const speed = 23 + rnd(w.rng) * 6;
   // Un bon finisseur cadre aussi nettement plus souvent (de −30 % à +30 % d'imprécision autour du joueur moyen).
-  const spread = spreadOf(w, from, TUNE.shotSpread * (1.3 - 0.6 * finish), d, 160, finish) * (gift ? mix(1, gift.spread, gift.t) : 1);
+  // Face au bloc bas d'une équipe défensive dominée (voir `setEdges`), la surface est encombrée : on cadre moins.
+  const crowded = 1 + 2 * (w.low?.[other(from.s)] ?? 0);
+  const spread = spreadOf(w, from, TUNE.shotSpread * (1.3 - 0.6 * finish), d, 160, finish) * (gift ? mix(1, gift.spread, gift.t) : 1) * crowded;
   // L'élévation qu'il faut pour arriver à la hauteur voulue, plus l'erreur du tireur : c'est elle qui envoie le ballon au-dessus.
   const t = d / speed;
   const lift = (rnd(w.rng) * 2.1 + 4.905 * t * t) / t + noise(w) * spread * 14;

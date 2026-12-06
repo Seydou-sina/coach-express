@@ -16,6 +16,7 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run reference` | Mesure la « signature » du moteur de match sur 16 200 matchs et la compare à `tools/reference.json` (2 minutes environ ; `-- --write` pour l'enregistrer) |
 | `npm run calibrate` | Rejoue avec le noyau spatial le championnat type et l'effet du niveau de la référence, sur 4 processus, et compare chaque mesure à `tools/reference.json` (6 minutes environ ; `-- --set skill=3,home=0.03` pour essayer d'autres réglages ; `-- --league 0 --levels 0,5,10,20 --level 400` pour l'effet du niveau seul, sur plusieurs écarts, comme la référence) |
 | `npm run tactics` | Vérifie que chaque consigne tactique déplace sa mesure dans le noyau spatial (quelques minutes ; `-- --only pressing` pour une seule consigne, `-- --matches 24` pour plus de matchs) |
+| `npm run realisme` | Compare les scores des deux moteurs au football réel : buts, tirs, répartition des scores, victoires du favori selon l'écart de niveau, effet du bloc bas et du contre pour le plus faible, allures de course (`-- --moteur noyau --n 75 --part 0` pour une tranche de matchs du noyau, `-- --lire fichiers` pour les rassembler ; voir l'en-tête de `tools/realisme.ts`) |
 | `npm run styles` | Vérifie que les styles se battent comme pierre-feuille-ciseaux dans le noyau spatial : les six duels entre deux équipes jumelles (dix minutes environ ; `-- --matches 48` pour plus de matchs, `-- --plus 10` pour voir l'effet du niveau selon le style, `-- --set wary=0.3` pour essayer un réglage) |
 | `npm run coups-de-pied` | Rejoue des centaines de penalties, coups francs et corners pour vérifier les tireurs désignés, chaque combinaison sur corner et le plan (combien montent, la défense, combien restent devant, les coups francs sur un côté) (cinq minutes environ ; `-- --essais 1500` pour plus d'essais, `-- --seulement tireurs`, `combinaisons` ou `plan`) |
 | `npm run roles` | Vérifie que chaque rôle (latéral offensif, ailier intérieur, attaquant de profondeur…) et chaque consigne individuelle (tirer, dribbler, passes, presser) change ce qu'il promet dans le noyau spatial (quelques minutes ; `-- --only lat` pour un seul duel de rôles, `-- --only press` pour une seule consigne, `-- --matches 16` pour plus de matchs) |
@@ -388,6 +389,9 @@ redonner les mêmes chiffres : l'économie et la progression du jeu sont réglé
 - l'effet du niveau (deux équipes jumelles, l'une relevée de 0, 5, 10 ou 20 points) : c'est ce qui fait la valeur d'un
   recrutement ou d'une progression ;
 - l'avantage du terrain, les neuf duels de styles et les trois états d'esprit.
+
+Elle a été réenregistrée le 6 décembre 2026, avec les scores réalistes (voir « Le dixième tour » plus bas) : 2,68 buts
+par match au lieu de 2,37.
 
 `npm run reference` refait la mesure et sort en erreur si une mesure quitte sa tolérance. Les graines sont fixes : le
 même moteur redonne exactement les mêmes chiffres. Un autre moteur se branche dans la table `ENGINES` de
@@ -868,9 +872,12 @@ Ce qui a changé :
   `lowCompact`) ; et face à une équipe de contre-attaque, qui laisse un attaquant devant, on monte beaucoup moins
   (`wary` : 15 % de la montée habituelle).
 - **L'avantage de style** (`styleEdge`, `setEdges` dans `world.ts`) : comme dans le moteur par temps forts (+6 % en
-  attaque et au contrôle du jeu), l'équipe dont le style bat celui de l'adversaire gagne 9 points sur ses qualités
-  (pas sur sa vitesse). Il suit un changement de style en cours de match. C'est lui qui fait pencher le pressing face
-  à la possession : sur le terrain, rien ne les départageait.
+  attaque et au contrôle du jeu), l'équipe dont le style bat celui de l'adversaire gagne quelques points sur ses
+  qualités (pas sur sa vitesse). Il suit un changement de style en cours de match. C'est lui qui fait pencher le
+  pressing face à la possession : sur le terrain, rien ne les départageait. Depuis le dixième tour (les scores
+  réalistes), il se règle duel par duel : 10 points pour la possession face à la contre-attaque (`edgePossession`),
+  3 pour le pressing face à la possession (`styleEdge`), rien pour la contre-attaque face au pressing (`edgeContre`),
+  qu'elle punit déjà d'elle-même sur le terrain.
 
 Le poids du niveau, mesuré enfin entre de vraies jumelles, était trop fort (2,63 points par match avec 10 points de
 plus, 2,44 dans la référence) : `skill` passe de 2,9 à 2,55. Le championnat, que ces changements refermaient (2,1 buts
@@ -884,6 +891,73 @@ possession, l'équipe relevée de 10 points marque 1,7 but (2,4 dans la référe
 Ce qui reste : la possession ne bat la contre-attaque que de peu ; les matchs entre deux équipes du même style restent
 pauvres en tirs (6 à 8 chacune) ; et 48 matchs par duel laissent une marge d'erreur de 0,2 point par équipe : un duel
 entre deux équipes du même style peut sortir à 0,96 contre 1,65 sans que rien ne les sépare.
+
+### Le dixième tour : des scores réalistes (décembre 2026)
+
+Le but : que les scores ressemblent à ceux du football réel, et qu'une équipe plus faible puisse tenir tête à une plus
+forte, voire la battre, selon ses réglages. `npm run realisme` (`tools/realisme.ts`) mesure les deux moteurs et les
+compare aux repères des grands championnats européens. L'écart de niveau y est mesuré sur les affiches du championnat
+type (formations et styles variés), les deux effectifs ramenés à l'écart voulu : deux équipes jumelles en 4-4-2 se
+neutralisent sur le terrain (16 tirs par match) et cachent l'effet du niveau.
+
+| Mesure | Football réel | Temps forts, avant → après | Noyau, avant → après |
+|---|---|---|---|
+| Buts par match | 2,7 à 2,8 | 2,36 → 2,68 | 2,44 → 2,61 |
+| Tirs / cadrés | 25 / 8 à 9 | 23,6 / 8,4 → 24,5 / 8,9 | 25,7 / 9,1 → 24,4 / 8,1 |
+| Domicile / nul / extérieur | 44 / 25 / 31 % | 42 / 28 / 30 → 45 / 24 / 31 | 39 / 30 / 31 → 43 / 27 / 30 |
+| Matchs à 0-0 | 7 % | 10 % → 7,7 % | 11 % → 8 % |
+| Plus de 2,5 buts | 50 % | 42 % → 50 % | 46 % → 47 % |
+| 10 points d'écart : favori / nul / plus faible | 75 / 16 / 9 % | 72 / 18 / 10 → 71 / 18 / 11 | 81 / 18 / 1 (jumelles) → 75 / 18 / 7 |
+| 20 points d'écart (coupe) | l'exploit existe | 95,5 / 3,7 / 0,8 → 86 / 10 / 4 | — → 86 / 10 / 4 |
+| 10 points, le plus faible en bloc bas + contre | — | 75 / 18 / 7 → 54 / 28 / 18 | 89 / 10 / 1 (jumelles) → 63 / 30 / 7 |
+| Course : temps au-dessus de 7 m/s, km par joueur | 1 %, 10 à 11 km | — | 6,1 %, 11,9 km → 2,9 %, 11,2 km |
+
+Les écarts de niveau « avant » ont été mesurés sur deux équipes jumelles, ceux d'après sur les affiches du championnat.
+
+Ce qui a changé :
+
+- **Plus de buts** : dans le moteur par temps forts, un peu plus de tirs (`shotRate` 0,13) et des tirs plus dangereux
+  (`shotGoal`), l'avantage du terrain à 7 % (`home`). Dans le noyau, des gardiens moins sûrs (`saveBase` 0,92), des
+  tirs plus précis (`shotSpread` 0,72) et tentés d'un peu plus loin (`shotMin` 0,115), des équipes plus vite impatientes
+  (`patience` 9 s, `eager` 0,75) et des défenseurs qui gagnent un peu moins de duels (`duel` 0,27).
+- **Le niveau pèse moins dans le noyau** : `skill` passe de 2,55 à 1,2, et la vitesse a son propre poids (`pace`, 1,2
+  lui aussi : d'un joueur lent à un rapide, l'écart de vitesse de pointe passe de ±18 % à ±6 %, comme chez les vrais
+  joueurs). Sur de vraies affiches, dix points d'écart donnaient encore 85 % de victoires au favori avec `skill` 1,6.
+  L'effet du score en fin de match est réduit (`urgency` 1,2) : l'équipe menée qui poussait trop transformait en nuls
+  les victoires du favori comme celles du plus faible.
+- **Les gros écarts sont adoucis**, dans les deux moteurs : au-delà de dix points de niveau entre les deux équipes, le
+  surplus ne compte plus que pour 40 % (`gapKnee`, `gapSlope` ; `soften` dans match.ts, `sideCentresOf` dans
+  spatial/world.ts). Vingt points d'écart en valent quatorze : l'exploit en coupe existe.
+- **Le bloc bas** : une équipe à l'état d'esprit défensif que l'adversaire domine défend d'autant mieux qu'elle est
+  dominée ; à forces égales, rien ne change. Temps forts : sa défense vaut plus quand sa part du jeu passe sous 45 %
+  (`dominated`, `lowBlock`). Noyau : selon son retard de niveau (`dominance` : compté au-delà de deux points, le style
+  qui la bat valant trois points de plus), elle contre plus de tirs, gagne plus de duels à moins de 35 m de son but,
+  son gardien arrête mieux et les tirs adverses, dans une surface encombrée, sont moins précis (`lowBlock`, `Spatial.low`).
+- **Le contre** : une équipe de contre-attaque dominée attaque mieux avec le peu de ballons qu'elle a (`counterPunch`),
+  et un peu mieux encore face à une équipe offensive (`counterOpen`). Le duel des styles reste pierre-feuille-ciseaux :
+  face à un favori de possession, la contre-attaque reste punie par le style.
+- **Le duel des styles du noyau se règle duel par duel** (`edgePossession` 0,10, `styleEdge` 0,03 pour le pressing,
+  `edgeContre` 0) : avec un niveau qui pèse moins, l'avantage unique de 0,09 valait sept points de niveau, et la
+  contre-attaque, qui gêne d'elle-même la possession sur le terrain, la battait dès qu'on le baissait. `npm run styles`
+  (72 matchs par duel) : possession 1,49 point contre la contre-attaque, contre-attaque 1,85 contre le pressing,
+  pressing 1,75 contre la possession.
+- **Le trot de placement** (`jog` 0,5, `jogFar` 16, `postInto` dans brain.ts) : un joueur trottine vers une place
+  proche et ne court à fond que vers une place à seize mètres (dix quand son équipe défend). Avant, chacun fonçait à sa
+  vitesse de pointe dès trois mètres d'écart.
+- **Le petit chez le gros** (`underdogPlans`, game.ts) : un club de l'ordinateur plus faible que son adversaire de six
+  points ou plus (le terrain compte pour un) joue le bloc bas, en championnat, en coupe et en Coupe d'Europe.
+
+Ce que les réglages du plus faible donnent à dix points d'écart, sur les affiches du championnat (favori / nul / plus
+faible) : dans le moteur par temps forts, sans réglage 71 / 18 / 11 %, bloc bas 63 / 25 / 12 %, bloc bas et contre
+54 / 28 / 18 %, le style qui bat celui du favori 63 / 22 / 15 % ; dans le noyau, 75 / 18 / 7 %, 71 / 21 / 8 %,
+63 / 30 / 7 % et 64 / 23 / 13 %. Dans le noyau, le bloc bas sert donc à accrocher le nul, et c'est le style qui bat
+celui du favori qui fait gagner : une équipe défensive y attaque très peu (0,37 but par match).
+
+La référence du moteur par temps forts (`tools/reference.json`) a été réenregistrée sur ces réglages. Six carrières
+d'essai de dix saisons au pilote automatique (`npm run career`) : quatre finissent en Division 1 (cinq avant), une
+deuxième de Division 2, une première de Division 3 ; un club plus fort que sa division n'y est plus sûr de monter.
+Restent à faire : dans le noyau, les matchs entre deux équipes de possession en 4-4-2 restent fermés (1,8 but), et un
+joueur passe encore 13 % du temps au-dessus de 5,5 m/s (3 à 4 % en vrai).
 
 ### Le match du joueur sur le noyau (le moteur par défaut)
 
@@ -1679,6 +1753,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   en masse rapporte des tirs et coûte des contres ; la défense individuelle vaut mieux que la zone face à une attaque
   normale, plus face à une montée massive (les écrans) ; défendre à dix enlève des tirs à l'adversaire, laisser deux
   joueurs devant donne un peu plus de contres. Le coup franc centré tire le plus, le court expose le moins.
+
+  Depuis les scores réalistes (le dixième tour du noyau), ces chiffres ont bougé : les corners marquent un peu plus (5 à
+  7 buts pour 100), le coup franc joué court amène le plus de tirs (18 pour 100, contre 13 centré) mais le centré garde
+  les têtes et les buts (1,6 pour 100 contre 0,7), et l'effet de « deux devant » sur les contres n'est plus mesurable
+  (1,4 pour 100 contre 1,6 à dix derrière) : il reste que défendre à dix enlève des tirs à l'adversaire (37 contre 45).
 - Défier un ami (`src/core/challenge.ts`, Palmarès › Défis entre amis), sans serveur ni compte : un défi en
   aller-retour qui voyage dans des liens à envoyer (par message). Celui qui le lance envoie un lien avec son équipe
   (son onze, son banc, toute sa tactique : rôles, consignes, coups de pied arrêtés) ; son ami l'ouvre et joue l'aller

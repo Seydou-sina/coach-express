@@ -211,7 +211,7 @@ describe('les styles se battent comme pierre-feuille-ciseaux', () => {
   };
 
   it('l’équipe dont le style bat celui de l’adversaire gagne l’avantage de style sur ses qualités, pas l’autre', () => {
-    const w = match('contre', 'pressing');
+    const w = match('pressing', 'possession');
     expect(w.teams[0][5].edge).toBeGreaterThan(0);
     expect(w.teams[1][5].edge).toBe(0);
     // Mêmes joueurs, même relief : la seule différence est l'avantage (et celui du terrain, pour l'équipe à domicile).
@@ -222,10 +222,10 @@ describe('les styles se battent comme pierre-feuille-ciseaux', () => {
   });
 
   it('l’avantage suit un changement de style en cours de match', () => {
-    const w = match('contre', 'pressing');
+    const w = match('possession', 'contre');
     const before = w.teams[0][5].pass;
-    // L'adversaire passe en possession : la possession bat la contre-attaque, l'avantage change de camp.
-    w.plans[1] = planOf(styled('possession'));
+    // L'adversaire passe au pressing : le pressing bat la possession, l'avantage change de camp.
+    w.plans[1] = planOf(styled('pressing'));
     setEdges(w);
     expect(w.teams[0][5].edge).toBe(0);
     expect(w.teams[1][5].edge).toBeGreaterThan(0);

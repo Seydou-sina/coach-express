@@ -230,7 +230,7 @@ export function substitute(w: Spatial, s: 0 | 1, i: number, inId: number): boole
   const team = w.teams[s];
   const out = team[i];
   if (!out || out.off || w.subs[s] >= w.maxSubs || !w.bench[s].includes(inId)) return false;
-  const fresh = makeBody(s, w.formations[s], i, inId, w.pm, w.centres, traitLift({ id: inId }, { on: w.teams[s].map((b) => (b.off ? -1 : b.id)), big: w.big[s], spirit: w.spirit[s] }) + dayNoise(inId, w.seed), spotsOf(w.formations[s])[i]);
+  const fresh = makeBody(s, w.formations[s], i, inId, w.pm, w.sideCentres?.[s] ?? w.centres, traitLift({ id: inId }, { on: w.teams[s].map((b) => (b.off ? -1 : b.id)), big: w.big[s], spirit: w.spirit[s] }) + dayNoise(inId, w.seed), spotsOf(w.formations[s])[i]);
   fresh.x = W / 2 + (s === 0 ? -2 : 2);
   fresh.y = H - 0.3;
   team[i] = fresh;

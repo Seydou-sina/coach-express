@@ -196,11 +196,13 @@ describe('les décisions du match sur le noyau spatial', () => {
   it('un coup franc direct se joue sur le terrain, frappé par le tireur choisi', () => {
     const { m, pm, me, live } = started(20);
     const striker = freeKick(m, me, pm).striker.id;
+    // Seulement ce qui suit la décision : un autre coup franc a pu être frappé plus tôt dans le match.
+    const from = m.events.length;
     applyChoiceSpatial(m, me, 'freekick', 'direct', pm, live);
     expect(live.w.restart?.kind).toBe('freekick');
     expect(live.w.order?.kind).toBe('shoot');
     stepMinuteSpatial(m, pm, live);
-    const shot = m.events.find((e) => e.play === 'freekick' && e.side === me);
+    const shot = m.events.slice(from).find((e) => e.play === 'freekick' && e.side === me);
     expect(shot?.playerId).toBe(striker);
     expect(m.asked).toContain('freekick');
   }, LONG);

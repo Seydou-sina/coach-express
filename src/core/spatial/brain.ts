@@ -512,7 +512,12 @@ function postInto(a: Aim, w: Spatial, s: 0 | 1, p: Body, phase: Phase, push: num
   const lean = phase === 'attack' ? (R.attack ?? 0) : phase === 'defend' ? (R.defend ?? 0) : 0;
   a.x = x + (w.ball.x - W / 2) * FOLLOW[p.slot] + dirOf(s) * (push + squeeze + surge + lean + (phase === 'attack' ? plan.attack : plan.line));
   a.y = clamp(y + (w.ball.y - MID) * (p.slot === 'G' ? 0.08 : 0.22), 1.5, H - 1.5);
+  // Son allure : il trottine vers une place proche, et ne court à fond que vers une place lointaine.
   a.k = 1;
+  if (TUNE.jog < 1) {
+    const reach = TUNE.jogFar * (phase === 'defend' ? 0.6 : 1);
+    a.k = clamp(TUNE.jog + ((1 - TUNE.jog) * (len(a.x - p.x, a.y - p.y) - 3)) / Math.max(1, reach - 3), TUNE.jog, 1);
+  }
   return a;
 }
 /** Ce que le rôle d'un joueur et ses consignes individuelles changent à son jeu (voir roles.ts) ; sans eux, rien. */

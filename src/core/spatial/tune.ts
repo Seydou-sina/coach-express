@@ -7,20 +7,51 @@ export const TUNE = {
    * Le poids du niveau : à 1, les qualités d'un joueur suivent directement ses notes ; au-dessus, l'écart entre un bon et
    * un moins bon joueur est amplifié (un meilleur effectif gagne plus souvent).
    */
-  skill: 2.55,
+  skill: 1.2,
+  /**
+   * Le poids du niveau pour la vitesse de course seule. Il se règle à part de `skill` : la vitesse pèse
+   * lourd dans un match joué sur le terrain.
+   */
+  pace: 1.2,
+  /**
+   * L'allure vers sa place : un joueur trottine (`jog` : la part de sa vitesse de pointe) quand sa place est à trois
+   * mètres, et n'atteint sa pleine vitesse que si elle est à `jogFar` mètres (aux six dixièmes de cette distance quand
+   * son équipe défend : on revient plus vite qu'on ne monte). À 1, il fonce toujours, comme avant.
+   */
+  jog: 0.5,
+  jogFar: 16,
+  /**
+   * Les gros écarts : au-delà de `gapKnee` points de niveau entre les deux onze, le surplus ne compte plus que pour
+   * `gapSlope` (comme dans le moteur par temps forts). Un club de deux divisions au-dessus reste grand favori, mais
+   * l'exploit existe.
+   */
+  gapKnee: 10,
+  gapSlope: 0.4,
+  /**
+   * Le bloc bas : ce qu'une équipe défensive dominée (voir `dominance` dans world.ts) ajoute à sa chance de contrer un
+   * tir, de l'arrêter et de gagner un duel à moins de 35 mètres de son but, pour dix points de niveau de retard (les tirs
+   * adverses, dans une surface encombrée, sont aussi moins précis). À forces égales, rien.
+   */
+  lowBlock: 0.12,
+  /**
+   * Le contre : ce qu'une équipe de contre-attaque dominée gagne sur ses qualités d'attaque, pour dix points de niveau
+   * de retard ; et ce qu'elle gagne en plus face à une équipe offensive, qui laisse des espaces.
+   */
+  counterPunch: 0.03,
+  counterOpen: 0.01,
   /** L'avantage du terrain : ce que l'équipe à domicile gagne sur chacune de ses qualités (de 0 à 1). */
-  home: 0.018,
+  home: 0.02,
   /** L'imprécision de base d'un tir : plus elle est grande, moins de tirs sont cadrés. */
-  shotSpread: 0.82,
+  shotSpread: 0.72,
   /**
    * La chance qu'un gardien moyen arrête un tir cadré à sa portée (avant la force du tir et sa distance), et ce qu'y
    * changent ses réflexes, d'un gardien faible (qualité 0) à un très bon (1). Avant, la chance d'arrêt butait contre son
    * plafond quel que soit le gardien : sa qualité ne comptait presque pas.
    */
-  saveBase: 0.995,
+  saveBase: 0.92,
   saveKeep: 0.4,
   /** En dessous de cette chance de marquer, on ne tente pas sa chance (un peu plus loin pour une équipe impatiente, ou face à un bloc regroupé). */
-  shotMin: 0.135,
+  shotMin: 0.115,
   /** Ce que vaut la passe en profondeur aux yeux du passeur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
   through: 1,
   /** Ce que vaut le centre aux yeux du centreur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
@@ -32,14 +63,14 @@ export const TUNE = {
    * perdre, garde moins le ballon et tente sa chance de plus loin ; au bout du double, au plus fort (`eager` : la part
    * de la crainte qu'elle perd alors).
    */
-  patience: 12,
-  eager: 0.6,
+  patience: 9,
+  eager: 0.75,
   /**
    * L'état du score, en fin de match (de la 55e à la 80e minute, de plus en plus) : l'équipe menée monte et prend des
    * risques, celle qui mène ferme le jeu. `urgency` : de combien de mètres l'équipe menée monte quand elle attaque, au
    * plus fort (celle qui mène recule de la moitié).
    */
-  urgency: 3,
+  urgency: 1.2,
   /**
    * Une défense haute tient sa ligne quand le porteur est pressé : ses défenseurs ne descendent pas sous une hauteur qui
    * suit le ballon (`hold` : la part de la distance du ballon à son but), plutôt que de suivre les attaquants dans leur dos.
@@ -54,7 +85,7 @@ export const TUNE = {
   /** De combien de mètres l'équipe impatiente monte en plus, au plus fort de son impatience. */
   surge: 8,
   /** La chance de base qu'un défenseur au contact prenne le ballon au porteur (avant l'écart entre son tacle et le toucher de balle du porteur). */
-  duel: 0.3,
+  duel: 0.27,
   /**
    * Les corners (une dizaine par match dans le vrai football) : la part des tirs contrés qui filent derrière la ligne (`deflect`), des parades près de la ligne
    * détournées au-dessus de la barre (`tipOver`), et des têtes défensives près de son but qui ne font qu'effleurer le
@@ -99,7 +130,14 @@ export const TUNE = {
   /** Un pressing bas : à quelle distance (mètres) le joueur qui sort tient le porteur, une fois qu'il est assez près de son but. */
   lowGap: 2.6,
   /** L'avantage de style : ce que gagne sur chacune de ses qualités l'équipe dont le style bat celui de l'adversaire (de 0 à 1). */
-  styleEdge: 0.09,
+  styleEdge: 0.03,
+  /**
+   * … réglé duel par duel, car sur le terrain les styles ne partent pas à égalité : la contre-attaque gêne d'elle-même
+   * la possession (il faut un gros avantage pour que la possession l'use), et punit d'elle-même le pressing (presque
+   * aucun avantage à ajouter). `styleEdge` vaut pour le pressing face à la possession.
+   */
+  edgePossession: 0.1,
+  edgeContre: 0,
   /** Une défense basse : de combien de mètres le bloc recule, et combien il se resserre (1 : les places de la formation). */
   lowLine: 3,
   lowCompact: 0.8,
@@ -112,5 +150,5 @@ export const TUNE = {
  * selon le poids du niveau, avec un bonus éventuel. Comme dans le moteur actuel, seul l'écart entre les équipes compte :
  * deux clubs de Division 1 jouent comme deux clubs de Division 4, et la meilleure des deux l'emporte plus souvent.
  */
-export const ability = (v: number, centre = 0.5, bonus = 0): number =>
-  Math.min(0.97, Math.max(0.05, 0.5 + (v - centre) * TUNE.skill + bonus));
+export const ability = (v: number, centre = 0.5, bonus = 0, weight = TUNE.skill): number =>
+  Math.min(0.97, Math.max(0.05, 0.5 + (v - centre) * weight + bonus));

@@ -4,7 +4,7 @@
 // Le piège du hors-jeu : la ligne monte d'un bloc (voir `aims` dans `brain.ts`).
 
 import { ordersOf } from '../orders';
-import type { Style, Tactic } from '../types';
+import type { Mentality, Style, Tactic } from '../types';
 import { TUNE } from './tune';
 
 export interface TeamPlan {
@@ -38,6 +38,8 @@ export interface TeamPlan {
   counter: number;
   /** Le style de jeu (pour l'avantage de style : voir `setEdges` dans world.ts). */
   style?: Style;
+  /** L'état d'esprit (pour le bloc bas et le contre d'une équipe dominée : voir `setEdges`). */
+  mentality?: Mentality;
 }
 
 /** Le réglage d'une équipe sans consigne particulière. */
@@ -81,6 +83,7 @@ export function planOf(t: Tactic | undefined): TeamPlan {
   plan.line += t.mentality === 'offensif' ? 3 : t.mentality === 'defensif' ? -3 : 0;
   plan.attack = t.mentality === 'offensif' ? 4 : t.mentality === 'defensif' ? -4 : 0;
   plan.style = t.style;
+  plan.mentality = t.mentality;
   // La contre-attaque laisse ses attaquants devant et part vite à la récupération du ballon.
   plan.stayUp = t.style === 'contre';
   plan.counter = t.style === 'contre' ? TUNE.counter : 0;

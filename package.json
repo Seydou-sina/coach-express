@@ -14,6 +14,7 @@
     "tactics": "tsx tools/tactics.ts",
     "notes": "tsx tools/notes.ts",
     "styles": "tsx tools/styles.ts",
+    "realisme": "tsx tools/realisme.ts",
     "roles": "tsx tools/roles.ts",
     "coups-de-pied": "tsx tools/setpieces.ts",
     "calibrate": "tsx tools/calibrate.ts",

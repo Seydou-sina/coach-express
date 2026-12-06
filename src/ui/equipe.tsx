@@ -185,6 +185,7 @@ function LineupPage() {
         <DelegateToggle game={game} task="tactic" label="Laisser l'adjoint régler la tactique avant chaque match" />
         <Info label="Le duel des styles">
           <p>Le pressing étouffe la possession, la possession use la contre-attaque, la contre-attaque punit le pressing.</p>
+          <p>Face à plus fort que toi : l’état d’esprit défensif ferme le jeu (bloc bas), et la contre-attaque profite du peu de ballons que tu as. Plus l’écart est grand, plus ils te protègent ; à forces égales, ils n’apportent rien.</p>
           <p>Pressing, défense, largeur, jeu de passes et capitaine : onglet Consignes. Tireurs, corners et coups francs : onglet Coups de pied arrêtés.</p>
         </Info>
       </section>

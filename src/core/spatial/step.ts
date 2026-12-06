@@ -248,7 +248,9 @@ function carry(w: Spatial, r: Ref): void {
   // Le duel : le tacle du défenseur contre la conduite de balle du porteur, et la force de l'un contre celle de l'autre.
   // Un récupérateur le gagne plus souvent, un dribbleur le perd moins (leurs capacités spéciales).
   const gift = mix(0, ABILITY_EFFECT.tacleur.duel, q.gifts.tacleur) - mix(0, ABILITY_EFFECT.dribbleur.duel, o.gifts.dribbleur);
-  if (rnd(w.rng) < clamp(TUNE.duel + 0.55 * (q.tackle - o.touch) + 0.15 * (q.power - o.power) + gift, 0.08, 0.75)) {
+  // Le bloc bas d'une équipe défensive dominée : à moins de 35 mètres de son but, elle gagne plus de duels.
+  const low = Math.abs((ref.s === 0 ? 0 : W) - o.x) < 35 ? (w.low?.[ref.s] ?? 0) : 0;
+  if (rnd(w.rng) < clamp(TUNE.duel + 0.55 * (q.tackle - o.touch) + 0.15 * (q.power - o.power) + gift + low, 0.08, 0.75)) {
     w.stats.tackles[ref.s]++;
     emit(w, 'tackle', ref);
     o.lock = 0.6;
@@ -330,7 +332,7 @@ function touch(w: Spatial): void {
     // Un défenseur sur la trajectoire d'un tir : il ne le contrôle pas, il le contre, une fois sur trois (plus souvent
     // s'il est bien placé).
     p.lock = 0.6;
-    if (rnd(w.rng) < 0.2 + 0.26 * p.place) {
+    if (rnd(w.rng) < 0.2 + 0.26 * p.place + (w.low?.[best.s] ?? 0)) {
       emit(w, 'block', best);
       w.stats.blocks[best.s]++;
       if (rnd(w.rng) < TUNE.deflect) deflectBehind(w, best);
@@ -349,7 +351,7 @@ function touch(w: Spatial): void {
   if (saving) {
     // L'arrêt : plus dur si le tir est fort ou loin de lui.
     // Sur un penalty, l'issue est déjà décidée.
-    const saved = kick?.penalty ? kick.penalty === 'save' : rnd(w.rng) < clamp(TUNE.saveBase + TUNE.saveKeep * (p.keep - 0.5) - (speed - 20) * 0.015 - (near > 1.2 ? 0.15 : 0), 0.1, 0.98);
+    const saved = kick?.penalty ? kick.penalty === 'save' : rnd(w.rng) < clamp(TUNE.saveBase + TUNE.saveKeep * (p.keep - 0.5) - (speed - 20) * 0.015 - (near > 1.2 ? 0.15 : 0) + (w.low?.[best.s] ?? 0), 0.1, 0.98);
     if (saved) {
       if (kick?.shot) {
         w.stats.saves[best.s]++;

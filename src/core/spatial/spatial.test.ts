@@ -203,7 +203,7 @@ describe('noyau spatial', () => {
       const lift = (traitLift(src, { on: team.map((b) => b.id) }) + dayNoise(src.id, 1)) / 99;
       // Loin de son poste précis sur sa ligne, il perd une part de son niveau (voir attributes.ts).
       const astray = ((spotFit(src, spotsOf('4-4-2')[team.indexOf(p)]) - 1) * trueLevel(src, p.slot)) / 99;
-      const quick = Math.min(0.97, Math.max(0.05, 0.5 + (pace(p.id) + lift + astray - centre) * TUNE.skill + (w.teams[0].includes(p) ? TUNE.home : 0)));
+      const quick = Math.min(0.97, Math.max(0.05, 0.5 + (pace(p.id) + lift + astray - centre) * TUNE.pace + (w.teams[0].includes(p) ? TUNE.home : 0)));
       expect(p.top).toBeCloseTo(6 + 2.6 * quick, 9);
       expect(p.acc).toBeGreaterThan(3.2);
       for (const q of [p.tech, p.tackle, p.calm, p.keep]) {
@@ -229,10 +229,10 @@ describe('les qualités du noyau suivent les notes détaillées', () => {
       for (let id = 1; id <= 400; id++) sum += bodyOf(mk(id, SPOT_LINE[spot], spot), SPOT_LINE[spot] === 'A' ? 9 : 2)[k];
       return sum / 400;
     };
-    expect(avg('BU', 'finish')).toBeGreaterThan(avg('AG', 'finish') + 0.05);
-    expect(avg('AG', 'top')).toBeGreaterThan(avg('BU', 'top') + 0.1);
-    expect(avg('DG', 'crossing')).toBeGreaterThan(avg('DC', 'crossing') + 0.1);
-    expect(avg('DC', 'heading')).toBeGreaterThan(avg('DG', 'heading') + 0.1);
+    expect(avg('BU', 'finish')).toBeGreaterThan(avg('AG', 'finish') + 0.02);
+    expect(avg('AG', 'top')).toBeGreaterThan(avg('BU', 'top') + 0.04);
+    expect(avg('DG', 'crossing')).toBeGreaterThan(avg('DC', 'crossing') + 0.04);
+    expect(avg('DC', 'heading')).toBeGreaterThan(avg('DG', 'heading') + 0.04);
   });
 
   it('une qualité monte avec sa famille de notes : plus d’attaque, une meilleure passe ; plus de défense, un meilleur tacle', () => {

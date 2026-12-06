@@ -127,6 +127,23 @@ export function startCareer(g: Game, clubId: number, difficulty: Difficulty = 'n
 
 const matchSeed = (g: Game, div: number, idx: number): number => hashSeed(g.seed, g.season, div, idx, 13);
 
+/** À partir de cet écart de niveau (le terrain compte pour un point), un club de l'ordinateur ferme le jeu face à plus fort que lui. */
+export const UNDERDOG_GAP = 6;
+
+/**
+ * Le petit chez le gros : un club de l'ordinateur nettement plus faible que son adversaire joue le bloc bas (état
+ * d'esprit défensif), qui protège une équipe dominée (voir match.ts et spatial/world.ts).
+ */
+function underdogPlans(g: Game, m: MatchState): void {
+  for (const s of [0, 1] as const) {
+    const t = m.teams[s];
+    const o = m.teams[s === 0 ? 1 : 0];
+    if (!t.ai || !g.clubs[t.clubId] || !g.clubs[o.clubId]) continue;
+    const gap = clubLevel(g, o.clubId) - clubLevel(g, t.clubId) + (s === 0 ? -1 : 1);
+    if (gap >= UNDERDOG_GAP) t.tactic.mentality = t.baseMentality = 'defensif';
+  }
+}
+
 function buildMatch(g: Game, div: number, idx: number): MatchState {
   const f = fixturesOf(g, div)[idx];
   const seed = matchSeed(g, div, idx);
@@ -142,6 +159,7 @@ function buildMatch(g: Game, div: number, idx: number): MatchState {
   const derby = isDerby(g, f.home === g.userClubId ? f.away : f.away === g.userClubId ? f.home : -1);
   m.teams[0].big = derby || top3.has(f.away);
   m.teams[1].big = derby || top3.has(f.home);
+  underdogPlans(g, m);
   userMods(g, m, f, true);
   return m;
 }
@@ -286,6 +304,7 @@ function buildCupMatch(g: Game, round: number, idx: number): MatchState {
   );
   // La coupe : un grand soir pour tout le monde.
   m.teams[0].big = m.teams[1].big = true;
+  underdogPlans(g, m);
   userMods(g, m, tie);
   return m;
 }
@@ -301,6 +320,7 @@ function buildEuroMatch(g: Game, round: number, idx: number): MatchState {
     { cup: true },
   );
   m.teams[0].big = m.teams[1].big = true;
+  underdogPlans(g, m);
   userMods(g, m, tie);
   return m;
 }
