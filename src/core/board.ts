@@ -85,6 +85,9 @@ export function winterWarning(g: Game): string | null {
 /** Nouveau club, nouvelle direction : la confiance repart de zéro. */
 export function resetBoard(g: Game): void {
   g.board = { trust: TRUST_START };
+  // Le président de l'ancien club ne convoque plus personne, et ce qu'on lui avait promis tombe.
+  g.meeting = null;
+  g.pledges = [];
   // Le propriétaire de l'ancien club reste là-bas.
   resetOwner(g);
 }

@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { familiesOf } from './attributes';
 import {
-  adjointDrill, AMICAL_BOOST, autoCamp, CAMP_TOTAL, campFreshness, campRisk, finishCamp, newCamp, playCampSession,
+  adjointDrill, AMICAL_BOOST, autoCamp, CAMP_TOTAL, campFreshness, campGoals, campPodium, campRisk, campStars, campYield, chooseDest, destCost, destRefusal,
+  canTest, finishCamp, friendlyOffers, needsDest, newCamp, playCampSession, runCampTests, trialEstimate,
+  type CampDrill,
 } from './camp';
 import { freshOf } from './fresh';
+import { knows } from './character';
+import { cohesionOf } from './dressing';
+import { CAMP_EVENT_KEYS, CAMP_EVENTS, eventPlayer, eventText, resolveCampEvent } from './campEvents';
+import { ovr } from './ratings';
+import { inviteTrials, releaseTrial, signTrial, TRIAL_ID_BASE, trialRefusal } from './trials';
 import { completeRound, endSeason, startCareer } from './game';
 import { answerStory, WINTER_ROUND } from './hooks';
 import { kindOf } from './inbox';
@@ -158,5 +165,309 @@ describe('les stages, séance par séance', () => {
     expect(g.round).toBe(round + 1);
     expect(g.camp).toBeNull();
     expect((g.inbox ?? []).some((m) => m.text.startsWith('Stage de la trêve terminé : 4 séances'))).toBe(true);
+  });
+});
+
+describe('les objectifs du stage et son podium', () => {
+  const run = (plan: CampDrill[], seed = 909, club = ME): Game => {
+    const g = createWorld(seed);
+    startCareer(g, club);
+    g.camp = newCamp('presaison');
+    for (const d of plan) playCampSession(g, d);
+    return g;
+  };
+
+  it('garde ce que chacun a gagné, et range le podium par points puis par jauge', () => {
+    const g = run(['collectif', 'collectif']);
+    const camp = g.camp!;
+    const total = Object.values(camp.gains ?? {}).reduce((s, x) => s + x.points, 0);
+    expect(total).toBe(camp.points);
+    const podium = campPodium(g, camp);
+    expect(podium).toHaveLength(3);
+    for (let i = 1; i < podium.length; i++) {
+      const [a, b] = [podium[i - 1].gain, podium[i].gain];
+      expect(a.points > b.points || (a.points === b.points && a.gauge >= b.gauge)).toBe(true);
+    }
+    expect(Object.values(camp.stars ?? {}).reduce((s, x) => s + x, 0)).toBe(2);
+    // La jauge de chacun, après la séance, pour la remplir à l'écran.
+    expect(camp.last!.rows.every((r) => r.prog !== undefined && r.prog >= 0 && r.prog <= 100)).toBe(true);
+  });
+
+  it('une récupération ne rapporte rien, mais compte dans ce qu’on pouvait gagner : c’est son prix', () => {
+    const g = run(['repos', 'repos']);
+    expect(campYield(g.camp!)).toBe(0);
+    expect(g.camp!.room ?? 0).toBeGreaterThan(0);
+    expect(campPodium(g, g.camp!)).toEqual([]);
+  });
+
+  it('un stage varié et dosé tient les trois objectifs ; tout en fond ou tout en physique, non', () => {
+    const plans: Record<string, CampDrill[]> = {
+      dose: ['collectif', 'technique', 'collectif', 'repos', 'collectif', 'amical'],
+      fond: ['collectif', 'collectif', 'collectif', 'collectif', 'collectif', 'collectif'],
+      physique: ['physique', 'puissance', 'physique', 'puissance', 'physique', 'puissance'],
+    };
+    const stars = (plan: CampDrill[]): number[] => [11, 22, 33].map((seed) => {
+      const g = run(plan, seed);
+      return campStars(g, g.camp!);
+    });
+    expect(stars(plans.dose)).toEqual([3, 3, 3]);
+    // Tout en fond : beaucoup de progrès, mais une équipe entamée et rien de varié.
+    for (const seed of [11, 22, 33]) {
+      const g = run(plans.fond, seed);
+      const goals = Object.fromEntries(campGoals(g, g.camp!).map((x) => [x.key, x.done]));
+      expect(goals).toEqual({ progres: true, forme: false, variete: false });
+    }
+    expect(Math.max(...stars(plans.physique))).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('la destination du stage et les matchs amicaux', () => {
+  it('on choisit où partir avant la première séance : on paie, et la mer soude le groupe', () => {
+    const g = inCamp();
+    g.cash = 100;
+    expect(needsDest(g.camp!)).toBe(true);
+    const cohesion = cohesionOf(g);
+    expect(chooseDest(g, 'mer')).toBe(true);
+    expect(g.cash).toBe(100 - destCost(g, 'mer'));
+    expect(cohesionOf(g)).toBeGreaterThan(cohesion);
+    expect(needsDest(g.camp!)).toBe(false);
+    expect(destRefusal(g, 'montagne')).toBe('la destination est déjà choisie');
+  });
+
+  it('sans assez d’argent, on reste au club ; une séance jouée sans choix part du club', () => {
+    const g = inCamp();
+    g.cash = 1;
+    expect(destRefusal(g, 'montagne')).toBe('ta caisse ne suffit pas');
+    expect(chooseDest(g, 'montagne')).toBe(false);
+    expect(destRefusal(g, 'club')).toBeNull();
+    playCampSession(g, 'collectif');
+    expect(g.camp!.dest).toBe('club');
+    // La trêve n'a pas de destination à choisir : on part au soleil.
+    const t = fresh();
+    t.camp = newCamp('treve');
+    expect(needsDest(t.camp)).toBe(false);
+  });
+
+  it('l’altitude fait progresser plus et fatigue plus ; la mer fatigue moins', () => {
+    const plan: CampDrill[] = ['collectif', 'collectif', 'collectif'];
+    const run = (dest: 'club' | 'montagne' | 'mer') => {
+      const g = inCamp();
+      g.cash = 1000;
+      chooseDest(g, dest);
+      for (const d of plan) playCampSession(g, d);
+      return { yield: campYield(g.camp!), fresh: campFreshness(g) };
+    };
+    const club = run('club');
+    const mountain = run('montagne');
+    const sea = run('mer');
+    expect(mountain.yield).toBeGreaterThan(club.yield * 1.1);
+    expect(mountain.fresh).toBeLessThan(club.fresh);
+    expect(sea.fresh).toBeGreaterThan(club.fresh);
+  });
+
+  it('trois affiches par amical, de plus en plus fortes et lucratives ; le match paie et se garde', () => {
+    const g = inCamp();
+    const offers = friendlyOffers(g);
+    expect(offers.map((o) => o.tier)).toEqual(['local', 'egal', 'grand']);
+    expect(new Set(offers.map((o) => o.opp)).size).toBe(3);
+    expect(offers[2].level).toBeGreaterThan(offers[0].level);
+    expect(offers[2].gate).toBeGreaterThan(offers[1].gate);
+    expect(offers[1].gate).toBeGreaterThan(offers[0].gate);
+    // Toujours les mêmes pour cette séance.
+    expect(friendlyOffers(g)).toEqual(offers);
+    const cash = g.cash;
+    const fans = g.fans;
+    const report = playCampSession(g, 'amical', 'grand')!;
+    expect(report.friendly).toMatchObject({ tier: 'grand', opp: offers[2].opp, gate: offers[2].gate });
+    expect(g.cash).toBe(cash + offers[2].gate);
+    expect(g.fans).toBeGreaterThanOrEqual(fans + offers[2].fans);
+    expect(g.camp!.friendlies).toHaveLength(1);
+    // Un club affronté n'est plus proposé.
+    expect(friendlyOffers(g).some((o) => o.opp === offers[2].opp)).toBe(false);
+  });
+});
+
+describe('les tests physiques et les joueurs à l’essai', () => {
+  const started = (): Game => {
+    const g = inCamp();
+    inviteTrials(g);
+    chooseDest(g, 'club');
+    return g;
+  };
+
+  it('les tests du premier jour mesurent chacun et apprennent au club sa robustesse, une seule fois', () => {
+    const g = started();
+    const squad = squadOf(g, ME);
+    expect(canTest(g.camp!)).toBe(true);
+    const tests = runCampTests(g)!;
+    expect(tests.rows).toHaveLength(squad.length + 3);
+    for (const r of tests.rows) {
+      expect(r.sprint).toBeGreaterThanOrEqual(3.7);
+      expect(r.sprint).toBeLessThanOrEqual(4.6);
+      expect(r.vma).toBeGreaterThanOrEqual(14);
+      expect(r.vma).toBeLessThanOrEqual(21);
+    }
+    expect(squad.every((p) => knows(p, 'rob'))).toBe(true);
+    expect(tests.learned.length).toBeGreaterThan(0);
+    expect(canTest(g.camp!)).toBe(false);
+    expect(runCampTests(g)).toBeNull();
+  });
+
+  it('pas de tests avant la destination, ni après la première séance', () => {
+    const g = inCamp();
+    expect(canTest(g.camp!)).toBe(false);
+    chooseDest(g, 'club');
+    playCampSession(g, 'collectif');
+    expect(canTest(g.camp!)).toBe(false);
+  });
+
+  it('trois joueurs à l’essai à chaque présaison, à part des numéros du monde', () => {
+    const g = fresh();
+    const next = g.nextPlayerId;
+    endSeason(g);
+    const trials = g.camp!.trials!;
+    expect(trials).toHaveLength(3);
+    expect(trials.every((t) => t.player.id >= TRIAL_ID_BASE && t.player.clubId === -1)).toBe(true);
+    expect(trials.map((t) => t.player.age)).toEqual([expect.any(Number), expect.any(Number), expect.any(Number)]);
+    expect(trials[0].player.age).toBeLessThanOrEqual(19);
+    expect(trials[0].player.pot - ovr(trials[0].player)).toBeGreaterThanOrEqual(6);
+    // Les numéros du monde n'ont pas bougé pour eux.
+    expect(g.nextPlayerId).toBeGreaterThanOrEqual(next);
+    expect(g.players.some((p) => p.id >= TRIAL_ID_BASE)).toBe(false);
+  });
+
+  it('la fourchette de niveau contient toujours la vérité et se resserre à chaque séance', () => {
+    const g = started();
+    for (const t of g.camp!.trials!) {
+      const truth = ovr(t.player);
+      let width = Infinity;
+      for (let seen = 0; seen <= 6; seen++) {
+        const e = trialEstimate({ ...t, seen }, truth);
+        expect(e.lo).toBeLessThanOrEqual(truth);
+        expect(e.hi).toBeGreaterThanOrEqual(truth);
+        expect(e.potLo).toBeLessThanOrEqual(t.player.pot);
+        expect(e.potHi).toBeGreaterThanOrEqual(t.player.pot);
+        expect(e.hi - e.lo).toBeLessThanOrEqual(width);
+        width = e.hi - e.lo;
+      }
+      expect(trialEstimate({ ...t, seen: 4 }, truth)).toMatchObject({ lo: truth, hi: truth });
+    }
+    // Une séance (pas une récupération) les fait mieux connaître.
+    playCampSession(g, 'collectif');
+    playCampSession(g, 'repos');
+    expect(g.camp!.trials!.map((t) => t.seen)).toEqual([1, 1, 1]);
+  });
+
+  it('on signe un joueur à l’essai sans prime ; on en renvoie un ; les autres repartent à la fin', () => {
+    const g = started();
+    g.cash = 500;
+    const [a, b, c] = g.camp!.trials!;
+    const cash = g.cash;
+    expect(trialRefusal(g, a.player.id)).toBeNull();
+    expect(signTrial(g, a.player.id)).toBe(true);
+    expect(g.cash).toBe(cash);
+    const signed = g.players.find((p) => p.id === a.player.id)!;
+    expect(signed.clubId).toBe(ME);
+    expect(signed.wage).toBeGreaterThan(0);
+    expect(signTrial(g, a.player.id)).toBe(false);
+    expect(releaseTrial(g, b.player.id)).toBe(true);
+    expect(trialRefusal(g, b.player.id)).toBe('il n’est plus à l’essai');
+    // Signé, il s'entraîne avec le groupe.
+    const report = playCampSession(g, 'collectif')!;
+    expect(report.rows.some((r) => r.id === a.player.id)).toBe(true);
+    finishCamp(g);
+    expect(g.players.some((p) => p.id === c.player.id)).toBe(false);
+    expect(g.players.some((p) => p.id === a.player.id)).toBe(true);
+  });
+});
+
+describe('les imprévus du stage', () => {
+  const started = (): Game => {
+    const g = inCamp();
+    inviteTrials(g);
+    chooseDest(g, 'club');
+    return g;
+  };
+
+  it('un imprévu tombe après la 2e et la 4e séance de présaison, jamais deux fois le même', () => {
+    const g = started();
+    playCampSession(g, 'collectif');
+    expect(g.camp!.event).toBeUndefined();
+    playCampSession(g, 'collectif');
+    const first = g.camp!.event!;
+    expect(first).toMatchObject({ after: 2 });
+    expect(CAMP_EVENT_KEYS).toContain(first.key);
+    expect(resolveCampEvent(g, 0)).toBe(true);
+    expect(resolveCampEvent(g, 0)).toBe(false);
+    expect(g.camp!.lastEvent?.choice).toBe(0);
+    playCampSession(g, 'collectif');
+    expect(g.camp!.lastEvent).toBeUndefined();
+    playCampSession(g, 'collectif');
+    expect(g.camp!.event!.key).not.toBe(first.key);
+    // Pas tranché : l'adjoint s'en charge à la séance suivante.
+    playCampSession(g, 'repos');
+    expect(g.camp!.events!.map((e) => e.after)).toEqual([2, 4]);
+    playCampSession(g, 'amical');
+    expect(g.camp!.event).toBeUndefined();
+  });
+
+  it('chaque choix fait ce qu’il annonce : cohésion, caisse, moral du joueur de la carte', () => {
+    const g = started();
+    playCampSession(g, 'collectif');
+    playCampSession(g, 'collectif');
+    const ev = g.camp!.event!;
+    ev.key = 'retard';
+    ev.who = squadOf(g, g.userClubId)[0].id;
+    const p = eventPlayer(g, g.camp!, ev)!;
+    p.morale = 60;
+    const coh = cohesionOf(g);
+    const cash = g.cash;
+    resolveCampEvent(g, 0);
+    expect(cohesionOf(g)).toBe(coh + CAMP_EVENTS.retard.choices[0].effect.cohesion!);
+    expect(p.morale).toBe(52);
+    expect(g.cash).toBeGreaterThan(cash);
+  });
+
+  it('la fraîcheur de groupe se gagne ou se perd au point près', () => {
+    const g = started();
+    playCampSession(g, 'physique');
+    playCampSession(g, 'physique');
+    const ev = g.camp!.event!;
+    ev.key = 'chaleur';
+    delete ev.who;
+    const before = campFreshness(g);
+    resolveCampEvent(g, 0);
+    expect(campFreshness(g) - before).toBeGreaterThanOrEqual(4);
+    expect(campFreshness(g) - before).toBeLessThanOrEqual(5);
+  });
+
+  it('l’imprévu du joueur à l’essai le fait mieux connaître ; l’adjoint, lui, le fait attendre', () => {
+    const g = started();
+    playCampSession(g, 'collectif');
+    playCampSession(g, 'collectif');
+    const ev = g.camp!.event!;
+    const t = g.camp!.trials![0];
+    ev.key = 'essai';
+    ev.who = t.player.id;
+    expect(eventText(g, g.camp!, ev)).toContain(t.player.last);
+    resolveCampEvent(g, 0);
+    expect(t.seen).toBe(4);
+    expect(CAMP_EVENTS.essai.adjoint).toBe(1);
+  });
+
+  it('avec l’adjoint, les imprévus sont tranchés et comptés dans le bilan', () => {
+    const g = started();
+    autoCamp(g);
+    expect(g.camp!.event).toBeUndefined();
+    expect(g.camp!.events).toHaveLength(2);
+    finishCamp(g);
+    expect(g.inbox!.at(-1)!.text).toMatch(/2 imprévus au vestiaire/);
+  });
+
+  it('la trêve n’en a qu’un', () => {
+    const g = fresh();
+    g.camp = newCamp('treve');
+    autoCamp(g);
+    expect(g.camp!.events).toHaveLength(1);
   });
 });

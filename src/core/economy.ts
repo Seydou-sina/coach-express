@@ -22,6 +22,7 @@ import { gateFactor, loanPayment, seatUpkeep, startWorks, worksAfterRound } from
 import { debtPayments, isOpenAt, isWindowOpen, loanFee, optionPrice, splitPlan, SPLIT_ROUNDS } from './transfers';
 import { SQUAD_MAX, SQUAD_MIN, REVEAL_APPS, TRAINING, scale, fanFactor, upgradeCost, ticketIncome, fmtMoney, valueOf, marketWage, wageBill, DIFFICULTY, difficultyOf, incomeFactor, seasonPrize, resultBonus } from './values';
 import { round1 } from './util';
+import { isDerby } from './derby';
 
 export const START_CASH = 50;
 
@@ -215,8 +216,10 @@ export function makeYouth(g: Game, rng: Rng): void {
 function maybeOffer(g: Game, rng: Rng): void {
   g.offer = null;
   const mine = userSquad(g).filter((p) => !p.loanIn);
-  if (mine.length <= SQUAD_MIN || !isOpenAt(g.round + 1) || rnd(rng) > 0.3) return;
-  const target = mine[weighted(rng, mine.map((p) => Math.max(1, ovr(p) - 30)))];
+  // Un joueur à qui l'on n'a pas tenu sa promesse demande à partir : son agent lui cherche un club (voir promises.ts).
+  const leaving = mine.filter((p) => p.betrayed !== undefined && p.wantsOut);
+  if (mine.length <= SQUAD_MIN || !isOpenAt(g.round + 1) || rnd(rng) > (leaving.length > 0 ? 0.6 : 0.3)) return;
+  const target = leaving[0] ?? mine[weighted(rng, mine.map((p) => Math.max(1, ovr(p) - 30)))];
   const div = g.clubs[g.userClubId].division;
   const value = valueOf(target);
   // Les clubs de ton pays, à ton niveau ou un cran au-dessus ; en Division 1 ou 2, aussi la division correspondante des
@@ -461,7 +464,7 @@ export function afterRound(
   const tickets = home ? homeGate(g) : 0;
   const sponsor = sponsorIncome(g);
   // La prime de résultat est doublée dans un derby.
-  const derby = f.home === g.rivalId || f.away === g.rivalId ? 2 : 1;
+  const derby = isDerby(g, home ? f.away : f.home) ? 2 : 1;
   const bonus = round1(resultBonus(g, mine > theirs ? 'win' : mine === theirs ? 'draw' : 'loss') * derby);
   // Droits télé (part fixe, et le match à l'affiche) et maillots des vedettes : voir finances.ts.
   const tv = round1(tvFixed(g) + (showcase ? tvShowcase(g) : 0));

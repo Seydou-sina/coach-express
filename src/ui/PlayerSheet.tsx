@@ -17,6 +17,8 @@ import { STAT_LABEL } from '../core/development';
 import { SeasonRating, Segmented } from './bits';
 import { DetailNotes, Gauge, Icon, Info, Level, Note, PosBadge, Row, Spark, spotText, Stat, Tag } from './ds';
 import { canTalk, moraleOf, moraleWord } from '../core/morale';
+import { promiseView, starterRefusal } from '../core/promises';
+import { PromiseTrack } from './promises';
 import { ABILITIES, abilityOf } from '../core/abilities';
 import { ORDER_KEYS, ORDERS, withOrder } from '../core/roles';
 import { HIDDEN_KEYS, HIDDEN_LABEL, HIDDEN_TEXT, HIDDEN_WORDS, hiddenOf, knows, matchesToKnow, traitOf, TRAITS } from '../core/character';
@@ -52,6 +54,7 @@ export function PlayerSheet() {
   const close = useStore((s) => s.closeSheet);
   const talk = useStore((s) => s.talk);
   const promise = useStore((s) => s.promise);
+  const promiseXi = useStore((s) => s.promiseXi);
   const openSwap = useStore((s) => s.openSwap);
   const setTactic = useStore((s) => s.setTactic);
   const ref = useRef<HTMLDialogElement>(null);
@@ -76,7 +79,7 @@ export function PlayerSheet() {
     if (p.fire) status.push({ text: `en feu (${p.fire} match${p.fire > 1 ? 's' : ''})`, tone: 'fire' });
     if ((p.out ?? 0) > 0) status.push({ text: `blessé : ${p.out} match${(p.out ?? 0) > 1 ? 's' : ''} d'absence`, tone: 'bad' });
     if ((p.banned ?? 0) > 0) status.push({ text: `suspendu : ${p.banned} match${(p.banned ?? 0) > 1 ? 's' : ''}`, tone: 'bad' });
-    if (p.wantsOut) status.push({ text: 'demande son transfert', tone: 'bad' });
+    if (p.wantsOut) status.push({ text: p.betrayed !== undefined ? 'promesse non tenue : demande son transfert' : 'demande son transfert', tone: 'bad' });
     else if (p.wantsTime) status.push({ text: 'réclame du temps de jeu', tone: 'warn' });
     if ((p.yellows ?? 0) > 0) status.push({ text: `${p.yellows} carton${(p.yellows ?? 0) > 1 ? 's' : ''} jaune${(p.yellows ?? 0) > 1 ? 's' : ''}`, tone: 'warn' });
   }
@@ -269,14 +272,19 @@ export function PlayerSheet() {
                 />
               </li>
             )}
-            {found.where === 'mine' && found.p.promise && (
+            {found.where === 'mine' && game && promiseView(game, found.p) && (
               <li>
                 <Row
                   className="owner-row"
                   lead={<Icon name="clock" />}
-                  title="Promesse de temps de jeu"
+                  title={found.p.promiseXi ? 'Promis : titulaire' : 'Promis : temps de jeu'}
                   wrap
-                  sub={`${found.p.promise.apps} matchs joués d'ici la fin de la saison ${found.p.promise.season} (il en a ${found.p.apps})`}
+                  sub={
+                    found.p.promiseXi
+                      ? `${found.p.promiseXi.need} fois sur les ${found.p.promiseXi.games} matchs de championnat (${promiseView(game, found.p)!.done} pour l'instant)`
+                      : `${found.p.promise!.apps} matchs joués d'ici la fin de la saison ${found.p.promise!.season} (il en a ${found.p.apps})`
+                  }
+                  end={<PromiseTrack v={promiseView(game, found.p)!} />}
                 />
               </li>
             )}
@@ -284,6 +292,11 @@ export function PlayerSheet() {
           {game && found.p.sellOn?.clubId === game.userClubId && found.p.clubId !== game.userClubId && (
             <Note tone="good" icon="euro">
               Tu touches {Math.round(found.p.sellOn.pct * 100)} % du prix si {game.clubs[found.p.clubId]?.name ?? 'son club'} le revend.
+            </Note>
+          )}
+          {found.where === 'mine' && found.p.betrayed !== undefined && found.p.wantsOut && (
+            <Note tone="bad" icon="alert">
+              Tu ne lui as pas tenu ta promesse : il ne croit plus aux suivantes, et son agent lui cherche un club.
             </Note>
           )}
           <div className="ds-pc-actions sheet-actions">
@@ -297,10 +310,17 @@ export function PlayerSheet() {
                 Parler avec lui
               </button>
             )}
-            {found.where === 'mine' && game && (found.p.wantsTime || found.p.wantsOut) && !found.p.promise && (
-              <button type="button" className="btn btn-primary" onClick={() => promise(found.p.id)} title="Il devra jouer la moitié des matchs restants, sinon son moral chutera">
-                Lui promettre du temps de jeu
-              </button>
+            {found.where === 'mine' && game && (found.p.wantsTime || found.p.wantsOut) && !found.p.promise && !found.p.promiseXi && found.p.betrayed === undefined && (
+              <>
+                <button type="button" className="btn btn-primary" onClick={() => promise(found.p.id)} title="Il devra jouer la moitié des matchs restants, sinon il demandera son transfert">
+                  Lui promettre du temps de jeu
+                </button>
+                {!starterRefusal(game, found.p) && (
+                  <button type="button" className="btn" onClick={() => promiseXi(found.p.id)} title="Titulaire 4 fois sur les 6 prochains matchs de championnat, sinon il demandera son transfert">
+                    Lui promettre une place de titulaire
+                  </button>
+                )}
+              </>
             )}
             <button type="button" className="btn" onClick={close}>
               Fermer la fiche

@@ -34,6 +34,9 @@ import { leagueName } from './countries';
 import { playerName } from './util';
 import { userSquad } from './league';
 import { STAT_LABEL } from './development';
+import { isDerby, recordDerby } from './derby';
+import { feedAfterMatch } from './feed';
+import { pledgeAfterMatch } from './president';
 
 const MAIN_STAT: Record<Pos, StatKey> = { G: 'def', D: 'def', M: 'att', A: 'att' };
 const clampFans = (x: number): number => Math.max(0, Math.min(100, Math.round(x)));
@@ -688,7 +691,9 @@ export function hooksAfterRound(
   const mine = side === 0 ? f.hg : f.ag;
   const theirs = side === 0 ? f.ag : f.hg;
   const oppId = side === 0 ? f.away : f.home;
-  const derby = oppId === g.rivalId;
+  const derby = isDerby(g, oppId);
+  // Le derby reste dans le palmarès (voir derby.ts).
+  recordDerby(g, oppId, mine, theirs, side === 0, !!cup);
   const fresh: string[] = [];
   // Le pari fait en conférence de presse avant ce match (voir press.ts).
   settlePress(g, oppId, cup ? cup.qualified : mine > theirs);
@@ -764,7 +769,7 @@ export function hooksAfterRound(
   if (rec.streak >= 5) unlock(g, 'streak5', fresh);
   if (rec.unbeaten >= 10) unlock(g, 'unbeaten10', fresh);
   if (margin >= 4) unlock(g, 'thrash', fresh);
-  if (derby && mine > theirs) unlock(g, 'derby', fresh);
+  if (oppId === g.rivalId && mine > theirs) unlock(g, 'derby', fresh);
   if (userSquad(g).some((p) => p.goals >= 12)) unlock(g, 'scorer', fresh);
 
   // Coupe d'Europe : grosses primes, et chaque qualification enflamme les supporters.
@@ -813,6 +818,9 @@ export function hooksAfterRound(
   }
   checkBadges(g, fresh);
   announce(g, fresh);
+  // Le fil des supporters réagit (voir feed.ts) ; le président attendait peut-être cette victoire (voir president.ts).
+  feedAfterMatch(g, f, result, cup);
+  pledgeAfterMatch(g, cup ? cup.qualified : mine > theirs);
 
   // La suite : 3 cartes à choisir, et parfois une histoire. Rien après la dernière journée.
   const last = !cup && g.round >= ROUNDS - 1;

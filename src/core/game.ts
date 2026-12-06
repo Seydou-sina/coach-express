@@ -19,6 +19,8 @@ import { makeObjectives, settleObjectives } from './objectives';
 import { ensurePeriod, periodAfterMatch } from './period';
 import { prepFor, SET_PIECE_GOAL } from './training';
 import { finishCamp, newCamp } from './camp';
+import { openIntl, playIntl } from './intl';
+import { inviteTrials } from './trials';
 import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMap, type TeamInit } from './match';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, type Rng } from './rng';
 import { autoBench, autoLineup, available, levelIn, ovr, slotsOf, STYLES } from './ratings';
@@ -33,6 +35,10 @@ import { developmentAfterRound } from './development';
 import { note, tell, summarize } from './inbox';
 import { boardAfterMatch, boardVerdict, nextSeasonTrust, winterWarning } from './board';
 import { checkPromises, moraleAfterMatch, playingTimeAfterMatch } from './morale';
+import { promisesAfterMatch } from './promises';
+import { openBudgetMeeting, pledgesSeasonEnd, presidentAfterRound } from './president';
+import { syncFeed } from './feed';
+import { isDerby } from './derby';
 import { dressingAfterMatch, dressingSeasonEnd, spiritOf } from './dressing';
 import { endLoans } from './transfers';
 import { recordPlayerStats, recordTeamStats } from './stats';
@@ -130,7 +136,8 @@ function buildMatch(g: Game, div: number, idx: number): MatchState {
   );
   // Un grand soir en championnat : contre son rival, ou contre un des trois premiers.
   const top3 = new Set(standings(g, div).slice(0, 3).map((r) => r.clubId));
-  const derby = (f.home === g.userClubId && f.away === g.rivalId) || (f.away === g.userClubId && f.home === g.rivalId);
+  // Un derby : contre le rival, ou contre un voisin de la même région (voir derby.ts).
+  const derby = isDerby(g, f.home === g.userClubId ? f.away : f.away === g.userClubId ? f.home : -1);
   m.teams[0].big = derby || top3.has(f.away);
   m.teams[1].big = derby || top3.has(f.home);
   userMods(g, m, f, true);
@@ -308,6 +315,8 @@ export function completeCupRound(g: Game, user?: { idx: number; result: MatchRes
   if (!cupDue(g)) return;
   // Un stage pas fini : l'adjoint le termine avant le match (voir camp.ts).
   finishCamp(g);
+  // Une trêve internationale pas encore jouée : elle a lieu avant le match du club (voir intl.ts).
+  if (userCupTie(g)) playIntl(g);
   const k = g.cup.round;
   const pm = playerMap(g);
   const results: MatchResult[] = [];
@@ -358,6 +367,7 @@ export function completeCupRound(g: Game, user?: { idx: number; result: MatchRes
 export function completeEuroRound(g: Game, user?: { idx: number; result: MatchResult }): void {
   if (!euroDue(g)) return;
   finishCamp(g);
+  if (userEuroTie(g)) playIntl(g);
   const k = g.euro.round;
   const pm = playerMap(g);
   const results: MatchResult[] = [];
@@ -521,6 +531,8 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   ensurePeriod(g);
   // Un stage pas fini : l'adjoint le termine avant le match (voir camp.ts).
   finishCamp(g);
+  // Une trêve internationale pas encore jouée : elle a lieu avant le match (voir intl.ts).
+  playIntl(g);
   // Les tours de coupe en attente se jouent avant la journée de championnat.
   while (cupDue(g) || euroDue(g)) {
     if (cupDue(g)) completeCupRound(g);
@@ -528,6 +540,8 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   }
   const pm = playerMap(g);
   const mine = userFixture(g)?.fixture ?? null;
+  // Les titulaires du club ce soir-là, pour les promesses de titularisation (voir promises.ts).
+  const xi = new Set(mine && g.userClubId >= 0 ? validLineup(g, g.clubs[g.userClubId]) : []);
   const top3Before = new Set(g.userClubId >= 0 ? standings(g, g.clubs[g.userClubId].division).slice(0, 3).map((r) => r.clubId) : []);
   let mineResult: MatchResult | null = null;
   const played = new Set<number>();
@@ -583,11 +597,12 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
     const res = gf > ga ? 'win' : gf < ga ? 'loss' : 'draw';
     const div = g.clubs[g.userClubId].division;
     const position = standings(g, div).findIndex((r) => r.clubId === g.userClubId) + 1;
-    notes.push(...boardAfterMatch(g, res, mine.home === g.rivalId || mine.away === g.rivalId, position));
+    notes.push(...boardAfterMatch(g, res, isDerby(g, home ? mine.away : mine.home), position));
     moraleAfterMatch(g, res, new Set(mr.played), mr.motm ?? null);
     // Le vestiaire : le temps passé ensemble, le résultat, les arrivées et les départs, l'humeur des cadres.
     notes.push(...dressingAfterMatch(g, res));
     notes.push(...playingTimeAfterMatch(g, new Set(mr.played)));
+    notes.push(...promisesAfterMatch(g, new Set(mr.played.filter((id) => xi.has(id)))));
     const primes = payBonuses(g, mr, mine.home === g.userClubId ? 0 : 1);
     if (primes > 0 && g.report) g.report.primes = primes;
   }
@@ -602,6 +617,8 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   g.round++;
   // Une nouvelle période de trois journées commence : son thème et ses défis.
   ensurePeriod(g);
+  // La trêve internationale : les convocations tombent (voir intl.ts).
+  openIntl(g);
   // Avant le prochain match : les titulaires qui ont besoin de souffler.
   if (g.round < ROUNDS) {
     const fatigue = fatigueNote(g);
@@ -612,6 +629,10 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
     const winter = topClubsRecruit(g, true);
     if (winter.length > 0) addNotes(g, [`Mercato d'hiver : pour te rattraper, ${winter.join(' et ')} recrutent une star.`]);
   }
+  // Le président : la réunion d'avant le match se ferme, il en ouvre peut-être une autre (voir president.ts).
+  if (g.userClubId >= 0) addNotes(g, presidentAfterRound(g));
+  // Le fil des supporters : les arrivées et les départs de la journée (voir feed.ts).
+  syncFeed(g);
   // Si le joueur n'est plus en lice, le tour de coupe suivant se joue sans lui.
   while (cupDue(g) && !userCupTie(g)) completeCupRound(g);
   while (euroDue(g) && !userEuroTie(g)) completeEuroRound(g);
@@ -727,6 +748,10 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   let qualified = !!outcome && euroClubs.has(g.userClubId);
   if (g.userClubId >= 0) tell(g, ...endLoans(g));
   let accepted = outcome && opts.newClubId !== undefined ? [...jobOffers(g), firedOffer(g)].find((o) => o?.clubId === opts.newClubId) : undefined;
+  // Les comptes de la saison, pour la réunion du budget de la suivante (voir president.ts).
+  const startCash = g.valueStart?.season === g.season ? g.valueStart.cash : null;
+  // Une prolongation promise au président et pas faite compte avant son verdict.
+  if (outcome) tell(g, ...pledgesSeasonEnd(g));
   const verdict = outcome ? boardVerdict(g, outcome.outcome) : null;
   if (outcome) tell(g, ...checkPromises(g));
   if (verdict?.fired) {
@@ -785,6 +810,8 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
     delete p.benched;
     delete p.wantsTime;
     delete p.wantsOut;
+    delete p.betrayed;
+    delete p.promiseXi;
   }
   if (accepted) {
     // Un club d'un autre pays : ce pays devient celui du joueur (voir countries.ts), avant de prendre les rênes.
@@ -836,9 +863,13 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   markValue(g);
   // La direction fixe le budget de salaires de la nouvelle saison.
   if (g.userClubId >= 0) tell(g, budgetNote(g));
+  // Le président convoque l'entraîneur qui reste pour en parler : dans le rouge, il veut le baisser.
+  if (outcome && !accepted) openBudgetMeeting(g, g.cash < 0 || (startCash !== null && g.cash < startCash));
   // Le vestiaire : un nouveau club repart de zéro ; sinon, la cohésion se garde en partie.
   if (accepted) g.dressing = undefined;
   else dressingSeasonEnd(g);
   // La présaison : six séances de stage avant la première journée (voir camp.ts).
   g.camp = g.userClubId >= 0 ? newCamp('presaison') : null;
+  // Trois joueurs sans club suivent le stage à l'essai (voir trials.ts).
+  inviteTrials(g);
 }

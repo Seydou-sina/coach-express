@@ -11,6 +11,7 @@ import { useStore } from '../store';
 import { Head, Icon, Info, Note, Ring, Row, Tag, type IconName } from './ds';
 import { ObjectivesCard } from './hooksUi';
 import { OwnerCard } from './owner';
+import { MeetingCard, PresidentCard } from './president';
 
 /** La couleur de la confiance : bonne, à surveiller, ou mauvaise (sous l'ultimatum). */
 export const trustTone = (trust: number, ultimatum: number): 'good' | 'warn' | 'bad' => (trust >= 60 ? 'good' : trust >= ultimatum ? 'warn' : 'bad');
@@ -139,6 +140,8 @@ export function BoardPage({ game }: { game: Game }) {
   return (
     <div className="screen screen-board">
       <div className="col">
+        {game.meeting?.picked === undefined && <MeetingCard game={game} />}
+        <PresidentCard game={game} />
         <TrustCard game={game} />
       </div>
       <div className="col">

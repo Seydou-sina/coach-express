@@ -17,6 +17,8 @@ import { CareerCard } from './coach';
 import { ChallengesPage } from './challenges';
 import { Head, Icon, Info, Meter, Note, Ring, Row, Stat, Tag, type IconName } from './ds';
 import { leagueName } from '../core/countries';
+import { isDerby } from '../core/derby';
+import { DerbiesCard, DerbyBand } from './derby';
 
 /**
  * Le parcours du club, saison après saison : une seule courbe, du bas de la Division 4 (40e) au sommet de la
@@ -225,7 +227,6 @@ export function MatchHype({ game, oppId, kind = 'league' }: { game: Game; oppId:
   const t = standings(game, div);
   const pos = (id: number): number => t.findIndex((r) => r.clubId === id) + 1;
   const tags: { text: string; cls: string }[] = [];
-  if (oppId === game.rivalId) tags.push({ text: 'Derby : les supporters comptent double', cls: 'tag-bad' });
   if (kind === 'euro') {
     const opp = game.clubs[oppId];
     tags.push({ text: `Soirée européenne · ${opp.country ?? 'étranger'}`, cls: 'tag-good' });
@@ -246,9 +247,11 @@ export function MatchHype({ game, oppId, kind = 'league' }: { game: Game; oppId:
       : cup
         ? `Une qualification rapporte ${fmtMoney(CUP_PRIZE[game.cup.round])}.`
         : stakes(game);
-  if (tags.length === 0 && !line && !game.nextBoost) return null;
+  const derby = isDerby(game, oppId);
+  if (tags.length === 0 && !line && !game.nextBoost && !derby) return null;
   return (
     <div className="hype">
+      {derby && <DerbyBand game={game} oppId={oppId} />}
       {tags.length > 0 && (
         <p className="hype-tags">
           {tags.map((x) => (
@@ -487,7 +490,6 @@ export function TrophyScreen() {
     }
   });
   const drop = (season: number): string => (season === fresh ? ' is-new' : '');
-  const rival = game.rivalId >= 0 ? game.clubs[game.rivalId] : null;
   const scorers = [...game.legends].filter((l) => l.goals > 0).sort((a, b) => b.goals - a.goals || a.apps - b.apps).slice(0, 8);
   const loyal = [...game.legends].sort((a, b) => b.apps - a.apps).slice(0, 5);
   const best = [...game.history].sort((a, b) => a.division - b.division || a.position - b.position)[0];
@@ -550,19 +552,7 @@ export function TrophyScreen() {
         )}
       </section>
       <CareerCard game={game} />
-      {rival && (
-        <section className="card ds-section">
-          <Head title="Ton rival" />
-          <Row
-            className="rival-row"
-            lead={<Crest club={rival} size={36} />}
-            title={rival.name}
-            sub="Contre lui, l'humeur des supporters et la prime de résultat comptent double."
-            wrap
-            end={<Tag tone="fire">derby</Tag>}
-          />
-        </section>
-      )}
+      <DerbiesCard game={game} />
       </div>
       <div className="col">
       {/* Après de nombreuses saisons, seule cette liste défile : le reste de l'écran ne bouge pas. */}

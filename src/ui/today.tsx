@@ -147,7 +147,8 @@ export function tasksOf(game: Game, act: { goSub: (screen: 'squad' | 'market' | 
   if (leaving.length > 0) {
     out.push({
       key: 'depart', icon: 'alert', tone: 'urgent', title: leaving.length > 1 ? `${leaving.length} joueurs veulent partir` : `${shortName(leaving[0])} veut partir`,
-      sub: 'Fais-le jouer, ou promets-lui du temps de jeu', go: () => act.openSheet(leaving[0].id),
+      sub: leaving.every((p) => p.betrayed !== undefined) ? 'Promesse non tenue : vends-le, ou garde-le contre son gré' : 'Fais-le jouer, ou promets-lui du temps de jeu',
+      go: () => act.openSheet((leaving.find((p) => p.betrayed === undefined) ?? leaving[0]).id),
     });
   }
   const ending = expiring(game).length;

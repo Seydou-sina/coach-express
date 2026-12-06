@@ -14,6 +14,11 @@ import { StepsCard } from './milestones';
 import { OpeningCard } from './unlocks';
 import { PeriodCard } from './period';
 import { CampCard } from './camp';
+import { DeadlineCard } from './deadline';
+import { IntlCard } from './intl';
+import { PromisesCard } from './promises';
+import { MeetingCard } from './president';
+import { FeedCard } from './feed';
 import { Legend, Standings } from './classements';
 
 /**
@@ -69,7 +74,21 @@ export function ClubScreen() {
     <div className="screen screen-club ds-enter">
       {/* Colonne 1 : ce qu'il faut faire maintenant */}
       <div className="col">
-        {game.rewards ? <RewardCard /> : game.story ? <StoryCard /> : game.camp ? <CampCard game={game} /> : <NextMatchHero game={game} />}
+        {game.rewards ? (
+          <RewardCard />
+        ) : game.story ? (
+          <StoryCard />
+        ) : game.meeting && game.meeting.picked === undefined ? (
+          <MeetingCard game={game} />
+        ) : game.camp ? (
+          <CampCard game={game} />
+        ) : (
+          <NextMatchHero game={game} />
+        )}
+        {!game.rewards && !game.story && game.meeting?.picked !== undefined && <MeetingCard game={game} />}
+        {!game.rewards && !game.story && !game.camp && <IntlCard game={game} />}
+        {!game.rewards && !game.story && !game.camp && <DeadlineCard game={game} />}
+        {!game.rewards && !game.story && !game.camp && <PromisesCard game={game} />}
         {!game.rewards && !game.story && !game.camp && game.press && <PressCard />}
         <OpeningCard game={game} />
         <TodoCard game={game} />
@@ -79,6 +98,7 @@ export function ClubScreen() {
       {/* Colonne 2 : les chiffres du club, et sa division */}
       <div className="col">
         <ClubNumbers game={game} />
+        <FeedCard game={game} />
         <section className="card">
           <h2>{leagueName(game, div)}</h2>
           <Standings game={game} div={div} compact />

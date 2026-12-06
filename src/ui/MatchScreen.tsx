@@ -13,6 +13,7 @@ import { aggregate, createFriendly, LEVEL_RULE_LABEL, outcomeText } from '../cor
 import { levelIn, STYLE_LABEL, slotsOf, POS_ORDER } from '../core/ratings';
 import { crowdOf, matchStadium, type MatchStadium } from '../core/stadium';
 import { MatchHype } from './hooksUi';
+import { isDerby } from '../core/derby';
 import type { Club, Player, Pos, Tactic } from '../core/types';
 import { useStore, type PitchView } from '../store';
 import { Crest, EventIcon, fmtRating, StyleDuel, TacticControls, TeamTag } from './bits';
@@ -169,7 +170,7 @@ export function MatchScreen() {
   const me = uf.side;
   const clubs = [game.clubs[match.teams[0].clubId], game.clubs[match.teams[1].clubId]] as const;
   const opp = clubs[me === 0 ? 1 : 0];
-  const derby = opp.id === game.rivalId;
+  const derby = isDerby(game, opp.id);
   const crowd = crowdOf(game, me === 0, derby);
   const venue = matchStadium(game, clubs[0].id, derby);
   return (

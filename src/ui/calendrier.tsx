@@ -9,6 +9,7 @@ import { Head, Icon, Row, Spark, Stat, Tag } from './ds';
 import { pointsSeries } from './today';
 import { CupCard, EuroCard } from './hooksUi';
 import { Legend, Standings } from './classements';
+import { derbyLower, derbyName } from '../core/derby';
 
 export function FixturesScreen({ tab }: { tab: 'championnat' | 'coupe' | 'europe' }) {
   const game = useStore((s) => s.game)!;
@@ -56,7 +57,7 @@ export function FixturesScreen({ tab }: { tab: 'championnat' | 'coupe' | 'europe
                 sub={
                   <>
                     Journée {f.round + 1} · {home ? 'à domicile' : "à l'extérieur"}
-                    {opp.id === game.rivalId ? ' · derby' : ''}
+                    {derbyName(game, opp.id) ? ` · ${derbyLower(derbyName(game, opp.id)!)}` : ''}
                   </>
                 }
                 end={

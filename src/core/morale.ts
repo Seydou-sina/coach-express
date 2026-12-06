@@ -99,7 +99,7 @@ export function playingTimeAfterMatch(g: Game, played: Set<number>): string[] {
 /** Promettre du temps de jeu à un joueur qui en réclame : il patiente, rassuré. Faux si ce n'est pas un joueur du club. */
 export function promiseTime(g: Game, playerId: number): boolean {
   const p = userSquad(g).find((x) => x.id === playerId);
-  if (!p || p.promise) return false;
+  if (!p || p.promise || p.promiseXi || p.betrayed !== undefined) return false;
   makePromise(g, p);
   p.morale = toGauge(moraleOf(p) + (p.wantsOut ? 6 : 8));
   delete p.benched;
@@ -125,7 +125,7 @@ export function talkTo(g: Game, playerId: number): string | null {
 /** Une promesse de temps de jeu : jouer au moins la moitié des matchs de championnat qui restent. */
 export function makePromise(g: Game, p: Player): void {
   const left = ROUNDS - g.round;
-  p.promise = left >= 4 ? { season: g.season, apps: p.apps + Math.ceil(left / 2) } : { season: g.season + 1, apps: Math.ceil(ROUNDS / 2) };
+  p.promise = left >= 4 ? { season: g.season, apps: p.apps + Math.ceil(left / 2), from: p.apps } : { season: g.season + 1, apps: Math.ceil(ROUNDS / 2), from: 0 };
 }
 
 /** En fin de saison : les promesses de la saison sont tenues ou non. */

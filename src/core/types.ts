@@ -54,6 +54,8 @@ export interface Player {
   last: string;
   /** Pays d'origine, pour un joueur repéré à l'étranger par le scout. */
   nation?: string;
+  /** Sélections en équipe nationale A (voir intl.ts). */
+  caps?: number;
   /** Joueur du club : saisons de contrat restantes, celle en cours comprise (1 = dernière année). */
   contract?: number;
   /** Joueur du club : salaire par journée, fixé à la signature ou à la prolongation. */
@@ -76,7 +78,14 @@ export interface Player {
   /** Joueur du club : dernier entretien individuel (saison × 100 + journée). */
   talked?: number;
   /** Joueur du club : promesse de temps de jeu (matchs à atteindre avant la fin de la saison indiquée). */
-  promise?: { season: number; apps: number };
+  promise?: { season: number; apps: number; from?: number };
+  /**
+   * Joueur du club : promesse d'une place de titulaire (voir promises.ts) : titulaire au moins `need` fois sur les
+   * `games` prochains matchs de championnat ; `log` dit, match après match, s'il l'a été.
+   */
+  promiseXi?: { need: number; games: number; log: boolean[] };
+  /** Joueur du club : la promesse qu'on ne lui a pas tenue (saison × 100 + journée) : il demande à partir. */
+  betrayed?: number;
   /** Prêté par le club du joueur à un autre club, jusqu'à la fin de la saison. */
   loanOut?: { owner: number; season: number };
   /** Emprunté par le club du joueur : prix de l'option d'achat. */
@@ -471,6 +480,49 @@ export interface FreeAgent {
 }
 
 /** Une ligne du journal du mercato. */
+/** Un match d'un joueur du club pendant la trêve internationale, vu de sa sélection. */
+export interface IntlGame {
+  opp: string;
+  gf: number;
+  ga: number;
+  /** Minutes jouées (0 : sur le banc). */
+  min: number;
+  goals: number;
+}
+
+/** Un joueur du club convoqué : par quelle sélection, s'il part, et ce qu'il en rapporte. */
+export interface IntlCall {
+  id: number;
+  squad: 'A' | 'espoirs' | 'u19';
+  /** Le pays (identifiant de pays : fr, es, sn…). */
+  nation: string;
+  /** Gardé au club (seulement pour les jeunes : les clubs doivent libérer leurs internationaux A). */
+  keep?: boolean;
+  games?: IntlGame[];
+  /** Fraîcheur laissée en sélection, et journées d'absence s'il revient blessé. */
+  dfresh?: number;
+  hurt?: number;
+  /** Sa première sélection en A. */
+  first?: boolean;
+}
+
+export interface IntlBreak {
+  season: number;
+  round: number;
+  calls: IntlCall[];
+  /** La trêve a eu lieu : les matchs sont joués. */
+  done?: boolean;
+}
+
+/** Le dernier jour d'un mercato : l'heure où l'on en est, et les transferts officialisés depuis le matin. */
+export interface DeadlineDay {
+  season: number;
+  round: number;
+  /** 0 : 9 h, l'ouverture ; 4 : 23 h 59, la dernière heure. */
+  hour: number;
+  feed: MercatoMove[];
+}
+
 export interface MercatoMove {
   season: number;
   round: number;
@@ -531,6 +583,8 @@ export interface Listing {
   /** Négociation du prix : en cours, ou rompue (le prix affiché tient toujours). */
   haggle?: Haggle | null;
   noDeal?: boolean;
+  /** Une affaire du dernier jour du mercato (voir deadline.ts) : elle part à l'heure dite. */
+  deadline?: { kind: 'affaire' | 'pret' | 'poker'; until: number };
 }
 
 /** Une offre d'un autre club pour l'un de tes joueurs. */
@@ -553,6 +607,8 @@ export interface Offer {
   open?: number;
   limit?: number;
   haggle?: Haggle | null;
+  /** L'offre panique du dernier jour du mercato : elle expire à l'heure suivante. */
+  deadline?: boolean;
 }
 
 /** Le bilan de la dernière journée : argent et progrès des joueurs. */
@@ -582,6 +638,88 @@ export interface Report {
 
 /** Le motif du blason d'un club. */
 export type CrestPattern = 'uni' | 'rayures' | 'moities' | 'echarpe' | 'chevron';
+
+/** Un derby joué par le club du joueur (voir derby.ts). */
+export interface DerbyGame {
+  season: number;
+  /** Le club que dirigeait le joueur. */
+  club: number;
+  opp: number;
+  gf: number;
+  ga: number;
+  home: boolean;
+  /** Un match de coupe (sinon de championnat). */
+  cup?: boolean;
+}
+
+/** Les supporters qui écrivent dans le fil du club (voir feed.ts). */
+export type FanKey = 'ultras' | 'josette' | 'tactique' | 'gege' | 'lucas' | 'mercato';
+
+/** L'image d'un message du fil : le score, un joueur, une banderole, une signature. */
+export type FanImage =
+  | { kind: 'score'; home: number; away: number; hg: number; ag: number; cup?: boolean }
+  | { kind: 'player'; playerId: number; tag: string }
+  | { kind: 'banner'; text: string }
+  | { kind: 'official'; playerId: number; arrival: boolean; club: number };
+
+/** Un message du fil des supporters. */
+export interface FanPost {
+  id: number;
+  season: number;
+  round: number;
+  who: FanKey;
+  text: string;
+  img?: FanImage;
+  likes: number;
+  /** Content ou fâché : la couleur du message. */
+  mood?: 'up' | 'down';
+}
+
+/** Un joueur de l'effectif, tel que le fil l'a vu la dernière fois (pour repérer les arrivées et les départs). */
+export interface FanRosterEntry {
+  id: number;
+  name: string;
+  age: number;
+  level: number;
+}
+
+/** Ce que le président attend de l'entraîneur, après une réunion (voir president.ts). */
+export interface Pledge {
+  kind: 'win' | 'renew';
+  season: number;
+  round: number;
+  playerId?: number;
+}
+
+/** Les effets d'une réponse au président. */
+export interface MeetingEffect {
+  trust?: number;
+  team?: number;
+  /** Le budget de salaires de la saison : +0,1 = 10 % de plus. */
+  budget?: number;
+  pledge?: Pledge['kind'];
+  /** Une demande soumise à la confiance : acceptée à partir de ce seuil (effets `ok`), sinon refusée (effets `no`). */
+  ask?: { need: number; ok: MeetingEffect; no: MeetingEffect };
+}
+
+export interface MeetingAnswer {
+  label: string;
+  detail: string;
+  effect: MeetingEffect;
+}
+
+/** Une réunion avec le président : il convoque l'entraîneur, qui répond une fois. */
+export interface Meeting {
+  kind: 'crise' | 'prolongation' | 'budget';
+  season: number;
+  round: number;
+  text: string;
+  playerId?: number;
+  answers: MeetingAnswer[];
+  picked?: number;
+  /** Ce que la réponse a donné. */
+  outcome?: string;
+}
 
 export interface Club {
   id: number;
@@ -667,12 +805,18 @@ export interface Game {
   /** Les jeunes du centre de formation qui attendent un contrat. */
   youth: Player[];
   offer: Offer | null;
+  /** La trêve internationale en cours : les joueurs du club convoqués, puis leurs matchs (voir intl.ts). */
+  intl?: IntlBreak;
+  /** Le dernier jour d'un mercato, heure par heure (voir deadline.ts). */
+  deadline?: DeadlineDay;
   report: Report | null;
   /** Un message à lire sur l'écran du club (offre retirée, prime de fin de saison…). */
   /** Les derniers messages du club (ils ne s'affichent plus : on les lit dans la boîte de réception). */
   notice: string | null;
   /** Le club ennemi : les derbys comptent double pour les supporters. -1 = aucun. */
   rivalId: number;
+  /** Les derbys joués par le club du joueur, contre son rival ou ses voisins, pour le palmarès (voir derby.ts). */
+  derbies?: DerbyGame[];
   /** Humeur des supporters, de 0 à 100. Elle fait monter ou baisser la billetterie. */
   fans: number;
   /** Les 3 cartes à choisir après le dernier match. */
@@ -801,4 +945,11 @@ export interface Game {
   period?: Period | null;
   /** Les étapes franchies au dernier match (`at` : le nombre de matchs joués à la tête du club à ce moment-là). */
   feats?: { at: number; lines: string[] };
+  /** Le fil des supporters, le plus récent en dernier (voir feed.ts), et l'effectif tel qu'il l'a vu la dernière fois. */
+  feed?: FanPost[];
+  feedRoster?: { clubId: number; players: FanRosterEntry[] };
+  /** La réunion en cours avec le président, ses engagements en attente, et les réunions déjà tenues (voir president.ts). */
+  meeting?: Meeting | null;
+  pledges?: Pledge[];
+  meetingLog?: { kind: Meeting['kind']; season: number; round: number; playerId?: number }[];
 }

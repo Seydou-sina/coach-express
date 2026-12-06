@@ -222,14 +222,14 @@ export function signFree(g: Game, index: number): boolean {
 // ---------- Chaque journée ----------
 
 /** Un club ambitieux achète à un club plus modeste un joueur meilleur que son titulaire le plus faible. */
-function aiTransfer(g: Game, rng: Rng): void {
+export function aiTransfer(g: Game, rng: Rng): boolean {
   const clubs = aiClubs(g).filter((c) => cashOf(g, c.id) > 0);
-  if (clubs.length === 0) return;
+  if (clubs.length === 0) return false;
   const buyer = clubs[weighted(rng, clubs.map((c) => (DIVISIONS - c.division) * Math.sqrt(Math.max(1, cashOf(g, c.id)) / divScale(c.division))))];
   const slots = slotsOf(buyer.tactic.formation).filter((s) => s !== 'G');
   const pos = pick(rng, slots);
   const weak = weakestAt(g, buyer.id, pos);
-  if (!weak) return;
+  if (!weak) return false;
   const w = ovr(weak);
   const targets = g.players
     .filter((p) => !p.loanOut && p.pos === pos && p.age <= 30 && ovr(p) > w + 1 && ovr(p) <= w + 8 && canPay(g, buyer.id, valueOf(p)))
@@ -239,7 +239,7 @@ function aiTransfer(g: Game, rng: Rng): void {
     })
     .sort((a, b) => ovr(b) - ovr(a))
     .slice(0, 5);
-  if (targets.length === 0) return;
+  if (targets.length === 0) return false;
   const p = pick(rng, targets);
   const seller = p.clubId;
   logMove(g, p, seller, buyer.id, valueOf(p));
@@ -251,7 +251,8 @@ function aiTransfer(g: Game, rng: Rng): void {
   // Le club vendeur reçoit le joueur que l'acheteur ne fait plus jouer : chacun garde 18 joueurs.
   g.players = g.players.map((x) => (x.id === p.id ? { ...strip(x), clubId: buyer.id } : x.id === weak.id ? { ...strip(x), clubId: seller } : x));
   g.clubs[buyer.id].lineup = [];
-  g.clubs[seller].lineup = [];
+  g.clubs[seller].lineup = [];
+  return true;
 }
 
 /**

@@ -14,6 +14,7 @@ import { ovr } from './ratings';
 import type { Game, NextBoost, Player } from './types';
 import { ROUNDS } from './world';
 import { toGauge, playerName } from './util';
+import { derbyName, derbyPhrase } from './derby';
 
 /** Ce que fait une réponse. Les écarts de moral, de supporters et de confiance sont en points (sur 100). */
 export interface PressEffect {
@@ -114,7 +115,7 @@ export function makePress(g: Game): Press | null {
   const myPos = table.findIndex((r) => r.clubId === me.id) + 1;
   const theirPos = table.findIndex((r) => r.clubId === oppId) + 1;
   const settled = g.round >= 3;
-  const derby = oppId === g.rivalId;
+  const derby = derbyName(g, oppId);
   const cup = uf.kind !== 'league';
   const wins = run(g, 'V');
   const losses = run(g, 'D');
@@ -132,9 +133,10 @@ export function makePress(g: Game): Press | null {
 
   // La première question : l'enjeu du match.
   if (derby) {
-    why = `Le derby contre ${opp.name} attire les journalistes.`;
+    const the = derbyPhrase(derby).replace(/^le/, 'Le');
+    why = `${the} contre ${opp.name} attire les journalistes.`;
     questions.push({
-      text: `« Le derby contre ${opp.name} : un match comme les autres ? »`,
+      text: `« ${the} contre ${opp.name} : un match comme les autres ? »`,
       answers: [
         answer('« On va les battre. »', { fans: 3, boost: { att: 1, def: 0.97, ctl: 1 }, bet: { win: { fans: 4, team: 3 }, other: { fans: -5, trust: -3 } } }),
         answer('« Un match à part, pour nos supporters. »', { fans: 2, boost: { att: 1, def: 1, ctl: 1.02 } }),

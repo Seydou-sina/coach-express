@@ -20,6 +20,7 @@ import { sponsorPerRound } from './sponsors';
 import type { Fixture, Game, OwnerKind, Player, Report } from './types';
 import { DIV_BASE, ROUNDS } from './world';
 import { userSquad } from './league';
+import { isDerby } from './derby';
 
 const income = (g: Game): number => DIFFICULTY[difficultyOf(g)].income;
 const scaleOf = (g: Game): number => divScale(g.clubs[g.userClubId].division);
@@ -42,7 +43,7 @@ export const tvFixed = (g: Game): number => round1(TV_FIXED * scaleOf(g) * incom
 export function onShowcase(g: Game, f: Pick<Fixture, 'home' | 'away'>, top3: Set<number>): boolean {
   const me = g.userClubId;
   const opp = f.home === me ? f.away : f.home;
-  return opp === g.rivalId || top3.has(opp) || top3.has(me);
+  return isDerby(g, opp) || top3.has(opp) || top3.has(me);
 }
 export const tvShowcase = (g: Game): number => round1(TV_SHOWCASE * scaleOf(g) * income(g));
 

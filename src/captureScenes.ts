@@ -9,7 +9,7 @@ import { addMember, hire, hireRefusal, holders } from './core/staff';
 import { setDelegate } from './core/assistant';
 import { setForSale } from './core/cellule';
 import { completeRound, endSeason, playAbroadUpTo, startCareer } from './core/game';
-import { nextUserMatch, squadOf } from './core/league';
+import { nextUserMatch, squadOf, userSquad } from './core/league';
 import { ovr } from './core/ratings';
 import { withOrder, withRole } from './core/roles';
 import { withCornerAim, withTaker } from './core/setPieces';
@@ -19,8 +19,16 @@ import { shareTeam } from './core/challenge';
 import { identityOf } from './core/identity';
 import { offersFor, refreshSponsors, signSponsor, SLOTS } from './core/sponsors';
 import { setSession } from './core/training';
-import { playCampSession } from './core/camp';
+import { chooseDest, playCampSession, runCampTests } from './core/camp';
+import { resolveCampEvent } from './core/campEvents';
+import { advanceDeadline } from './core/deadline';
+import { INTL_AT, playIntl } from './core/intl';
+import { neighbours } from './core/derby';
+import { promiseStarter } from './core/promises';
+import { promiseTime } from './core/morale';
 import { answerStory } from './core/hooks';
+import { answerMeeting, openBudgetMeeting, presidentAfterRound, renewMeeting } from './core/president';
+import { syncFeed } from './core/feed';
 import type { Game } from './core/types';
 import { addAbroad, createWorld, ROUNDS } from './core/world';
 import type { ChallengeNews, Screen } from './store';
@@ -63,6 +71,9 @@ export function smallClub(rounds = 9): Game {
   startCareer(g, SMALL);
   g.unlockAll = true;
   for (let i = 0; i < rounds; i++) completeRound(g);
+  // Sans réunion en attente avec le président : elle prendrait la place du prochain match (les scènes du président
+  // ouvrent la leur).
+  g.meeting = null;
   return g;
 }
 
@@ -83,6 +94,7 @@ export function bigClub(rounds = 9): Game {
     if (offer) signSponsor(g, offer.id);
   }
   for (let i = 0; i < rounds; i++) completeRound(g);
+  g.meeting = null;
   return g;
 }
 
@@ -90,6 +102,8 @@ export function bigClub(rounds = 9): Game {
 export function nextSeason(): Game {
   const g = smallClub(ROUNDS);
   endSeason(g);
+  // La réunion du budget de la reprise prendrait la place du stage (voir la scène club.president.budget).
+  g.meeting = null;
   return g;
 }
 
@@ -149,6 +163,18 @@ const weakest = (g: Game): number => [...squadOf(g, g.userClubId)].sort((a, b) =
 const on = (group: string, id: string, title: string, base: BaseName, screen: Screen, sub?: string): Scene => ({
   id, group, title, base, state: () => ({ screen, sub: sub ? { [screen]: sub } : {} }),
 });
+
+/** Le meilleur joueur n'a plus qu'un an de contrat : le président convoque l'entraîneur (voir core/president.ts). */
+function presidentContract(g: Game): void {
+  const star = [...userSquad(g)].sort((a, b) => ovr(b) - ovr(a) || a.id - b.id)[0];
+  star.contract = 1;
+  delete star.wantsOut;
+  g.meetingLog = [];
+  g.meeting = renewMeeting(g);
+  g.rewards = null;
+  g.story = null;
+  g.press = null;
+}
 
 const MATCH: SceneState = { screen: 'match', pitchView: '2d', engine: 'classic' };
 
@@ -212,14 +238,164 @@ export const SCENES: Scene[] = [
       return { screen: 'club' };
     },
   },
+  // Le dernier jour du mercato d'hiver, à 17 h : l'offre panique, la bonne affaire, le fil « Officiel ».
+  {
+    id: 'club.mercato.dernier-jour', group: 'Club', title: 'Club : le dernier jour du mercato, à 17 h', base: 'petit',
+    state: (g) => {
+      completeRound(g);
+      g.rewards = null;
+      g.story = null;
+      g.press = null;
+      advanceDeadline(g);
+      advanceDeadline(g);
+      return { screen: 'club' };
+    },
+  },
+  // La trêve internationale d'un club de Division 1 : les convocations, puis le retour.
+  {
+    id: 'club.treve-internationale', group: 'Club', title: 'Club : la trêve internationale, les convoqués', base: 'grand',
+    state: (g) => {
+      while (g.round < INTL_AT[1]) completeRound(g);
+      g.rewards = null;
+      g.story = null;
+      g.press = null;
+      return { screen: 'club' };
+    },
+  },
+  {
+    id: 'club.treve-internationale.retour', group: 'Club', title: 'Club : le retour de trêve internationale', base: 'grand',
+    state: (g) => {
+      while (g.round < INTL_AT[1]) completeRound(g);
+      g.rewards = null;
+      g.story = null;
+      g.press = null;
+      playIntl(g);
+      return { screen: 'club' };
+    },
+  },
+  // Le prochain match est un derby régional (voir core/derby.ts) : le bandeau, aux couleurs des deux clubs, et le bilan.
+  {
+    id: 'club.derby', group: 'Club', title: 'Club : le prochain match est un derby régional', base: 'petit',
+    state: (g) => {
+      const next = (): number => {
+        const uf = nextUserMatch(g)!;
+        return uf.side === 0 ? uf.fixture.away : uf.fixture.home;
+      };
+      while (!neighbours(g, g.userClubId, next())) completeRound(g);
+      g.rewards = null;
+      g.story = null;
+      g.press = null;
+      return { screen: 'club' };
+    },
+  },
+  // Les promesses (voir core/promises.ts) : une place de titulaire en bonne voie, une autre en danger, du temps de jeu,
+  // et un joueur trahi qui veut partir.
+  {
+    id: 'club.promesses', group: 'Club', title: 'Club : les promesses faites aux joueurs', base: 'petit',
+    state: (g) => {
+      const cadres = new Set(cadresOf(g).map((c) => c.p.id));
+      const [a, b, c, d] = [...userSquad(g)].filter((p) => !cadres.has(p.id) && p.pos !== 'G').sort((x, y) => ovr(y) - ovr(x) || x.id - y.id);
+      for (const p of [a, b, c, d]) delete p.out;
+      promiseStarter(g, a.id);
+      a.promiseXi!.log = [true, false, true];
+      promiseStarter(g, b.id);
+      b.promiseXi!.log = [false, true, false];
+      promiseTime(g, c.id);
+      c.apps = c.promise!.from! + 1;
+      Object.assign(d, { wantsOut: true, betrayed: g.season * 100 + g.round - 1, morale: 22 });
+      g.rewards = null;
+      g.story = null;
+      g.press = null;
+      return { screen: 'club' };
+    },
+  },
+  // Le président (voir core/president.ts) convoque l'entraîneur après trois défaites de suite : son visage fâché, la
+  // forme du club, trois réponses.
+  {
+    id: 'club.president.crise', group: 'Club', title: 'Club : le président convoque l’entraîneur après trois défaites', base: 'petit',
+    state: (g) => {
+      const me = g.userClubId;
+      for (let r = g.round - 3; r < g.round; r++) {
+        const f = g.fixtures[g.clubs[me].division].find((x) => x.round === r && (x.home === me || x.away === me))!;
+        [f.hg, f.ag] = f.home === me ? [0, 2] : [2, 0];
+      }
+      g.board = { ...(g.board ?? {}), trust: 38 };
+      g.meeting = null;
+      g.meetingLog = [];
+      presidentAfterRound(g);
+      g.rewards = null;
+      g.story = null;
+      g.press = null;
+      return { screen: 'club' };
+    },
+  },
+  // Un des trois meilleurs joueurs n'a plus qu'un an de contrat : le président veut qu'on le prolonge.
+  {
+    id: 'club.president.contrat', group: 'Club', title: 'Club : le président s’inquiète d’un contrat qui finit', base: 'petit',
+    state: (g) => {
+      presidentContract(g);
+      return { screen: 'club' };
+    },
+  },
+  // Les comptes dans le rouge à la reprise : le président veut baisser le budget de salaires.
+  {
+    id: 'club.president.budget', group: 'Club', title: 'Club : à la reprise, le président veut baisser le budget', base: 'reprise',
+    state: (g) => {
+      g.meeting = null;
+      openBudgetMeeting(g, true);
+      return { screen: 'club' };
+    },
+  },
   on('Club', 'club.grand', 'Club : club de Division 1', 'grand', 'club'),
   on('Club', 'club.reprise', 'Club : début de la saison 2', 'reprise', 'club'),
-  // Le stage de présaison, deux séances jouées : le compte rendu de la dernière.
+  // Le stage de présaison, au bord de la mer, deux séances jouées dont un amical contre un grand club : le score.
   {
     id: 'club.stage', group: 'Club', title: 'Club : le stage de présaison, deux séances jouées', base: 'reprise',
     state: (g) => {
+      chooseDest(g, 'mer');
       playCampSession(g, 'collectif');
-      playCampSession(g, 'physique');
+      playCampSession(g, 'amical', 'grand');
+      // L'imprévu tombé après la 2e séance, tranché : son rappel au-dessus des tuiles.
+      resolveCampEvent(g, 0);
+      return { screen: 'club' };
+    },
+  },
+  // L'imprévu après la 2e séance : la carte et ses deux choix (la chanson du nouveau, pour une image stable).
+  {
+    id: 'club.stage.imprevu', group: 'Club', title: 'Club : un imprévu pendant le stage', base: 'reprise',
+    state: (g) => {
+      chooseDest(g, 'mer');
+      playCampSession(g, 'collectif');
+      playCampSession(g, 'technique');
+      const ev = g.camp!.event!;
+      ev.key = 'chanson';
+      ev.who = [...userSquad(g)].sort((a, b) => a.age - b.age || a.id - b.id)[0].id;
+      return { screen: 'club' };
+    },
+  },
+  // Le premier jour, au club : les tests physiques et le bilan médical, les joueurs à l'essai.
+  {
+    id: 'club.stage.tests', group: 'Club', title: 'Club : le stage de présaison, les tests du premier jour', base: 'reprise',
+    state: (g) => {
+      chooseDest(g, 'club');
+      runCampTests(g);
+      return { screen: 'club' };
+    },
+  },
+  // Cinq séances en altitude : l'adjoint conseille le match amical, ses trois affiches s'affichent.
+  {
+    id: 'club.stage.amical', group: 'Club', title: 'Club : le stage en altitude, les affiches du match amical', base: 'reprise',
+    state: (g) => {
+      chooseDest(g, 'montagne');
+      for (const d of ['collectif', 'repos', 'technique', 'repos', 'defense'] as const) playCampSession(g, d);
+      return { screen: 'club' };
+    },
+  },
+  // Le stage de présaison joué jusqu'au bout : les étoiles et le podium.
+  {
+    id: 'club.stage.fin', group: 'Club', title: 'Club : la fin du stage de présaison, le podium', base: 'reprise',
+    state: (g) => {
+      for (const d of ['collectif', 'technique', 'collectif', 'repos', 'collectif', 'amical'] as const) playCampSession(g, d);
       return { screen: 'club' };
     },
   },
@@ -345,6 +521,29 @@ export const SCENES: Scene[] = [
     },
   },
   on('Gestion', 'gestion.stade', 'Gestion › Stade', 'grand', 'manage', 'stade'),
+  // Le fil des supporters après un départ et une arrivée (voir core/feed.ts) : l'annonce « officiel », les réactions.
+  {
+    id: 'gestion.supporters', group: 'Gestion', title: 'Gestion › Supporters : le fil après un transfert', base: 'petit',
+    state: (g) => {
+      syncFeed(g);
+      const star = [...userSquad(g)].sort((a, b) => ovr(b) - ovr(a) || a.id - b.id)[0];
+      const buyer = g.clubs.find((c) => c.division === 0)!;
+      star.clubId = buyer.id;
+      const recruit = [...squadOf(g, g.clubs.find((c) => c.division === 1)!.id)].sort((a, b) => ovr(b) - ovr(a) || a.id - b.id)[0];
+      recruit.clubId = g.userClubId;
+      syncFeed(g);
+      return { screen: 'manage', sub: { manage: 'supporters' } };
+    },
+  },
+  // Gestion › Direction : le président, la réunion à laquelle on vient de répondre, et la prolongation promise.
+  {
+    id: 'gestion.direction.president', group: 'Gestion', title: 'Gestion › Direction : le président et la promesse faite', base: 'petit',
+    state: (g) => {
+      presidentContract(g);
+      answerMeeting(g, 0);
+      return { screen: 'manage', sub: { manage: 'direction' } };
+    },
+  },
   on('Gestion', 'gestion.finances.petit', 'Gestion › Finances, petit club', 'petit', 'manage', 'finances'),
 
   on('Staff', 'staff.staff', 'Staff › Le staff', 'grand', 'staff', 'staff'),

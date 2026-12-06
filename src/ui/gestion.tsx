@@ -28,8 +28,9 @@ import { capacityOf, crowdOf } from '../core/stadium';
 import { FOCUS_SHARE, STAT_LABEL, STATS } from '../core/development';
 import type { Player, Pos, StatKey } from '../core/types';
 import { boardAnswer, canAsk, REQUEST_COST, REQUEST_TRUST, trustOf, wageRaise } from '../core/board';
+import { FansPage } from './feed';
 
-type Tab = 'direction' | 'finances' | 'sponsors' | 'stade';
+type Tab = 'direction' | 'finances' | 'sponsors' | 'stade' | 'supporters';
 
 export function ManageScreen() {
   const game = useStore((s) => s.game)!;
@@ -40,6 +41,7 @@ export function ManageScreen() {
     { id: 'finances', label: 'Finances' },
     { id: 'sponsors', label: 'Sponsors', dot: sponsorsWaiting(game) },
     { id: 'stade', label: 'Stade' },
+    { id: 'supporters', label: 'Supporters' },
   ];
   return (
     <div className="subpage">
@@ -48,6 +50,7 @@ export function ManageScreen() {
       {tab === 'finances' && <Finances game={game} />}
       {tab === 'sponsors' && <SponsorsPage game={game} />}
       {tab === 'stade' && <Stadium game={game} />}
+      {tab === 'supporters' && <FansPage game={game} />}
     </div>
   );
 }

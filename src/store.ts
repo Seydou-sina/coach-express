@@ -9,9 +9,15 @@ import { openAll } from './core/unlocks';
 import { completeCupRound, completeEuroRound, completeRound, endSeason, startCareer } from './core/game';
 import { squadOf, validLineup, type UserFixture, playerMap } from './core/league';
 import { answerStory, applyReward, refreshBadges } from './core/hooks';
-import { autoCamp, finishCamp, playCampSession, type CampDrill } from './core/camp';
+import { autoCamp, chooseDest, finishCamp, playCampSession, runCampTests, type CampDest, type CampDrill, type FriendlyTier } from './core/camp';
+import { releaseTrial, signTrial } from './core/trials';
+import { resolveCampEvent } from './core/campEvents';
+import { advanceDeadline } from './core/deadline';
+import { intlOf, playIntl, setKeep } from './core/intl';
 import type { MatchResult, PlayerMap } from './core/match';
 import { answerPress, makePress, skipPress } from './core/press';
+import { answerMeeting, settleRenewals } from './core/president';
+import { syncFeed } from './core/feed';
 import { captainChosen, clubCaptain } from './core/dressing';
 import { agentFee } from './core/agents';
 import { completeFriendly, decode, encode, LinkError, receive, rememberCode, startChallenge, type ChallengeMessage, type LevelRule, type Received } from './core/challenge';
@@ -26,6 +32,7 @@ import { markAllRead, markRead, tell } from './core/inbox';
 import { ordersOf } from './core/orders';
 import { askBoard, type BoardRequest } from './core/board';
 import { promiseTime, talkTo } from './core/morale';
+import { promiseStarter } from './core/promises';
 import { borrowListing, exerciseOption, lendPlayer } from './core/transfers';
 import { borrow, repayLoan, startWorks, type WorksKind } from './core/stadium';
 import { acceptNational, completeNationsMatch, nationsRunning, playNations, setNationalPicks } from './core/coach';
@@ -147,6 +154,8 @@ interface Store {
   talk: (playerId: number) => void;
   /** Promet du temps de jeu à un joueur qui en réclame. */
   promise: (playerId: number) => void;
+  /** Promettre une place de titulaire (voir core/promises.ts). */
+  promiseXi: (playerId: number) => void;
   /** Accepte de devenir sélectionneur national. */
   acceptNational: (countryId?: string) => void;
   /** Simule la Coupe des nations de fin de saison (ou ce qu'il en reste à jouer). */
@@ -222,7 +231,17 @@ interface Store {
   pickReward: (index: number) => void;
   answerStory: (choice: 'a' | 'b' | 'c') => void;
   /** Le stage (voir core/camp.ts) : jouer la séance suivante, la laisser à l'adjoint jusqu'au bout, le terminer. */
-  playCamp: (drill: CampDrill) => void;
+  playCamp: (drill: CampDrill, tier?: FriendlyTier) => void;
+  campDest: (dest: CampDest) => void;
+  campTests: () => void;
+  signTrial: (id: number) => void;
+  releaseTrial: (id: number) => void;
+  campEvent: (choice: 0 | 1) => void;
+  /** Le dernier jour du mercato : l'horloge avance d'une heure. */
+  deadlineTick: () => void;
+  /** La trêve internationale : garder un jeune convoqué, ou jouer la trêve. */
+  intlKeep: (id: number, keep: boolean) => void;
+  playIntl: () => void;
   autoCamp: () => void;
   finishCamp: () => void;
   /** Le contenu du fichier à télécharger et son nom. */
@@ -246,6 +265,8 @@ interface Store {
   clearChallengeNews: () => void;
   /** Répond à une question de la conférence de presse, ou laisse l'adjoint répondre. */
   answerPress: (question: number, answer: number) => void;
+  /** Répond au président, convoqué pour une réunion (voir core/president.ts). */
+  answerMeeting: (answer: number) => void;
   skipPress: () => void;
   /** Identifiant de la carrière en cours (pour la ranger dans Mes carrières). */
   careerId: string | null;
@@ -281,6 +302,9 @@ export const useStore = create<Store>()(
         fn(g);
         // L'adjoint tient à jour ce qu'on lui a confié (tactique, composition) après chaque action.
         assistantPrepare(g);
+        // Une arrivée ou un départ fait réagir les supporters ; une prolongation promise au président est saluée.
+        syncFeed(g);
+        tell(g, ...settleRenewals(g));
         set(screen ? { game: g, screen: screen(g) } : { game: g });
       };
 
@@ -306,6 +330,8 @@ export const useStore = create<Store>()(
         go: (screen) => {
           // Un stage pas fini se termine avant le match : l'adjoint joue les séances qui restent (voir core/camp.ts).
           if (screen === 'match' && get().game?.camp) update((g) => finishCamp(g), () => 'match');
+          // Une trêve internationale pas encore jouée : elle a lieu avant le coup d'envoi (voir core/intl.ts).
+          else if (screen === 'match' && get().game && intlOf(get().game!) && !intlOf(get().game!)!.done) update((g) => void playIntl(g), () => 'match');
           else set({ screen });
         },
         sub: {},
@@ -401,7 +427,15 @@ export const useStore = create<Store>()(
             answerStory(g, choice);
             refreshBadges(g);
           }),
-        playCamp: (drill) => update((g) => void playCampSession(g, drill)),
+        playCamp: (drill, tier) => update((g) => void playCampSession(g, drill, tier)),
+        campDest: (dest) => update((g) => void chooseDest(g, dest)),
+        campTests: () => update((g) => void runCampTests(g)),
+        signTrial: (id) => update((g) => void signTrial(g, id)),
+        releaseTrial: (id) => update((g) => void releaseTrial(g, id)),
+        campEvent: (choice) => update((g) => void resolveCampEvent(g, choice)),
+        deadlineTick: () => update((g) => void advanceDeadline(g)),
+        intlKeep: (id, keep) => update((g) => void setKeep(g, id, keep)),
+        playIntl: () => update((g) => void playIntl(g)),
         autoCamp: () => update((g) => autoCamp(g)),
         finishCamp: () => update((g) => finishCamp(g)),
         signYouth: (index) =>
@@ -426,6 +460,11 @@ export const useStore = create<Store>()(
           update((g) => {
             const p = g.players.find((x) => x.id === playerId);
             if (p && promiseTime(g, playerId)) tell(g, `Tu promets du temps de jeu à ${p.first} ${p.last} : il patiente, rassuré.`);
+          }),
+        promiseXi: (playerId) =>
+          update((g) => {
+            const p = g.players.find((x) => x.id === playerId);
+            if (p && promiseStarter(g, playerId)) tell(g, `Tu promets une place de titulaire à ${p.first} ${p.last} : ${p.promiseXi!.need} matchs sur les ${p.promiseXi!.games} prochains.`);
           }),
         askBoard: (what) => update((g) => void askBoard(g, what)),
         friendlyId: null,
@@ -469,6 +508,7 @@ export const useStore = create<Store>()(
         },
         clearChallengeNews: () => set({ challengeNews: null }),
         answerPress: (question, answer) => update((g) => void answerPress(g, question, answer)),
+        answerMeeting: (answer) => update((g) => void answerMeeting(g, answer)),
         skipPress: () => update((g) => skipPress(g)),
         acceptNational: (countryId) => update((g) => void acceptNational(g, countryId)),
         playNations: () => update((g) => void playNations(g, playerMap(g))),

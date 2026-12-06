@@ -13,6 +13,7 @@ import { Icon, Info, Level, Meter, Note, PlayerRow, Tag } from './ds';
 import { LineupBoard } from './LineupBoard';
 import { ContractsPage } from './contracts';
 import { moraleOf, moraleWord } from '../core/morale';
+import { XI_GAMES } from '../core/promises';
 import { DevelopmentPage } from './progression';
 import { OrdersPage } from './orders';
 import { DressingPage } from './dressing';
@@ -30,6 +31,12 @@ function squadAlert(p: Player): { text: string; tone: 'bad' | 'warn' | 'info' | 
   if ((p.out ?? 0) > 0) return { text: `blessé · ${p.out} m.`, tone: 'bad' };
   if ((p.banned ?? 0) > 0) return { text: 'suspendu', tone: 'bad' };
   if (p.wantsOut) return { text: 'veut partir', tone: 'bad', title: 'Il demande son transfert : fais-le jouer ou promets-lui du temps de jeu (fiche)' };
+  if (p.promiseXi) {
+    const x = p.promiseXi;
+    const done = x.log.filter(Boolean).length;
+    const danger = x.need - done >= x.games - x.log.length;
+    return { text: `promis titulaire · ${done}/${x.need}`, tone: danger ? 'warn' : 'info', title: `Promesse : titulaire ${x.need} fois sur ${x.games ?? XI_GAMES} matchs de championnat` };
+  }
   if (freshOf(p) < TIRED) return { text: `${FRESH_LABEL[freshState(freshOf(p))]} · ${Math.round(freshOf(p))} %`, tone: 'warn' };
   if (p.wantsTime) return { text: 'veut jouer', tone: 'warn', title: 'Il réclame du temps de jeu : fais-le jouer ou promets-lui du temps de jeu (fiche)' };
   if ((p.yellows ?? 0) === 2 && !p.banned) return { text: '2 jaunes', tone: 'warn', title: 'Au prochain carton jaune, un match de suspension' };
