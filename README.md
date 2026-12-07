@@ -148,7 +148,7 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
     ses notes en jauges sur 5, ce qu'elle apporte ; les candidats dans un volet qui se déplie. Le bâtiment de chaque
     service avec son niveau en jauge ; l'infirmerie, les suspensions et les disponibles avec les visages.
   - **Équipe › Consignes** : le prochain adversaire en ligne et en chiffres clés (pressing, défense, jeu, vitesse,
-    ses coups de pied arrêtés), ses buteurs avec leur visage, les conseils de l'adjoint en lignes à appliquer ; le
+    ses coups de pied arrêtés), ses joueurs à capacité en pastilles, ses buteurs avec leur visage, les conseils de l'adjoint en lignes à appliquer ; le
     capitaine.
   - **Équipe › Coups de pied arrêtés** : trois petits terrains dessinés (nos corners, leurs corners, les coups francs)
     qui montrent les places de tes joueurs face à celles du prochain adversaire, selon ses habitudes ; un bouton par
@@ -2493,7 +2493,18 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   les mêmes notes (+15 % chacune). Sur les effectifs de départ (16 clubs) : le bronze en 3 journées (2 à 5), l'or en 12
   (9 à 19 ; 9 avant 22 ans, 18 après 30), sur une saison de 18 journées. Le prix : 3 points de fraîcheur par semaine
   de travail ; un blessé s'arrête sans rien perdre ; un joueur qui part garde ses niveaux, pas son travail en cours.
-  Seul le club du joueur entraîne des capacités.
+  Les clubs de l'ordinateur en entraînent aussi (7 décembre 2026, `pickStudents` et `seedLearned` dans study.ts) :
+  trois élèves en première division, deux dans les deux suivantes, un en quatrième (`AI_PLACES`), choisis d'office parmi
+  les joueurs de 29 ans au plus qui apprendraient le plus vite, au rythme d'un staff moyen (`AI_COACH_LEVEL`) et sans
+  séance qui les aide. Un club ne prend plus de nouvel élève quand assez de ses joueurs ont déjà appris une capacité
+  (`AI_TARGET` : 35, 28, 22 et 16 % de l'effectif) : sans ce plafond, 91 % des joueurs de première division en avaient
+  une au bout de quatre saisons. Au départ d'une carrière, des joueurs adverses de 22 ans et plus en ont déjà appris une,
+  en bronze ou en argent, d'autant plus souvent qu'ils sont expérimentés et jouent haut (`SEED_SHARE`, tiré de
+  l'identifiant). Mesuré sur quatre saisons (monde 4242, avec l'étranger) : la part des joueurs qui ont une capacité, de
+  naissance ou apprise, passe de 47 % au départ à 60 % environ en première division, et de 39 % à 46 % en quatrième, puis
+  ne bouge plus. Le travail en cours garde le club où il a commencé (`study.club`, `studyOf`) : un joueur recruté ne
+  l'emporte pas, et ne prend pas de place d'élève chez toi. Le rapport « Face au prochain adversaire » (Équipe ›
+  Consignes) montre les joueurs de son onze probable qui ont une capacité, en pastilles à la couleur de leur niveau.
 
   Deux défauts plus anciens ont été corrigés en chemin, révélés par des matchs de test qui avaient changé : un tir
   qu'un joueur de champ récupérait sans que le noyau le signale (une tête trop molle) restait sans issue jusqu'au

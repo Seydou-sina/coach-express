@@ -20,7 +20,7 @@ import { canTalk, moraleOf, moraleWord } from '../core/morale';
 import { promiseView, starterRefusal } from '../core/promises';
 import { PromiseTrack } from './promises';
 import { ABILITIES, abilitiesOf, GRADE_LABEL, gradeOf } from '../core/abilities';
-import { learnable, roundsTo, studyShare } from '../core/study';
+import { learnable, roundsTo, studyOf, studyShare } from '../core/study';
 import { plural } from '../core/util';
 import { ABILITY_SHORT, AbilityBadge, Medals } from './abilityArt';
 import { ORDER_KEYS, ORDERS, withOrder } from '../core/roles';
@@ -63,6 +63,8 @@ export function PlayerSheet() {
   const goSub = useStore((s) => s.goSub);
   const ref = useRef<HTMLDialogElement>(null);
   const found = game && id !== null ? findPlayer(game, id) : null;
+  // Son travail en cours dans ton club (pas celui commencé dans son ancien club).
+  const mine = game && found ? studyOf(game, found.p) : undefined;
 
   useEffect(() => {
     const d = ref.current;
@@ -230,16 +232,16 @@ export function PlayerSheet() {
               </li>
             ))}
             {/* Son travail en cours, ou ce qu'il pourrait apprendre (Équipe › Capacités). */}
-            {game && found.where === 'mine' && (found.p.study || learnable(found.p).length > 0) && (
+            {game && found.where === 'mine' && (mine || learnable(found.p).length > 0) && (
               <li>
                 <Row
                   className="owner-row"
-                  lead={found.p.study ? <AbilityBadge k={found.p.study.key} grade={gradeOf(found.p, found.p.study.key)} size={30} /> : <Icon name="star" />}
-                  title={found.p.study ? `Apprend : ${ABILITY_SHORT[found.p.study.key]}` : 'Capacités à apprendre'}
+                  lead={mine ? <AbilityBadge k={mine.key} grade={gradeOf(found.p, mine.key)} size={30} /> : <Icon name="star" />}
+                  title={mine ? `Apprend : ${ABILITY_SHORT[mine.key]}` : 'Capacités à apprendre'}
                   sub={
-                    found.p.study ? (
+                    mine ? (
                       <>
-                        <Medals grade={gradeOf(found.p, found.p.study.key)} share={studyShare(found.p)} /> or dans {plural(roundsTo(game, found.p, found.p.study.key), 'journée')}
+                        <Medals grade={gradeOf(found.p, mine.key)} share={studyShare(found.p)} /> or dans {plural(roundsTo(game, found.p, mine.key), 'journée')}
                       </>
                     ) : (
                       learnable(found.p).map((k) => ABILITY_SHORT[k]).join(', ')

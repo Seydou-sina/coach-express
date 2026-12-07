@@ -10,6 +10,7 @@ import { availableSquad, playerMap, squadOf, validLineup } from './league';
 import { createMatch, resultOf, simulate, stepMinute, substitute } from './match';
 import { autoLineup, levelAt, slotsOf } from './ratings';
 import { attachSpatial, simulateSpatial } from './spatialMatch';
+import { STUDY_FRESH } from './study';
 import type { Player } from './types';
 import { createWorld, ROUNDS } from './world';
 
@@ -90,7 +91,8 @@ describe('la fraîcheur dans la saison', () => {
       const field = played.filter((p) => p.pos !== 'G' && freshOf(p) < 100);
       expect(field.length).toBeGreaterThanOrEqual(8);
       for (const p of field) expect(freshOf(p)).toBeGreaterThan(80);
-      for (const p of idle) expect(p.fresh).toBeUndefined();
+      // (Sauf les élèves : une semaine de travail sur une capacité coûte un peu de fraîcheur, voir study.ts.)
+      for (const p of idle) expect(p.study ? p.fresh : undefined).toBe(p.study ? 100 - STUDY_FRESH : undefined);
     }
     expect(pm.size).toBeGreaterThan(0);
   });

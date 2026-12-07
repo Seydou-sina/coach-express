@@ -19,6 +19,11 @@ import {
   studyRate,
   STUDY_FRESH,
   studyShare,
+  AI_PLACES,
+  AI_TARGET,
+  seedLearned,
+  studyOf,
+  tierOf,
 } from './study';
 import { setSession } from './training';
 import type { Game, Player } from './types';
@@ -64,7 +69,7 @@ describe('les capacités à entraîner', () => {
     const other = learnable(a.p).find((k) => k !== a.key);
     if (other) {
       expect(startStudy(g, a.p.id, other)).toBe(true);
-      expect(a.p.study).toEqual({ key: other, pts: 0 });
+      expect(a.p.study).toEqual({ key: other, pts: 0, club: ME });
     }
     expect(stopStudy(g, a.p.id)).toBe(true);
     expect(startStudy(g, b.p.id, b.key)).toBe(true);
@@ -179,5 +184,67 @@ describe('les niveaux dans les matchs', () => {
     keeper.learned = { parepenalty: 2 };
     expect(keeperBoost(keeper, 'penalty')).toBeGreaterThan(0.88);
     expect(keeperBoost(keeper, 'penalty')).toBeLessThan(1);
+  });
+});
+
+describe('les capacités des clubs de l’ordinateur', () => {
+  it('au départ d’une carrière, des joueurs adverses en ont déjà appris une, plus souvent en haut, jamais chez toi', () => {
+    const g = fresh();
+    const share = (tier: number): number => {
+      const ps = g.players.filter((p) => g.clubs[p.clubId] && p.clubId !== ME && tierOf(g.clubs[p.clubId]) === tier);
+      return ps.filter((p) => p.learned).length / ps.length;
+    };
+    expect(share(0)).toBeGreaterThan(share(3));
+    expect(share(3)).toBeGreaterThan(0.05);
+    expect(squadOf(g, ME).some((p) => p.learned)).toBe(false);
+    // Jamais en or, et jamais plus de deux capacités ; le même monde redonne les mêmes.
+    for (const p of g.players) {
+      for (const grade of Object.values(p.learned ?? {})) expect(grade).toBeLessThan(3);
+      expect(abilitiesOf(p).length).toBeLessThanOrEqual(2);
+    }
+    const again = fresh();
+    expect(again.players.map((p) => p.learned)).toEqual(g.players.map((p) => p.learned));
+    // Une seconde fois ne change rien.
+    const before = g.players.map((p) => p.learned);
+    seedLearned(g);
+    expect(g.players.map((p) => p.learned)).toEqual(before);
+  });
+
+  it('un club de l’ordinateur remplit ses places d’élève selon sa division, sans dépasser sa part de capacités', () => {
+    const g = fresh();
+    for (const p of g.players) delete p.learned;
+    studyAfterRound(g);
+    for (const c of g.clubs.filter((x) => x.id !== ME && tierOf(x) >= 0)) {
+      const students = squadOf(g, c.id).filter((p) => studyOf(g, p));
+      expect(students.length).toBeLessThanOrEqual(AI_PLACES[tierOf(c)]);
+      for (const p of students) expect(p.study!.club).toBe(c.id);
+    }
+    const top = g.clubs.find((c) => c.id !== ME && tierOf(c) === 0)!;
+    expect(squadOf(g, top.id).filter((p) => studyOf(g, p))).toHaveLength(AI_PLACES[0]);
+    // Un club dont assez de joueurs ont déjà appris une capacité ne prend plus d'élève.
+    const full = g.clubs.find((c) => c.id !== ME && tierOf(c) === 3)!;
+    const squad = squadOf(g, full.id);
+    for (const p of squad) delete p.study;
+    squad.slice(0, Math.ceil(AI_TARGET[3] * squad.length)).forEach((p) => (p.learned = { [abilitiesAt(spotOf(p))[0]]: 1 }));
+    studyAfterRound(g);
+    expect(squad.some((p) => studyOf(g, p))).toBe(false);
+  });
+
+  it('un joueur recruté ne garde pas le travail commencé dans son ancien club, ni sa place d’élève chez toi', () => {
+    const g = fresh();
+    studyAfterRound(g);
+    const student = g.players.find((p) => p.clubId !== ME && studyOf(g, p))!;
+    student.clubId = ME;
+    expect(studyOf(g, student)).toBeUndefined();
+    expect(studentsOf(g).map((p) => p.id)).not.toContain(student.id);
+    studyAfterRound(g);
+    expect(student.study).toBeUndefined();
+  });
+
+  it('ne parle que de ton club dans les messages, mais fait progresser les autres', () => {
+    const g = fresh();
+    for (let k = 0; k < 30; k++) for (const note of studyAfterRound(g)) expect(note).toMatch(/^Capacités : /);
+    const goldAi = g.players.filter((p) => p.clubId !== ME && Object.values(p.learned ?? {}).some((x) => x === 3));
+    expect(goldAi.length).toBeGreaterThan(0);
   });
 });

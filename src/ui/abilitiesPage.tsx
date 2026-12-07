@@ -17,7 +17,7 @@ import {
 import { spotOf } from '../core/attributes';
 import { squadOf } from '../core/league';
 import { ROLE_LABEL } from '../core/staff';
-import { learnable, PLACE_LEVELS, roundsTo, studentsOf, STUDY_FRESH, studyPlaces, studyShare } from '../core/study';
+import { learnable, PLACE_LEVELS, roundsTo, studentsOf, STUDY_FRESH, studyOf, studyPlaces, studyShare } from '../core/study';
 import type { Game, Player } from '../core/types';
 import { useStore } from '../store';
 import { ABILITY_SHORT, AbilityBadge, Medals } from './abilityArt';
@@ -165,7 +165,7 @@ function Picker({ game, free }: { game: Game; free: number }) {
   const [all, setAll] = useState(false);
   const fastest = (p: Player): number => Math.min(...learnable(p).map((k) => roundsTo(game, p, k)));
   const list = squadOf(game, game.userClubId)
-    .filter((p) => !p.study && learnable(p).length > 0)
+    .filter((p) => !studyOf(game, p) && learnable(p).length > 0)
     .map((p) => ({ p, best: fastest(p) }))
     .sort((a, b) => a.best - b.best || b.p.pot - a.p.pot);
   const shown = all ? list : list.slice(0, 6);

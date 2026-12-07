@@ -7,6 +7,8 @@ import {
 } from '../core/orders';
 import { autoLineup, ovr, POS_LABEL, slotsOf, STYLE_LABEL } from '../core/ratings';
 import { clubHabits, planText } from '../core/setPieces';
+import { ABILITIES, abilitiesOf, GRADE_LABEL } from '../core/abilities';
+import { AbilityBadge } from './abilityArt';
 import type { Game, Instructions, Player } from '../core/types';
 import { useStore } from '../store';
 import { Crest, FormDots, StyleDuel } from './bits';
@@ -59,6 +61,7 @@ const name = (p: Player): string => `${p.first[0]}. ${p.last}`;
 export function OrdersPage({ game }: { game: Game }) {
   const setTactic = useStore((s) => s.setTactic);
   const goSub = useStore((s) => s.goSub);
+  const openSheet = useStore((s) => s.openSheet);
   const club = game.clubs[game.userClubId];
   const tactic = club.tactic;
   const orders = ordersOf(tactic);
@@ -89,6 +92,16 @@ export function OrdersPage({ game }: { game: Game }) {
   const allAdvice = advice.reduce<Partial<Instructions>>((acc, a) => ({ ...acc, ...a.set }), {});
   // Ses joueurs dangereux : ceux qui ont déjà marqué cette saison.
   const danger = opp && !opp.country ? squadOf(game, opp.id).filter((p) => p.goals > 0).sort((a, b) => b.goals - a.goals).slice(0, 2) : [];
+  // Ses capacités spéciales : les joueurs de son onze probable qui en ont, les plus fortes d'abord.
+  const gifted = (() => {
+    if (!opp || opp.country) return [];
+    const squad = squadOf(game, opp.id);
+    const onIds = new Set(autoLineup(squad, opp.tactic.formation));
+    return squad
+      .filter((p) => onIds.has(p.id))
+      .flatMap((p) => abilitiesOf(p).map((a) => ({ p, ...a })))
+      .sort((a, b) => b.grade - a.grade || ovr(b.p) - ovr(a.p));
+  })();
   const oppOrders = opp ? ordersOf(opp.tactic) : null;
 
   const oppLevel = opp ? Math.round(squadOf(game, opp.id).map(ovr).sort((x, y) => y - x).slice(0, 11).reduce((t, x) => t + x, 0) / 11) : 0;
@@ -178,6 +191,25 @@ export function OrdersPage({ game }: { game: Game }) {
                   </button>
                 }
               />
+              {gifted.length > 0 && (
+                <div className="sq-group opp-gifts">
+                  <h3>Ses capacités</h3>
+                  <span className="opp-gifts-list">
+                    {gifted.map(({ p, key, grade }) => (
+                      <button
+                        key={`${p.id}-${key}`}
+                        type="button"
+                        className={`abl-chip g${grade}`}
+                        onClick={() => openSheet(p.id)}
+                        title={`${p.first} ${p.last} : ${ABILITIES[key].label} (${GRADE_LABEL[grade]})`}
+                      >
+                        <AbilityBadge k={key} grade={grade} size={22} />
+                        {p.last}
+                      </button>
+                    ))}
+                  </span>
+                </div>
+              )}
               {danger.length > 0 && (
                 <div className="sq-group">
                   <h3>À surveiller</h3>

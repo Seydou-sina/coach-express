@@ -74,8 +74,11 @@ export interface Player {
    * study.ts). Celle de naissance n'y est pas : elle est tirée de son identifiant (abilities.ts).
    */
   learned?: Partial<Record<AbilityKey, Grade>>;
-  /** Joueur du club, élève : la capacité qu'il travaille, et ses points vers le niveau suivant (voir study.ts). */
-  study?: { key: AbilityKey; pts: number };
+  /**
+   * Élève : la capacité qu'il travaille, ses points vers le niveau suivant, et le club où il la travaille (absent dans
+   * une vieille sauvegarde : celui du joueur). Voir study.ts.
+   */
+  study?: { key: AbilityKey; pts: number; club?: number };
   /** Somme et nombre des notes de match de la saison (moyenne = rsum / rn). */
   rsum?: number;
   rn?: number;

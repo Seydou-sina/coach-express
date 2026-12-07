@@ -33,7 +33,7 @@ import { celluleAfterRound } from './cellule';
 import { endContracts, fillContracts, contractsReminder } from './contracts';
 import { ABROAD, logMove, mercatoAfterRound, mercatoSeasonEnd } from './mercato';
 import { developmentAfterRound } from './development';
-import { studyAfterRound } from './study';
+import { seedLearned, studyAfterRound } from './study';
 import { note, tell, summarize } from './inbox';
 import { boardAfterMatch, boardVerdict, nextSeasonTrust, winterWarning } from './board';
 import { checkPromises, moraleAfterMatch, playingTimeAfterMatch } from './morale';
@@ -122,6 +122,8 @@ export function startCareer(g: Game, clubId: number, difficulty: Difficulty = 'n
   refreshSponsors(g);
   markValue(g);
   fixWageBudget(g);
+  // Les joueurs adverses qui ont déjà appris une capacité (voir study.ts).
+  seedLearned(g);
   note(g, `Bienvenue à ${g.clubs[clubId].name} ! Tu peux personnaliser ton club (nom, couleurs, blason) dans Partie › Identité.`);
 }
 
