@@ -43,7 +43,7 @@ interface Seen {
   /** Les passes des joueurs observés : jouées, perdues, et les mètres gagnés vers le but par celles qui arrivent. */
   passes: number; lost: number; gained: number;
   /** Les ballons repris par l'équipe observée (duel gagné, interception) : la somme des distances à son but, et leur nombre. */
-  winX: number; wins: number;
+  winX: number; wins: number; closeOff: number;
 }
 type Metric = (w: Spatial, seen: Seen) => number;
 const perMatch = (v: number): number => (v * 90) / MINUTES;
@@ -88,7 +88,7 @@ const CHECKS: Check[] = [
   { order: 'dribble', formation: '4-4-2', places: [5, 8], what: 'défenseurs dribblés par les milieux de couloir, par match', metric: (_, s) => perMatch(s.dribbles), digits: 1 },
   { order: 'pass', formation: '4-4-2', places: [6, 7], what: 'passes perdues par les milieux centraux (%)', metric: (_, s) => (100 * s.lost) / s.passes, digits: 1 },
   { order: 'pass', formation: '4-4-2', places: [6, 7], what: 'mètres gagnés vers le but par passe réussie des milieux centraux', metric: (_, s) => s.gained / (s.passes - s.lost), digits: 1 },
-  { order: 'press', formation: '4-4-2', places: [9, 10], what: 'distance de son but où l’équipe reprend le ballon (m)', metric: (_, s) => s.winX / s.wins, digits: 1 },
+  { order: 'press', formation: '4-4-2', places: [9, 10], what: 'part du temps passée à moins de 5 m du ballon quand l’adversaire l’a (%)', metric: (_, s) => (100 * s.closeOff) / Math.max(1, s.nOff), digits: 1 },
   { order: 'press', formation: '4-4-2', places: [9, 10], what: 'énergie perdue par les avant-centres à la 30e minute (%)', metric: (_, s) => 100 * (1 - s.energy), digits: 1 },
 ];
 
@@ -104,7 +104,7 @@ function measure(c: Check, value: PlayRole | -1 | 1, seedBase: number): number {
       { on, formation: c.formation, tactic },
       { on: autoLineup(B, c.formation), formation: c.formation, tactic: plain },
     ], pm);
-    const seen: Seen = { depthOn: 0, wideOn: 0, nOn: 0, depthOff: 0, nOff: 0, throughs: 0, shots: 0, dribbles: 0, crosses: 0, energy: 0, passes: 0, lost: 0, gained: 0, winX: 0, wins: 0 };
+    const seen: Seen = { depthOn: 0, wideOn: 0, nOn: 0, depthOff: 0, nOff: 0, throughs: 0, shots: 0, dribbles: 0, crosses: 0, energy: 0, passes: 0, lost: 0, gained: 0, winX: 0, wins: 0, closeOff: 0 };
     /** La passe d'un joueur observé encore en route : d'où elle est partie. */
     let sent: number | null = null;
     const ids = new Set(c.places.map((i) => w.teams[0][i].id));
@@ -147,6 +147,7 @@ function measure(c: Check, value: PlayRole | -1 | 1, seedBase: number): number {
         } else {
           seen.depthOff += p.x;
           seen.nOff++;
+          if (Math.hypot(p.x - w.ball.x, p.y - w.ball.y) < 5) seen.closeOff++;
         }
       }
     }

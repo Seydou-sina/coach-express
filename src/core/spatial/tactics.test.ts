@@ -68,7 +68,8 @@ describe('traduction des consignes', () => {
     expect(planOf(tactic({ passing: 'court' })).direct).toBe(-1);
     // L'état d'esprit règle le goût du risque ; le style, le rythme.
     expect(planOf({ ...BASE, mentality: 'offensif' }).risk).toBeGreaterThan(1);
-    expect(planOf({ ...BASE, mentality: 'defensif' }).risk).toBeLessThan(1);
+    // (Une équipe défensive prend moins de risques que la même équipe à l'équilibre.)
+    expect(planOf({ ...BASE, mentality: 'defensif' }).risk).toBeLessThan(planOf({ ...BASE, mentality: 'equilibre' }).risk);
     expect(planOf({ ...BASE, style: 'contre' }).tempo).toBeLessThan(planOf({ ...BASE, style: 'possession' }).tempo);
     // Sans consigne écrite, une équipe suit celles de son style.
     expect(planOf({ formation: '4-4-2', style: 'contre', mentality: 'equilibre' }).direct).toBe(1);

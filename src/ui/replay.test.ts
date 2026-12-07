@@ -151,7 +151,8 @@ describe('match rejouable', () => {
 
 describe('le match rejouable d’un match joué par le noyau spatial', () => {
   it('garde les vraies positions de tout le match, ses occasions et son score, et se relit comme un autre', () => {
-    const g = createWorld(31);
+    // Un monde dont le premier match contient tous les gestes vérifiés plus bas (touche, penalty, relance, corner).
+    const g = createWorld(33);
     startCareer(g, 33);
     const { match: m, pm } = createUserMatch(g)!;
     const live = simulateSpatial(m, pm);

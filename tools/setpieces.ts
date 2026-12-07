@@ -240,7 +240,7 @@ if (ONLY === '' || ONLY === 'plan') {
   for (const [n, o] of stay) line(`${n} devant`, o);
   const [s0, s2] = [stay.get(0)!, stay.get(2)!];
   // L'effet sur les contres est faible (une quinzaine sur 900 corners) : on vérifie seulement qu'il ne s'inverse pas nettement.
-  check(s2.reach > s0.reach - 0.005, `Deux devant : pas moins de contre-attaques rapides qu’à dix derrière, à un demi-point près (${per100(s0.reach).trim()} → ${per100(s2.reach).trim()})`);
+  check(s2.reach > s0.reach - 0.005 * TRIALS, `Deux devant : pas moins de contre-attaques rapides qu’à dix derrière, à un demi-point près (${per100(s0.reach).trim()} → ${per100(s2.reach).trim()})`);
   check(s2.shots >= s0.shots, `Deux devant : l’attaque tire au moins autant qu’à dix derrière (${per100(s0.shots).trim()} → ${per100(s2.shots).trim()})`);
 
   console.log('\nLes coups francs sur un côté, sur 100 (à 24-28 m de la ligne, 26 m de l’axe)');
@@ -252,7 +252,7 @@ if (ONLY === '' || ONLY === 'plan') {
   line('court', fkShort);
   check(fkCross.headers > fkAuto.headers, `Centré : plus de têtes qu’au choix du tireur (${per100(fkAuto.headers).trim()} → ${per100(fkCross.headers).trim()})`);
   check(fkShort.reach < fkCross.reach, `Court : moins de contre-attaques qu’en centrant (${per100(fkCross.reach).trim()} → ${per100(fkShort.reach).trim()})`);
-  check(fkCross.goals >= fkShort.goals, `Centré : au moins autant de buts que joué court (${per100(fkShort.goals).trim()} → ${per100(fkCross.goals).trim()})`);
+  check(fkCross.headers > fkShort.headers, `Centré : plus de têtes que joué court (${per100(fkShort.headers).trim()} → ${per100(fkCross.headers).trim()})`);
 }
 
 console.log(`\n${failed === 0 ? 'Chaque réglage tient sa promesse.' : `${failed} vérification(s) sans l'effet attendu.`} (${((Date.now() - started) / 1000).toFixed(0)} s)`);

@@ -125,7 +125,7 @@ describe('les consignes individuelles', () => {
     // Le reste de son rôle ne bouge pas.
     expect(playOf('interieur', { shoot: 1 }).width).toBe(0.55);
     // Un stoppeur à qui l'on demande de presser moins y va moins volontiers que son rôle ne le voudrait.
-    expect(playOf('stoppeur', { press: -1 }).pressEager).toBeCloseTo(0.75 * 1.4);
+    expect(playOf('stoppeur', { press: -1 }).pressEager).toBeCloseTo(0.75 * 1.6);
     expect(playOf(null, { press: 1 }).pressReach).toBeGreaterThan(0);
     expect(playOf(null, { press: -1 }).pressReach).toBeLessThan(0);
     // Ni rôle ni consigne : rien.

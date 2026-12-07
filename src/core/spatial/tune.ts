@@ -7,19 +7,19 @@ export const TUNE = {
    * Le poids du niveau : à 1, les qualités d'un joueur suivent directement ses notes ; au-dessus, l'écart entre un bon et
    * un moins bon joueur est amplifié (un meilleur effectif gagne plus souvent).
    */
-  skill: 1.2,
+  skill: 1.1,
   /**
    * Le poids du niveau pour la vitesse de course seule. Il se règle à part de `skill` : la vitesse pèse
    * lourd dans un match joué sur le terrain.
    */
-  pace: 1.2,
+  pace: 1.1,
   /**
    * L'allure vers sa place : un joueur trottine (`jog` : la part de sa vitesse de pointe) quand sa place est à trois
    * mètres, et n'atteint sa pleine vitesse que si elle est à `jogFar` mètres (aux six dixièmes de cette distance quand
    * son équipe défend : on revient plus vite qu'on ne monte). À 1, il fonce toujours, comme avant.
    */
-  jog: 0.5,
-  jogFar: 16,
+  jog: 0.33,
+  jogFar: 18,
   /**
    * Les gros écarts : au-delà de `gapKnee` points de niveau entre les deux onze, le surplus ne compte plus que pour
    * `gapSlope` (comme dans le moteur par temps forts). Un club de deux divisions au-dessus reste grand favori, mais
@@ -27,6 +27,13 @@ export const TUNE = {
    */
   gapKnee: 10,
   gapSlope: 0.4,
+  /**
+   * L'état d'esprit défensif : de combien de mètres le bloc recule (`shyLine`), de combien l'équipe monte en moins
+   * quand elle attaque (`shyAttack`), et son goût du risque (`shyRisk`, 1 pour une équipe équilibrée).
+   */
+  shyLine: 3,
+  shyAttack: 2,
+  shyRisk: 0.9,
   /**
    * Le bloc bas : ce qu'une équipe défensive dominée (voir `dominance` dans world.ts) ajoute à sa chance de contrer un
    * tir, de l'arrêter et de gagner un duel à moins de 35 mètres de son but, pour dix points de niveau de retard (les tirs
@@ -48,10 +55,10 @@ export const TUNE = {
    * changent ses réflexes, d'un gardien faible (qualité 0) à un très bon (1). Avant, la chance d'arrêt butait contre son
    * plafond quel que soit le gardien : sa qualité ne comptait presque pas.
    */
-  saveBase: 0.92,
+  saveBase: 0.925,
   saveKeep: 0.4,
   /** En dessous de cette chance de marquer, on ne tente pas sa chance (un peu plus loin pour une équipe impatiente, ou face à un bloc regroupé). */
-  shotMin: 0.115,
+  shotMin: 0.125,
   /** Ce que vaut la passe en profondeur aux yeux du passeur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
   through: 1,
   /** Ce que vaut le centre aux yeux du centreur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
@@ -130,7 +137,7 @@ export const TUNE = {
   /** Un pressing bas : à quelle distance (mètres) le joueur qui sort tient le porteur, une fois qu'il est assez près de son but. */
   lowGap: 2.6,
   /** L'avantage de style : ce que gagne sur chacune de ses qualités l'équipe dont le style bat celui de l'adversaire (de 0 à 1). */
-  styleEdge: 0.03,
+  styleEdge: 0.04,
   /**
    * … réglé duel par duel, car sur le terrain les styles ne partent pas à égalité : la contre-attaque gêne d'elle-même
    * la possession (il faut un gros avantage pour que la possession l'use), et punit d'elle-même le pressing (presque

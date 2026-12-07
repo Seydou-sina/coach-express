@@ -141,7 +141,7 @@ const ORDER_EFFECT: Record<OrderKey, Record<-1 | 1, RoleEffect>> = {
   shoot: { [-1]: { shot: 1.3 }, 1: { shot: 0.78 } },
   dribble: { [-1]: { carry: 0.7 }, 1: { carry: 1.35 } },
   pass: { [-1]: { care: 1.3, through: 0.8 }, 1: { care: 0.75, through: 1.25 } },
-  press: { [-1]: { pressEager: 1.4, pressReach: -10, drain: 0.96 }, 1: { pressEager: 0.65, pressReach: 12, drain: 1.08 } },
+  press: { [-1]: { pressEager: 1.6, pressReach: -14, drain: 0.96 }, 1: { pressEager: 0.5, pressReach: 16, drain: 1.08 } },
 };
 
 const MULTIPLY = ['width', 'cross', 'through', 'hold', 'shot', 'pressEager', 'carry', 'care', 'drain'] as const;

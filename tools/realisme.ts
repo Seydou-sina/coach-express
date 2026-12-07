@@ -58,9 +58,19 @@ interface Row {
   fast?: number;
   high?: number;
   km?: number;
+  /** Noyau : les minutes de jeu effectif, la vitesse moyenne (m/s) pendant le jeu, près du ballon (moins de 15 m) et loin, et la part du temps au-dessus de 5,5 m/s près et loin. */
+  mins?: number;
+  mean?: number;
+  meanNear?: number;
+  meanFar?: number;
+  highNear?: number;
+  highFar?: number;
+  nearShare?: number;
 }
 /** Les allures du dernier match joué par le noyau. */
-let paces: { fast: number; high: number; km: number } | null = null;
+let paces: Pick<Row, 'fast' | 'high' | 'km' | 'mins' | 'mean' | 'meanNear' | 'meanFar' | 'highNear' | 'highFar' | 'nearShare'> | null = null;
+/** Des réglages imposés aux deux équipes des affiches à écart voulu : « style=possession,formation=4-4-2 ». */
+const forced = Object.fromEntries((argOf('forcer') ?? '').split(',').filter(Boolean).map((x) => x.split('='))) as { style?: Style; formation?: Tactic['formation'] };
 type Over = { style?: Style; mentality?: Mentality };
 
 // ---------- Jouer un match avec l'un ou l'autre moteur ----------
@@ -73,7 +83,7 @@ function play(seed: number, g: Game, pm: Map<number, Player>, home: { clubId: nu
     };
     const w = createSpatial(seed, [side(home), side(away)], pm);
     // Seconde par seconde, pour relever la vitesse des joueurs de champ.
-    let samples = 0, fast = 0, high = 0, metres = 0;
+    let samples = 0, fast = 0, high = 0, metres = 0, near = 0, nearM = 0, nearHigh = 0, farHigh = 0;
     for (let t = 0; t < FULL_TIME && !w.finished; t++) {
       runSpatial(w, 1);
       for (const team of w.teams) for (const p of team.slice(1)) {
@@ -83,9 +93,18 @@ function play(seed: number, g: Game, pm: Map<number, Player>, home: { clubId: nu
         metres += v;
         if (v > 7) fast++;
         if (v > 5.5) high++;
+        if (Math.hypot(p.x - w.ball.x, p.y - w.ball.y) < 15) {
+          near++;
+          nearM += v;
+          if (v > 5.5) nearHigh++;
+        } else if (v > 5.5) farHigh++;
       }
     }
-    paces = { fast: fast / samples, high: high / samples, km: metres / 20 / 1000 };
+    const far = Math.max(1, samples - near);
+    paces = {
+      fast: fast / samples, high: high / samples, km: metres / 20 / 1000, mins: samples / 20 / 60, mean: metres / samples,
+      meanNear: nearM / Math.max(1, near), meanFar: (metres - nearM) / far, highNear: nearHigh / Math.max(1, near), highFar: farHigh / far, nearShare: near / samples,
+    };
     return [w.score[0], w.score[1], w.stats.shots[0] + w.stats.shots[1], w.stats.onTarget[0] + w.stats.onTarget[1]];
   }
   const init = (t: typeof home): TeamInit => {
@@ -147,8 +166,8 @@ function measure(): Row[] {
         // Le favori : le club à domicile une série de dix affiches sur deux.
         const favHome = Math.floor(i / 10) % 2 === 0;
         const [fav, weak] = favHome ? [a, b] : [b, a];
-        const favTactic: Tactic = { ...g.clubs[30 + fav].tactic, mentality: 'equilibre' };
-        let weakTactic: Tactic = { ...g.clubs[30 + weak].tactic, mentality: 'equilibre' };
+        const favTactic: Tactic = { ...g.clubs[30 + fav].tactic, mentality: 'equilibre', ...forced };
+        let weakTactic: Tactic = { ...g.clubs[30 + weak].tactic, mentality: 'equilibre', ...forced };
         if (setting === 'bloc bas') weakTactic = { ...weakTactic, mentality: 'defensif' };
         else if (setting === 'bloc bas + contre') weakTactic = { ...weakTactic, mentality: 'defensif', style: 'contre' };
         else if (setting === 'style qui bat le sien') weakTactic = { ...weakTactic, style: STYLES.find((st) => BEATS[st] === favTactic.style)! };
@@ -160,8 +179,11 @@ function measure(): Row[] {
     };
     const leagueGaps = argOf('ecarts')?.split(',').map(Number) ?? (engine === 'noyau' ? [0, 6, 10, 16, 20] : [0, 4, 6, 10, 16, 20]);
     if (only.includes('ecarts')) leagueGaps.forEach((plus, k) => run(`ligue, écart ${plus}`, plus, 'aucun', N, 1_100_000 + k * 50_000));
+    // Les réglages du plus faible : à dix points d'écart, ou aux écarts donnés (« --ecartsReglages 0,10 »).
+    const settingGaps = argOf('ecartsReglages')?.split(',').map(Number) ?? [10];
     if (only.includes('reglages'))
-      (['bloc bas', 'bloc bas + contre', 'style qui bat le sien'] as Setting[]).forEach((setting, k) => run(`ligue, écart 10, ${setting}`, 10, setting, N, 1_500_000 + k * 50_000));
+      for (const plus of settingGaps)
+        (['bloc bas', 'bloc bas + contre', 'style qui bat le sien'] as Setting[]).forEach((setting, k) => run(`ligue, écart ${plus}, ${setting}`, plus, setting, N, 1_500_000 + plus * 7_000 + k * 50_000));
   }
   // 4. Deux équipes jumelles (la mesure de la référence) : le favori relevé de `plus` points, autant à domicile qu'à l'extérieur.
   if (!only.includes('jumelles')) return rows;
@@ -216,6 +238,10 @@ function report(rows: Row[], title: string): void {
     console.log(`\nChampionnat type (${n} matchs ; « pour » = l'équipe à domicile)`);
     console.log(`  buts par match        ${(league.reduce((s, r) => s + r.gf + r.ga, 0) / n).toFixed(2)}`);
     console.log(`  tirs / cadrés         ${(league.reduce((s, r) => s + r.sh, 0) / n).toFixed(1)} / ${(league.reduce((s, r) => s + r.on, 0) / n).toFixed(1)}`);
+    if (league[0].mean !== undefined) {
+      const avg = (k: 'mins' | 'mean' | 'meanNear' | 'meanFar' | 'highNear' | 'highFar' | 'nearShare'): number => league.reduce((s, r) => s + (r[k] ?? 0), 0) / n;
+      console.log(`  jeu effectif          ${avg('mins').toFixed(1)} min ; vitesse moyenne ${avg('mean').toFixed(2)} m/s (près du ballon ${avg('meanNear').toFixed(2)}, loin ${avg('meanFar').toFixed(2)}) ; au-dessus de 5,5 m/s : ${(100 * avg('highNear')).toFixed(1)} % près, ${(100 * avg('highFar')).toFixed(1)} % loin ; ${(100 * avg('nearShare')).toFixed(0)} % du temps près du ballon`);
+    }
     if (league[0].km !== undefined) console.log(`  allures               ${(100 * league.reduce((s, r) => s + (r.fast ?? 0), 0) / n).toFixed(1)} % du temps au-dessus de 7 m/s, ${(100 * league.reduce((s, r) => s + (r.high ?? 0), 0) / n).toFixed(1)} % au-dessus de 5,5 m/s, ${(league.reduce((s, r) => s + (r.km ?? 0), 0) / n).toFixed(1)} km par joueur`);
     console.log(`  domicile / nul / ext. ${pct(share((r) => r.gf > r.ga))} ${pct(share((r) => r.gf === r.ga))} ${pct(share((r) => r.gf < r.ga))}`);
     console.log(`  0-0                   ${pct(share((r) => r.gf + r.ga === 0))}`);

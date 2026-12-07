@@ -513,12 +513,17 @@ function postInto(a: Aim, w: Spatial, s: 0 | 1, p: Body, phase: Phase, push: num
   a.x = x + (w.ball.x - W / 2) * FOLLOW[p.slot] + dirOf(s) * (push + squeeze + surge + lean + (phase === 'attack' ? plan.attack : plan.line));
   a.y = clamp(y + (w.ball.y - MID) * (p.slot === 'G' ? 0.08 : 0.22), 1.5, H - 1.5);
   // Son allure : il trottine vers une place proche, et ne court à fond que vers une place lointaine.
-  a.k = 1;
-  if (TUNE.jog < 1) {
-    const reach = TUNE.jogFar * (phase === 'defend' ? 0.6 : 1);
-    a.k = clamp(TUNE.jog + ((1 - TUNE.jog) * (len(a.x - p.x, a.y - p.y) - 3)) / Math.max(1, reach - 3), TUNE.jog, 1);
-  }
+  a.k = paceTo(p, a.x, a.y, 1, TUNE.jogFar * (phase === 'defend' ? 0.6 : 1));
   return a;
+}
+
+/**
+ * L'allure d'un joueur vers un point qui ne presse pas : le trot (`TUNE.jog`, la part de sa vitesse de pointe) s'il est à
+ * trois mètres, jusqu'à `most` s'il est à `reach` mètres ou plus. Avec `TUNE.jog` à 1, toujours `most`.
+ */
+function paceTo(p: Body, x: number, y: number, most: number, reach: number): number {
+  if (TUNE.jog >= most) return most;
+  return clamp(TUNE.jog + ((most - TUNE.jog) * (len(x - p.x, y - p.y) - 3)) / Math.max(1, reach - 3), TUNE.jog, most);
 }
 /** Ce que le rôle d'un joueur et ses consignes individuelles changent à son jeu (voir roles.ts) ; sans eux, rien. */
 const roleOf = (p: Body): RoleEffect => p.play;
@@ -894,7 +899,7 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
               put(out, i, s === 0 ? lineD - 1.5 : W - lineD + 1.5, clamp(MID + (team[i].ay - MID) * 0.85, 5, H - 5), 1);
             }
             // Il se propose plus ou moins vite : son activité.
-            else put(out, i, team[i].gx, team[i].gy, 0.82 + 0.16 * team[i].work);
+            else put(out, i, team[i].gx, team[i].gy, paceTo(team[i], team[i].gx, team[i].gy, 0.82 + 0.16 * team[i].work, TUNE.jogFar));
           }
         }
       } else {
@@ -909,7 +914,11 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
           else if (i === roles.presser) put(out, i, o.x + o.vx * 0.3 - dir * gap, o.y + o.vy * 0.3, 1);
           // Le second presseur ferme le côté où le porteur voudrait aller : vers l'axe.
           else if (i === roles.presser2) put(out, i, o.x + o.vx * 0.3 - dir * 0.5, o.y + (o.y < MID ? 1.8 : -1.8), 1);
-          else if (i === roles.cover) put(out, i, o.x + (own - o.x) * 0.22, o.y + (MID - o.y) * 0.22, 1);
+          else if (i === roles.cover) {
+            const cx = o.x + (own - o.x) * 0.22;
+            const cy = o.y + (MID - o.y) * 0.22;
+            put(out, i, cx, cy, paceTo(team[i], cx, cy, 1, TUNE.jogFar * 0.6));
+          }
           else if (roles.marks[i] >= 0) {
             // Il marque côté but, entre son attaquant et le but, à un mètre et demi : de plus près s'il sait marquer.
             const f = foes[roles.marks[i]];
@@ -917,7 +926,10 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
             const dy = MID - f.y;
             const d = Math.max(1, len(dx, dy));
             const gap = Math.max(0.9, 1.3 + 0.6 * (1 - team[i].mark) + (roleOf(team[i]).markGap ?? 0));
-            put(out, i, f.x + (dx / d) * gap, f.y + (dy / d) * gap, 1);
+            const mx = f.x + (dx / d) * gap;
+            const my = f.y + (dy / d) * gap;
+            // Le marquage : il ne sprinte que si son attaquant lui a pris du champ.
+            put(out, i, mx, my, paceTo(team[i], mx, my, 1, TUNE.jogFar * 0.45));
           } else if (isOutlet(w, s, i)) outletInto(slot(out, i), w, s, team[i]);
           else postInto(slot(out, i), w, s, team[i], 'defend', -3);
         }

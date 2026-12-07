@@ -902,25 +902,25 @@ neutralisent sur le terrain (16 tirs par match) et cachent l'effet du niveau.
 
 | Mesure | Football réel | Temps forts, avant → après | Noyau, avant → après |
 |---|---|---|---|
-| Buts par match | 2,7 à 2,8 | 2,36 → 2,68 | 2,44 → 2,61 |
-| Tirs / cadrés | 25 / 8 à 9 | 23,6 / 8,4 → 24,5 / 8,9 | 25,7 / 9,1 → 24,4 / 8,1 |
-| Domicile / nul / extérieur | 44 / 25 / 31 % | 42 / 28 / 30 → 45 / 24 / 31 | 39 / 30 / 31 → 43 / 27 / 30 |
+| Buts par match | 2,7 à 2,8 | 2,36 → 2,68 | 2,44 → 2,73 |
+| Tirs / cadrés | 25 / 8 à 9 | 23,6 / 8,4 → 24,5 / 8,9 | 25,7 / 9,1 → 26,0 / 8,3 |
+| Domicile / nul / extérieur | 44 / 25 / 31 % | 42 / 28 / 30 → 45 / 24 / 31 | 39 / 30 / 31 → 44 / 25 / 31 |
 | Matchs à 0-0 | 7 % | 10 % → 7,7 % | 11 % → 8 % |
-| Plus de 2,5 buts | 50 % | 42 % → 50 % | 46 % → 47 % |
-| 10 points d'écart : favori / nul / plus faible | 75 / 16 / 9 % | 72 / 18 / 10 → 71 / 18 / 11 | 81 / 18 / 1 (jumelles) → 75 / 18 / 7 |
-| 20 points d'écart (coupe) | l'exploit existe | 95,5 / 3,7 / 0,8 → 86 / 10 / 4 | — → 86 / 10 / 4 |
-| 10 points, le plus faible en bloc bas + contre | — | 75 / 18 / 7 → 54 / 28 / 18 | 89 / 10 / 1 (jumelles) → 63 / 30 / 7 |
-| Course : temps au-dessus de 7 m/s, km par joueur | 1 %, 10 à 11 km | — | 6,1 %, 11,9 km → 2,9 %, 11,2 km |
+| Plus de 2,5 buts | 50 % | 42 % → 50 % | 46 % → 51 % |
+| 10 points d'écart : favori / nul / plus faible | 75 / 16 / 9 % | 72 / 18 / 10 → 71 / 18 / 11 | 81 / 18 / 1 (jumelles) → 74 / 17 / 9 |
+| 20 points d'écart (coupe) | l'exploit existe | 95,5 / 3,7 / 0,8 → 86 / 10 / 4 | — → 87 / 8 / 5 |
+| 10 points, le plus faible en bloc bas + contre | — | 75 / 18 / 7 → 54 / 28 / 18 | 89 / 10 / 1 (jumelles) → 56 / 30 / 14 |
+| Course, pendant le jeu effectif : vitesse moyenne, temps au-dessus de 5,5 et de 7 m/s | 2,4 m/s, 6 %, 1,5 % | — | 3,2 m/s, 13 %, 2,9 % (après le premier trot) → 2,8 m/s, 7,6 %, 2,1 % |
 
 Les écarts de niveau « avant » ont été mesurés sur deux équipes jumelles, ceux d'après sur les affiches du championnat.
 
 Ce qui a changé :
 
 - **Plus de buts** : dans le moteur par temps forts, un peu plus de tirs (`shotRate` 0,13) et des tirs plus dangereux
-  (`shotGoal`), l'avantage du terrain à 7 % (`home`). Dans le noyau, des gardiens moins sûrs (`saveBase` 0,92), des
-  tirs plus précis (`shotSpread` 0,72) et tentés d'un peu plus loin (`shotMin` 0,115), des équipes plus vite impatientes
+  (`shotGoal`), l'avantage du terrain à 7 % (`home`). Dans le noyau, des gardiens moins sûrs (`saveBase` 0,925), des
+  tirs plus précis (`shotSpread` 0,72) et tentés d'un peu plus loin (`shotMin` 0,125), des équipes plus vite impatientes
   (`patience` 9 s, `eager` 0,75) et des défenseurs qui gagnent un peu moins de duels (`duel` 0,27).
-- **Le niveau pèse moins dans le noyau** : `skill` passe de 2,55 à 1,2, et la vitesse a son propre poids (`pace`, 1,2
+- **Le niveau pèse moins dans le noyau** : `skill` passe de 2,55 à 1,1, et la vitesse a son propre poids (`pace`, 1,1
   lui aussi : d'un joueur lent à un rapide, l'écart de vitesse de pointe passe de ±18 % à ±6 %, comme chez les vrais
   joueurs). Sur de vraies affiches, dix points d'écart donnaient encore 85 % de victoires au favori avec `skill` 1,6.
   L'effet du score en fin de match est réduit (`urgency` 1,2) : l'équipe menée qui poussait trop transformait en nuls
@@ -936,28 +936,40 @@ Ce qui a changé :
 - **Le contre** : une équipe de contre-attaque dominée attaque mieux avec le peu de ballons qu'elle a (`counterPunch`),
   et un peu mieux encore face à une équipe offensive (`counterOpen`). Le duel des styles reste pierre-feuille-ciseaux :
   face à un favori de possession, la contre-attaque reste punie par le style.
-- **Le duel des styles du noyau se règle duel par duel** (`edgePossession` 0,10, `styleEdge` 0,03 pour le pressing,
+- **Le duel des styles du noyau se règle duel par duel** (`edgePossession` 0,10, `styleEdge` 0,04 pour le pressing,
   `edgeContre` 0) : avec un niveau qui pèse moins, l'avantage unique de 0,09 valait sept points de niveau, et la
   contre-attaque, qui gêne d'elle-même la possession sur le terrain, la battait dès qu'on le baissait. `npm run styles`
-  (72 matchs par duel) : possession 1,49 point contre la contre-attaque, contre-attaque 1,85 contre le pressing,
-  pressing 1,75 contre la possession.
-- **Le trot de placement** (`jog` 0,5, `jogFar` 16, `postInto` dans brain.ts) : un joueur trottine vers une place
-  proche et ne court à fond que vers une place à seize mètres (dix quand son équipe défend). Avant, chacun fonçait à sa
-  vitesse de pointe dès trois mètres d'écart.
+  (72 matchs par duel) : possession 1,50 point contre la contre-attaque (1,21 pour elle), contre-attaque 1,79 contre
+  le pressing (0,92), pressing 1,46 contre la possession (1,29, avant de porter `styleEdge` de 0,03 à 0,04).
+- **Le trot** (`jog` 0,33, `jogFar` 18, `paceTo` dans brain.ts) : un joueur trottine vers un point proche (au tiers
+  de sa vitesse de pointe à trois mètres) et ne court à fond que vers un point à dix-huit mètres : sa place dans la
+  formation (onze mètres quand son équipe défend), l'espace où il se propose, son attaquant à marquer (huit mètres), la
+  couverture. Ceux qui pressent, chassent le ballon ou partent dans le dos de la défense courent toujours à fond.
+  Avant, chacun fonçait à sa vitesse de pointe dès trois mètres d'écart : 3,2 m/s en moyenne pendant le jeu, loin du
+  ballon comme près.
+- **L'état d'esprit défensif attaque encore** (`shyAttack` 2 au lieu de 4 mètres de moins en attaque, `shyRisk` 0,9 au
+  lieu de 0,75, `shyLine` 3 inchangé) : une équipe défensive marquait 0,37 but par match et le bloc bas, seul, ne
+  l'aidait pas.
 - **Le petit chez le gros** (`underdogPlans`, game.ts) : un club de l'ordinateur plus faible que son adversaire de six
   points ou plus (le terrain compte pour un) joue le bloc bas, en championnat, en coupe et en Coupe d'Europe.
 
 Ce que les réglages du plus faible donnent à dix points d'écart, sur les affiches du championnat (favori / nul / plus
 faible) : dans le moteur par temps forts, sans réglage 71 / 18 / 11 %, bloc bas 63 / 25 / 12 %, bloc bas et contre
-54 / 28 / 18 %, le style qui bat celui du favori 63 / 22 / 15 % ; dans le noyau, 75 / 18 / 7 %, 71 / 21 / 8 %,
-63 / 30 / 7 % et 64 / 23 / 13 %. Dans le noyau, le bloc bas sert donc à accrocher le nul, et c'est le style qui bat
-celui du favori qui fait gagner : une équipe défensive y attaque très peu (0,37 but par match).
+54 / 28 / 18 %, le style qui bat celui du favori 63 / 22 / 15 % ; dans le noyau, 74 / 17 / 9 %, 63 / 27 / 11 %,
+56 / 30 / 14 % et 58 / 24 / 18 %. Les deux moteurs disent maintenant la même chose : le bloc bas fait tenir, le contre
+et le bon style font gagner.
 
 La référence du moteur par temps forts (`tools/reference.json`) a été réenregistrée sur ces réglages. Six carrières
 d'essai de dix saisons au pilote automatique (`npm run career`) : quatre finissent en Division 1 (cinq avant), une
 deuxième de Division 2, une première de Division 3 ; un club plus fort que sa division n'y est plus sûr de monter.
-Restent à faire : dans le noyau, les matchs entre deux équipes de possession en 4-4-2 restent fermés (1,8 but), et un
-joueur passe encore 13 % du temps au-dessus de 5,5 m/s (3 à 4 % en vrai).
+Deux points levés le 7 décembre. Les matchs « fermés » entre deux équipes de possession (1,8 but) étaient un effet du
+banc : deux équipes strictement jumelles en 4-4-2 se neutralisent ; sur les affiches du championnat, toutes passées en
+possession, on compte 2,27 buts et 20 tirs (`npm run realisme -- --moteur noyau --forcer style=possession`). Et les
+bancs ont été repassés : `npm run roles` (18 mesures sur 18 ; la consigne « presser », renforcée, se mesure au temps
+passé à moins de 5 m du porteur, 8,8 → 9,9 %, et à la fatigue, 8,3 → 12,1 %), `npm run notes` (toutes les qualités et
+capacités, avec 32 matchs pour le jeu de tête et les capacités, gestes rares), `npm run calibrate` (le championnat du
+noyau dans la référence : 2,60 buts pour 2,68 ; seuls les buts des jumelles en sortent, 0,97 pour 1,31). Reste : la
+vitesse moyenne pendant le jeu (2,8 m/s pour 2,4 en vrai) et les 1 370 passes par match (900 en vrai).
 
 ### Le match du joueur sur le noyau (le moteur par défaut)
 
@@ -1755,9 +1767,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   joueurs devant donne un peu plus de contres. Le coup franc centré tire le plus, le court expose le moins.
 
   Depuis les scores réalistes (le dixième tour du noyau), ces chiffres ont bougé : les corners marquent un peu plus (5 à
-  7 buts pour 100), le coup franc joué court amène le plus de tirs (18 pour 100, contre 13 centré) mais le centré garde
-  les têtes et les buts (1,6 pour 100 contre 0,7), et l'effet de « deux devant » sur les contres n'est plus mesurable
-  (1,4 pour 100 contre 1,6 à dix derrière) : il reste que défendre à dix enlève des tirs à l'adversaire (37 contre 45).
+  7 buts pour 100), le coup franc joué court amène le plus de tirs (27 pour 100, contre 14 centré) et de buts (2,3
+  contre 1,4) en exposant le moins aux contres (0,6 contre 1,8), le centré garde les têtes (9 pour 100), et l'effet de
+  « deux devant » sur les contres n'est plus mesurable (1,6 pour 100 contre 1,8 à dix derrière) : il reste que défendre
+  à dix enlève des tirs à l'adversaire (34 contre 42). Le banc vérifie ce que promettent les textes du jeu : le centré
+  amène des têtes, le court garde le ballon loin des contres.
 - Défier un ami (`src/core/challenge.ts`, Palmarès › Défis entre amis), sans serveur ni compte : un défi en
   aller-retour qui voyage dans des liens à envoyer (par message). Celui qui le lance envoie un lien avec son équipe
   (son onze, son banc, toute sa tactique : rôles, consignes, coups de pied arrêtés) ; son ami l'ouvre et joue l'aller
