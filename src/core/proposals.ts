@@ -2,19 +2,20 @@
 // joueur de rotation ? simple remplaçant ?), son âge et sa caisse ; il accepte, ou l'on négocie : il fait une offre qui
 // monte à chaque tour, et après 4 propositions sans accord, il met fin aux négociations.
 // Une seule proposition par club et par joueur à chaque période de mercato : on ne peut pas sonder son prix limite.
-// Les acheteurs : les clubs du pays (leur caisse compte), les grands clubs étrangers (budget sans limite, mais ils ne
-// veulent que des joueurs à leur niveau), et quelques clubs du bout du monde, au budget sans limite, toujours preneurs
-// mais qui paient moins. Un joueur vendu à l'étranger quitte le championnat.
+// Les acheteurs : les clubs du pays et les clubs étrangers (leur caisse compte : aucun n'a un budget sans limite, et
+// les étrangers ne veulent que des joueurs à leur niveau), et quelques clubs du bout du monde, toujours preneurs tant
+// qu'il leur reste du budget pour la saison. Un joueur vendu à l'étranger quitte le championnat.
 
 import { quickSalesDone, removePlayer, saleWindow, saturation, sellOnAmount } from './economy';
-import { SQUAD_MIN, valueOf } from './values';
+import { divScale, SQUAD_MIN, valueOf } from './values';
+import { typicalIncome } from './rivals';
 import { tell } from './inbox';
-import { ABROAD, logMove, SELL_ON_PCT, sellToAi, spendable, strip } from './mercato';
+import { ABROAD, canPayWage, cashOf, chargeClub, isForeignClub, logMove, SELL_ON_PCT, sellToAi, spendable, strip } from './mercato';
 import { ensureForeignClubs, FOREIGN } from './euro';
 import { isAbroadDivision, tierOf } from './countries';
 import { isElite } from './haggle';
 import { ovr, slotsOf } from './ratings';
-import { hashSeed, makeRng, rnd } from './rng';
+import { hashSeed, makeRng, pick, rnd, type Rng } from './rng';
 import { isWindowOpen, windowText } from './transfers';
 import type { Club, Game, Player } from './types';
 import { DIVISIONS } from './world';
@@ -33,7 +34,6 @@ const STARTER_SHARE = 0.9;
 const ROTATION_SHARE = 0.75;
 /** Un joueur de 31 ans ou plus vaut 20 % de moins pour lui. */
 const VETERAN_SHARE = 0.8;
-/** Les clubs du bout du monde paient au plus 70 % de la valeur, quel que soit le joueur. */
 /**
  * L'appétit d'un club du bout du monde, pour un joueur, à un mercato : de 85 % à 135 % de sa valeur (10 % de plus pour un
  * joueur d'exception). Il change d'un club à l'autre et d'un mercato à l'autre : certains paient plus que la valeur.
@@ -54,7 +54,19 @@ export function worldAppetite(g: Game, c: Club, p: Player): number {
 }
 
 const WORLD_TACTIC: Club['tactic'] = { formation: '4-4-2', style: 'possession', mentality: 'equilibre' };
-/** Des clubs du bout du monde, inventés : budget sans limite, toujours preneurs. Ils ne jouent aucune compétition. */
+/**
+ * Des clubs du bout du monde, inventés : toujours preneurs, tant qu'il leur reste du budget. Ils ne jouent aucune
+ * compétition. Chacun dépense au plus, par saison, 12 % des recettes d'un club moyen de Division 1 pour tes joueurs.
+ */
+export const WORLD_SHARE = 0.12;
+export const worldBudget = (): number => Math.round(WORLD_SHARE * typicalIncome(divScale(0)));
+/** Ce qu'il reste à un club du bout du monde à dépenser cette saison. */
+export function worldLeft(g: Game, c: Club): number {
+  const spent = g.worldSpent?.season === g.season ? (g.worldSpent.byClub[c.id] ?? 0) : 0;
+  return Math.max(0, worldBudget() - spent);
+}
+/** Ce qu'un acheteur peut mettre aujourd'hui : son budget de la saison (bout du monde), ou la part de sa caisse qu'il engage. */
+export const buyerMeans = (g: Game, c: Club): number => (isWorldBuyer(c) ? worldLeft(g, c) : spendable(g, c.id));
 export const WORLD_BUYERS: Club[] = [
   { id: 90001, name: "Sable d'Or FC", short: 'SDO', country: 'Émirats', colors: ['#c9a227', '#ffffff'], division: FOREIGN, tactic: WORLD_TACTIC, lineup: [] },
   { id: 90002, name: 'Dragons de Jade', short: 'DJA', country: 'Chine', colors: ['#0f7b5f', '#f2d16b'], division: FOREIGN, tactic: WORLD_TACTIC, lineup: [] },
@@ -104,14 +116,21 @@ export function clubView(g: Game, p: Player, c: Club, sellOn = false): ClubView 
   if (isWorldBuyer(c)) {
     const appetite = worldAppetite(g, c, p);
     const share = appetite * (p.age >= 31 ? VETERAN_SHARE : 1) * saturation(g, p);
-    const max = Math.floor(sellOn ? sellOnAmount(valueOf(p) * share) : valueOf(p) * share);
-    if (max < 1) return { interest: 'aucun', reason: 'Il ne les intéresse pas.', max: 0 };
+    const wanted = sellOn ? sellOnAmount(valueOf(p) * share) : valueOf(p) * share;
+    if (wanted < 1) return { interest: 'aucun', reason: 'Il ne les intéresse pas.', max: 0 };
+    // Son budget de la saison limite l'offre.
+    const left = worldLeft(g, c);
+    const max = Math.floor(Math.min(wanted, left));
+    if (max < 1) return { interest: 'aucun', reason: 'Leur budget de la saison est dépensé.', max: 0 };
+    if (max < wanted * 0.7) return { interest: 'faible', reason: 'Ils le voudraient, mais leur budget de la saison est juste.', max };
     return appetite >= WORLD_KEEN
-      ? { interest: 'fort', reason: 'Budget sans limite : prêt à payer plus que sa valeur.', max }
-      : { interest: 'moyen', reason: 'Budget sans limite, mais il compte ses sous.', max };
+      ? { interest: 'fort', reason: 'Prêt à payer plus que sa valeur.', max }
+      : { interest: 'moyen', reason: 'Preneur, mais il compte ses sous.', max };
   }
   const role = roleThere(g, p, c);
   if (role === 'remplacant') return { interest: 'aucun', reason: 'Il ne jouerait pas chez eux.', max: 0 };
+  // Un club du pays tient son budget de salaires (voir rivals.ts) : l'indemnité ne suffit pas, il faut payer le joueur.
+  if (!canPayWage(g, c, p)) return { interest: 'aucun', reason: 'Son salaire dépasse leur budget.', max: 0 };
   // Un joueur d'exception (niveau 91 et plus) : le club peut payer plus que sa valeur.
   let share = isElite(p) ? (role === 'titulaire' ? ELITE_STARTER : ELITE_ROTATION) : role === 'titulaire' ? STARTER_SHARE : ROTATION_SHARE;
   if (p.age >= 31) share *= VETERAN_SHARE;
@@ -176,21 +195,68 @@ export function completeSale(g: Game, p: Player, c: Club, amount: number, sellOn
   g.cash = Math.round((g.cash + amount) * 10) / 10;
   if (sellOn) p.sellOn = { clubId: g.userClubId, pct: SELL_ON_PCT };
   const where = isAbroad(c) ? `${c.name} (${c.country ?? 'étranger'})` : c.name;
-  removePlayer(g, p.id);
   if (isWorldBuyer(c)) {
-    // Le bout du monde : il quitte le jeu.
+    // Le bout du monde : il quitte le jeu, et le club entame son budget de la saison.
+    removePlayer(g, p.id);
     logMove(g, p, g.userClubId, ABROAD, amount, { ex: true });
-  } else if (isAbroad(c)) {
-    // Un grand club étranger : il rejoint son effectif, dont le plus faible joueur au même poste s'en va (hors du jeu).
-    logMove(g, p, g.userClubId, c.id, amount, { ex: true });
-    const out = squadOf(g, c.id)
-      .filter((x) => x.pos === p.pos)
-      .sort((a, b) => ovr(a) - ovr(b))[0];
-    g.players = g.players.filter((x) => x.id !== out?.id);
-    g.players.push({ ...strip(p), clubId: c.id });
-    c.lineup = [];
-  } else sellToAi(g, p, c.id, amount);
+    if (g.worldSpent?.season !== g.season) g.worldSpent = { season: g.season, byClub: {} };
+    g.worldSpent.byClub[c.id] = (g.worldSpent.byClub[c.id] ?? 0) + amount;
+  } else transferTo(g, p, c, amount);
   return where;
+}
+
+/**
+ * Ton joueur rejoint le club qui l'achète, qui le paie de sa caisse (l'argent que tu touches se compte ailleurs) : un
+ * club du pays (voir `sellToAi`), ou un club étranger, dont le plus faible joueur au même poste s'en va (hors du jeu).
+ */
+export function transferTo(g: Game, p: Player, c: Club, amount: number): void {
+  removePlayer(g, p.id);
+  if (!isAbroad(c)) {
+    sellToAi(g, p, c.id, amount);
+    return;
+  }
+  logMove(g, p, g.userClubId, c.id, amount, { ex: true });
+  chargeClub(g, c.id, amount);
+  const out = squadOf(g, c.id)
+    .filter((x) => x.pos === p.pos)
+    .sort((a, b) => ovr(a) - ovr(b))[0];
+  g.players = g.players.filter((x) => x.id !== out?.id);
+  g.players.push({ ...strip(p), clubId: c.id });
+  c.lineup = [];
+}
+
+/** Le club qui vient chercher un de tes joueurs, et ce qu'il met sur la table. */
+export interface Suitor {
+  club: Club;
+  amount: number;
+}
+
+/**
+ * Le club qui vient chercher un de tes joueurs, dans les histoires (la star veut partir, un ambitieux veut partir, un
+ * grand club étranger veut ton meilleur jeune). C'est un vrai club, qui paie de sa vraie caisse : le joueur ferait
+ * partie de ses 14 meilleurs (un jeune de 21 ans ou moins compte presque pour son potentiel), il peut payer son
+ * salaire, et au moins sa valeur ; il monte jusqu'à `premium` fois sa valeur si sa caisse suit. Un club du pays garde
+ * la moitié de sa caisse, comme pour tout achat chez toi ; un club étranger y met tout ce qu'il garde pour recruter
+ * chez toi. `where` : 'etranger' (un club étranger seulement) ou 'plus-haut' (un club du pays d'une division supérieure
+ * d'abord, sinon un club étranger). Null si aucun club n'en a les moyens : l'histoire n'a pas lieu.
+ */
+export function suitorFor(g: Game, p: Player, premium: number, rng: Rng, where: 'etranger' | 'plus-haut'): Suitor | null {
+  const value = valueOf(p);
+  const div = g.clubs[g.userClubId].division;
+  // Un monde sans autres pays : les grands clubs étrangers de la Coupe d'Europe font l'affaire.
+  if (!g.clubs.some(isForeignClub)) ensureForeignClubs(g);
+  const worth = Math.max(ovr(p), p.age <= 21 ? p.pot + (p.hidden ?? 0) - 4 : 0);
+  const means = (c: Club): number => (isForeignClub(c) ? cashOf(g, c.id) : spendable(g, c.id));
+  const able = (c: Club): boolean => {
+    if (means(c) < value || !canPayWage(g, c, p)) return false;
+    const squad = squadOf(g, c.id).sort((a, b) => ovr(b) - ovr(a));
+    return squad.length === 0 || worth >= ovr(squad[Math.min(13, squad.length - 1)]);
+  };
+  const home = where === 'plus-haut' ? g.clubs.filter((c) => c.id !== g.userClubId && c.division < div && c.cash !== undefined && able(c)) : [];
+  const pool = home.length > 0 ? home : g.clubs.filter((c) => isForeignClub(c) && (c.division === FOREIGN ? !!c.country : tierOf(c.division) === 0) && able(c));
+  if (pool.length === 0) return null;
+  const club = pick(rng, pool);
+  return { club, amount: Math.round(Math.min(value * premium, means(club))) };
 }
 
 /** Une négociation : 4 propositions au plus ; sans accord, le club y met fin. */
@@ -265,7 +331,7 @@ export function answerCounter(g: Game, accept: boolean): boolean {
   if (!k || !accept) return false;
   const p = g.players.find((x) => x.id === k.playerId)!;
   const c = buyerOf(g, k.clubId)!;
-  if (spendable(g, c.id) < k.amount || squadOf(g, g.userClubId).length <= SQUAD_MIN) return false;
+  if (buyerMeans(g, c) < k.amount || squadOf(g, g.userClubId).length <= SQUAD_MIN) return false;
   sell(g, p, c, k.amount, k.sellOn);
   return true;
 }

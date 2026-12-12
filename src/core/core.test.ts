@@ -17,7 +17,7 @@ import { DEFAULT_ORDERS, orderMods, ordersOf } from './orders';
 import type { Game, Instructions, Player, RoleKey } from './types';
 import { available, BENCH_SIZE } from './ratings';
 import { WINTER_ROUND } from './hooks';
-import { completeEuroRound, targetBoost, topClubsRecruit } from './game';
+import { completeEuroRound, targetBoost } from './game';
 import { clubLevel } from './league';
 import { completeCupRound, completeRound, createUserMatch, endSeason, startCareer, teamInit } from './game';
 import { nextUserMatch, form, playerMap, validBench, squadOf, standings, validLineup } from './league';
@@ -2240,19 +2240,17 @@ describe('fin de partie : Coupe d’Europe, objectifs, riposte des grands clubs'
     expect(makeObjectives(g).some((o) => o.id === 'euro')).toBe(true);
   });
 
-  it('fait recruter des stars aux 3 meilleurs adversaires quand le joueur domine', () => {
+  it('n’offre plus de stars aux grands clubs quand le joueur domine : aucun joueur ne tombe du ciel', () => {
     const { g, me } = strongD1();
-    const before = g.clubs.filter((c) => c.division === 0 && c.id !== me).map((c) => clubLevel(g, c.id)).sort((a, b) => b - a);
-    const names = topClubsRecruit(g);
-    expect(names).toHaveLength(3);
-    const after = g.clubs.filter((c) => c.division === 0 && c.id !== me).map((c) => clubLevel(g, c.id)).sort((a, b) => b - a);
-    expect(after[0]).toBeGreaterThan(before[0]);
-    for (const c of g.clubs) if (c.division < DIVISIONS) expect(squadOf(g, c.id)).toHaveLength(c.id === me ? 18 : 18);
-    // Un club qui ne domine pas ne déclenche rien.
-    const weak = createWorld(64);
-    startCareer(weak, weak.clubs.find((c) => c.division === 0)!.id);
-    const strongest = Math.max(...weak.clubs.filter((c) => c.division === 0).map((c) => clubLevel(weak, c.id)));
-    if (clubLevel(weak, weak.userClubId) < strongest) expect(topClubsRecruit(weak)).toEqual([]);
+    const ids = new Set(g.players.map((p) => p.id));
+    const before = Math.max(...g.clubs.filter((c) => c.division === 0 && c.id !== me).map((c) => clubLevel(g, c.id)));
+    endSeason(g);
+    expect(g.players.some((p) => p.investor)).toBe(false);
+    expect((g.inbox ?? []).some((m) => /Pour te détrôner|recrutent une star/.test(m.text))).toBe(false);
+    // Les seuls nouveaux joueurs des clubs de l'ordinateur sont des jeunes (ils remplacent un retraité ou un joueur
+    // libéré) ou la recrue confirmée d'un club qui vient de vendre sa vedette à l'étranger : jamais une star.
+    const fresh = g.players.filter((p) => !ids.has(p.id) && p.clubId !== me && g.clubs[p.clubId].division === 0);
+    for (const p of fresh) expect(ovr(p)).toBeLessThan(before + 2);
   });
 
   it('met à niveau une sauvegarde d’avant la Coupe d’Europe', () => {
@@ -2537,7 +2535,9 @@ describe('le scout', () => {
     startMission(g, 'br', 'A', 'pepites');
     for (let i = 0; i < COUNTRIES.find((c) => c.id === 'br')!.trip; i++) completeRound(g);
     expect(g.scouting.missions).toHaveLength(0);
-    expect(g.scouting.finds.length).toBeGreaterThanOrEqual(3);
+    // De 1 à 3 joueurs par mission, selon le flair du scout et sa connaissance du pays.
+    expect(g.scouting.finds.length).toBeGreaterThanOrEqual(1);
+    expect(g.scouting.finds.length).toBeLessThanOrEqual(3);
     for (const f of g.scouting.finds) {
       expect(f.player.pos).toBe('A');
       expect(f.player.nation).toBe('br');
@@ -3555,6 +3555,7 @@ describe('les salaires et contrats des clubs rivaux', () => {
       expect(c.stature).toBeGreaterThanOrEqual(0.75);
       expect(c.stature).toBeLessThanOrEqual(1.3);
       expect(statureOf(g, c)).toBe(c.stature);
+      expect(c.cashStart).toBe(c.cash);
     }
   });
 
@@ -3578,10 +3579,12 @@ describe('les salaires et contrats des clubs rivaux', () => {
     a.clubs.forEach((x) => places.set(x.id, { division: x.division, position: 5 }));
     aiSeasonFinances(a, places, makeRng(1));
     aiSeasonFinances(b, places, makeRng(1));
-    // La masse salariale moyenne de la division monte un peu, donc ses recettes aussi : la perte est un peu moindre.
-    const loss = a.clubs[c.id].cash! - b.clubs[c.id].cash!;
-    expect(loss).toBeGreaterThan(extra * ROUNDS * 0.8);
-    expect(loss).toBeLessThanOrEqual(extra * ROUNDS + 1);
+    // Les recettes ne dépendent pas des salaires : tout ce qu'il paie en plus sort de sa caisse (ou de ce qu'il
+    // aurait investi dans ses installations).
+    const spent = (x: typeof a) => x.clubs[c.id].cash! + x.clubs[c.id].books!.invest;
+    expect(spent(a) - spent(b)).toBeGreaterThan(extra * ROUNDS - 2);
+    expect(spent(a) - spent(b)).toBeLessThanOrEqual(extra * ROUNDS + 2);
+    expect(b.clubs[c.id].books!.wages - a.clubs[c.id].books!.wages).toBe(extra * ROUNDS);
   });
 
   it('prolonge les joueurs utiles, laisse partir les vieux, et garde 18 joueurs', () => {
@@ -3693,7 +3696,7 @@ describe('les jeunes qui percent et le pourcentage à la revente', () => {
     const seller = g.clubs.find((c) => c.id !== 33 && c.division === 1)!;
     const p = squadOf(g, seller.id).sort((a, b) => ovr(b) - ovr(a))[0];
     p.age = 20;
-    p.att = p.def = p.phy = p.men = 85;
+    p.att = p.def = p.phy = p.men = 80;
     p.sellOn = { clubId: 33, pct: SELL_ON_PCT };
     for (const c of g.clubs) if (c.division === 0 && c.id !== 33) c.cash = 100000;
     const cash = g.cash;
@@ -4011,14 +4014,14 @@ describe('proposer un joueur à l’étranger', () => {
     return g;
   };
 
-  it('propose aussi les grands clubs étrangers et les clubs du bout du monde, au budget sans limite', () => {
+  it('propose aussi les grands clubs étrangers et les clubs du bout du monde, toujours preneurs', () => {
     const g = club();
     const clubs = proposalClubs(g);
     expect(clubs.some((c) => c.country && !WORLD_BUYERS.includes(c))).toBe(true);
     expect(clubs.filter((c) => WORLD_BUYERS.includes(c))).toHaveLength(WORLD_BUYERS.length);
     const p = squadOf(g, 33)[4];
     const world = WORLD_BUYERS[0];
-    // Toujours preneur, quelle que soit sa caisse : de 85 % à 135 % de la valeur (moins pour un joueur de 31 ans ou plus).
+    // Toujours preneur, tant qu'il lui reste du budget : de 85 % à 135 % de la valeur (moins pour un joueur de 31 ans ou plus).
     const view = clubView(g, p, world);
     const age = p.age >= 31 ? 0.8 : 1;
     expect(['fort', 'moyen']).toContain(view.interest);
@@ -4042,13 +4045,18 @@ describe('proposer un joueur à l’étranger', () => {
   it('fait entrer le joueur dans l’effectif d’un grand club étranger, sans gonfler les joueurs libres du pays', () => {
     const g = club();
     const p = [...squadOf(g, 33)].sort((a, b) => ovr(b) - ovr(a))[0];
-    p.att = p.def = p.phy = p.men = 95;
+    // Un joueur du niveau d'un grand club étranger, à un prix que sa caisse peut suivre.
+    p.att = p.def = p.phy = p.men = 84;
+    p.age = 28;
     const foreign = proposalClubs(g).find((c) => isAbroad(c) && !WORLD_BUYERS.includes(c) && clubView(g, p, c).interest === 'fort')!;
     expect(foreign).toBeDefined();
     const size = squadOf(g, foreign.id).length;
     const free = g.free.length;
     const max = clubView(g, p, foreign).max;
+    const kitty = cashOf(g, foreign.id);
     expect(proposeSale(g, p.id, foreign.id, max).kind).toBe('accepte');
+    // Le club étranger a payé de sa caisse.
+    expect(cashOf(g, foreign.id)).toBeCloseTo(kitty - max, 5);
     expect(g.players.find((x) => x.id === p.id)!.clubId).toBe(foreign.id);
     expect(squadOf(g, foreign.id)).toHaveLength(size);
     expect(g.free).toHaveLength(free);
@@ -4177,7 +4185,14 @@ describe('la négociation partout où il y a une vente', () => {
     const g = club();
     const star = elite(squadOf(g, 33)[3]);
     expect(offerLimit(g, star, 20, 100)).toBeGreaterThan(valueOf(star));
+    // Un tel joueur coûte cher en salaire : la caisse ne suffit pas, seul un club qui peut le payer le veut.
+    expect(proposalClubs(g).filter((c) => c.division < DIVISIONS).every((c) => clubView(g, star, c).interest === 'aucun')).toBe(true);
+    // Un grand club de Division 1 racheté par un magnat en a les moyens.
+    const rich = g.clubs.find((c) => c.division === 0)!;
+    rich.stature = 1.5;
+    rich.backer = { kind: 'magnat', since: g.season, until: g.season + 5 };
     const buyer = proposalClubs(g).find((c) => clubView(g, star, c).interest === 'fort')!;
+    expect(buyer.id).toBe(rich.id);
     expect(clubView(g, star, buyer).max).toBe(Math.floor(valueOf(star) * 1.25));
   });
 
@@ -4233,26 +4248,29 @@ describe('la négociation partout où il y a une vente', () => {
 });
 
 describe('le centre de formation suit le niveau du club', () => {
-  it('donne à un club d’exception des jeunes proches de son niveau, et ne change rien pour un club ordinaire', () => {
+  it('donne à un club d’exception de meilleurs jeunes, mais loin de son équipe première, et ne change rien pour un club ordinaire', () => {
     const g = createWorld(2525);
     startCareer(g, 33);
     g.buildings.formation = 5;
     const div = g.clubs[33].division;
     // Club ordinaire : la règle de la division.
-    expect(youthLevel(g, 5)).toBe(DIV_BASE[div] - 12 + 10);
+    expect(youthLevel(g, 5)).toBe(DIV_BASE[div] - 14 + 10);
     // Club d'exception : tout l'effectif à 92 ou plus.
     for (const p of squadOf(g, 33)) p.att = p.def = p.phy = p.men = 96;
     const ref = squadRef(g);
     expect(ref).toBeGreaterThanOrEqual(91);
-    expect(youthLevel(g, 5)).toBe(Math.round(ref - 6));
-    expect(youthCap(g)).toBe(Math.min(99, Math.round(ref) + 6));
+    expect(youthLevel(g, 5)).toBe(Math.round(ref - 12));
+    expect(youthCap(g)).toBe(Math.min(99, Math.round(ref) + 3));
     const rng = makeRng(77);
     const youths = Array.from({ length: 40 }, () => makeOneYouth(g, rng));
     const avg = youths.reduce((t, p) => t + ovr(p), 0) / youths.length;
-    expect(avg).toBeGreaterThan(ref - 10);
-    expect(avg).toBeLessThan(ref - 2);
+    // Un jeune de 16 à 18 ans reste loin de l'équipe première, même dans le meilleur centre.
+    expect(avg).toBeGreaterThan(ref - 16);
+    expect(avg).toBeLessThan(ref - 8);
+    expect(youths.every((p) => ovr(p) < ref)).toBe(true);
+    // Quelques-uns ont le potentiel de l'effectif ; aucun ne le dépasse de plus de 3 points.
     expect(youths.some((p) => p.pot >= ref)).toBe(true);
-    expect(youths.every((p) => p.pot <= 99)).toBe(true);
+    expect(youths.every((p) => p.pot <= Math.round(ref) + 3)).toBe(true);
   });
 });
 

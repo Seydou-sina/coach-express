@@ -2,24 +2,40 @@
 // récupèrent ceux que tu vends ou laisses partir, et peuvent souffler une cible à ton scout.
 // Chaque mouvement est inscrit au journal du mercato.
 
-import { divScale, marketWage, SQUAD_MAX, valueOf } from './values';
+import { marketWage, SQUAD_MAX, valueOf, wageOf } from './values';
 import { round1 } from './util';
 import { budgetRefusal } from './finances';
 import { autoLineup, levelAt, ovr, slotsOf } from './ratings';
-import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from './rng';
+import { gauss, hashSeed, makeRng, pick, rint, rnd, shuffle, weighted, type Rng } from './rng';
 import type { Club, Game, MercatoMove, Player } from './types';
-import { DIV_BASE, DIVISIONS, makePlayer } from './world';
+import { DIV_BASE, DIVISIONS, makePlayer, ROUNDS } from './world';
 import { signOn } from './contracts';
 import { isWindowOpen } from './transfers';
+import { isAbroadDivision } from './countries';
+import { FOREIGN } from './euro';
 import { clauseRaids } from './perks';
 import { note, tell } from './inbox';
-import { aiContractsSeasonEnd, aiSeasonFinances, debtLimit, ensureAiContracts, freedNews, initStatures, risingStars } from './rivals';
+import {
+  aiBudget, aiContractsSeasonEnd, aiExpected, aiSeasonFinances, aiTakeovers, aiWageRoom, debtLimit, ensureAiContracts, freedNews, initStatures,
+  meansOf, moneyScale, mustSell, risingStars, typicalIncome, type SeasonPlace,
+} from './rivals';
 
 /** Le club d'arrivée ou de départ dans le journal : un club, un joueur libre, ou l'étranger. */
 export const FREE = -1;
 export const ABROAD = -2;
-/** Chances, à chaque journée, d'un transfert entre deux clubs de l'ordinateur et d'une signature d'un joueur libre. */
-const AI_TRANSFER = 0.5;
+/**
+ * Pendant le mercato, chaque club de l'ordinateur cherche un renfort d'autant plus souvent qu'il a de la marge sous son
+ * budget de salaires et de l'argent en caisse : de 4 % de chances par journée (budget plein, caisse vide) à 50 %.
+ */
+const BUY_BASE = 0.04;
+const BUY_ROOM = 0.6;
+const BUY_CASH = 0.12;
+const BUY_MAX = 0.5;
+/** Un club qui n'a pas besoin de vendre demande 10 % de plus que la valeur du joueur. */
+const SELLER_PREMIUM = 1.1;
+/** Un club qui paie trop de salaires vend une journée de mercato sur deux (un club endetté, tout de suite). */
+const FORCED_CHANCE = 0.5;
+/** Chance, à chaque journée, d'une signature d'un joueur libre. */
 const FREE_SIGNING = 0.45;
 /** En fin de saison, un joueur libéré par un club rival signe aussitôt ailleurs 3 fois sur 5. */
 export const FREE_RUSH = 0.6;
@@ -27,14 +43,39 @@ export const FREE_RUSH = 0.6;
 export const SCOUT_STEAL = 0.1;
 /** Taille de la liste des joueurs libres. */
 const POOL_MAX = 15;
-const LOG_MAX = 80;
+const LOG_MAX = 160;
 
 const aiClubs = (g: Game) => g.clubs.filter((c) => c.division < DIVISIONS && c.id !== g.userClubId);
 
 // ---------- La caisse des clubs de l'ordinateur ----------
 
-/** Caisse d'un club de l'ordinateur (sans caisse connue : il peut tout payer). */
-export const cashOf = (g: Game, clubId: number): number => (clubId === g.userClubId ? g.cash : (g.clubs[clubId]?.cash ?? Infinity));
+/** Un club étranger : d'un autre pays (voir countries.ts), ou un grand club de Coupe d'Europe (voir euro.ts). */
+export const isForeignClub = (c: Club): boolean => isAbroadDivision(c.division) || c.division === FOREIGN;
+/**
+ * Ce qu'un club étranger garde pour recruter chez toi : il met de côté 4 % de ses recettes par saison, jusqu'à 30 %
+ * d'une saison de recettes (le reste de son argent va à son propre championnat).
+ */
+const FOREIGN_SAVE = 0.04;
+const FOREIGN_CAP = 0.3;
+export const foreignCap = (g: Game, c: Club): number => Math.round(FOREIGN_CAP * typicalIncome(moneyScale(g, c)));
+
+/**
+ * La caisse d'un club qui n'en a pas encore : 10 % de la valeur de son effectif pour un club du pays (celui que le
+ * joueur vient de quitter) ; pour un club étranger, de 5 % à 25 % (toujours la même part pour un club), sans dépasser
+ * son plafond. Plus aucun club n'a un budget sans limite.
+ */
+function startCash(g: Game, c: Club): number {
+  const value = squadValue(g, c.id);
+  if (!isForeignClub(c)) return Math.round(value * 0.1);
+  return Math.min(foreignCap(g, c), Math.round((value * (5 + (Math.abs(hashSeed(g.seed, c.id, 7272)) % 21))) / 100));
+}
+
+/** Caisse d'un club de l'ordinateur (celle du joueur pour son club ; sans limite pour un club qui n'est pas du jeu). */
+export function cashOf(g: Game, clubId: number): number {
+  if (clubId === g.userClubId) return g.cash;
+  const c = g.clubs[clubId];
+  return c ? (c.cash ?? startCash(g, c)) : Infinity;
+}
 const canPay = (g: Game, clubId: number, fee: number): boolean => cashOf(g, clubId) >= fee;
 /**
  * Pour acheter un joueur du club du joueur, un club de l'ordinateur garde la moitié de sa caisse en réserve :
@@ -47,17 +88,60 @@ export const spendable = (g: Game, clubId: number): number =>
 function pay(g: Game, from: number, to: number, fee: number): void {
   const a = g.clubs[from];
   const b = g.clubs[to];
-  if (a && from !== g.userClubId && a.cash !== undefined) a.cash = round1(a.cash - fee);
-  if (b && to !== g.userClubId && b.cash !== undefined) b.cash = round1(b.cash + fee);
+  if (a && from !== g.userClubId) a.cash = round1(cashOf(g, from) - fee);
+  if (b && to !== g.userClubId) b.cash = round1(cashOf(g, to) + fee);
 }
-const squadValue = (g: Game, clubId: number): number => g.players.filter((p) => p.clubId === clubId).reduce((s, p) => s + valueOf(p), 0);
+/** Un club de l'ordinateur (du pays ou étranger) paie un joueur au club du joueur : l'argent sort de sa caisse. */
+export function chargeClub(g: Game, clubId: number, fee: number): void {
+  pay(g, clubId, g.userClubId, fee);
+}
+function squadValue(g: Game, clubId: number): number {
+  return g.players.filter((p) => p.clubId === clubId).reduce((s, p) => s + valueOf(p), 0);
+}
 
 /** Caisse de départ : de 6 % à 30 % de la valeur de l'effectif. Certains clubs sont riches, d'autres non. */
 export function initClubCash(g: Game): void {
   const rng = makeRng(hashSeed(g.seed, 7070));
-  for (const c of aiClubs(g)) c.cash = Math.round((squadValue(g, c.id) * rint(rng, 6, 30)) / 100);
+  for (const c of aiClubs(g)) {
+    c.cash = Math.round((squadValue(g, c.id) * rint(rng, 6, 30)) / 100);
+    c.cashStart = c.cash;
+  }
   initStatures(g, makeRng(hashSeed(g.seed, 7171)));
 }
+
+/** Un club sans caisse connue (celui que le joueur vient de quitter, un club étranger) reçoit la sienne. */
+function ensureClubCash(g: Game): void {
+  for (const c of g.clubs) {
+    if (c.id === g.userClubId || c.cash !== undefined || !(c.division < DIVISIONS || isForeignClub(c))) continue;
+    c.cash = startCash(g, c);
+    if (c.division < DIVISIONS) c.cashStart = c.cash;
+  }
+}
+
+/** Entre deux saisons, un club étranger remet de côté de quoi recruter chez toi, jusqu'à son plafond. */
+function foreignSeasonCash(g: Game): void {
+  for (const c of g.clubs) {
+    if (!isForeignClub(c) || c.cash === undefined) continue;
+    const cap = foreignCap(g, c);
+    if (c.cash < cap) c.cash = Math.min(cap, Math.round(c.cash + FOREIGN_SAVE * typicalIncome(moneyScale(g, c))));
+  }
+}
+
+/** Le club peut-il payer ce salaire de plus (par journée), une fois parti celui qu'il remplace ? */
+const fitsBudget = (g: Game, c: Club, wage: number, leaving = 0): boolean =>
+  c.id === g.userClubId || c.division >= DIVISIONS || c.cash === undefined || aiWageRoom(g, c) + leaving - wage >= -(aiBudget(g, c) / ROUNDS) * 0.03;
+
+/**
+ * Un club du pays peut-il payer le salaire de ce joueur s'il te l'achète ? Son joueur le plus faible au même poste s'en
+ * irait (voir `joinAiClub`), et lui libérerait son salaire. Toujours vrai pour un club étranger, dont on ne suit pas les
+ * salaires. Sans cela, un club t'achetait des joueurs trop chers pour lui, puis vendait les siens pour se renflouer.
+ */
+export function canPayWage(g: Game, c: Club, p: Player): boolean {
+  if (c.division >= DIVISIONS) return true;
+  const out = g.players.filter((x) => x.clubId === c.id && x.pos === p.pos && !x.loanOut).sort((a, b) => ovr(a) - ovr(b))[0];
+  return fitsBudget(g, c, marketWage(p), out ? wageOf(out) : 0);
+}
+
 
 /** Les clubs les plus riches de la division, avec le club du joueur. */
 export const budgets = (g: Game, division: number): { clubId: number; cash: number }[] =>
@@ -147,13 +231,13 @@ export function joinAiClub(g: Game, p: Player, clubId: number): void {
 }
 
 /**
- * Un club de l'ordinateur autour de la division donnée, qui peut payer ce montant.
- * Si aucun ne le peut, le joueur part à l'étranger (ABROAD) : personne ne paie au-delà de sa caisse.
+ * Un club de l'ordinateur autour de la division donnée, qui peut payer ce montant (et, si on dit lequel, le salaire du
+ * joueur). Si aucun ne le peut, le joueur part à l'étranger (ABROAD) : personne ne paie au-delà de ses moyens.
  */
-export function buyerNear(g: Game, division: number, rng: Rng, fee = 0): number {
+export function buyerNear(g: Game, division: number, rng: Rng, fee = 0, p?: Player): number {
   const near = aiClubs(g).filter((c) => Math.abs(c.division - division) <= 1);
   const pool = near.length ? near : aiClubs(g);
-  const able = pool.filter((c) => spendable(g, c.id) >= fee);
+  const able = pool.filter((c) => spendable(g, c.id) >= fee && (!p || canPayWage(g, c, p)));
   return able.length ? pick(rng, able).id : ABROAD;
 }
 
@@ -221,65 +305,92 @@ export function signFree(g: Game, index: number): boolean {
 
 // ---------- Chaque journée ----------
 
-/** Un club ambitieux achète à un club plus modeste un joueur meilleur que son titulaire le plus faible. */
-export function aiTransfer(g: Game, rng: Rng): boolean {
-  const clubs = aiClubs(g).filter((c) => cashOf(g, c.id) > 0);
-  if (clubs.length === 0) return false;
-  const buyer = clubs[weighted(rng, clubs.map((c) => (DIVISIONS - c.division) * Math.sqrt(Math.max(1, cashOf(g, c.id)) / divScale(c.division))))];
-  const slots = slotsOf(buyer.tactic.formation).filter((s) => s !== 'G');
+/** Les chances qu'un club cherche un renfort à cette journée de mercato : sa marge sous le budget, et sa caisse. */
+export function buyChance(g: Game, c: Club): number {
+  const budget = Math.max(1, aiBudget(g, c));
+  const room = Math.max(0, (aiWageRoom(g, c) * ROUNDS) / budget);
+  const cash = Math.max(0, Math.min(1, cashOf(g, c.id) / Math.max(1, aiExpected(g, c).total)));
+  return Math.min(BUY_MAX, BUY_BASE + BUY_ROOM * room + BUY_CASH * cash);
+}
+
+/**
+ * Un club achète, à un club de sa division ou d'en dessous, un joueur meilleur que son titulaire le plus faible : s'il
+ * peut payer l'indemnité, et le salaire sans crever son budget. Le vendeur demande 10 % de plus que la valeur du
+ * joueur, sauf s'il doit vendre. `buyer` : le club qui cherche (sinon, un club tiré au sort parmi ceux qui ont de l'argent).
+ */
+export function aiTransfer(g: Game, rng: Rng, buyer?: Club): boolean {
+  if (!buyer) {
+    const clubs = aiClubs(g).filter((c) => cashOf(g, c.id) > 0);
+    if (clubs.length === 0) return false;
+    buyer = pick(rng, clubs);
+  }
+  const club = buyer;
+  const slots = slotsOf(club.tactic.formation).filter((s) => s !== 'G');
   const pos = pick(rng, slots);
-  const weak = weakestAt(g, buyer.id, pos);
+  const weak = weakestAt(g, club.id, pos);
   if (!weak) return false;
   const w = ovr(weak);
+  const priceOf = (p: Player): number => Math.round(valueOf(p) * (mustSell(g, g.clubs[p.clubId]) ? 1 : SELLER_PREMIUM));
   const targets = g.players
-    .filter((p) => !p.loanOut && p.pos === pos && p.age <= 30 && ovr(p) > w + 1 && ovr(p) <= w + 8 && canPay(g, buyer.id, valueOf(p)))
+    .filter((p) => !p.loanOut && !p.investor && p.pos === pos && p.age <= 30 && ovr(p) > w + 1 && ovr(p) <= w + 8)
     .filter((p) => {
       const c = g.clubs[p.clubId];
-      return c && c.id !== buyer.id && c.id !== g.userClubId && c.division < DIVISIONS && c.division >= buyer.division;
+      return c && c.id !== club.id && c.id !== g.userClubId && c.division < DIVISIONS && c.division >= club.division;
     })
+    .filter((p) => canPay(g, club.id, priceOf(p)) && fitsBudget(g, club, marketWage(p), wageOf(weak)))
     .sort((a, b) => ovr(b) - ovr(a))
     .slice(0, 5);
   if (targets.length === 0) return false;
   const p = pick(rng, targets);
   const seller = p.clubId;
-  logMove(g, p, seller, buyer.id, valueOf(p));
+  const fee = priceOf(p);
+  logMove(g, p, seller, club.id, fee);
   const div = g.clubs[g.userClubId].division;
-  if (buyer.division === div || g.clubs[seller].division === div) {
-    note(g, `Mercato : ${p.first} ${p.last} (niveau ${ovr(p)}) quitte ${g.clubs[seller].name} pour ${buyer.name} (${Math.round(valueOf(p))} k€).`);
+  if (club.division === div || g.clubs[seller].division === div) {
+    note(g, `Mercato : ${p.first} ${p.last} (niveau ${ovr(p)}) quitte ${g.clubs[seller].name} pour ${club.name} (${fee} k€).`);
   }
-  pay(g, buyer.id, seller, valueOf(p));
+  pay(g, club.id, seller, fee);
   // Le club vendeur reçoit le joueur que l'acheteur ne fait plus jouer : chacun garde 18 joueurs.
-  g.players = g.players.map((x) => (x.id === p.id ? { ...strip(x), clubId: buyer.id } : x.id === weak.id ? { ...strip(x), clubId: seller } : x));
-  g.clubs[buyer.id].lineup = [];
-  g.clubs[seller].lineup = [];
+  g.players = g.players.map((x) => (x.id === p.id ? { ...strip(x), clubId: club.id } : x.id === weak.id ? { ...strip(x), clubId: seller } : x));
+  // Chacun signe aussitôt dans son nouveau club : les deux masses salariales sont à jour pour la suite de la journée.
+  ensureAiContracts(g, rng);
+  g.clubs[club.id].lineup = [];
+  g.clubs[seller].lineup = [];
   return true;
 }
 
 /**
- * Un club trop endetté vend son joueur le plus cher (30 ans ou moins) au club le plus riche capable de payer ;
- * le joueur le plus faible de l'acheteur à ce poste part en échange. Une vente par journée au plus.
+ * Un club qui doit vendre (trop endetté, ou bien au-dessus de son budget de salaires : un relégué, un club que son
+ * repreneur a quitté) cède son joueur le plus cher (30 ans ou moins) au club le plus riche qui peut le payer, salaire
+ * compris, et dont il renforce le onze ; le joueur le plus faible de l'acheteur à ce poste part en échange. Sans
+ * acheteur au pays, il le brade à l'étranger et fait monter un jeune.
  */
-function forcedSale(g: Game, rng: Rng): string | null {
-  // Un club vend de force quand sa dette dépasse 10 % de ses salaires d'une saison.
-  const broke = aiClubs(g).filter((c) => (c.cash ?? 0) < -debtLimit(g, c.id));
-  if (broke.length === 0) return null;
-  const seller = pick(rng, broke);
+function forcedSale(g: Game, rng: Rng, seller: Club): string | null {
+  const indebted = (seller.cash ?? 0) < -debtLimit(g, seller.id);
   const star = g.players
-    .filter((p) => p.clubId === seller.id && p.age <= 30 && p.pos !== 'G' && !p.loanOut)
+    .filter((p) => p.clubId === seller.id && p.age <= 30 && p.pos !== 'G' && !p.loanOut && !p.investor)
     .sort((a, b) => valueOf(b) - valueOf(a))[0];
   if (!star) return null;
   const fee = valueOf(star);
   const buyer = aiClubs(g)
-    .filter((c) => c.id !== seller.id && canPay(g, c.id, fee) && c.division <= seller.division + 1)
+    .filter((c) => c.id !== seller.id && !mustSell(g, c) && canPay(g, c.id, fee) && c.division <= seller.division + 1)
+    .filter((c) => {
+      const weak = weakestAt(g, c.id, star.pos);
+      return !!weak && ovr(weak) < ovr(star) && fitsBudget(g, c, marketWage(star), wageOf(weak));
+    })
     .sort((a, b) => cashOf(g, b.id) - cashOf(g, a.id))[0];
   if (!buyer) {
-    const price = Math.round(fee * 0.7);
+    // Personne au pays ne peut le payer : il part à l'étranger, bradé (davantage si le club est endetté), et un jeune
+    // à la mesure des moyens du club prend sa place.
+    const price = Math.round(fee * (indebted ? 0.7 : 0.8));
+    const means = meansOf(g, seller);
     logMove(g, star, seller.id, ABROAD, price, { forced: true });
     seller.cash = round1((seller.cash ?? 0) + price);
     const squad = g.players.filter((p) => p.clubId === seller.id && p.id !== star.id);
-    const level = squad.reduce((s, p) => s + ovr(p), 0) / Math.max(1, squad.length) - 2;
+    const level = squad.reduce((s, p) => s + ovr(p), 0) / Math.max(1, squad.length);
     g.players = g.players.filter((p) => p.id !== star.id);
-    g.players.push(makePlayer(rng, g.nextPlayerId++, seller.id, star.pos, level + 4 + gauss(rng) * 3, rint(rng, 18, 21)));
+    g.players.push(makePlayer(rng, g.nextPlayerId++, seller.id, star.pos, level + means + gauss(rng) * 3, rint(rng, 18, 21)));
+    ensureAiContracts(g, rng);
     seller.lineup = [];
     return null;
   }
@@ -288,12 +399,14 @@ function forcedSale(g: Game, rng: Rng): string | null {
   logMove(g, star, seller.id, buyer.id, fee, { forced: true });
   pay(g, buyer.id, seller.id, fee);
   g.players = g.players.map((x) => (x.id === star.id ? { ...strip(x), clubId: buyer.id } : x.id === weak.id ? { ...strip(x), clubId: seller.id } : x));
+  ensureAiContracts(g, rng);
   seller.lineup = [];
   buyer.lineup = [];
   const div = g.clubs[g.userClubId].division;
-  return seller.division === div || buyer.division === div
-    ? `Caisse dans le rouge : ${seller.name} doit vendre ${star.first} ${star.last} à ${buyer.name} pour ${Math.round(fee)} k€.`
-    : null;
+  if (seller.division !== div && buyer.division !== div) return null;
+  return indebted
+    ? `Mercato : dans le rouge, ${seller.name} doit vendre ${star.first} ${star.last} à ${buyer.name} pour ${Math.round(fee)} k€.`
+    : `Mercato : ${seller.name}, qui paie trop de salaires, vend ${star.first} ${star.last} à ${buyer.name} pour ${Math.round(fee)} k€.`;
 }
 
 /** Un club signe un joueur libre qui renforce son onze. Ton rival saute sur tes anciens joueurs. */
@@ -306,7 +419,10 @@ function placeFree(g: Game, a: Game['free'][number], rng: Rng): Club | null {
   const fits = aiClubs(g).filter((c) => {
     if (c.id === a.from || !canPay(g, c.id, freeBonus(p))) return false;
     const weak = weakestAt(g, c.id, p.pos);
-    return weak && ovr(weak) < ovr(p) - 1 && Math.abs(DIV_BASE[c.division] - ovr(p)) <= 10;
+    if (!weak || ovr(weak) >= ovr(p) - 1 || Math.abs(DIV_BASE[c.division] - ovr(p)) > 10) return false;
+    // Il lui faut aussi de quoi payer son salaire, une fois parti le plus faible du poste.
+    const out = g.players.filter((x) => x.clubId === c.id && x.pos === p.pos && !x.loanOut).sort((x, y) => ovr(x) - ovr(y))[0];
+    return fitsBudget(g, c, freeWage(p), out ? wageOf(out) : 0);
   });
   if (fits.length === 0) return null;
   const exMine = a.from === g.userClubId;
@@ -356,13 +472,23 @@ export function mercatoAfterRound(g: Game): string[] {
   if (g.userClubId < 0) return [];
   const rng = makeRng(hashSeed(g.seed, g.season, g.round, 6060));
   const notes: string[] = [];
+  ensureClubCash(g);
   // Un joueur arrivé dans un club rival signe son contrat.
   ensureAiContracts(g, makeRng(hashSeed(g.seed, g.season, g.round, 6066)));
   // Transferts et ventes forcées pendant les périodes de mercato ; les joueurs libres signent toute l'année.
   const open = isWindowOpen(g);
-  const forced = open ? forcedSale(g, rng) : null;
-  if (forced) notes.push(forced);
-  if (open && rnd(rng) < AI_TRANSFER) aiTransfer(g, rng);
+  if (open) {
+    // Ceux qui doivent vendre d'abord (deux annonces au plus pour ta division), puis ceux qui cherchent un renfort.
+    for (const c of shuffle(rng, aiClubs(g))) {
+      // Un club endetté vend tout de suite ; un club seulement trop cher, une journée sur deux.
+      if (!mustSell(g, c) || ((c.cash ?? 0) >= -debtLimit(g, c.id) && rnd(rng) >= FORCED_CHANCE)) continue;
+      const forced = forcedSale(g, rng, c);
+      if (forced && notes.length < 2) notes.push(forced);
+    }
+    for (const c of shuffle(rng, aiClubs(g))) {
+      if (cashOf(g, c.id) > 0 && !mustSell(g, c) && rnd(rng) < buyChance(g, c)) aiTransfer(g, rng, c);
+    }
+  }
   if (rnd(rng) < FREE_SIGNING) {
     const note = aiSignsFree(g, rng);
     if (note) notes.push(note);
@@ -379,13 +505,17 @@ export function mercatoAfterRound(g: Game): string[] {
  * Entre deux saisons (après le vieillissement) : les joueurs libres vieillissent, les plus âgés arrêtent ;
  * des clubs de l'ordinateur libèrent un vétéran et le remplacent par un jeune.
  */
-export function mercatoSeasonEnd(g: Game, places?: Map<number, { division: number; position: number }>): void {
+export function mercatoSeasonEnd(g: Game, places?: Map<number, SeasonPlace>): void {
   if (g.userClubId < 0) return;
   const rng = makeRng(hashSeed(g.seed, g.season, 6262));
-  // Bilan de la saison : recettes (selon la taille du club et sa place) et prime de classement, moins les salaires.
-  // Un club qui dépense plus qu'il ne gagne finit dans le rouge : il devra vendre.
+  // Bilan de la saison : billetterie, sponsors, droits télé et primes (selon la taille du club, sa division et sa
+  // place), moins les salaires et le fonctionnement. Un club qui dépense plus qu'il ne gagne finit dans le rouge : il
+  // devra vendre. Puis les repreneurs : ceux qui s'en vont, celui qui arrive.
+  ensureClubCash(g);
+  foreignSeasonCash(g);
   ensureAiContracts(g, rng);
   aiSeasonFinances(g, places, rng);
+  const takeovers = aiTakeovers(g, makeRng(hashSeed(g.seed, g.season, 6363)));
   g.free = g.free
     .map((a) => {
       const p = { ...a.player, age: a.player.age + 1 };
@@ -408,7 +538,7 @@ export function mercatoSeasonEnd(g: Game, places?: Map<number, { division: numbe
   // Les jeunes qui percent sont achetés par la division du dessus (ou par l'étranger) ; ils signent un nouveau contrat.
   const stars = risingStars(g, rng);
   trimPool(g);
-  note(g, ...signed, ...stars);
+  note(g, ...takeovers, ...signed, ...stars);
   freedNews(g, freed);
 }
 

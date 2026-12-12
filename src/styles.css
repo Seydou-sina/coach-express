@@ -984,7 +984,7 @@ details.more > p { color: var(--muted); font-size: 0.9rem; }
   .coach-tip { animation: none; }
 }
 
-/* Mercato : le journal, et les budgets des clubs de ta division. */
+/* Mercato : le journal, et les comptes des clubs de ta division. */
 @media (min-width: 1100px) and (min-height: 560px) {
   .screen-mercato { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
   .screen-mercato > .card { overflow: auto; min-height: 0; }

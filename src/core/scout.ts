@@ -255,14 +255,36 @@ export function teamLevel(g: Game): number {
  * il sert à proposer des critères qu'il peut vraiment remplir.
  */
 export function expectedLevel(g: Game, countryId: string, band: ScoutBand, scoutId?: number): number {
-  const c = countryOf(countryId);
   const know = knowledgeOf(g, countryId, scoutId) / 100;
-  const lvl = flairOf(g, scoutFor(g, scoutId));
-  const ref = teamLevel(g);
-  if (band === 'pepites') return Math.round(ref - 14 + 4 * know + lvl);
-  if (band === 'espoirs') return Math.round(ref - 8 + c.strength + 4 * know + lvl);
-  return Math.round(ref - 4 + c.strength + 4 * know + (lvl - 1));
+  return Math.round(bandLevel(teamLevel(g), countryOf(countryId), band, know, flairOf(g, scoutFor(g, scoutId))));
 }
+
+/**
+ * Le niveau des joueurs qu'un scout trouve, par rapport au onze du club (`ref`) : sa connaissance du pays (0 à 1) et
+ * son flair comptent, mais un joueur repéré reste à faire. Une pépite de 16 à 19 ans est loin de l'équipe première (de
+ * 15 à 11 points dessous), un espoir de 20 à 23 ans s'en approche (de 9 à 5 dessous), un joueur confirmé vaut à peu
+ * près un titulaire (de 5 à 1 dessous), dans un pays de la force du tien.
+ */
+function bandLevel(ref: number, c: Country, band: ScoutBand, know: number, lvl: number): number {
+  if (band === 'pepites') return ref - 16 + 3 * know + 0.7 * lvl;
+  if (band === 'espoirs') return ref - 10 + c.strength + 3 * know + 0.7 * lvl;
+  return ref - 5 + c.strength + 3 * know + 0.5 * (lvl - 1);
+}
+
+/**
+ * Une vraie pépite est rare : de 1 joueur repéré sur 15 (un scout débutant qui découvre le pays) à 1 sur 4 (un expert
+ * qui le connaît par cœur). Elle peut dépasser de 4 à 10 points le niveau de ton onze. Les autres ont le potentiel d'un
+ * joueur de ton effectif, sans plus : de 10 points sous ton onze à son niveau, un peu mieux dans un pays formateur que le
+ * scout connaît.
+ */
+const GEM_BASE = 0.06;
+const GEM_FLAIR = 0.07;
+/** Une pépite se signe pour 55 % à 70 % de sa valeur (selon la connaissance du pays), au prix du pays. */
+const PEPITE_PRICE = 0.7;
+const PEPITE_KNOW = 0.15;
+/** Un joueur à recruter s'achète de 90 % à 105 % de sa valeur, au prix du pays. */
+const RECRUE_PRICE = 1.05;
+const RECRUE_KNOW = 0.15;
 
 /** makePlayer retire des points aux plus jeunes : on vise d'autant plus haut. */
 const youthAllowance = (age: number): number => (age <= 19 ? 6 : age <= 21 ? 3 : 0);
@@ -283,10 +305,7 @@ export function scoutPlayer(g: Game, rng: Rng, countryId: string, pos: Pos | nul
   const age = rint(rng, lo, hi);
   const post = pos ?? POS_ORDER[weighted(rng, c.posts)];
 
-  let target: number;
-  if (band === 'pepites') target = ref - 14 + 4 * know + lvl + gauss(rng) * 3;
-  else if (band === 'espoirs') target = ref - 8 + c.strength + 4 * know + lvl + gauss(rng) * 3;
-  else target = ref - 4 + c.strength + 4 * know + (lvl - 1) + gauss(rng) * 3;
+  const target = bandLevel(ref, c, band, know, lvl) + gauss(rng) * 3;
 
   const p: Player = makePlayer(rng, g.nextPlayerId++, -1, post, target + youthAllowance(age), age);
   p.first = pick(rng, c.first);
@@ -294,12 +313,15 @@ export function scoutPlayer(g: Game, rng: Rng, countryId: string, pos: Pos | nul
   p.nation = c.id;
   for (const k of STAT_KEYS) if (c.boost[k]) p[k] = Math.min(99, p[k] + c.boost[k]!);
 
-  // Potentiel : les pépites d'un pays formateur, repérées par un scout qui le connaît, visent très haut.
+  // Potentiel : une vraie pépite est rare (plus fréquente chez un scout de flair qui connaît le pays) ; les autres
+  // jeunes ont le potentiel d'un joueur de l'effectif, un peu mieux dans un pays formateur.
   const o = ovr(p);
   if (band === 'pepites') {
-    p.pot = Math.min(95, Math.max(o + 6, Math.round(ref + rint(rng, -6, 4) + 0.6 * c.youth + 7 * know + 1.5 * lvl)));
+    const gem = rnd(rng) < GEM_BASE + GEM_FLAIR * know * Math.min(3, lvl);
+    const reach = gem ? rint(rng, 4, 10) : rint(rng, -10, 0) + Math.round(2 * know);
+    p.pot = Math.min(95, Math.max(o + 4, Math.round(ref + reach + 0.4 * c.youth)));
   } else if (band === 'espoirs') {
-    p.pot = Math.min(95, o + rint(rng, 3, Math.round(6 + 0.6 * c.youth + 5 * know + lvl)));
+    p.pot = Math.min(95, o + rint(rng, 2, Math.round(4 + 0.4 * c.youth + 3 * know + 0.7 * lvl)));
   } else {
     p.pot = Math.min(95, o + (age <= 26 ? rint(rng, 0, 3) : 0));
   }
@@ -324,19 +346,19 @@ export function scoutPlayer(g: Game, rng: Rng, countryId: string, pos: Pos | nul
   const base = valueOf(p) * c.price;
   const price =
     kind === 'pepite'
-      ? Math.max(1, Math.round(base * 0.4 * (1 - 0.25 * know)))
-      : Math.max(1, Math.round(base * (1.05 - 0.25 * know) * (1 - 0.03 * deal)));
+      ? Math.max(1, Math.round(base * (PEPITE_PRICE - PEPITE_KNOW * know)))
+      : Math.max(1, Math.round(base * (RECRUE_PRICE - RECRUE_KNOW * know) * (1 - 0.03 * deal)));
   return { player: p, kind, price, left: FIND_DAYS, country: c.id };
 }
 
-/** Un scout rentre de mission : 2 à 4 joueurs, et une meilleure connaissance du pays (la sienne). */
+/** Un scout rentre de mission : 1 à 3 joueurs, et une meilleure connaissance du pays (la sienne). */
 function returnFromMission(g: Game, m: Scouting['missions'][number]): string {
   const c = countryOf(m.country);
   const rng = makeRng(hashSeed(g.seed, g.season, g.round, m.id, 5151));
   const scout = (m.scoutId !== undefined ? memberById(g, m.scoutId) : undefined) ?? scoutsOf(g)[0];
   const lvl = flairOf(g, scout);
   const know = scout?.knowledge?.[m.country] ?? 0;
-  const n = Math.min(4, 2 + (lvl >= SOLID ? 1 : 0) + (know >= 60 ? 1 : 0));
+  const n = 1 + (lvl >= SOLID ? 1 : 0) + (know >= 60 ? 1 : 0);
   const learn = (): void => {
     if (scout) (scout.knowledge ??= {})[m.country] = Math.min(100, Math.round(know + (12 + 4 * lvl) * (scout.trait === 'polyglotte' ? 2 : 1)));
   };

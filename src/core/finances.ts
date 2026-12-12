@@ -93,6 +93,18 @@ export function expectedIncome(g: Game): number {
   return round1(regular + seasonPrize(g, EXPECTED_PLACE) / ROUNDS);
 }
 
+/**
+ * Les mêmes recettes attendues, sur la saison et rangées comme les comptes des autres clubs (voir rivals.ts) :
+ * billetterie, sponsors (et maillots), droits télé, primes (résultats et part au classement).
+ */
+export function seasonForecast(g: Game): { gate: number; sponsors: number; tv: number; prize: number; total: number } {
+  const gate = Math.round((homeGate(g) / 2) * ROUNDS);
+  const sponsors = Math.round((sponsorPerRound(g) + jerseyIncome(g)) * ROUNDS);
+  const tv = Math.round((tvFixed(g) + tvShowcase(g) * 0.35) * ROUNDS);
+  const prize = Math.round(resultBonus(g, 'win') * 0.45 * ROUNDS + seasonPrize(g, EXPECTED_PLACE));
+  return { gate, sponsors, tv, prize, total: gate + sponsors + tv + prize };
+}
+
 /** Le budget que la direction calcule aujourd'hui (avant gel) : une part des recettes attendues, et un peu des réserves. */
 export function budgetFormula(g: Game): number {
   const base = BUDGET_SHARE * expectedIncome(g) * (g.owner ? OWNER_BUDGET[g.owner.kind] : 1);

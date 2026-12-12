@@ -10,7 +10,9 @@ import { CAMP_TOTAL, newCamp } from './camp';
 import type { MatchResult } from './match';
 import { hashSeed, makeRng, pick, rint, rnd, shuffle, type Rng } from './rng';
 import { ovr, stars } from './ratings';
-import type { Game, Player, Pos, Reward, SeasonSummary, StatKey, Story } from './types';
+import type { Club, Game, Player, Pos, Reward, SeasonSummary, StatKey, Story } from './types';
+import { suitorFor, transferTo, type Suitor } from './proposals';
+import { DIVISIONS } from './world';
 import { makePlayer, ROUNDS } from './world';
 import { signOn } from './contracts';
 import { ABROAD, buyerNear, logMove, sellToAi } from './mercato';
@@ -216,14 +218,8 @@ function makeRewards(g: Game, rng: Rng, won: boolean): Reward[] {
           ? { kind: 'amnesty', title: 'Commission clémente', text: 'Tous les cartons jaunes de tes joueurs sont effacés et les suspensions levées.' }
           : null,
     },
-    {
-      kind: 'youthfind',
-      make: () =>
-        g.youth.length >= 5
-          ? null
-          : { kind: 'youthfind', title: 'Pépite repérée', text: 'Ton recruteur déniche un jeune de plus : il rejoint le centre de formation, prêt à signer.' },
-    },
-    // Plus de carte « Prêt d'un club ami » (un joueur offert) : une carte déjà tirée dans une vieille partie se joue encore
+    // Plus de carte « Pépite repérée » (un jeune offert) ni « Prêt d'un club ami » (un joueur offert) : un joueur ne
+    // tombe pas du ciel, il se forme, se repère ou s'achète. Une carte déjà tirée dans une vieille partie se joue encore
     // (voir applyReward).
     {
       kind: 'mental',
@@ -328,17 +324,43 @@ export function ambitiousStar(g: Game): Player | undefined {
     .find((p) => hasTrait(p, 'ambitieux') && !p.promise && !p.wantsOut);
 }
 
+/**
+ * Ce qu'un club met au plus sur un joueur qu'il vient chercher : 15 % de plus que sa valeur pour la star, 25 % pour un
+ * ambitieux, 30 % pour le meilleur jeune que veut un grand club étranger. Dans la limite de sa caisse (voir `suitorFor`).
+ */
+const STAR_CALL = 1.15;
+const AMBITION_CALL = 1.25;
+const GIANT_CALL = 1.3;
+
+/** Le club qui appelle, tel qu'on l'écrit : avec son pays s'il est étranger, sa division sinon. */
+const callerName = (g: Game, c: Club): string => (c.division >= DIVISIONS ? `${c.name} (${c.country ?? 'étranger'})` : `${c.name} (${leagueName(g, c.division)})`);
+/** « , 25 % de plus que sa valeur » : ce que l'offre ajoute à la valeur du joueur, s'il y a lieu. */
+const overValue = (amount: number, p: Player): string => {
+  const pct = Math.round((100 * amount) / valueOf(p)) - 100;
+  return pct > 0 ? `, ${pct} % de plus que sa valeur` : '';
+};
+
 export function makeStory(g: Game, rng: Rng): Story | null {
   const S = scale(g);
   const mine = userSquad(g);
   const kinds: Story['id'][] = ['press', 'friendly', 'bonus', 'patron', 'tv', 'charity', 'dressing', 'agent'];
-  if (mine.length > SQUAD_MIN) kinds.push('star');
+  // Les histoires de départ n'ont lieu que si un vrai club peut payer le joueur, de sa vraie caisse (voir proposals.ts) :
+  // plus d'argent venu de nulle part. Leur tirage est à part, pour ne pas bousculer celui des autres histoires.
+  const call = (p: Player | undefined, premium: number, where: 'etranger' | 'plus-haut'): Suitor | null =>
+    p && mine.length > SQUAD_MIN ? suitorFor(g, p, premium, makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6565)), where) : null;
+  const star = [...mine].sort((a, b) => valueOf(b) - valueOf(a))[0];
+  const starCall = call(star, STAR_CALL, 'plus-haut');
+  if (starCall) kinds.push('star');
   if (g.rivalId >= 0) kinds.push('provoc');
   if (mine.some((p) => (p.out ?? 0) >= 2)) kinds.push('rush');
-  if (mine.length > SQUAD_MIN && mine.some((p) => p.age <= 21)) kinds.push('rumor');
+  // Un grand club étranger veut ton meilleur jeune (21 ans ou moins).
+  const kid = [...mine].filter((x) => x.age <= 21).sort((a, b) => valueOf(b) - valueOf(a))[0];
+  const giant = call(kid, GIANT_CALL, 'etranger');
+  if (giant) kinds.push('rumor');
   // Un ambitieux parmi les cinq joueurs les plus chers : un club plus huppé l'appelle (deux fois plus souvent que le reste).
   const ambitious = ambitiousStar(g);
-  if (mine.length > SQUAD_MIN && ambitious) kinds.push('ambition', 'ambition');
+  const ambitionCall = call(ambitious, AMBITION_CALL, 'plus-haut');
+  if (ambitionCall) kinds.push('ambition', 'ambition');
   // Un agent propose un client : pendant le mercato, s'il y a de la place dans l'effectif.
   if (isWindowOpen(g) && mine.length < SQUAD_MAX) kinds.push('client');
   const fresh = kinds.filter((k) => !isRecent(g, `s:${k}`));
@@ -347,17 +369,13 @@ export function makeStory(g: Game, rng: Rng): Story | null {
   switch (id) {
     case 'ambition': {
       const p = ambitious!;
-      const div = g.clubs[g.userClubId].division;
-      const richer = g.clubs.filter((c) => c.id !== g.userClubId && c.division < div && c.division < 4);
-      const clubId = richer.length > 0 ? pick(rng, richer).id : ABROAD;
-      const where = clubId === ABROAD ? 'un grand club étranger' : `${g.clubs[clubId].name} (${leagueName(g, g.clubs[clubId].division)})`;
-      const amount = Math.round(valueOf(p) * 1.25);
+      const { club, amount } = ambitionCall!;
       const cost = round1(wageOf(p) * 6);
       return {
-        id, playerId: p.id, amount, cost, clubId,
+        id, playerId: p.id, amount, cost, clubId: club.id,
         title: 'Un ambitieux veut partir',
-        text: `${playerName(p)}, un ambitieux, a reçu un appel de ${where}. Il veut tenter sa chance plus haut, et te le dit en face.`,
-        a: { label: 'Le laisser partir', detail: `Il part tout de suite pour ${fmtMoney(amount)}, un quart de plus que sa valeur.` },
+        text: `${playerName(p)}, un ambitieux, a reçu un appel de ${callerName(g, club)}. Il veut tenter sa chance plus haut, et te le dit en face.`,
+        a: { label: 'Le laisser partir', detail: `Il part tout de suite pour ${fmtMoney(amount)}${overValue(amount, p)}.` },
         b: {
           label: 'Lui promettre un grand rôle',
           detail: `Prime de ${fmtMoney(cost)} et promesse de temps de jeu (la moitié des matchs restants). Il reste, moral +10.`,
@@ -366,15 +384,15 @@ export function makeStory(g: Game, rng: Rng): Story | null {
       };
     }
     case 'star': {
-      const p = [...mine].sort((a, b) => valueOf(b) - valueOf(a))[0];
-      const amount = Math.round(valueOf(p) * 1.15);
+      const p = star;
+      const { club, amount } = starCall!;
       const cost = round1(wageOf(p) * 8);
       return {
-        id, playerId: p.id, amount, cost,
+        id, playerId: p.id, amount, cost, clubId: club.id,
         title: 'La star veut partir',
-        text: `${playerName(p)} a reçu un appel d'un club plus huppé. Il vient te voir dans ton bureau.`,
+        text: `${playerName(p)} a reçu un appel de ${callerName(g, club)}. Il vient te voir dans ton bureau.`,
         a: { label: 'Le retenir', detail: `Tu lui verses une prime de ${fmtMoney(cost)}. Il reste, et joue en feu (niveau +4) pendant 3 matchs.` },
-        b: { label: 'Le laisser partir', detail: `Il part tout de suite pour ${fmtMoney(amount)}, plus que sa valeur.` },
+        b: { label: 'Le laisser partir', detail: `Il part tout de suite pour ${fmtMoney(amount)}${overValue(amount, p)}.` },
       };
     }
     case 'press':
@@ -492,12 +510,12 @@ export function makeStory(g: Game, rng: Rng): Story | null {
       };
     }
     case 'rumor': {
-      const p = [...mine].filter((x) => x.age <= 21).sort((a, b) => valueOf(b) - valueOf(a))[0];
-      const amount = Math.round(valueOf(p) * 1.5);
+      const p = kid;
+      const { club, amount } = giant!;
       return {
-        id, playerId: p.id, amount,
+        id, playerId: p.id, amount, clubId: club.id,
         title: 'Un grand club étranger',
-        text: `Un géant européen veut ${playerName(p)}, ${p.age} ans. Son offre : ${fmtMoney(amount)}, une fois et demie sa valeur.`,
+        text: `${callerName(g, club)} veut ${playerName(p)}, ${p.age} ans. Son offre : ${fmtMoney(amount)}${overValue(amount, p)}.`,
         a: { label: 'Vendre', detail: `+${fmtMoney(amount)}. Il part tout de suite.` },
         b: { label: 'Le garder', detail: 'Il veut prouver que tu as eu raison : il joue en feu (niveau +4) pendant 2 matchs.' },
       };
@@ -515,6 +533,16 @@ export function makeStory(g: Game, rng: Rng): Story | null {
   }
 }
 
+/** Le joueur part dans le club qui l'appelait, qui le paie de sa caisse (sans club connu : à l'étranger, comme avant). */
+function leave(g: Game, p: Player, s: Story): void {
+  const club = s.clubId !== undefined && s.clubId >= 0 ? g.clubs[s.clubId] : undefined;
+  if (club) transferTo(g, p, club, s.amount ?? 0);
+  else {
+    removePlayer(g, p.id);
+    sellToAi(g, p, ABROAD, s.amount ?? 0);
+  }
+}
+
 export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
   const s = g.story;
   if (!s) return false;
@@ -526,8 +554,7 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
       if (choice === 'a') {
         g.cash = round1(g.cash + (s.amount ?? 0));
         tell(g, `${playerName(p)} quitte le club pour ${fmtMoney(s.amount ?? 0)}.`);
-        removePlayer(g, p.id);
-        sellToAi(g, p, s.clubId ?? ABROAD, s.amount ?? 0);
+        leave(g, p, s);
       } else if (choice === 'b') {
         g.cash = round1(g.cash - (s.cost ?? 0));
         if (!p.promise) makePromise(g, p);
@@ -549,8 +576,12 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
       } else {
         g.cash = round1(g.cash + (s.amount ?? 0));
         tell(g, `${playerName(p)} quitte le club pour ${fmtMoney(s.amount ?? 0)}.`);
-        removePlayer(g, p.id);
-        sellToAi(g, p, buyerNear(g, Math.max(0, g.clubs[g.userClubId].division - 1), makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6565)), s.amount ?? 0), s.amount ?? 0);
+        if (s.clubId !== undefined) leave(g, p, s);
+        else {
+          // Une histoire tirée avant que le club qui appelle soit connu (une vieille partie).
+          removePlayer(g, p.id);
+          sellToAi(g, p, buyerNear(g, Math.max(0, g.clubs[g.userClubId].division - 1), makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6565)), s.amount ?? 0), s.amount ?? 0);
+        }
       }
       break;
     case 'press':
@@ -641,9 +672,14 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
       if (!p) break;
       if (yes) {
         g.cash = round1(g.cash + (s.amount ?? 0));
-        tell(g, `${playerName(p)} rejoint un géant européen pour ${fmtMoney(s.amount ?? 0)}.`);
-        logMove(g, p, g.userClubId, ABROAD, s.amount ?? 0, { ex: true });
-        removePlayer(g, p.id);
+        const giant = s.clubId !== undefined && s.clubId >= 0 ? g.clubs[s.clubId] : undefined;
+        tell(g, `${playerName(p)} rejoint ${giant ? callerName(g, giant) : 'un grand club étranger'} pour ${fmtMoney(s.amount ?? 0)}.`);
+        if (giant) transferTo(g, p, giant, s.amount ?? 0);
+        else {
+          // Une histoire tirée avant que le club acheteur soit connu (une vieille partie).
+          logMove(g, p, g.userClubId, ABROAD, s.amount ?? 0, { ex: true });
+          removePlayer(g, p.id);
+        }
       } else p.fire = 2;
       break;
     case 'takeover': {

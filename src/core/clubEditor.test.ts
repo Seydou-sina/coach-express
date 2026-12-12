@@ -108,7 +108,7 @@ describe('le stage de présaison', () => {
 });
 
 describe('les cartes de récompense', () => {
-  it('n’offrent plus de joueur', () => {
+  it('n’offrent plus de joueur : ni prêt d’un club ami, ni pépite repérée', () => {
     let seen = 0;
     for (const seed of [41, 42, 43]) {
       const g = career(seed);
@@ -117,6 +117,7 @@ describe('les cartes de récompense', () => {
         const cards = g.rewards ?? [];
         seen += cards.length;
         expect(cards.map((c) => c.kind)).not.toContain('loan');
+        expect(cards.map((c) => c.kind)).not.toContain('youthfind');
       }
     }
     expect(seen).toBeGreaterThan(0);
