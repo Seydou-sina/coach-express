@@ -1,7 +1,8 @@
-# Publie le jeu sur GitHub Pages à chaque envoi sur la branche main : GitHub construit la version installable
-# (npm run build vérifie les types, puis fabrique dist/) et la met en ligne. On peut aussi la relancer à la main
-# (onglet Actions › Publier le jeu › Run workflow). Les tests ne sont pas relancés ici : ils se lancent avant
-# d'envoyer (npm test), et plusieurs jouent des saisons entières, trop longues pour une publication.
+# Publie le jeu sur GitHub Pages à chaque envoi sur la branche main : GitHub lance les tests, construit la version
+# installable (npm run build vérifie les types, puis fabrique dist/) et, si les deux ont réussi, la met en ligne. On
+# peut aussi la relancer à la main (onglet Actions › Publier le jeu › Run workflow).
+# Les tests et la construction tournent en même temps : la mise en ligne n'attend que le plus long des deux. Un test
+# qui échoue arrête tout : la version en ligne reste celle d'avant.
 
 name: Publier le jeu
 
@@ -21,6 +22,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  tester:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # La même version de Node que sur la machine de développement : plusieurs tests rejouent un match précis.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Plusieurs tests jouent des saisons entières : sur une machine de GitHub, plus lente, on leur laisse 90 secondes.
+      - run: npx vitest run --testTimeout=90000
+
   construire:
     runs-on: ubuntu-latest
     steps:
@@ -36,7 +50,7 @@ jobs:
           path: dist
 
   publier:
-    needs: construire
+    needs: [tester, construire]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

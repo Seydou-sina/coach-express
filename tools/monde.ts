@@ -81,7 +81,8 @@ for (const id of champions) titles.set(id, (titles.get(id) ?? 0) + 1);
 console.log(
   `Champions de Division 1 : ${titles.size} clubs différents en ${SEASONS} saisons (${[...titles.entries()].sort((a, b) => b[1] - a[1]).map(([id, n]) => `${g.clubs[id].name} ×${n}`).join(', ')})`,
 );
-const firstD1 = g.clubs.filter((c) => start.get(c.id)!.division === 0);
+// Les clubs étrangers de la Coupe d'Europe arrivent en cours de partie : ils ne sont pas dans la photo de départ.
+const firstD1 = g.clubs.filter((c) => start.get(c.id)?.division === 0);
 console.log(`Clubs de Division 1 au départ encore en Division 1 : ${firstD1.filter((c) => c.division === 0).length} sur ${firstD1.length}`);
 const moved = g.clubs.filter((c) => c.division < DIVISIONS && c.id !== g.userClubId).map((c) => ({ c, by: start.get(c.id)!.division - c.division, gain: clubLevel(g, c.id) - start.get(c.id)!.level }));
 const tell = (x: (typeof moved)[number]): string => `${x.c.name} (D${start.get(x.c.id)!.division + 1} → D${x.c.division + 1}, niveau ${start.get(x.c.id)!.level.toFixed(0)} → ${clubLevel(g, x.c.id).toFixed(0)})`;

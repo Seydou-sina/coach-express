@@ -1162,8 +1162,8 @@ heures.
 ## Installer le jeu (téléphone, ordinateur)
 
 Le jeu est en ligne sur **https://seydou-sina.github.io/coach-express/**. Chaque envoi sur la branche `main` du
-dépôt GitHub le reconstruit et le republie (`.github/workflows/publier.yml`, onglet Actions du dépôt) ; une
-publication prend deux à trois minutes.
+dépôt GitHub lance les tests, le reconstruit et, si les deux ont réussi, le republie (`.github/workflows/publier.yml`,
+onglet Actions du dépôt). Un test qui échoue arrête la publication : la version en ligne reste celle d'avant.
 
 Une fois `dist/` mis en ligne sur un site en https (n'importe quel hébergement de fichiers statiques, même dans un
 sous-dossier), le jeu s'installe comme une application : bouton « Installer le jeu » (Chrome, Edge, Android), ou
