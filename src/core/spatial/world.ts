@@ -130,6 +130,8 @@ export interface Option {
   /** Le rang du coéquipier visé (-1 s'il n'y en a pas), et si le ballon part par les airs. */
   to: number;
   high: boolean;
+  /** Une conduite au petit trot, pour prendre son temps (voir `stroll` dans brain.ts). */
+  slow?: boolean;
   /** Là où va le ballon, ou le joueur. */
   x: number;
   y: number;
@@ -223,7 +225,7 @@ export interface Spatial {
   /** Le porteur vient de recevoir une remise en jeu : il doit la jouer d'une passe. */
   mustPass: boolean;
   /** Là où le porteur a décidé d'emmener le ballon, et le pas de sa dernière décision. */
-  plan: { x: number; y: number } | null;
+  plan: { x: number; y: number; k?: number } | null;
   thinkAt: number;
   roles: [Roles, Roles];
   /** Les réglages tactiques de chaque équipe, et le centre (en longueur) de sa formation, autour duquel le bloc se resserre. */
@@ -255,8 +257,12 @@ export interface Spatial {
     passes: Pair; passesOk: Pair; shots: Pair; onTarget: Pair; saves: Pair; blocks: Pair; tackles: Pair; interceptions: Pair;
     /** Passes de plus de 30 mètres, et ballons gagnés (duel, interception) dans le dernier tiers adverse. */
     longPasses: Pair; recoveries: Pair;
-    /** Somme et nombre des espaces laissés au porteur adverse (distance du défenseur le plus proche, jusqu'à 15 m). */
-    roomSum: Pair; roomN: Pair;
+    /**
+     * Somme et nombre des espaces laissés au porteur adverse (distance du défenseur le plus proche, jusqu'à 15 m) ; et la
+     * relance adverse : ses passes jouées à moins de 45 m de son but, et celles jouées sous la pression (un défenseur à
+     * moins de 3 m).
+     */
+    roomSum: Pair; roomN: Pair; buildN: Pair; buildTight: Pair;
     /** Passes en profondeur tentées, et celles reprises par le coéquipier visé. */
     throughs: Pair; throughsOk: Pair;
     /** Centres tentés, ceux dont l'équipe qui centre touche le ballon la première, tirs de la tête, et buts de la tête. */
@@ -566,7 +572,7 @@ export function createSpatial(seed: number, teams: [SpatialTeam, SpatialTeam], p
     events: [],
     stats: {
       passes: [0, 0], passesOk: [0, 0], shots: [0, 0], onTarget: [0, 0], saves: [0, 0], blocks: [0, 0], tackles: [0, 0],
-      longPasses: [0, 0], recoveries: [0, 0], roomSum: [0, 0], roomN: [0, 0], throughs: [0, 0], throughsOk: [0, 0], crosses: [0, 0], crossesOk: [0, 0], headers: [0, 0], headerGoals: [0, 0], spells: [0, 0], lineSum: [0, 0], lineN: [0, 0], spreadSum: [0, 0], spreadN: [0, 0], interceptions: [0, 0], possession: [0, 0],
+      longPasses: [0, 0], recoveries: [0, 0], roomSum: [0, 0], roomN: [0, 0], buildN: [0, 0], buildTight: [0, 0], throughs: [0, 0], throughsOk: [0, 0], crosses: [0, 0], crossesOk: [0, 0], headers: [0, 0], headerGoals: [0, 0], spells: [0, 0], lineSum: [0, 0], lineN: [0, 0], spreadSum: [0, 0], spreadN: [0, 0], interceptions: [0, 0], possession: [0, 0],
       fouls: [0, 0], yellows: [0, 0], reds: [0, 0], offsides: [0, 0], penalties: [0, 0], injuries: [0, 0], subsMade: [0, 0],
       throws: 0, corners: 0, goalKicks: 0, topSpeed: 0, closest: Infinity, idle: 0, stalls: 0, dead: 0,
     },

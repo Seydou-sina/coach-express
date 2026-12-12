@@ -5,6 +5,7 @@
 //   npm run tactics                    6 matchs de 30 minutes par valeur (quelques minutes)
 //   npm run tactics -- --matches 12    davantage de matchs par valeur
 //   npm run tactics -- --only pressing une seule consigne (le début de son nom suffit)
+//   npm run tactics -- --set dwell=0   essaie d'autres réglages (voir src/core/spatial/tune.ts)
 //
 // Code de sortie 1 si une consigne ne fait pas bouger sa mesure dans l'ordre attendu.
 
@@ -12,6 +13,7 @@ import { playerMap, squadOf } from '../src/core/league';
 import { DEFAULT_ORDERS } from '../src/core/orders';
 import { autoLineup } from '../src/core/ratings';
 import { runSpatial } from '../src/core/spatial/step';
+import { TUNE } from '../src/core/spatial/tune';
 import { createSpatial, type Spatial } from '../src/core/spatial/world';
 import type { Instructions, Mentality, Style, Tactic } from '../src/core/types';
 import { createWorld } from '../src/core/world';
@@ -24,6 +26,12 @@ const MATCHES = arg('matches', 6);
 const onlyAt = process.argv.indexOf('--only');
 const ONLY = onlyAt >= 0 ? process.argv[onlyAt + 1].toLowerCase() : '';
 const MINUTES = 30;
+const setAt = process.argv.indexOf('--set');
+for (const pair of (setAt >= 0 ? process.argv[setAt + 1] : '').split(',').filter(Boolean)) {
+  const [key, value] = pair.split('=');
+  if (!(key in TUNE)) throw new Error(`Réglage inconnu : ${key} (connus : ${Object.keys(TUNE).join(', ')})`);
+  (TUNE as Record<string, number>)[key] = Number(value);
+}
 
 const g = createWorld(2024);
 const pm = playerMap(g);
@@ -65,9 +73,9 @@ const withStyle = (style: Style): Tactic => ({ formation: FORMATION, style, ment
 
 const CHECKS: Check[] = [
   {
-    name: 'Pressing', what: 'espace laissé au porteur adverse : distance du défenseur le plus proche (m)',
+    name: 'Pressing', what: 'la relance adverse (à moins de 45 m de son but) : part de ses passes jouées sous la pression, un défenseur à moins de 3 mètres (%)',
     values: [{ label: 'bas', tactic: withOrders({ press: 'bas' }) }, { label: 'normal', tactic: withOrders({ press: 'normal' }) }, { label: 'haut', tactic: withOrders({ press: 'haut' }) }],
-    metric: (w) => ratio(w.stats.roomSum[0], w.stats.roomN[0]), order: -1, digits: 2,
+    metric: (w) => 100 * ratio(w.stats.buildTight[0], w.stats.buildN[0]), order: 1, digits: 1,
   },
   {
     name: 'Hauteur de la défense', what: 'distance de son but au défenseur le plus reculé, quand on défend (m)',

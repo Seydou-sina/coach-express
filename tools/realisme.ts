@@ -66,9 +66,13 @@ interface Row {
   highNear?: number;
   highFar?: number;
   nearShare?: number;
+  /** Noyau : les passes des deux équipes, celles qui arrivent, et les possessions (le ballon change d'équipe). */
+  pa?: number;
+  pok?: number;
+  sp?: number;
 }
 /** Les allures du dernier match joué par le noyau. */
-let paces: Pick<Row, 'fast' | 'high' | 'km' | 'mins' | 'mean' | 'meanNear' | 'meanFar' | 'highNear' | 'highFar' | 'nearShare'> | null = null;
+let paces: Pick<Row, 'fast' | 'high' | 'km' | 'mins' | 'mean' | 'meanNear' | 'meanFar' | 'highNear' | 'highFar' | 'nearShare' | 'pa' | 'pok' | 'sp'> | null = null;
 /** Des réglages imposés aux deux équipes des affiches à écart voulu : « style=possession,formation=4-4-2 ». */
 const forced = Object.fromEntries((argOf('forcer') ?? '').split(',').filter(Boolean).map((x) => x.split('='))) as { style?: Style; formation?: Tactic['formation'] };
 type Over = { style?: Style; mentality?: Mentality };
@@ -104,6 +108,7 @@ function play(seed: number, g: Game, pm: Map<number, Player>, home: { clubId: nu
     paces = {
       fast: fast / samples, high: high / samples, km: metres / 20 / 1000, mins: samples / 20 / 60, mean: metres / samples,
       meanNear: nearM / Math.max(1, near), meanFar: (metres - nearM) / far, highNear: nearHigh / Math.max(1, near), highFar: farHigh / far, nearShare: near / samples,
+      pa: w.stats.passes[0] + w.stats.passes[1], pok: w.stats.passesOk[0] + w.stats.passesOk[1], sp: w.stats.spells[0] + w.stats.spells[1],
     };
     return [w.score[0], w.score[1], w.stats.shots[0] + w.stats.shots[1], w.stats.onTarget[0] + w.stats.onTarget[1]];
   }
@@ -241,6 +246,10 @@ function report(rows: Row[], title: string): void {
     if (league[0].mean !== undefined) {
       const avg = (k: 'mins' | 'mean' | 'meanNear' | 'meanFar' | 'highNear' | 'highFar' | 'nearShare'): number => league.reduce((s, r) => s + (r[k] ?? 0), 0) / n;
       console.log(`  jeu effectif          ${avg('mins').toFixed(1)} min ; vitesse moyenne ${avg('mean').toFixed(2)} m/s (près du ballon ${avg('meanNear').toFixed(2)}, loin ${avg('meanFar').toFixed(2)}) ; au-dessus de 5,5 m/s : ${(100 * avg('highNear')).toFixed(1)} % près, ${(100 * avg('highFar')).toFixed(1)} % loin ; ${(100 * avg('nearShare')).toFixed(0)} % du temps près du ballon`);
+    }
+    if (league[0].pa !== undefined) {
+      const sum = (k: 'pa' | 'pok' | 'sp'): number => league.reduce((s, r) => s + (r[k] ?? 0), 0);
+      console.log(`  passes                ${(sum('pa') / n).toFixed(0)} par match, dont ${((100 * sum('pok')) / Math.max(1, sum('pa'))).toFixed(0)} % réussies ; ${(sum('sp') / n).toFixed(0)} possessions de ${(sum('pa') / Math.max(1, sum('sp'))).toFixed(1)} passes`);
     }
     if (league[0].km !== undefined) console.log(`  allures               ${(100 * league.reduce((s, r) => s + (r.fast ?? 0), 0) / n).toFixed(1)} % du temps au-dessus de 7 m/s, ${(100 * league.reduce((s, r) => s + (r.high ?? 0), 0) / n).toFixed(1)} % au-dessus de 5,5 m/s, ${(league.reduce((s, r) => s + (r.km ?? 0), 0) / n).toFixed(1)} km par joueur`);
     console.log(`  domicile / nul / ext. ${pct(share((r) => r.gf > r.ga))} ${pct(share((r) => r.gf === r.ga))} ${pct(share((r) => r.gf < r.ga))}`);

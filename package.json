@@ -15,6 +15,7 @@
     "notes": "tsx tools/notes.ts",
     "styles": "tsx tools/styles.ts",
     "realisme": "tsx tools/realisme.ts",
+    "rythme": "tsx tools/rythme.ts",
     "roles": "tsx tools/roles.ts",
     "coups-de-pied": "tsx tools/setpieces.ts",
     "calibrate": "tsx tools/calibrate.ts",

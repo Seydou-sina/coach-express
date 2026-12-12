@@ -5,7 +5,7 @@ import { rnd } from '../rng';
 import { newBall, stepBall } from './ball';
 import { GOAL_HALF, GOAL_HEIGHT, H, MID, W } from './pitch';
 import { ABILITY_EFFECT, mix } from '../abilities';
-import { isOffside } from './rules';
+import { depthOf, isOffside } from './rules';
 import { TUNE } from './tune';
 import { bodyOf, clamp, dirOf, emit, goalX, len, other, type Ref, type RestartKind, type Spatial } from './world';
 
@@ -99,6 +99,11 @@ export function pass(w: Spatial, from: Ref, to: Ref, high = false): void {
   const exempt = w.taken === 'throw' || w.taken === 'corner' || w.taken === 'goalkick';
   const offside = !exempt && to.i !== 0 && isOffside(w, from.s, bodyOf(w, to));
   if (len(at.x - p.x, at.y - p.y) > 30) w.stats.longPasses[from.s]++;
+  // La relance (un joueur de champ, dans le jeu, à moins de 45 m de son but) : jouée sous la pression, ou non.
+  if (from.i !== 0 && !w.mustPass && depthOf(p.x, from.s) < 45) {
+    w.stats.buildN[other(from.s)]++;
+    if (pressureOn(w, from) < 3) w.stats.buildTight[other(from.s)]++;
+  }
   kickTo(w, from, at.x, at.y, to, high);
   if (offside && w.kick) w.kick.offside = true;
   w.stats.passes[from.s]++;

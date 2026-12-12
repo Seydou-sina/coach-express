@@ -392,6 +392,41 @@ export function choose(w: Spatial, r: Ref, opts: Option[]): Option {
   return best;
 }
 
+/**
+ * Le porteur prend-il son temps plutôt que de jouer cette passe ? Oui s'il est libre de ses mouvements (personne à moins
+ * de 2,5 mètres) et s'il n'a pas le ballon depuis longtemps (`TUNE.dwell` secondes, plus ou moins selon le rythme de son
+ * équipe). Une passe en profondeur, un centre ou un tir se jouent sans attendre ; une remise en jeu, la relance du gardien
+ * et la contre-attaque qui suit une récupération aussi. Et près du but adverse (`TUNE.dwellEnd` mètres), le jeu s'accélère :
+ * on n'y prend plus son temps.
+ */
+function settles(w: Spatial, r: Ref, press: number): boolean {
+  if (TUNE.dwell <= 0 || w.mustPass || r.i === 0 || press < 2.5 || transition(w, r.s) > 0) return false;
+  if (depthOf(bodyOf(w, r).x, r.s) > W - TUNE.dwellEnd) return false;
+  return w.held < (TUNE.dwell * w.plans[r.s].tempo) / 0.65;
+}
+
+/**
+ * La conduite tranquille : quelques mètres au pas (`TUNE.stroll`, la part de sa vitesse de pointe), vers l'avant
+ * ou en biais, du côté où il a le plus d'espace. Sans cinq mètres libres devant lui, il reste où il est et protège son
+ * ballon : il n'entre pas balle au pied dans un bloc qui l'attend.
+ */
+function stroll(w: Spatial, r: Ref): Option {
+  const p = bodyOf(w, r);
+  const dir = dirOf(r.s);
+  let best: Option = { kind: 'hold', to: -1, high: false, x: p.x, y: p.y, p: 1, u: 0 };
+  let room = 5;
+  for (const [fx, fy, liking] of [[5, 0, 1.15], [3.5, 3.5, 1], [3.5, -3.5, 1]] as const) {
+    const x = clamp(p.x + dir * fx, 2, W - 2);
+    const y = clamp(p.y + fy, 3, H - 3);
+    const space = Math.min(12, openness(w, r.s, x, y)) * liking;
+    if (space > room) {
+      room = space;
+      best = { kind: 'carry', to: -1, high: false, slow: true, x, y, p: 1, u: 0 };
+    }
+  }
+  return best;
+}
+
 /** Ce que fait le porteur du ballon à cet instant. */
 export function act(w: Spatial): void {
   const r = w.owner;
@@ -437,7 +472,9 @@ export function act(w: Spatial): void {
   if (w.taken === 'corner' && w.mustPass) opts = cornerRoutine(w, r, opts);
   // Le coup franc sur un côté : centré, ou joué court vers le coéquipier venu près du ballon.
   if (w.taken === 'freekick' && w.mustPass) opts = wideRoutine(w, r, opts);
-  const pick = choose(w, r, opts);
+  let pick = choose(w, r, opts);
+  // Rien ne presse : il garde le ballon et avance au pas, le temps de voir le jeu.
+  if (pick.kind === 'pass' && settles(w, r, press)) pick = stroll(w, r);
   if (w.trace) {
     const top = [...opts].sort((a, b) => b.u - a.u).slice(0, 5);
     w.trace.push({ tick: w.tick, s: r.s, id: p.id, options: top, chosen: pick });
@@ -461,7 +498,7 @@ export function act(w: Spatial): void {
       emit(w, 'clear', r);
       return;
     case 'carry':
-      w.plan = { x: pick.x, y: pick.y };
+      w.plan = pick.slow ? { x: pick.x, y: pick.y, k: TUNE.stroll } : { x: pick.x, y: pick.y };
       return;
     default:
       // Il protège le ballon : il ralentit, face à son adversaire.
@@ -881,7 +918,7 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
         for (let i = 0; i < team.length; i++) {
           if (i === w.owner.i) {
             if (i === 0) keeperInto(slot(out, i), w, s).k = 0.4;
-            else if (w.plan) put(out, i, w.plan.x, w.plan.y, 0.88);
+            else if (w.plan) put(out, i, w.plan.x, w.plan.y, w.plan.k ?? 0.88);
             else put(out, i, o.x, o.y, 0.5);
           } else if (i === 0) keeperInto(slot(out, i), w, s);
           else {

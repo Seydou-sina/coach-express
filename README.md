@@ -17,6 +17,7 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run calibrate` | Rejoue avec le noyau spatial le championnat type et l'effet du niveau de la référence, sur 4 processus, et compare chaque mesure à `tools/reference.json` (6 minutes environ ; `-- --set skill=3,home=0.03` pour essayer d'autres réglages ; `-- --league 0 --levels 0,5,10,20 --level 400` pour l'effet du niveau seul, sur plusieurs écarts, comme la référence) |
 | `npm run tactics` | Vérifie que chaque consigne tactique déplace sa mesure dans le noyau spatial (quelques minutes ; `-- --only pressing` pour une seule consigne, `-- --matches 24` pour plus de matchs) |
 | `npm run realisme` | Compare les scores des deux moteurs au football réel : buts, tirs, répartition des scores, victoires du favori selon l'écart de niveau, effet du bloc bas et du contre pour le plus faible, allures de course (`-- --moteur noyau --n 75 --part 0` pour une tranche de matchs du noyau, `-- --lire fichiers` pour les rassembler ; voir l'en-tête de `tools/realisme.ts`) |
+| `npm run rythme` | Mesure le rythme du jeu dans le noyau spatial : une passe toutes les combien de secondes, combien de temps un joueur garde le ballon (libre ou pressé), le vol du ballon, et l'allure des joueurs selon leur tâche (10 secondes par match ; `-- --n 16` pour plus de matchs, `-- --set dwell=0` pour essayer un réglage) |
 | `npm run styles` | Vérifie que les styles se battent comme pierre-feuille-ciseaux dans le noyau spatial : les six duels entre deux équipes jumelles (dix minutes environ ; `-- --matches 48` pour plus de matchs, `-- --plus 10` pour voir l'effet du niveau selon le style, `-- --set wary=0.3` pour essayer un réglage) |
 | `npm run coups-de-pied` | Rejoue des centaines de penalties, coups francs et corners pour vérifier les tireurs désignés, chaque combinaison sur corner et le plan (combien montent, la défense, combien restent devant, les coups francs sur un côté) (cinq minutes environ ; `-- --essais 1500` pour plus d'essais, `-- --seulement tireurs`, `combinaisons` ou `plan`) |
 | `npm run roles` | Vérifie que chaque rôle (latéral offensif, ailier intérieur, attaquant de profondeur…) et chaque consigne individuelle (tirer, dribbler, passes, presser) change ce qu'il promet dans le noyau spatial (quelques minutes ; `-- --only lat` pour un seul duel de rôles, `-- --only press` pour une seule consigne, `-- --matches 16` pour plus de matchs) |
@@ -482,7 +483,7 @@ valeurs d'une consigne contre le même adversaire (6 matchs de 30 minutes par va
 
 | Consigne | Mesure | Valeurs |
 |---|---|---|
-| Pressing | espace laissé au porteur adverse (distance du défenseur le plus proche) | bas 9,6 m · normal 8,4 m · haut 8,0 m |
+| Pressing | part des passes de relance adverses jouées sous la pression (depuis le onzième tour ; avant : l'espace laissé au porteur) | bas 21 % · normal 29 % · haut 33 % |
 | Hauteur de la défense | distance de son but au défenseur le plus reculé | basse 22,3 m · normale 27,6 m · haute 28,3 m |
 | Piège du hors-jeu | distance de son but au défenseur le plus reculé | sans 27,1 m · avec 28,5 m |
 | Largeur | écartement en attaque (écart type) | étroit 11,8 m · normal 14,2 m · large 16,4 m |
@@ -971,6 +972,77 @@ passé à moins de 5 m du porteur, 8,8 → 9,9 %, et à la fatigue, 8,3 → 12,1
 capacités, avec 32 matchs pour le jeu de tête et les capacités, gestes rares), `npm run calibrate` (le championnat du
 noyau dans la référence : 2,60 buts pour 2,68 ; seuls les buts des jumelles en sortent, 0,97 pour 1,31). Reste : la
 vitesse moyenne pendant le jeu (2,8 m/s pour 2,4 en vrai) et les 1 370 passes par match (900 en vrai).
+
+### Le onzième tour : le rythme du jeu (décembre 2026)
+
+Les deux restes du dixième tour : 1 350 passes par match (900 dans le vrai football) et 2,8 m/s de moyenne pendant le
+jeu (2,4 en vrai). `npm run rythme` (`tools/rythme.ts`) a montré d'où ils venaient : un joueur que personne ne presse
+rejouait après 0,8 seconde (trois quarts des passes), et dès qu'un joueur bougeait, c'était au trot, à 2,4 m/s au moins.
+
+| Mesure (160 matchs du championnat type) | Football réel | Avant | Après |
+|---|---|---|---|
+| Passes par match, part réussie | 900, 80 % | 1 353, 81 % | 901, 80 % |
+| Une passe toutes les | 3,8 s | 2,6 s | 4,1 s |
+| Temps de balle avant une passe (libre / pressé) | 2 s en moyenne | 0,8 s / 0,8 s | 2,4 s / 1,1 s |
+| Vitesse moyenne pendant le jeu | 2,4 m/s | 2,78 m/s | 2,40 m/s |
+| Temps au-dessus de 5,5 et de 7 m/s | 6 %, 1,5 % | 7,6 %, 2,1 % | 6,8 %, 2,1 % |
+| Buts, tirs / cadrés | 2,7 à 2,8, 25 / 8 à 9 | 2,75, 26,8 / 8,5 | 2,69, 25,7 / 8,5 |
+| Domicile / nul / extérieur | 44 / 25 / 31 % | 41 / 27 / 32 % | 41 / 28 / 32 % |
+| 10 points d'écart : favori / nul / plus faible | 75 / 16 / 9 % | 76 / 19 / 6 % | 75 / 14 / 11 % |
+| … le plus faible en bloc bas | — | 63 / 23 / 14 % | 63 / 25 / 13 % |
+| … en bloc bas + contre | — | 55 / 34 / 11 % | 54 / 34 / 11 % |
+| … avec le style qui bat celui du favori | — | 56 / 23 / 21 % | 60 / 24 / 16 % |
+
+Les colonnes « avant » et « après » des affiches à dix points d'écart sont jouées sur les mêmes graines (160 matchs
+par ligne).
+
+Ce qui a changé :
+
+- **Prendre son temps** (`dwell` 2,8 s, `settles` et `stroll` dans brain.ts) : un joueur de champ que personne ne
+  presse (aucun adversaire à moins de 2,5 m) garde le ballon avant de le passer, jusqu'à 2,8 secondes (1,9 pour une
+  équipe de contre-attaque, 3 pour une équipe de possession : le rythme du style), en avançant au pas (`stroll` 0,22 :
+  1,6 m/s) vers l'avant ou en biais, du côté où il a cinq mètres libres ; sinon il reste où il est. Pressé, il joue
+  aussitôt, comme avant. Ne se retardent pas : la passe en profondeur, le centre, le tir, une remise en jeu, la relance
+  du gardien, la contre-attaque qui suit une récupération, et tout ce qui se joue à moins de 35 mètres du but adverse
+  (`dwellEnd`), où le jeu s'accélère.
+- **L'impatience** passe de 9 à 14 secondes (`patience`) : elle se compte en secondes, et la même possession compte
+  maintenant moins de passes. Sans cela, le noyau montait à 3,4 buts par match.
+- **Marcher** (`jog` 0,2 au lieu de 0,33, `jogFar` 19 au lieu de 18) : vers une place toute proche, un joueur marche
+  (1,5 m/s) au lieu de trotter. Le nombre de passes, lui, ne change presque rien à la vitesse des joueurs.
+
+Trois essais écartés, pour mémoire. Laisser jouer sans attendre toute passe qui gagne huit mètres : le jeu devenait
+plus direct (31 tirs par match) et il restait 1 090 passes. Garder sa tâche pendant le vol d'une passe au lieu de
+reprendre sa place : aucun effet mesurable sur la vitesse. La conduite au petit trot (`stroll` 0,35) : face à une
+équipe qui attend (pressing bas, donc personne à moins de 2,5 m du porteur), le favori gagnait le terrain balle au pied
+et tirait 26 fois au lieu de 21 ; « bloc bas et contre » n'aidait plus le plus faible.
+
+Les bancs repassés : `npm run calibrate` (le noyau tient la référence sur les treize mesures), `npm run styles` sur 72
+matchs par duel (possession 1,97 point contre la contre-attaque, contre-attaque 1,49 contre le pressing, pressing 1,69
+contre la possession), `npm run tactics` (7 sur 7), `npm run notes`, `npm run coups-de-pied`, `npm run roles` (17 sur
+17). Trois mesures de ces bancs ont changé ; rejouées avec les réglages d'avant ce tour, deux d'entre elles ne
+tenaient déjà qu'au hasard :
+
+- **Le pressing** (`npm run tactics`) se mesurait à l'espace moyen laissé au porteur : 5,2 m en pressing normal, 5,15 m
+  en pressing haut avant ce tour (le banc passait par chance), 6,9 et 7,0 m après. Il se mesure maintenant à la part
+  des passes de relance adverses (à moins de 45 m de son but) jouées sous la pression, un défenseur à moins de 3 mètres
+  (`buildN`, `buildTight` dans les chiffres du match) : bas 21 %, normal 29 %, haut 33 % sur 24 matchs (19, 21 et 24 %
+  avec les anciens réglages). Le pressing pèse donc davantage qu'avant.
+- **L'attaquant de profondeur** (`npm run roles`) se mesurait aux hors-jeu de l'équipe : servi maintenant sur la ligne
+  plutôt qu'en pleine course, il n'en provoque plus davantage qu'un point d'appui. Il se mesure aux passes en
+  profondeur de l'équipe : 0,75 → 2,25 par match (1,6 → 3,6 avant ce tour).
+- **La consigne « Passes »** (`npm run roles`) se mesurait aux passes perdues par les milieux centraux et aux mètres
+  gagnés par passe réussie. Sur 96 matchs, ces deux mesures ne bougent pas : 19,3 → 19,7 % de passes perdues avant ce
+  tour, 17,7 → 17,4 % après. Ce que la consigne change vraiment, ce sont les passes en profondeur des milieux
+  centraux : 0,19 → 0,38 par match (0,25 → 1,00 avant ce tour) ; le banc mesure maintenant cela. La crainte du ballon
+  perdu (× 1,3 ou × 0,75) ne se lit dans aucun chiffre : c'est un défaut ancien de la consigne, à reprendre.
+- **Les mesures rares** du banc des rôles se jouent sur davantage de matchs (`times`) : les tirs des avant-centres
+  (« Tirer » : 8,2 → 9,6 par match sur 96 matchs, mais dans le désordre sur 8), les passes en profondeur des milieux,
+  l'énergie perdue par ceux qui pressent.
+
+Les bancs `npm run tactics` et `npm run roles` acceptent maintenant `-- --set dwell=0,patience=9,jog=0.33,jogFar=18`
+(les réglages d'avant ce tour), comme les autres. Restes connus : 340 possessions par match (le ballon change souvent
+d'équipe), un hors-jeu par match (quatre en vrai), et le coup franc joué court sur un côté, qui donne deux fois plus de
+tirs que le centré.
 
 ### Le match du joueur sur le noyau (le moteur par défaut)
 

@@ -16,10 +16,11 @@ export const TUNE = {
   /**
    * L'allure vers sa place : un joueur trottine (`jog` : la part de sa vitesse de pointe) quand sa place est à trois
    * mètres, et n'atteint sa pleine vitesse que si elle est à `jogFar` mètres (aux six dixièmes de cette distance quand
-   * son équipe défend : on revient plus vite qu'on ne monte). À 1, il fonce toujours, comme avant.
+   * son équipe défend : on revient plus vite qu'on ne monte). À 1, il fonce toujours, comme avant. À 0,2, il marche vers
+   * une place toute proche : dans le vrai football, un joueur marche un tiers du temps.
    */
-  jog: 0.33,
-  jogFar: 18,
+  jog: 0.2,
+  jogFar: 19,
   /**
    * Les gros écarts : au-delà de `gapKnee` points de niveau entre les deux onze, le surplus ne compte plus que pour
    * `gapSlope` (comme dans le moteur par temps forts). Un club de deux divisions au-dessus reste grand favori, mais
@@ -68,9 +69,9 @@ export const TUNE = {
   /**
    * L'impatience : après `patience` secondes de possession, l'équipe qui a le ballon craint de moins en moins de le
    * perdre, garde moins le ballon et tente sa chance de plus loin ; au bout du double, au plus fort (`eager` : la part
-   * de la crainte qu'elle perd alors).
+   * de la crainte qu'elle perd alors). Une possession de 14 secondes, c'est quatre passes environ.
    */
-  patience: 9,
+  patience: 14,
   eager: 0.75,
   /**
    * L'état du score, en fin de match (de la 55e à la 80e minute, de plus en plus) : l'équipe menée monte et prend des
@@ -89,6 +90,15 @@ export const TUNE = {
   possRisk: 1.3,
   /** Le temps (secondes) qu'un joueur d'une équipe de possession que personne ne presse prend avant de rejouer. */
   possTempo: 0.7,
+  /**
+   * Prendre son temps : un joueur que personne ne presse garde le ballon jusqu'à `dwell` secondes avant de le passer (une
+   * équipe de contre-attaque moins, une équipe de possession un peu plus), en avançant au pas (`stroll` : la part
+   * de sa vitesse de pointe). À moins de `dwellEnd` mètres du but adverse, il joue sans attendre. À 0, il rejoue
+   * aussitôt partout, comme avant : 1 350 passes par match au lieu de 900 dans le vrai football.
+   */
+  dwell: 2.8,
+  dwellEnd: 35,
+  stroll: 0.22,
   /** De combien de mètres l'équipe impatiente monte en plus, au plus fort de son impatience. */
   surge: 8,
   /** La chance de base qu'un défenseur au contact prenne le ballon au porteur (avant l'écart entre son tacle et le toucher de balle du porteur). */

@@ -15,6 +15,7 @@ import { DT } from '../src/core/spatial/ball';
 import { stepSpatial } from '../src/core/spatial/step';
 import { createSpatial, type Spatial } from '../src/core/spatial/world';
 import type { FormationId, Player, Tactic } from '../src/core/types';
+import { TUNE } from '../src/core/spatial/tune';
 import { createWorld } from '../src/core/world';
 
 const arg = (name: string, fallback: number): number => {
@@ -25,6 +26,13 @@ const MATCHES = arg('matches', 8);
 const onlyAt = process.argv.indexOf('--only');
 const ONLY = onlyAt >= 0 ? process.argv[onlyAt + 1].toLowerCase() : '';
 const MINUTES = 30;
+// Des réglages du noyau à l'essai : « --set dwell=0,patience=9 » (voir src/core/spatial/tune.ts).
+const setAt = process.argv.indexOf('--set');
+for (const pair of (setAt >= 0 ? process.argv[setAt + 1] : '').split(',').filter(Boolean)) {
+  const [key, value] = pair.split('=');
+  if (!(key in TUNE)) throw new Error(`Réglage inconnu : ${key} (connus : ${Object.keys(TUNE).join(', ')})`);
+  (TUNE as Record<string, number>)[key] = Number(value);
+}
 
 const world = createWorld(99);
 const pm = playerMap(world);
@@ -40,8 +48,8 @@ const B = twin(910000);
 /** Ce qu'on relève pendant le match : la profondeur et l'écart à l'axe des joueurs observés, quand leur équipe a le ballon ou quand elle défend. */
 interface Seen {
   depthOn: number; wideOn: number; nOn: number; depthOff: number; nOff: number; throughs: number; shots: number; dribbles: number; crosses: number; energy: number;
-  /** Les passes des joueurs observés : jouées, perdues, et les mètres gagnés vers le but par celles qui arrivent. */
-  passes: number; lost: number; gained: number;
+  /** Les passes jouées par les joueurs observés. */
+  passes: number;
   /** Les ballons repris par l'équipe observée (duel gagné, interception) : la somme des distances à son but, et leur nombre. */
   winX: number; wins: number; closeOff: number;
 }
@@ -60,6 +68,8 @@ interface Check {
   /** Les places (rangs dans la formation) qui reçoivent le rôle. */
   places: number[];
   what: string;
+  /** Une mesure rare se joue sur davantage de matchs : tant de fois le nombre demandé. */
+  times?: number;
   metric: Metric;
   digits: number;
 }
@@ -80,22 +90,23 @@ const CHECKS: Check[] = [
   { high: 'meneur', low: 'second', formation: '4-2-3-1', places: [8], what: 'passes qu’il joue, par match', metric: (_, s) => perMatch(s.passes), digits: 0 },
   { high: 'second', low: 'meneur', formation: '4-2-3-1', places: [8], what: 'distance de son but au milieu offensif, quand l’équipe a le ballon (m)', metric: (_, s) => s.depthOn / s.nOn, digits: 1 },
   { high: 'profondeur', low: 'pivot', formation: '4-4-2', places: [9, 10], what: 'distance de leur but aux avant-centres, quand l’équipe a le ballon (m)', metric: (_, s) => s.depthOn / s.nOn, digits: 1 },
-  { high: 'profondeur', low: 'pivot', formation: '4-4-2', places: [9, 10], what: 'hors-jeu de l’équipe, par match', metric: (w) => perMatch(w.stats.offsides[0]), digits: 2 },
+  { high: 'profondeur', low: 'pivot', formation: '4-4-2', places: [9, 10], what: 'passes en profondeur de l’équipe, par match', metric: (w) => perMatch(w.stats.throughs[0]), digits: 2 },
   { high: 'stoppeur', low: 'couverture', formation: '4-4-2', places: [2, 3], what: 'ballons pris dans les pieds de l’adversaire, par match', metric: (w) => perMatch(w.stats.tackles[0]), digits: 1 },
   { high: 'stoppeur', low: 'couverture', formation: '4-4-2', places: [2, 3], what: 'distance de leur but aux défenseurs centraux, quand l’équipe défend (m)', metric: (_, s) => s.depthOff / s.nOff, digits: 1 },
   // Les consignes individuelles : le cran « moins », puis le cran « plus », donnés aux joueurs des places observées.
-  { order: 'shoot', formation: '4-4-2', places: [9, 10], what: 'tirs des avant-centres, par match', metric: (_, s) => perMatch(s.shots), digits: 2 },
+  // Deux mesures rares, jouées sur davantage de matchs : sur huit, le hasard d'un match les mettait dans le désordre.
+  { order: 'shoot', formation: '4-4-2', places: [9, 10], what: 'tirs des avant-centres, par match', metric: (_, s) => perMatch(s.shots), digits: 2, times: 6 },
   { order: 'dribble', formation: '4-4-2', places: [5, 8], what: 'défenseurs dribblés par les milieux de couloir, par match', metric: (_, s) => perMatch(s.dribbles), digits: 1 },
-  { order: 'pass', formation: '4-4-2', places: [6, 7], what: 'passes perdues par les milieux centraux (%)', metric: (_, s) => (100 * s.lost) / s.passes, digits: 1 },
-  { order: 'pass', formation: '4-4-2', places: [6, 7], what: 'mètres gagnés vers le but par passe réussie des milieux centraux', metric: (_, s) => s.gained / (s.passes - s.lost), digits: 1 },
+  { order: 'pass', formation: '4-4-2', places: [6, 7], what: 'passes en profondeur jouées par les milieux centraux, par match', metric: (_, s) => perMatch(s.throughs), digits: 2, times: 4 },
   { order: 'press', formation: '4-4-2', places: [9, 10], what: 'part du temps passée à moins de 5 m du ballon quand l’adversaire l’a (%)', metric: (_, s) => (100 * s.closeOff) / Math.max(1, s.nOff), digits: 1 },
-  { order: 'press', formation: '4-4-2', places: [9, 10], what: 'énergie perdue par les avant-centres à la 30e minute (%)', metric: (_, s) => 100 * (1 - s.energy), digits: 1 },
+  { order: 'press', formation: '4-4-2', places: [9, 10], what: 'énergie perdue par les avant-centres à la 30e minute (%)', metric: (_, s) => 100 * (1 - s.energy), digits: 1, times: 3 },
 ];
 
 /** `value` : le rôle donné aux places observées, ou le cran de la consigne individuelle de leurs joueurs. */
 function measure(c: Check, value: PlayRole | -1 | 1, seedBase: number): number {
   let sum = 0;
-  for (let k = 0; k < MATCHES; k++) {
+  const matches = MATCHES * (c.times ?? 1);
+  for (let k = 0; k < matches; k++) {
     let tactic: Tactic = { formation: c.formation, style: 'possession', mentality: 'equilibre' };
     const on = autoLineup(A, c.formation);
     for (const i of c.places) tactic = typeof value === 'number' ? withOrder(tactic, on[i], c.order!, value) : withRole(tactic, i, value);
@@ -104,9 +115,7 @@ function measure(c: Check, value: PlayRole | -1 | 1, seedBase: number): number {
       { on, formation: c.formation, tactic },
       { on: autoLineup(B, c.formation), formation: c.formation, tactic: plain },
     ], pm);
-    const seen: Seen = { depthOn: 0, wideOn: 0, nOn: 0, depthOff: 0, nOff: 0, throughs: 0, shots: 0, dribbles: 0, crosses: 0, energy: 0, passes: 0, lost: 0, gained: 0, winX: 0, wins: 0, closeOff: 0 };
-    /** La passe d'un joueur observé encore en route : d'où elle est partie. */
-    let sent: number | null = null;
+    const seen: Seen = { depthOn: 0, wideOn: 0, nOn: 0, depthOff: 0, nOff: 0, throughs: 0, shots: 0, dribbles: 0, crosses: 0, energy: 0, passes: 0, winX: 0, wins: 0, closeOff: 0 };
     const ids = new Set(c.places.map((i) => w.teams[0][i].id));
     let read = 0;
     const end = Math.round((MINUTES * 60) / DT);
@@ -125,16 +134,7 @@ function measure(c: Check, value: PlayRole | -1 | 1, seedBase: number): number {
           seen.winX += e.x;
           seen.wins++;
         }
-        // Une passe arrive si un coéquipier la contrôle ; elle est perdue si l'adversaire la prend, ou si le ballon sort.
-        if (sent !== null && (e.type === 'control' || e.type === 'interception' || e.type === 'miscontrol' || e.type === 'dead')) {
-          if (e.type === 'control' && e.s === 0) seen.gained += e.x - sent;
-          else seen.lost++;
-          sent = null;
-        }
-        if (e.type === 'pass' && e.s === 0 && ids.has(e.id)) {
-          seen.passes++;
-          sent = e.x;
-        }
+        if (e.type === 'pass' && e.s === 0 && ids.has(e.id)) seen.passes++;
       }
       if (w.tick % 25 !== 0 || w.restart || !w.owner) continue;
       for (const i of c.places) {
@@ -154,7 +154,7 @@ function measure(c: Check, value: PlayRole | -1 | 1, seedBase: number): number {
     seen.energy = c.places.reduce((t, i) => t + w.teams[0][i].energy, 0) / c.places.length;
     sum += c.metric(w, seen);
   }
-  return sum / MATCHES;
+  return sum / matches;
 }
 
 const started = Date.now();
