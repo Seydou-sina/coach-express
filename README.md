@@ -29,7 +29,8 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run build` | Vérifie les types et fabrique la version à mettre en ligne dans `dist/` |
 | `npm run preview` | Sert la version construite (dans `dist/`) sur http://localhost:4173, avec l'installation et le hors-connexion |
 | `npm run icons` | Redessine les icônes de l'application dans `public/` |
-| `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes, `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
+| `npm run career` | Fait jouer (en option : `DIFFICULTY=facile` ou `difficile`, `SEASONS=15`, `CAREERS=12`, `DETAIL=1` pour le détail des recettes et les acheteurs de tes joueurs (clubs du pays, clubs étrangers, bout du monde et histoires), `RIVALS=1` pour la caisse des clubs rivaux ; `SIMPLE=1` sans joueurs libres, échanges ni pourcentage à la revente, `NO_FREE=1` ou `NO_SWAPS=1` pour mesurer chacun, `FREE_ORIGINS=1` pour l'origine des joueurs libres signés, `NO_QUICK_PCT=1` sans pourcentage sur les ventes immédiates, `NO_PROPOSE=1` sans propositions de vente) 6 carrières (12 au plus) de 10 saisons à un pilote automatique (depuis la Division 4) : division, caisse, salaires, niveau face aux rivaux, réputation, Coupe des nations (moins d’une minute) |
+| `npm run monde` | Fait vivre le monde 15 saisons sans que le joueur s'en mêle (`SEASONS=20`, `SEED=7`, `CLUBS=1` pour le détail de la Division 1) : niveau, âge, caisse, recettes et salaires des clubs de l'ordinateur, division par division, puis les champions, les ascensions et les chutes (4 à 5 minutes) |
 | `npm run save` | Résume la partie la plus récente du dossier `sauvegardes/` (club, classement, caisse, effectif, trophées) |
 | `npm run captures` | Photographie chaque écran du jeu dans un état fixe (69 écrans, taille téléphone et ordinateur) et les neuf planches du banc d'essai des mouvements, et compare à la dernière référence : voir « Captures des écrans » (2 à 3 minutes ; `-- --accepter` pour prendre ces images comme référence, avec `--seulement=…` pour n'accepter que ces écrans, `-- --seulement=marche` pour une partie des écrans, `-- --seulement=mouvement` pour les planches) |
 
@@ -2186,9 +2187,9 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   payer), que l'on peut accepter, ou l'on propose un nouveau prix ; un prix plus de deux fois trop haut compte double.
   Après 4 propositions sans accord, le club met fin aux négociations. Une seule négociation par club et par joueur à chaque
   mercato ; elle tient jusqu'au prochain match.
-  Acheteurs : les clubs du pays, ceux de ta division dans les autres pays (en Division 1 et 2), les grands clubs étrangers (budget sans limite, mais seulement pour des joueurs à leur
-  niveau ; créés à la première ouverture de la fenêtre) et 5 clubs du bout du monde (budget sans limite, toujours
-  preneurs ; leur appétit va de 85 % à 135 % de la valeur, +10 % pour un joueur d'exception, et change d'un club et
+  Acheteurs : les clubs du pays, ceux de ta division dans les autres pays (en Division 1 et 2), les grands clubs étrangers (seulement pour des joueurs à leur
+  niveau ; créés à la première ouverture de la fenêtre) et 5 clubs du bout du monde (toujours
+  preneurs tant qu'il leur reste du budget ; leur appétit va de 85 % à 135 % de la valeur, +10 % pour un joueur d'exception, et change d'un club et
   d'un mercato à l'autre : « très intéressé » quand il dépasse la valeur). Un joueur vendu à l'étranger quitte le championnat. Les ventes à ton initiative
   (immédiates ou proposées) saturent le marché : au-delà de 2 par mercato, chacune fait baisser le prix de 20 %, sans descendre sous 60 % du prix normal ; les joueurs
   d'exception (niveau 91 et plus) y échappent : les clubs se les arrachent quel que soit le nombre de ventes.
@@ -2207,21 +2208,57 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   contrat deviennent joueurs libres (ton rival saute dessus), et un club peut souffler une cible à ton scout.
   Marché › Libres pour signer un joueur sans club (prime et contrat court), Marché › Mercato pour le journal.
 - Chaque club de l'ordinateur a sa caisse : il ne peut acheter, signer un joueur libre ou te faire une offre que s'il
-  peut payer (un club très riche surpaie). Budgets de ta division dans Marché › Mercato.
-- Salaires et contrats des clubs rivaux (`src/core/rivals.ts`) : chaque joueur a un contrat de 1 à 4 saisons et un
-  salaire au prix du marché. Chaque club a une taille (0,75 à 1,3, qui suit peu à peu sa masse salariale) : ses recettes
-  valent la masse salariale moyenne de sa division, selon sa taille et sa place (±8 %). En fin de saison : recettes et
-  prime de classement, moins les salaires et 6 % de frais de fonctionnement. Un club dont la dette dépasse 10 % de ses
-  salaires annuels doit vendre son meilleur joueur. En fin de contrat, il prolonge ses 14 meilleurs et ses jeunes
-  prometteurs ; les autres (et 1 fois sur 3 un joueur bien meilleur que son équipe) partent libres, remplacés par un
-  jeune un peu sous la moyenne du club. Les meilleurs joueurs libérés arrivent dans la boîte de réception. Les stars
-  recrutées par les grands clubs en riposte sont payées par des investisseurs, salaire compris. Un joueur en dernière
-  année vaut 20 % de moins.
+  peut payer (un club très riche surpaie). Comptes des clubs de ta division dans Marché › Mercato : pour chacun, une
+  barre de recettes (billetterie, sponsors, télé, primes), un trait à la hauteur de ses salaires, sa caisse, son
+  repreneur s'il en a un, et ce qu'il fera au mercato (« doit vendre », « recrute »). Ton club y figure avec ses
+  propres chiffres.
+- Les clubs de l'ordinateur vivent comme de vrais clubs (`src/core/rivals.ts`, mesuré par `npm run monde`) :
+  - **Leurs recettes** sont celles du joueur, à la même échelle de division : billetterie (9 matchs à domicile, selon
+    la taille du club, ±10 % selon sa place), sponsors (selon sa taille), droits télé (part fixe, et matchs à l'affiche
+    plus nombreux pour les trois premiers), primes (part au classement, victoires, nuls). Un club de Division 1 gagne
+    environ six fois plus qu'un club de Division 4 ; dans une division, un grand club gagne jusqu'au double d'un petit.
+  - **Leurs dépenses** : les salaires (chaque joueur a un contrat de 1 à 4 saisons, au prix du marché) et le
+    fonctionnement (46 % des recettes). Le reste va en caisse ; au-delà de 45 % d'une saison de recettes, la moitié du
+    surplus part dans les installations. Les comptes de la dernière saison de chaque club sont gardés (`Club.books`).
+  - **Leur budget de salaires** : 48 % des recettes attendues. Un club ne recrute (transfert, joueur libre, jeune qui
+    perce) que s'il peut payer l'indemnité et le salaire ; plus il a de marge et d'argent, plus il cherche (de 4 % à
+    50 % de chances par journée de mercato et par club). Au-dessus de 112 % du budget, ou endetté de plus de 10 % de ses
+    salaires annuels, il doit vendre son joueur le plus cher : à un club du pays qui peut se l'offrir, sinon à
+    l'étranger, bradé ; et il ne prolonge plus ses joueurs de 29 ans ou plus. Les jeunes qu'il fait monter sont à la
+    mesure de ses moyens (jusqu'à 5 points de mieux ou de moins que son effectif).
+  - **Leur taille** (0,65 à 1,5 ; au départ 0,75 à 1,3, celle qui paie tout juste l'effectif : un monde neuf est à
+    l'équilibre) bouge chaque saison : +0,04 pour un titre, +0,02 pour un podium, −0,02 pour les trois derniers,
+    jusqu'à +0,03 pour ses investissements, et un lent retour vers la moyenne. Une montée fait du club un petit de sa
+    nouvelle division (taille ×0,82, mais des recettes en hausse de moitié) : il a de la marge et se renforce. Une
+    descente en fait un gros (×1,18) aux recettes en chute d'un tiers : il paie trop et perd ses meilleurs joueurs.
+  - **Les repreneurs** : une saison sur deux environ, un club du pays (plutôt un grand des trois premières divisions)
+    est racheté par un mécène (budget +10 %), un fonds (+25 %) ou un magnat (+50 %, Divisions 1 et 2 seulement). Il met
+    de l'argent en caisse, remet la main à la poche chaque saison, puis se retire au bout de 4 à 7 saisons : le club
+    doit alors réduire son train de vie. Annoncé dans les actualités.
+  - **Aucun acheteur n'a un budget sans limite** (`src/core/mercato.ts`, `src/core/proposals.ts`). Un club du pays ne
+    t'achète un joueur (proposition, offre reçue, dernier jour du mercato, clause, vente immédiate) que s'il peut payer
+    l'indemnité et son salaire, une fois parti son joueur le plus faible au même poste : sinon « Son salaire dépasse
+    leur budget ». Un club étranger (autre pays, Coupe d'Europe) a une vraie caisse : au départ 5 % à 25 % de la valeur
+    de son effectif, plafonnée à 30 % d'une saison de recettes d'un club de son rang ; il en engage la moitié au plus
+    par achat, la paie quand il t'achète un joueur, et remet de côté 4 % de ses recettes à chaque saison. Un club du
+    bout du monde dépense au plus, par saison, 12 % des recettes d'un club moyen de Division 1 (186 k€) : au-delà, il
+    n'est plus preneur jusqu'à la saison suivante.
+  - **Aucun joueur ne tombe du ciel** : il n'y a plus de stars « payées par des investisseurs » offertes aux grands
+    clubs quand tu domines. Un rival ne se renforce qu'avec son argent.
+  - En fin de contrat, un club prolonge ses 14 meilleurs et ses jeunes prometteurs ; les autres (et 1 fois sur 3 un
+    joueur bien meilleur que son équipe) partent libres, remplacés par un jeune. Les meilleurs joueurs libérés arrivent
+    dans la boîte de réception. Un joueur en dernière année vaut 20 % de moins.
+  - Ce que cela donne sur 14 saisons (`npm run monde`) : le niveau des divisions reste stable (+1 à +2 points ; avant,
+    les trois divisions du bas gagnaient 3 à 4 points), les salaires restent autour de la moitié des recettes, 6 clubs
+    différents sont champions, 6 à 8 des 10 clubs de Division 1 du départ y sont encore, et un relégué perd environ
+    3 points de niveau.
 - Marché de 6 joueurs renouvelé à chaque journée, offres des autres clubs, vente immédiate.
 - 3 jeunes par saison, au potentiel d'abord estimé puis révélé après 5 matchs.
-  Leur niveau suit la division, et pour un club bien au-dessus de sa division, son effectif : de 14 points sous ses
-  16 meilleurs joueurs (centre de niveau 1) à 6 points sous (niveau 5) ; potentiel jusqu'à 6 points au-dessus de
-  l'effectif (99 au plus).
+  Un jeune de 16 à 18 ans est loin de l'équipe première : son niveau va de 12 points (centre de niveau 1) à 4 points
+  (niveau 5) sous celui de la division ; pour un club bien au-dessus de sa division, de 20 points sous ses 16 meilleurs
+  joueurs (niveau 1) à 12 points sous (niveau 5). Sa marge de progression va de 3 à 8 points (niveau 1) à 7 à 16
+  points (niveau 5), et son potentiel ne dépasse pas l'effectif de plus de 3 points (99 au plus). Avant, un grand club
+  sortait chaque saison trois jeunes presque au niveau de son équipe première, qu'il revendait cher.
 - Travaux au stade (Gestion › Stade) : agrandir le stade, des places VIP (+6 % de recette par niveau) et des loges
   (+10 %), 3 niveaux chacune. Chaque chantier se paie au départ et dure de 2 à 6 journées, pendant lesquelles une partie
   du stade est fermée (75 % ouvert pour un agrandissement, 90 % pour des places). Un chantier à la fois.
@@ -2231,12 +2268,20 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   centre médical (moins de blessures, absences plus courtes, et jusqu'à 3 soins payants entre deux matchs :
   chaque soin retire un match d'absence à un blessé), centre de recrutement (un poste de plus dans la cellule de
   recrutement à chaque niveau).
-- Après chaque match, une carte de récompense à choisir parmi 3, tirées de 12 (argent, joueur en feu, soins express,
-  travail spécifique…), sans revoir les mêmes d'un match à l'autre. Plus aucune n'offre de joueur (l'ancienne carte
-  « Prêt d'un club ami » a disparu ; déjà tirée dans une vieille partie, elle se joue encore).
+- Après chaque match, une carte de récompense à choisir parmi 3, tirées de 11 (argent, joueur en feu, soins express,
+  travail spécifique…), sans revoir les mêmes d'un match à l'autre. Plus aucune n'offre de joueur : les anciennes
+  cartes « Prêt d'un club ami » et « Pépite repérée » ont disparu (déjà tirées dans une vieille partie, elles se jouent
+  encore). Un joueur ne tombe pas du ciel : il se forme, se repère ou s'achète.
 - 12 petites histoires à 2 choix (la star veut partir, clash dans le vestiaire, retour précipité…), qui pèsent sur le
   match suivant, et la trêve hivernale après la 9e journée (3 choix : un stage de 4 séances au soleil, un tournoi lucratif,
   le repos complet).
+- Les trois histoires de départ (la star veut partir, un ambitieux veut partir, un grand club étranger veut ton meilleur
+  jeune) n'ont lieu que si un vrai club peut payer (`suitorFor`, `src/core/proposals.ts`) : le joueur ferait partie de
+  ses 14 meilleurs (un jeune de 21 ans ou moins compte presque pour son potentiel), le club peut payer son salaire et
+  au moins sa valeur. Il monte jusqu'à 15 % (star), 25 % (ambitieux) ou 30 % (grand club étranger ; 50 % avant) de
+  plus que sa valeur, dans la limite de sa caisse : un club du pays en garde la moitié, un club étranger y met tout ce
+  qu'il garde pour recruter chez toi. L'histoire nomme le club, qui paie de sa caisse, et le joueur le rejoint. Avant,
+  un « géant européen » sans nom payait n'importe quelle somme : un seul jeune pouvait rapporter 1,5 M€.
 - Carrière de l'entraîneur (Palmarès) : une réputation de 0 à 100 tirée du palmarès (titres, montées, coupes, Europe,
   descentes, licenciements). Elle attire les grands clubs et fait baisser les demandes de salaire (à partir de 70). À 60,
   deux fédérations proposent leur sélection : la France et un autre pays, qui change chaque saison (une fois
@@ -2375,9 +2420,14 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   remplissent tous, les plus forts sur la qualité demandée d'abord (frais de mission +30 %) ; trop exigeant, il revient
   avec le seul profil le plus proche. Il conseille aussi le pays qui convient le mieux à la recherche.
 - Le scout (Marché › Scout) part en mission dans 13 pays : tu choisis le pays, le poste et l'âge (pépites, espoirs,
-  confirmés). Il revient au bout de 2 à 4 journées avec 2 à 4 joueurs : des pépites à signer contre une prime, des
+  confirmés). Il revient au bout de 2 à 4 journées avec 1 à 3 joueurs : des pépites à signer contre une prime, des
   joueurs à acheter. Plus il connaît le pays (et plus son flair est grand), meilleurs et moins chers sont les joueurs,
-  et plus son avis sur leur potentiel est juste (sinon, gare aux fausses pépites). Chaque mission lui apprend le pays. Un joueur du rapport
+  et plus son avis sur leur potentiel est juste (sinon, gare aux fausses pépites). Un joueur repéré reste à faire : une
+  pépite de 16 à 19 ans est de 15 à 11 points sous ton onze, un espoir de 9 à 5 points, un confirmé de 5 à 1 point.
+  Une vraie pépite (potentiel de 4 à 10 points au-dessus de ton onze) est rare : de 1 joueur repéré sur 15 pour un
+  débutant qui découvre le pays à 1 sur 4 pour un expert qui le connaît par cœur ; les autres ont le potentiel d'un
+  joueur de ton effectif. Une pépite se signe pour 55 % à 70 % de sa valeur au prix du pays (30 % à 40 % avant), un
+  joueur à recruter s'achète de 90 % à 105 %. Chaque mission lui apprend le pays. Un joueur du rapport
   signe ailleurs au bout de 3 journées.
 - Coupe d'Europe : les 2 premiers de Division 1 affrontent la saison suivante les 5 premiers de chaque Division 1
   étrangère (4 tours, grosses primes).
@@ -2443,7 +2493,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   - Professionnel (10 %) : progresse 15 % plus vite, récupère 10 % plus vite, prend 35 % de cartons en moins.
   - Tête brûlée (8 %) : 80 % de cartons en plus ; c'est souvent lui qu'on retrouve dans les bagarres de vestiaire.
   - Ambitieux (9 %) : progresse 10 % plus vite, supporte mal la tribune ; s'il est parmi les cinq joueurs les plus
-    chers, un club d'une division supérieure (ou un grand club étranger) l'appelle : le vendre (+25 % sur sa valeur),
+    chers, un club d'une division supérieure (ou un grand club étranger) l'appelle : le vendre (jusqu'à +25 % sur sa valeur),
     le retenir par une prime et une promesse de temps de jeu, ou refuser net (moral −25, forme en chute, il demande
     son transfert).
   - Joueur des grands soirs (7 %) : +2 de niveau en coupe, en Coupe d'Europe, contre ton rival et contre les trois
@@ -2582,10 +2632,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   chacun), un défi facile réussit environ 7 fois sur 10, un moyen 4 fois sur 10, un difficile 3 fois sur 10 ; une
   période sur cinq est réussie en entier, et les défis rapportent environ 30 fois l'échelle de la division par
   saison (les cartes de récompense, environ 85). Une partie d'avant les défis reçoit les siens à la journée suivante.
-- Riposte des grands clubs : dès que tu es au niveau du meilleur rival de Division 1, les 3 meilleurs clubs recrutent
-  des stars de ton niveau (3, 2 et 2), payées par de nouveaux investisseurs ; à la trêve, si tu mènes, les deux premiers
-  recrutent encore. Tout le monde veut battre le champion : en championnat, l'adversaire joue à +4 % contre le champion
-  en titre (+2 % par titre de plus d'affilée, jusqu'à +8 %) et +2 % contre le leader.
+- Plus de riposte artificielle des grands clubs (ils recevaient des stars de ton niveau dès que tu dominais la
+  Division 1) : un rival se renforce avec son argent, ou grâce à un repreneur. Tout le monde veut toujours battre le
+  champion : en championnat, l'adversaire joue à +4 % contre le champion en titre (+2 % par titre de plus d'affilée,
+  jusqu'à +8 %) et +2 % contre le leader.
 - La vente immédiate exige un club capable de payer : l'argent des transferts vient des caisses des clubs. Un club de l'ordinateur garde la moitié de sa caisse quand il t'achète un joueur, et au-delà de 2 ventes immédiates par mercato, chaque vente fait baisser de 20 % le prix des suivantes (sinon, en Division 1, revendre ses jeunes en série ruinait les rivaux et faisait exploser la caisse).
 
 ## Pas encore fait

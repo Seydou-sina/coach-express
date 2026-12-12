@@ -346,7 +346,7 @@ export function ScoutPage({ game }: { game: Game }) {
             <BudgetRoom game={game} />
           </p>
           {sc.finds.length === 0 ? (
-            <Note icon="eye">Aucun joueur en vue. Envoie ton scout en mission : il reviendra avec 2 à 4 noms, ou seulement ceux qui remplissent tes critères.</Note>
+            <Note icon="eye">Aucun joueur en vue. Envoie ton scout en mission : il reviendra avec 1 à 3 noms, ou seulement ceux qui remplissent tes critères.</Note>
           ) : (
             <ul className="ds-pcs">
               {sc.finds.map((f, i) => (

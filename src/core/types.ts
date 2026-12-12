@@ -201,7 +201,7 @@ export interface Story {
   playerId?: number;
   amount?: number;
   cost?: number;
-  /** Le club qui appelle (histoire « ambition ») ; ABROAD pour un club étranger. */
+  /** Le club qui appelle ou qui achète (histoires « star », « ambition », « rumor ») : un vrai club, du pays ou étranger. */
   clubId?: number;
   /** Le joueur qu'un agent propose (histoire « client »), déjà créé pour que l'histoire annonce son niveau exact. */
   client?: Player;
@@ -750,8 +750,43 @@ export interface Club {
   subs?: number[];
   /** Caisse d'un club de l'ordinateur, en k€ (celle du club du joueur est Game.cash). */
   cash?: number;
-  /** Taille d'un club de l'ordinateur, relative à sa division (0,75 à 1,3) : elle fixe ses recettes. */
+  /**
+   * Taille d'un club de l'ordinateur, relative à sa division (0,65 à 1,5 ; de 0,75 à 1,3 au départ) : son public et
+   * ses sponsors. Elle grandit avec les résultats et les investissements, et fixe une bonne part de ses recettes.
+   */
   stature?: number;
+  /** Les comptes de sa dernière saison (voir rivals.ts). */
+  books?: ClubBooks;
+  /** Sa caisse au début de la saison : ce qui a bougé depuis, ce sont ses transferts. */
+  cashStart?: number;
+  /** Le repreneur d'un club de l'ordinateur : il gonfle son budget jusqu'à son départ (voir rivals.ts). */
+  backer?: { kind: OwnerKind; since: number; until: number };
+}
+
+/** Les comptes d'une saison d'un club de l'ordinateur, en k€ : d'où vient son argent, et où il va. */
+export interface ClubBooks {
+  season: number;
+  /** La division où il a joué, et sa place. */
+  division: number;
+  position: number;
+  /** Recettes : billetterie, sponsors, droits télé, primes (classement et résultats). */
+  gate: number;
+  sponsors: number;
+  tv: number;
+  prize: number;
+  /** Ce que son repreneur a remis dans la caisse. */
+  backer: number;
+  /** Dépenses : salaires des joueurs, fonctionnement (staff, stade, centre, déplacements). */
+  wages: number;
+  costs: number;
+  /** Le solde de ses transferts de la saison : ventes moins achats. */
+  transfers: number;
+  /** Ce qu'il a investi dans ses installations (son public et ses sponsors grandissent). */
+  invest: number;
+  /** Le total de ses recettes, hors repreneur et transferts. */
+  income: number;
+  /** Le résultat de la saison, hors transferts et investissements. */
+  net: number;
 }
 
 export interface Fixture {
@@ -792,7 +827,7 @@ export interface Objective {
 }
 
 export interface Game {
-  version: 17;
+  version: 18;
   seed: number;
   season: number;
   /** Prochaine journée à jouer (0 à 17). 18 = saison terminée. */
@@ -885,6 +920,8 @@ export interface Game {
   swapBlocked?: { window: string; keys: string[] };
   /** Les propositions de vente déjà faites pendant ce mercato (un club, un joueur : une fois). */
   saleTried?: { window: string; keys: string[] };
+  /** Ce que chaque club du bout du monde a déjà dépensé cette saison pour tes joueurs (voir proposals.ts). */
+  worldSpent?: { season: number; byClub: Record<number, number> };
   /** La contre-offre d'un club à ta proposition de vente, valable jusqu'au prochain match. */
   saleCounter?: {
     playerId: number;

@@ -1,16 +1,19 @@
-// Marché › Libres (les joueurs sans club) et Marché › Mercato (le journal des transferts).
+// Marché › Libres (les joueurs sans club) et Marché › Mercato (le journal des transferts, et les comptes des clubs de
+// la division : d'où vient l'argent de chacun, ce qu'il paie en salaires, ce qu'il a en caisse).
 
 import { useState } from 'react';
-import { fmtMoney, SQUAD_MAX } from '../core/values';
-import { budgetRefusal } from '../core/finances';
+import { fmtMoney, SQUAD_MAX, wageBill } from '../core/values';
+import { budgetRefusal, seasonForecast } from '../core/finances';
+import { clubMoney, type ClubMoney } from '../core/rivals';
+import { ROUNDS } from '../core/world';
 import { squadOf } from '../core/league';
-import { ABROAD, budgets, FREE, freeBonus, freeWage, freeYears, movesOf } from '../core/mercato';
+import { ABROAD, FREE, freeBonus, freeWage, freeYears, movesOf } from '../core/mercato';
 import { ovr } from '../core/ratings';
-import type { Game, MercatoMove } from '../core/types';
+import type { Club, Game, MercatoMove, OwnerKind } from '../core/types';
 import { useStore } from '../store';
 import { Crest } from './bits';
 import { MarketFacts } from './marcheCommun';
-import { Gauge, Head, Icon, Info, Note, PlayerFull, PosBadge, Row, Tag } from './ds';
+import { Head, Icon, Info, Note, PlayerFull, PosBadge, Row, Tag } from './ds';
 import { leagueName } from '../core/countries';
 
 export function FreeAgentsPage({ game }: { game: Game }) {
@@ -71,6 +74,85 @@ export function FreeAgentsPage({ game }: { game: Game }) {
   );
 }
 
+/** Les quatre sources de recettes d'un club, dans l'ordre de la barre. */
+const SOURCES = [
+  ['gate', 'Billetterie'],
+  ['sponsors', 'Sponsors'],
+  ['tv', 'Télé'],
+  ['prize', 'Primes'],
+] as const;
+const BACKER_TAG: Record<OwnerKind, string> = { mecene: 'Mécène', fonds: 'Fonds', magnat: 'Magnat' };
+
+/**
+ * Les comptes des clubs de la division, du plus riche au plus modeste : une barre de recettes par club (billetterie,
+ * sponsors, télé, primes), un trait pour ses salaires, et sa caisse. Ton club y figure avec ses propres chiffres.
+ */
+function ClubAccounts({ game, div }: { game: Game; div: number }) {
+  type Line = Pick<ClubMoney, 'income' | 'wages' | 'cash' | 'backer' | 'mood'> & { c: Club; me: boolean };
+  const rows: Line[] = [];
+  for (const c of game.clubs.filter((x) => x.division === div)) {
+    if (c.id === game.userClubId) {
+      rows.push({ c, me: true, income: seasonForecast(game), wages: Math.round(wageBill(game) * ROUNDS), cash: Math.round(game.cash), backer: game.owner?.kind ?? null, mood: null });
+      continue;
+    }
+    const m = clubMoney(game, c);
+    if (m) rows.push({ c, me: false, ...m });
+  }
+  rows.sort((a, b) => b.income.total - a.income.total);
+  const top = Math.max(1, ...rows.map((r) => r.income.total));
+  return (
+    <section className="card fill ds-section">
+      <Head title={`Comptes des clubs · ${leagueName(game, div)}`} />
+      <ul className="acc-legend" aria-hidden="true">
+        {SOURCES.map(([key, label]) => (
+          <li key={key} className={`is-${key}`}>{label}</li>
+        ))}
+        <li className="is-wages">Salaires</li>
+      </ul>
+      <ol className="accounts">
+        {rows.map((r) => {
+          const share = Math.round((100 * r.wages) / Math.max(1, r.income.total));
+          return (
+            <li key={r.c.id} className={r.me ? 'is-me' : undefined}>
+              <div className="acc-head">
+                <span className="move-club">
+                  <Crest club={r.c} size={16} />
+                  <span>{r.c.name}</span>
+                </span>
+                {r.backer && <Tag tone="info">{BACKER_TAG[r.backer]}</Tag>}
+                {r.mood === 'vend' && <Tag tone="bad">doit vendre</Tag>}
+                {r.mood === 'recrute' && <Tag tone="good">recrute</Tag>}
+                <strong>{fmtMoney(r.income.total)}</strong>
+              </div>
+              <div
+                className="acc-bar"
+                role="img"
+                aria-label={`${r.c.name} : recettes de la saison ${fmtMoney(r.income.total)} (${SOURCES.map(([key, label]) => `${label.toLowerCase()} ${fmtMoney(r.income[key])}`).join(', ')}). Salaires : ${fmtMoney(r.wages)}, soit ${share} % des recettes. Caisse : ${fmtMoney(r.cash)}.`}
+                style={{ width: `${Math.max(12, (100 * r.income.total) / top)}%` }}
+              >
+                {SOURCES.map(([key]) => (
+                  <span key={key} className={`is-${key}`} style={{ flexGrow: Math.max(0, r.income[key]) }} />
+                ))}
+                <i style={{ left: `${Math.min(100, share)}%` }} />
+              </div>
+              <p className="acc-foot">
+                Salaires {share} % · caisse <span className={r.cash < 0 ? 'money-bad' : undefined}>{fmtMoney(r.cash)}</span>
+              </p>
+            </li>
+          );
+        })}
+      </ol>
+      <Info label="Comment lire ces comptes">
+        <p>
+          La barre : les recettes attendues cette saison. Le trait blanc : la part qui part en salaires. Un club qui paie trop vend ses
+          meilleurs joueurs ; un club qui a de la marge recrute. Monter, gagner et investir font grandir un club ; un repreneur gonfle son
+          budget quelques saisons.
+        </p>
+      </Info>
+    </section>
+  );
+}
+
 type Filter = 'division' | 'ex' | 'all';
 
 export function MercatoPage({ game }: { game: Game }) {
@@ -97,8 +179,6 @@ export function MercatoPage({ game }: { game: Game }) {
       </span>
     );
   };
-  const money = budgets(game, div);
-  const top = Math.max(1, ...money.map((b) => Math.abs(b.cash)));
   return (
     <div className="screen screen-mercato">
       <section className="card fill ds-section">
@@ -144,34 +224,7 @@ export function MercatoPage({ game }: { game: Game }) {
           </ol>
         )}
       </section>
-      <section className="card fill ds-section">
-        <Head title={`Budgets · ${leagueName(game, div)}`} />
-        <ol className="budgets">
-          {money.map((b) => {
-            const c = game.clubs[b.clubId];
-            return (
-              <li key={b.clubId} className={b.clubId === game.userClubId ? 'is-me' : undefined}>
-                <Gauge
-                  label={
-                    <span className="move-club">
-                      <Crest club={c} size={16} />
-                      <span>{c.name}</span>
-                    </span>
-                  }
-                  text={<span className={b.cash < 0 ? 'money-bad' : undefined}>{fmtMoney(Math.round(b.cash))}</span>}
-                  value={Math.abs(b.cash)}
-                  max={top}
-                  tone={b.cash < 0 ? 'bad' : b.clubId === game.userClubId ? 'accent' : undefined}
-                  size="thin"
-                />
-              </li>
-            );
-          })}
-        </ol>
-        <Info label="À quoi sert ce classement">
-          <p>L'argent des clubs : les riches achètent, ceux qui finissent dans le rouge doivent vendre.</p>
-        </Info>
-      </section>
+      <ClubAccounts game={game} div={div} />
     </div>
   );
 }

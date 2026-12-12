@@ -13,7 +13,7 @@ import { budgetFixed, budgetRefusal, fixWageBudget, jerseyIncome, tvFixed, tvSho
 import { DIV_BASE, makePlayer } from './world';
 import { initScouting } from './scout';
 import { initContracts, signOn } from './contracts';
-import { buyerNear, initClubCash, initFreeAgents, SELL_ON_DISCOUNT, SELL_ON_PCT, sellToAi, spendable } from './mercato';
+import { buyerNear, canPayWage, initClubCash, initFreeAgents, SELL_ON_DISCOUNT, SELL_ON_PCT, sellToAi, spendable } from './mercato';
 import { haggleTurn, isElite, live, MAX_TRIES, type HaggleOutcome } from './haggle';
 
 import { tell } from './inbox';
@@ -119,14 +119,15 @@ export function squadRef(g: Game): number {
 }
 
 /**
- * Le niveau des jeunes du centre. D'ordinaire, un peu sous le niveau de la division. Mais un club bien au-dessus de sa
- * division attire de meilleurs jeunes : 14 points sous ses 16 meilleurs joueurs avec un centre de niveau 1, 6 points
- * sous avec un centre de niveau 5.
+ * Le niveau des jeunes du centre : un jeune de 16 à 18 ans est loin de l'équipe première. D'ordinaire, de 12 points
+ * (centre de niveau 1) à 4 points (niveau 5) sous le niveau de la division. Un club bien au-dessus de sa division attire
+ * de meilleurs jeunes : 20 points sous ses 16 meilleurs joueurs avec un centre de niveau 1, 12 points sous avec un centre
+ * de niveau 5.
  */
 export const youthLevel = (g: Game, level: number): number =>
-  Math.max(DIV_BASE[g.clubs[g.userClubId].division] - 12 + 2 * level, Math.round(squadRef(g) - 16 + 2 * level));
-/** Potentiel maximal d'un jeune du centre : 20 points au-dessus du niveau de la division, ou 6 au-dessus de l'effectif (99 au plus). */
-export const youthCap = (g: Game): number => Math.min(99, Math.max(DIV_BASE[g.clubs[g.userClubId].division] + 20, Math.round(squadRef(g)) + 6));
+  Math.max(DIV_BASE[g.clubs[g.userClubId].division] - 14 + 2 * level, Math.round(squadRef(g) - 22 + 2 * level));
+/** Potentiel maximal d'un jeune du centre : 16 points au-dessus du niveau de la division, ou 3 au-dessus de l'effectif (99 au plus). */
+export const youthCap = (g: Game): number => Math.min(99, Math.max(DIV_BASE[g.clubs[g.userClubId].division] + 16, Math.round(squadRef(g)) + 3));
 
 /** Ce que coûtent les bâtiments et le staff à chaque journée. */
 export const upkeep = (g: Game): number =>
@@ -201,7 +202,8 @@ export function makeOneYouth(g: Game, rng: Rng): Player {
   const spotted = Math.round(staffLevel(g, 'directeur'));
   // makePlayer retire 6 points de niveau aux très jeunes joueurs : on vise donc 6 points plus haut.
   const p = makePlayer(rng, g.nextPlayerId++, -1, pick(rng, MARKET_POS), youthLevel(g, L) + taught + 6 + gauss(rng) * 3, rint(rng, 16, 18));
-  p.pot = Math.min(99, Math.max(ovr(p) + 2, Math.min(youthCap(g), ovr(p) + spotted + rint(rng, 3 + L, 8 + 3 * L))));
+  // Sa marge de progression : de 3 à 8 points avec un centre de niveau 1, de 7 à 16 avec un centre de niveau 5.
+  p.pot = Math.min(99, Math.max(ovr(p) + 2, Math.min(youthCap(g), ovr(p) + spotted + rint(rng, 2 + L, 6 + 2 * L))));
   const noise = estimate(rint(rng, -5, 5), staffLevel(g, 'observateur'));
   if (noise !== undefined) p.hidden = noise;
   return p;
@@ -223,12 +225,14 @@ function maybeOffer(g: Game, rng: Rng): void {
   const div = g.clubs[g.userClubId].division;
   const value = valueOf(target);
   // Les clubs de ton pays, à ton niveau ou un cran au-dessus ; en Division 1 ou 2, aussi la division correspondante des
-  // autres pays (voir countries.ts), dont la caisse n'est pas comptée.
+  // autres pays (voir countries.ts). Chacun paie de sa caisse.
   const bidders = g.clubs.filter(
     (c) =>
       c.id !== g.userClubId &&
       ((c.division <= div && c.division >= div - 1) || (div <= 1 && isAbroadDivision(c.division) && tierOf(c.division) === div)) &&
-      spendable(g, c.id) >= value * 0.9,
+      spendable(g, c.id) >= value * 0.9 &&
+      // Un club du pays doit aussi pouvoir payer son salaire (voir rivals.ts).
+      canPayWage(g, c, target),
   );
   if (bidders.length === 0) return;
   const bidder = pick(rng, bidders);
@@ -356,7 +360,7 @@ export const quickSalePrice = (p: Player, g?: Game): number =>
 
 /** Le club qui achèterait tout de suite ce joueur, ou -2 (ABROAD) si aucun club ne peut payer : la vente est alors impossible. */
 export const quickSaleBuyer = (g: Game, p: Player): number =>
-  buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6363)), quickSalePrice(p, g));
+  buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6363)), quickSalePrice(p, g), p);
 
 export function sellNow(g: Game, playerId: number, sellOn = false): boolean {
   const p = g.players.find((x) => x.id === playerId && x.clubId === g.userClubId);
@@ -509,7 +513,7 @@ export function seasonMoney(g: Game, position: number): void {
     g.cash = round1(g.cash + price);
     notes.push(`Caisse dans le rouge : la direction vend ${best.first} ${best.last} pour ${fmtMoney(price)}.`);
     removePlayer(g, best.id);
-    sellToAi(g, best, buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, best.id, 6464)), price), price);
+    sellToAi(g, best, buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, best.id, 6464)), price, best), price);
   }
   // Le message en attente (une prolongation signée sur l'écran de fin de saison…) reste lisible.
   tell(g, ...notes);

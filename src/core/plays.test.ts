@@ -100,7 +100,9 @@ describe('la recherche ciblée du scout', () => {
     startMission(plain, 'br', 'A', 'espoirs');
     wait(plain, 'br');
     const usual = plain.scouting.finds;
-    expect(usual.length).toBeGreaterThanOrEqual(3);
+    // Une mission ramène 1 à 3 joueurs.
+    expect(usual.length).toBeGreaterThanOrEqual(1);
+    expect(usual.length).toBeLessThanOrEqual(3);
     expect(usual.every((f) => f.fit === undefined)).toBe(true);
     const minLevel = Math.min(...usual.map((f) => ovr(f.player)));
     const maxPrice = Math.max(...usual.map((f) => f.price));
@@ -111,7 +113,7 @@ describe('la recherche ciblée du scout', () => {
     wait(g, 'br');
     const finds = g.scouting.finds;
     expect(finds.length).toBeGreaterThanOrEqual(1);
-    expect(finds.length).toBeLessThanOrEqual(4);
+    expect(finds.length).toBeLessThanOrEqual(3);
     for (const f of finds) {
       expect(f.fit).toBe('match');
       expect(meetsCriteria(f, criteria)).toBe(true);

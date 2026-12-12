@@ -3,7 +3,7 @@
 
 import { advanceCup, CUP_ROUND_NAMES, cupDue, drawCup, tieWinner, userCupTie } from './cup';
 import { adjointBoost, afterRound, careInMatch, initCareer, kineDrain, medicalInMatch, recoveryBoost, seasonIntake, seasonMoney } from './economy';
-import { DIFFICULTY, difficultyOf, fmtMoney, valueOf } from './values';
+import { DIFFICULTY, difficultyOf, fmtMoney } from './values';
 import { credit, holders, legendCandidate, staffAfterRound, staffReview } from './staff';
 import { freshOf, MIDWEEK_REST, rest, tire, tiredOnes, WEEK_REST } from './fresh';
 import { recordForm, resetForm } from './form';
@@ -24,14 +24,15 @@ import { openIntl, playIntl } from './intl';
 import { inviteTrials } from './trials';
 import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMap, type TeamInit } from './match';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, type Rng } from './rng';
-import { autoBench, autoLineup, available, levelIn, ovr, slotsOf, STYLES } from './ratings';
+import { autoBench, autoLineup, available, ovr, STYLES } from './ratings';
 import type { Difficulty, Fixture, Game, Player, Tactic } from './types';
 import { DIV_BASE, DIVISIONS, leagueFixtures, makeFixtures, makePlayer, MOVES, nameFor, ROUNDS } from './world';
 import { COUNTRY, countriesOf, divisionCode, isAbroadDivision, moveHome, slotOf, tierOf, leagueName } from './countries';
 import { scoutAfterRound } from './scout';
 import { celluleAfterRound } from './cellule';
 import { endContracts, fillContracts, contractsReminder } from './contracts';
-import { ABROAD, logMove, mercatoAfterRound, mercatoSeasonEnd } from './mercato';
+import { mercatoAfterRound, mercatoSeasonEnd } from './mercato';
+import { meansOf, type SeasonPlace } from './rivals';
 import { developmentAfterRound } from './development';
 import { seedLearned, studyAfterRound } from './study';
 import { note, tell, summarize } from './inbox';
@@ -655,10 +656,6 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
     if (fatigue) addNotes(g, [fatigue]);
   }
   if (g.round === WINTER_ROUND && g.userClubId >= 0) addNotes(g, [winterWarning(g), contractsReminder(g)].filter((x): x is string => !!x));
-  if (g.round === WINTER_ROUND && g.userClubId >= 0 && g.clubs[g.userClubId].division === 0 && standings(g, 0)[0].clubId === g.userClubId) {
-    const winter = topClubsRecruit(g, true);
-    if (winter.length > 0) addNotes(g, [`Mercato d'hiver : pour te rattraper, ${winter.join(' et ')} recrutent une star.`]);
-  }
   // Le président : la réunion d'avant le match se ferme, il en ouvre peut-être une autre (voir president.ts).
   if (g.userClubId >= 0) addNotes(g, presidentAfterRound(g));
   // Le fil des supporters : les arrivées et les départs de la journée (voir feed.ts).
@@ -677,9 +674,11 @@ function agePlayers(g: Game, rng: Rng): Player[] {
   /** Les joueurs du club du joueur qui prennent leur retraite. */
   const retired: Player[] = [];
   const clubLevel = new Map<number, number>();
+  const means = new Map<number, number>();
   for (const c of g.clubs) {
     const squad = squadOf(g, c.id);
     clubLevel.set(c.id, squad.reduce((s, p) => s + ovr(p), 0) / Math.max(1, squad.length));
+    means.set(c.id, meansOf(g, c));
   }
 
   g.players = g.players.map((p) => {
@@ -691,7 +690,8 @@ function agePlayers(g: Game, rng: Rng): Player[] {
       const abroad = isAbroadDivision(club.division);
       const country = abroad ? COUNTRY[countriesOf(g)[slotOf(club.division)]] : null;
       const base = club.division === FOREIGN ? EURO_BASE : DIV_BASE[tierOf(club.division)] + (country?.strength ?? 0);
-      const level = 0.5 * base + 0.5 * (clubLevel.get(club.id) ?? base);
+      // Entre le niveau de sa division et celui de son club ; chez un club de l'ordinateur, à la mesure de ses moyens.
+      const level = 0.5 * base + 0.5 * (clubLevel.get(club.id) ?? base) + (means.get(club.id) ?? 0);
       // Un étranger : un identifiant de la série des autres pays (voir world.ts), un nom de son pays.
       const id = abroad ? (g.nextAbroadId = (g.nextAbroadId ?? 0) + 1) - 1 : g.nextPlayerId++;
       const young = makePlayer(rng, id, p.clubId, p.pos, level + gauss(rng) * 3, rint(rng, 17, 19));
@@ -723,49 +723,10 @@ function agePlayers(g: Game, rng: Rng): Player[] {
   return retired;
 }
 
-/** Clôt la saison : montées, descentes, vieillissement des joueurs, nouveau calendrier. */
 /**
- * Quand le joueur domine la Division 1, les 3 meilleurs clubs adverses recrutent chacun 2 stars de son niveau,
- * à la place de leurs 2 titulaires les plus faibles. Renvoie leurs noms.
- */
-/**
- * La riposte des grands clubs : quand tu es au niveau du meilleur rival de Division 1 (ou au-dessus), les meilleurs
- * clubs recrutent des stars de ton niveau à la place de leurs titulaires les plus faibles.
- * Entre deux saisons : 3 stars pour le premier, 2 pour les deux suivants. À la trêve, si tu mènes : 1 pour les deux premiers.
- */
-export function topClubsRecruit(g: Game, winter = false): string[] {
-  if (g.userClubId < 0 || g.clubs[g.userClubId].division !== 0) return [];
-  const mine = clubLevel(g, g.userClubId);
-  const others = g.clubs
-    .filter((c) => c.division === 0 && c.id !== g.userClubId)
-    .map((c) => ({ c, level: clubLevel(g, c.id) }))
-    .sort((a, b) => b.level - a.level);
-  if (others.length === 0 || others[0].level >= mine + 1) return [];
-  const rng = makeRng(hashSeed(g.seed, g.season, winter ? 2828 : 2727));
-  const counts = winter ? [1, 1] : [3, 2, 2];
-  return others.slice(0, counts.length).map(({ c }, rank) => {
-    const slots = slotsOf(c.tactic.formation);
-    const squad = squadOf(g, c.id).filter((p) => !p.loanOut);
-    const byId = new Map(squad.map((p) => [p.id, p]));
-    const weakest = autoLineup(squad, c.tactic.formation)
-      .map((id, i) => ({ id, pos: slots[i], level: levelIn(byId.get(id)!, c.tactic.formation, i) }))
-      .filter((x) => x.pos !== 'G')
-      .sort((a, b) => a.level - b.level)
-      .slice(0, counts[rank]);
-    for (const w of weakest) {
-      g.players = g.players.filter((p) => p.id !== w.id);
-      const star = makePlayer(rng, g.nextPlayerId++, c.id, w.pos, mine - 1 + gauss(rng) * 1.5, rint(rng, 24, 29));
-      star.investor = true;
-      g.players.push(star);
-      // Les stars sont payées par de nouveaux investisseurs, salaire compris : la caisse du club ne bouge pas (sinon il devrait les revendre aussitôt).
-      logMove(g, star, ABROAD, c.id, valueOf(star));
-    }
-    return c.name;
-  });
-}
-
-/**
- * Fin de saison. `newClubId` : le joueur accepte une des offres d'emploi (voir jobs.ts) et change de club.
+ * Clôt la saison : montées, descentes, vieillissement des joueurs, comptes et mercato des autres clubs, nouveau calendrier.
+ * (Plus de stars offertes aux grands clubs quand tu domines : un club ne se renforce qu'avec son argent, voir rivals.ts.)
+ * `newClubId` : le joueur accepte une des offres d'emploi (voir jobs.ts) et change de club.
  */
 export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   const tables = Array.from({ length: DIVISIONS }, (_, d) => standings(g, d));
@@ -853,8 +814,8 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   // Un jeune qui remplace un retraité signe son premier contrat.
   if (g.userClubId >= 0) fillContracts(g);
   // Recettes des clubs de l'ordinateur selon leur place de la saison qui se termine.
-  const places = new Map<number, { division: number; position: number }>();
-  tables.forEach((table, d) => table.forEach((r, i) => places.set(r.clubId, { division: d, position: i + 1 })));
+  const places = new Map<number, SeasonPlace>();
+  tables.forEach((table, d) => table.forEach((r, i) => places.set(r.clubId, { division: d, position: i + 1, wins: r.w, draws: r.d })));
   mercatoSeasonEnd(g, places);
   if (outcome) {
     hooksSeasonEnd(g, outcome, { qualified, objectivesMet: objectives.met, objectivesTotal: objectives.total, switched: !!accepted });
@@ -874,10 +835,6 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
       drawEuro(g, [...topByCountry.entries()].filter(([c]) => c !== countriesOf(g)[0]).flatMap(([, ids]) => ids));
       tell(g, "Tu es qualifié pour la Coupe d'Europe : 15 grands clubs étrangers t'attendent !");
     } else g.euro = emptyEuro();
-    const recruits = topClubsRecruit(g);
-    if (recruits.length > 0) {
-      tell(g, `Pour te détrôner, ${recruits.join(', ')} ont recruté des stars.`);
-    }
   }
   seasonIntake(g);
   // Un ancien du club qui raccroche se propose pour le staff (les légendes ne suivent pas l'entraîneur qui change de club).

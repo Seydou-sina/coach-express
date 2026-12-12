@@ -25,6 +25,7 @@
     "save": "tsx tools/save-report.ts",
     "icons": "tsx tools/icons.ts",
     "career": "tsx tools/career.ts",
+    "monde": "tsx tools/monde.ts",
     "captures": "tsx tools/captures.ts"
   },
   "dependencies": {

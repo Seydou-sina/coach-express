@@ -65,6 +65,8 @@ const NO_PROPOSE = !!process.env.NO_PROPOSE;
 /** D'où viennent les joueurs libres signés (FREE_ORIGINS=1). */
 const freeOrigins: Record<string, number> = {};
 const moves = { proposed: 0, proposedCash: 0, swaps: 0, swapCash: 0, free: 0, freeBonus: 0, sellOn: 0, sellOnCash: 0 };
+/** La fabrique de joueurs de la saison : pépites des scouts signées (et leur prix), jeunes du centre signés, et leur potentiel. */
+const factory = { finds: 0, findCost: 0, findPot: 0, youth: 0, youthLevel: 0, youthPot: 0 };
 /** Au plus 2 échanges par saison. */
 let swapsThisSeason = 0;
 const SWAPS_PER_SEASON = 2;
@@ -135,7 +137,11 @@ function manage(g: Game): void {
   const avg = [...mine(g)].sort((a, b) => ovr(b) - ovr(a)).slice(0, 11).reduce((s, p) => s + ovr(p), 0) / 11;
   for (let i = g.youth.length - 1; i >= 0; i--) {
     const y = g.youth[i];
-    if (mine(g).length < 26 && y.pot + (y.hidden ?? 0) >= avg - 2) signYouth(g, i);
+    if (mine(g).length < 26 && y.pot + (y.hidden ?? 0) >= avg - 2 && signYouth(g, i)) {
+      factory.youth++;
+      factory.youthLevel += ovr(y);
+      factory.youthPot += y.pot;
+    }
   }
 
   if (!SIMPLE) {
@@ -228,7 +234,11 @@ function manage(g: Game): void {
     }
     for (let i = g.scouting.finds.length - 1; i >= 0; i--) {
       const f = g.scouting.finds[i];
-      if (mine(g).length < 28 && f.kind === 'pepite' && f.price <= g.cash * 0.3) signFind(g, i);
+      if (mine(g).length < 28 && f.kind === 'pepite' && f.price <= g.cash * 0.3 && signFind(g, i)) {
+        factory.finds++;
+        factory.findCost += f.price;
+        factory.findPot += f.player.pot;
+      }
     }
   }
 
@@ -294,6 +304,7 @@ for (const c of CAREERS) {
   for (let s = 0; s < SEASONS; s++) {
     spent = 0;
     quick = 0;
+    for (const key of Object.keys(factory) as (keyof typeof factory)[]) factory[key] = 0;
     swapsThisSeason = 0;
     const div = g.clubs[g.userClubId].division;
     const cash0 = g.cash;
@@ -337,6 +348,13 @@ for (const c of CAREERS) {
       const sales = g.mercato.filter((m) => m.season === g.season && m.from === g.userClubId);
       const abroad = sales.filter((m) => m.to < 0).reduce((t, m) => t + m.fee, 0);
       const toAi = sales.filter((m) => m.to >= 0).reduce((t, m) => t + m.fee, 0);
+      // Qui achète : les clubs du pays, les clubs étrangers (autres pays, Coupe d'Europe), le bout du monde et les histoires.
+      const home = sales.filter((m) => m.to >= 0 && g.clubs[m.to].division < DIVISIONS);
+      const foreign = sales.filter((m) => m.to >= 0 && g.clubs[m.to].division >= DIVISIONS);
+      const per = (total: number, n: number): string => (n > 0 ? (total / n).toFixed(0) : '-');
+      console.log(`        fabrique : ${factory.finds} pépites signées (${Math.round(factory.findCost)} k€, potentiel moyen ${per(factory.findPot, factory.finds)}), ${factory.youth} jeunes du centre signés (niveau ${per(factory.youthLevel, factory.youth)}, potentiel ${per(factory.youthPot, factory.youth)}), onze ${clubLevel(g, g.userClubId).toFixed(0)}, ventes ${sales.length} pour ${Math.round(sales.reduce((t, m) => t + m.fee, 0))} k€`);
+      const sum = (ms: typeof sales): string => `${Math.round(ms.reduce((t, m) => t + m.fee, 0))} (${ms.length})`;
+      console.log(`        acheteurs : clubs du pays ${sum(home)}, clubs étrangers ${sum(foreign)}, bout du monde et histoires ${sum(sales.filter((m) => m.to < 0))} · bout du monde seul ${Math.round(Object.values(g.worldSpent?.season === g.season ? g.worldSpent.byClub : {}).reduce((t, x) => t + x, 0))}`);
       const known = money.tickets + money.sponsor + money.bonus - money.wages - money.upkeep - money.primes + abroad + toAi - spent;
       console.log(
         `        billets ${Math.round(money.tickets)}, sponsor ${Math.round(money.sponsor)}, primes de match ${Math.round(money.bonus)}, salaires −${Math.round(money.wages)}, entretien −${Math.round(money.upkeep)}, primes contrat −${Math.round(money.primes)}` +

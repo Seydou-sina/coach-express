@@ -13,11 +13,11 @@ import { emptyScouting, emptyStaff } from './world';
 import { refreshSponsors } from './sponsors';
 import { initContracts } from './contracts';
 import { initClubCash, initFreeAgents } from './mercato';
-import { initStatures } from './rivals';
+import { initStatures, refitStatures } from './rivals';
 import { hashSeed, makeRng, rint } from './rng';
 
 /** Version actuelle de la sauvegarde. À augmenter, avec une étape dans migrate(), dès que Game change. */
-export const SAVE_VERSION = 17;
+export const SAVE_VERSION = 18;
 export const SAVE_APP = 'coach-express';
 
 export interface SaveState {
@@ -155,7 +155,14 @@ export function migrate(state: unknown, version: number): unknown {
     const g = s.game;
     const div = g.userClubId >= 0 ? g.clubs[g.userClubId]?.division ?? 3 : 3;
     g.buildings.recrutement ??= LEGACY_RECRUIT_LEVEL[div] ?? 1;
-    g.version = 17;
+  }
+  if (version < 18 && s?.game) {
+    // Sauvegarde d'avant les vrais comptes des clubs de l'ordinateur (voir rivals.ts) : la taille de chaque club est
+    // recalculée pour que son budget paie son effectif d'aujourd'hui (sinon, la moitié des clubs devraient vendre dès la
+    // reprise), et sa caisse du jour devient celle du début de sa saison.
+    const g = s.game;
+    if (g.userClubId >= 0) refitStatures(g);
+    g.version = 18;
   }
   return s;
 }

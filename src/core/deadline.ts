@@ -16,7 +16,7 @@ import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted } from './rng';
 import { loanFee, optionPrice, WINDOWS } from './transfers';
 import type { DeadlineDay, Game, Listing, MercatoMove, Pos } from './types';
 import { fmtMoney, SQUAD_MIN, valueOf } from './values';
-import { spendable } from './mercato';
+import { canPayWage, spendable } from './mercato';
 
 const SALT = 4242;
 
@@ -81,7 +81,7 @@ function panicOffer(g: Game, seed: number): void {
   const target = mine[weighted(rng, mine.map((p) => Math.max(1, ovr(p) - 30) ** 2))];
   const div = g.clubs[g.userClubId].division;
   const amount = Math.round(valueOf(target) * PANIC);
-  const bidders = g.clubs.filter((c) => c.id !== g.userClubId && c.division <= div && c.division >= div - 1 && spendable(g, c.id) >= amount);
+  const bidders = g.clubs.filter((c) => c.id !== g.userClubId && c.division <= div && c.division >= div - 1 && spendable(g, c.id) >= amount && canPayWage(g, c, target));
   if (bidders.length === 0) return;
   const bidder = pick(rng, bidders);
   g.offer = { playerId: target.id, clubId: bidder.id, amount, countered: true, open: amount, limit: amount, deadline: true };

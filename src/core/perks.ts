@@ -2,7 +2,7 @@
 // que les clubs de l'ordinateur peuvent lever pendant le mercato.
 
 import { round1 } from './util';
-import { spendable } from './mercato';
+import { canPayWage, spendable } from './mercato';
 import type { MatchResult } from './match';
 import { ovr } from './ratings';
 import { hashSeed, makeRng, pick, rnd } from './rng';
@@ -45,7 +45,7 @@ export function clauseRaids(g: Game): string[] {
     if (rnd(rng) >= CLAUSE_CHANCE) continue;
     const clause = p.clause!;
     const suitors = g.clubs.filter((c) => {
-      if (c.id === g.userClubId || c.division >= DIVISIONS || c.division > myDiv || spendable(g, c.id) < clause) return false;
+      if (c.id === g.userClubId || c.division >= DIVISIONS || c.division > myDiv || spendable(g, c.id) < clause || !canPayWage(g, c, p)) return false;
       const rivals = g.players.filter((x) => x.clubId === c.id && x.pos === p.pos && !x.loanOut).map(ovr).sort((a, b) => b - a);
       return (rivals[Math.min(1, rivals.length - 1)] ?? 0) < ovr(p);
     });
