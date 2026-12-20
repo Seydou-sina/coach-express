@@ -99,7 +99,11 @@ export function NextMatchHero({ game }: { game: Game }) {
         <PrepLine game={game} oppId={opp.id} />
         {stake && (
           <p className="today-stake">
-            <Icon name="star" /> Défi de la période : {stake.text.charAt(0).toLowerCase() + stake.text.slice(1)}, prime de <strong>{fmtMoney(stake.reward)}</strong>.
+            {/* La phrase dans un seul bloc : la ligne est en flex, et le montant en gras partait sinon dans sa propre colonne. */}
+            <Icon name="star" />
+            <span>
+              Défi de la période : {stake.text.charAt(0).toLowerCase() + stake.text.slice(1)}, prime de <strong>{fmtMoney(stake.reward)}</strong>.
+            </span>
           </p>
         )}
         {brief && (

@@ -213,22 +213,25 @@ export function SwapDialog() {
             const t = swapTerms(game, theirs.id, p.id, sellOn);
             const on = p.id === mineId;
             return (
-              <li key={p.id} className={on ? 'pick-row swap-row is-on' : 'pick-row swap-row'}>
-                <input type="radio" name="swap-mine" checked={on} onChange={() => {
-                    setMineId(p.id);
-                    setSaid(null);
-                  }} aria-label={`Proposer ${p.first} ${p.last}`} />
-                <Portrait p={p} size={28} />
-                <span className="swap-name">
-                  {p.first[0]}. {p.last}
-                </span>
-                <span className="muted small">
-                  {p.pos} · {p.age} ans{wouldPlay(game, p, theirs) ? '' : ' · ne jouerait pas'}
-                </span>
-                <strong className="pick-level">{ovr(p)}</strong>
-                <span className={t.cash > 0 ? 'swap-cash money-bad' : t.cash < 0 ? 'swap-cash money-good' : 'swap-cash'}>
-                  {t.cash > 0 ? `+${fmtMoney(t.cash)}` : t.cash < 0 ? `−${fmtMoney(-t.cash)}` : '='}
-                </span>
+              <li key={p.id}>
+                {/* Toute la ligne choisit le joueur, pas seulement le petit rond. */}
+                <label className={on ? 'pick-row swap-row is-on' : 'pick-row swap-row'}>
+                  <input type="radio" name="swap-mine" checked={on} onChange={() => {
+                      setMineId(p.id);
+                      setSaid(null);
+                    }} aria-label={`Proposer ${p.first} ${p.last}`} />
+                  <Portrait p={p} size={28} />
+                  <span className="swap-name">
+                    {p.first[0]}. {p.last}
+                  </span>
+                  <span className="muted small">
+                    {p.pos} · {p.age} ans{wouldPlay(game, p, theirs) ? '' : ' · ne jouerait pas'}
+                  </span>
+                  <strong className="pick-level">{ovr(p)}</strong>
+                  <span className={t.cash > 0 ? 'swap-cash money-bad' : t.cash < 0 ? 'swap-cash money-good' : 'swap-cash'}>
+                    {t.cash > 0 ? `+${fmtMoney(t.cash)}` : t.cash < 0 ? `−${fmtMoney(-t.cash)}` : '='}
+                  </span>
+                </label>
               </li>
             );
           })}

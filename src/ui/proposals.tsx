@@ -178,16 +178,19 @@ function SaleForm(props: {
           const on = c.id === clubId;
           const off = tried || view.interest === 'aucun';
           return (
-            <li key={c.id} className={['pick-row', 'sale-row', on ? 'is-on' : '', off ? 'is-off' : ''].filter(Boolean).join(' ')}>
-              <input type="radio" name="sale-club" checked={on} disabled={off} onChange={() => setClubId(c.id)} aria-label={`${c.name}, ${INTEREST_LABEL[view.interest]}`} />
-              <Crest club={c} size={20} />
-              <span className="sale-club">
-                <span className="sale-club-name">{c.name}</span>
-                <span className="muted small">
-                  {c.country ?? leagueName(game, c.division)} · {tried ? 'déjà sollicité pendant ce mercato' : view.reason}
+            <li key={c.id}>
+              {/* Toute la ligne choisit le club : sur téléphone, le petit rond seul était une cible de 18 points. */}
+              <label className={['pick-row', 'sale-row', on ? 'is-on' : '', off ? 'is-off' : ''].filter(Boolean).join(' ')}>
+                <input type="radio" name="sale-club" checked={on} disabled={off} onChange={() => setClubId(c.id)} aria-label={`${c.name}, ${INTEREST_LABEL[view.interest]}`} />
+                <Crest club={c} size={20} />
+                <span className="sale-club">
+                  <span className="sale-club-name">{c.name}</span>
+                  <span className="muted small">
+                    {c.country ?? leagueName(game, c.division)} · {tried ? 'déjà sollicité pendant ce mercato' : view.reason}
+                  </span>
                 </span>
-              </span>
-              <span className={TAG[view.interest]}>{INTEREST_LABEL[view.interest]}</span>
+                <span className={TAG[view.interest]}>{INTEREST_LABEL[view.interest]}</span>
+              </label>
             </li>
           );
         })}

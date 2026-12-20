@@ -44,7 +44,9 @@ function SeasonPath({ game }: { game: Game }) {
   const pts = done.map((d, i) => ({ ...d, x: x(i), y: y(d.division, d.position) }));
   const cur = { x: x(done.length), y: y(now.division, now.position) };
   const last = pts[pts.length - 1];
-  const every = n > 12 ? 2 : 1;
+  // Douze noms de saison au plus, comptés depuis la saison en cours (toujours nommée) : assez d'écart pour les lire en
+  // grand sur téléphone, et jamais deux noms collés au bout.
+  const every = Math.max(1, Math.ceil((n - 1) / 11));
   return (
     <figure className="season-path">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Parcours du club : ${done.map((d) => `saison ${d.season}, ${ordinal(d.position)} de ${leagueName(game, d.division)}`).join(' ; ')}`}>
@@ -63,7 +65,7 @@ function SeasonPath({ game }: { game: Game }) {
             <title>{`Saison ${p.season} : ${ordinal(p.position)} de ${leagueName(game, p.division)}, ${p.points} points${p.outcome === 'champion' ? ' · champion' : p.outcome === 'promu' ? ' · montée' : p.outcome === 'relegue' ? ' · descente' : ''}`}</title>
             <circle cx={p.x} cy={p.y} r="12" fill="transparent" />
             <circle cx={p.x} cy={p.y} r={p.outcome === 'champion' ? 6 : 4.5} fill={p.outcome === 'champion' ? 'var(--warn)' : 'var(--accent)'} stroke="#0e1c16" strokeWidth="2" />
-            {i % every === 0 && (
+            {(n - 1 - i) % every === 0 && (
               <text x={p.x} y={H - 6} textAnchor="middle" className="sp-axis">
                 S{p.season}
               </text>
@@ -78,7 +80,8 @@ function SeasonPath({ game }: { game: Game }) {
             S{now.season}
           </text>
           <text x={cur.x + 10} y={cur.y + 4} className="sp-label">
-            {ordinal(now.position)} · en cours
+            {ordinal(now.position)}
+            <tspan className="sp-label-more"> · en cours</tspan>
           </text>
         </g>
       </svg>

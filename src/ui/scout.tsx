@@ -94,6 +94,9 @@ function ScoutMap({ game, country, scoutId, onPick }: { game: Game; country: str
               }}
             >
               <title>{`${c.name} · connu à ${k} %`}</title>
+              {/* La zone qui répond au doigt, nom du pays compris : 21 de rayon, juste moins que la moitié de l'écart entre
+                  les deux pays les plus proches (Pays-Bas et Belgique, 43), pour qu'aucune ne morde sur sa voisine. */}
+              <circle cx={x} cy={y} r="21" className="map-zone" />
               <circle cx={x} cy={y} r="11" className="map-hit" />
               <circle cx={x} cy={y} r={3 + (k / 100) * 5} className="map-dot" />
               <text x={x} y={y + 18} textAnchor="middle">

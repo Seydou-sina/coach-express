@@ -260,30 +260,33 @@ function SelectionDialog({ game, onClose }: { game: Game; onClose: () => void })
             const club = game.clubs[p.clubId];
             const known = game.players.some((x) => x.id === p.id);
             return (
-              <li key={p.id} className={on ? 'pick-row is-on' : 'pick-row'}>
-                <input
-                  type="checkbox"
-                  checked={on}
-                  disabled={!on && draft.length >= NATIONAL_SIZE}
-                  onChange={() => toggle(p)}
-                  aria-label={`Sélectionner ${p.first} ${p.last}`}
-                />
-                {known ? (
-                  <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
-                    {p.first[0]}. {p.last}
-                  </button>
-                ) : (
-                  <span title="Joue dans un championnat lointain">
-                    {p.first[0]}. {p.last}
+              <li key={p.id}>
+                {/* Toute la ligne coche le joueur ; son nom, lui, ouvre sa fiche. */}
+                <label className={on ? 'pick-row is-on' : 'pick-row'}>
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    disabled={!on && draft.length >= NATIONAL_SIZE}
+                    onChange={() => toggle(p)}
+                    aria-label={`Sélectionner ${p.first} ${p.last}`}
+                  />
+                  {known ? (
+                    <button type="button" className="linklike" onClick={() => openSheet(p.id)}>
+                      {p.first[0]}. {p.last}
+                    </button>
+                  ) : (
+                    <span title="Joue dans un championnat lointain">
+                      {p.first[0]}. {p.last}
+                    </span>
+                  )}
+                  <span className="muted small" title={POS_LABEL[p.pos]}>
+                    {p.pos} · {p.age} ans
                   </span>
-                )}
-                <span className="muted small" title={POS_LABEL[p.pos]}>
-                  {p.pos} · {p.age} ans
-                </span>
-                <span className={club?.id === game.userClubId ? 'pick-club is-mine' : 'pick-club muted small'} title={club ? club.name : 'Championnat lointain'}>
-                  {club?.short ?? 'ÉTR'}
-                </span>
-                <strong className="pick-level">{ovr(p)}</strong>
+                  <span className={club?.id === game.userClubId ? 'pick-club is-mine' : 'pick-club muted small'} title={club ? club.name : 'Championnat lointain'}>
+                    {club?.short ?? 'ÉTR'}
+                  </span>
+                  <strong className="pick-level">{ovr(p)}</strong>
+                </label>
               </li>
             );
           })}

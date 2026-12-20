@@ -85,6 +85,15 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
 - **Les jetons** (`src/design.css`, en tête) : les couleurs (surfaces, texte en trois niveaux, rôles — l'accent est la
   couleur du club —, les quatre postes), neuf tailles de texte (aucune sous 11 points), une grille d'espaces de 4 points,
   cinq arrondis, trois ombres, trois durées et une courbe de mouvement, la taille minimale d'une cible au doigt (44 points).
+- **Le confort sur téléphone** (`src/design.css`, en fin de fichier) : sous 700 points de large, une seule règle relève
+  ce que les écrans avaient resserré. Aucun texte de l'interface sous 11 points, et tout ce qui se touche (boutons,
+  onglets, listes, champs, interrupteurs, volets) à 44 points de haut au moins, et de large pour les boutons d'un seul
+  signe. Un nom de joueur dans un tableau garde sa taille, mais répond au doigt 12 points au-dessus et au-dessous, et une
+  ligne de liste à choix se touche en entier, pas seulement son petit rond. Mesuré sur les 84 écrans du téléphone
+  (décembre 2026) : 807 textes sous 11 points et 1 178 cibles sur 2 796 sous 40 points avant ; après, il n'en reste que
+  sur la carte du scout (ses 14 noms et ses 13 points), dessinée à l'échelle : plus grands, les noms se chevaucheraient,
+  et la liste des pays au-dessus offre le même choix en grands boutons. Les autres dessins qui rétrécissent sur
+  téléphone (le parcours du club, le réseau de passes) grossissent leurs textes d'autant.
 - **Les briques** (`src/ui/ds.tsx`, classes `ds-…`) :
   - la **carte de joueur**, partout la même, en trois tailles : sur le terrain (son visage, son niveau en coin, son nom,
     sa jauge de fraîcheur ou d'énergie, la mention qui compte : hors poste, fatigué, blessé), en ligne (effectif, notes

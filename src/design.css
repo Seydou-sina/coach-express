@@ -1426,3 +1426,34 @@ html.capture .derby-flame { animation: none; }
   .abl-team-name { margin-right: 2px; }
   .abl-team-who { display: contents; }
 }
+
+/* ---------------------------------------------------------------------------
+   Le confort sur téléphone : aucun texte de l'interface sous 11 px, aucune cible sous la taille d'un doigt (--tap).
+   Mesuré le 19 décembre 2026 sur les 84 écrans du téléphone (375 × 812), avant cette règle : 807 textes sous 11 px
+   (les noms des onglets en 9,6 px, les marques de forme en 7,7 px) et 1 178 cibles sur 2 796 sous 40 px ; après, il
+   n'en reste que sur la carte du scout. Les dessins qui rétrécissent sur téléphone grossissent leurs textes à côté de
+   leurs règles (parcours du club, réseau de passes) ; la carte du scout garde ses noms et ses points à l'échelle (plus
+   grands, les noms se chevaucheraient), la liste des pays au-dessus offrant le même choix en grands boutons.
+   --------------------------------------------------------------------------- */
+@media (max-width: 700px) {
+  /* Les textes : un plancher de 11 px. */
+  .nav-label, .nav-short, .team-tag { font-size: var(--fs-2xs); }
+  .form-mark { font-size: max(0.7em, var(--fs-2xs)); }
+  small { font-size: max(0.83em, var(--fs-2xs)); }
+
+  /* Les boutons, les onglets, les listes, les champs, les interrupteurs et les volets : la hauteur d'un doigt au moins,
+     quel que soit l'écran qui les avait resserrés… */
+  .btn, .subtab, .seg-btn, .sort-picker > button, .div-picker > button, .intl-switch > button, .trainee, .abl-chip, .abl-opt,
+  .avail-chip, .pick-row, .deleg-switch, .check, select, input[type='text'], input[type='number'], input[type='search'], .input-price,
+  .ds-info > summary, .camp-more > summary, .match-more > summary, details.more summary, details.reserve summary {
+    min-height: var(--tap) !important;
+  }
+  /* … et sa largeur pour ceux qui ne portent qu'un signe (✕, xG, le menu de la partie). */
+  .btn, .seg-btn, .sort-picker > button, .div-picker > button, .intl-switch > button { min-width: var(--tap); }
+  .swatch, .swatch-custom { width: var(--tap); height: var(--tap); }
+
+  /* Les liens dans le texte (un nom de joueur dans un tableau ou sur une grande carte) gardent leur taille et leur
+     place : seule la zone qui répond au doigt grandit, de 12 px au-dessus et au-dessous (la marge négative rend la
+     place prise par le rembourrage, qu'un nom trop long coupé en « … » ne rogne pas). */
+  .linklike, .ds-pc-full button.ds-pc-name { position: relative; padding-block: var(--sp-5); margin-block: calc(-1 * var(--sp-5)); }
+}
