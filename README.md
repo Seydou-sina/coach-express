@@ -18,7 +18,8 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run tactics` | Vérifie que chaque consigne tactique déplace sa mesure dans le noyau spatial (quelques minutes ; `-- --only pressing` pour une seule consigne, `-- --matches 24` pour plus de matchs) |
 | `npm run realisme` | Compare les scores des deux moteurs au football réel : buts, tirs, répartition des scores, victoires du favori selon l'écart de niveau, effet du bloc bas et du contre pour le plus faible, allures de course (`-- --moteur noyau --n 75 --part 0` pour une tranche de matchs du noyau, `-- --lire fichiers` pour les rassembler ; voir l'en-tête de `tools/realisme.ts`) |
 | `npm run rythme` | Mesure le rythme du jeu dans le noyau spatial : une passe toutes les combien de secondes, combien de temps un joueur garde le ballon (libre ou pressé), le vol du ballon, et l'allure des joueurs selon leur tâche (10 secondes par match ; `-- --n 16` pour plus de matchs, `-- --set dwell=0` pour essayer un réglage) |
-| `npm run styles` | Vérifie que les styles se battent comme pierre-feuille-ciseaux dans le noyau spatial : les six duels entre deux équipes jumelles (dix minutes environ ; `-- --matches 48` pour plus de matchs, `-- --plus 10` pour voir l'effet du niveau selon le style, `-- --set wary=0.3` pour essayer un réglage) |
+| `npm run terrain` | Mesure le jeu sur le terrain dans le noyau spatial, à comparer au football réel : touches, corners, six mètres, hors-jeu, centres, tirs contrés, possessions ; ce qui fait sortir le ballon (le dernier geste avant l'arrêt), où se joue le ballon, d'où viennent les hors-jeu (24 matchs, deux minutes environ ; `-- --n 48` pour plus de matchs, `-- --set shotClose=0` pour essayer un réglage) |
+| `npm run styles` | Vérifie qu'aucun style n'en bat un autre dans le noyau spatial : les six duels entre deux équipes jumelles, avec l'avance de chacune et sa marge d'erreur (six à dix minutes ; `-- --matches 144` pour voir une avance d'un demi-point, `-- --plus 10` pour voir l'effet du niveau selon le style, `-- --set wary=0.3` pour essayer un réglage) |
 | `npm run coups-de-pied` | Rejoue des centaines de penalties, coups francs et corners pour vérifier les tireurs désignés, chaque combinaison sur corner et le plan (combien montent, la défense, combien restent devant, les coups francs sur un côté) (cinq minutes environ ; `-- --essais 1500` pour plus d'essais, `-- --seulement tireurs`, `combinaisons` ou `plan`) |
 | `npm run roles` | Vérifie que chaque rôle (latéral offensif, ailier intérieur, attaquant de profondeur…) et chaque consigne individuelle (tirer, dribbler, passes, presser) change ce qu'il promet dans le noyau spatial (quelques minutes ; `-- --only lat` pour un seul duel de rôles, `-- --only press` pour une seule consigne, `-- --matches 16` pour plus de matchs) |
 | `npm run notes` | Vérifie que chaque qualité des joueurs (passe, dribble, finition, tacle, réflexes du gardien…) déplace sa mesure dans le noyau spatial (un quart d'heure environ ; `-- --only finish` pour une seule qualité, `-- --matches 16` pour plus de matchs, `-- --capacites` pour les capacités spéciales seulement) |
@@ -1059,6 +1060,132 @@ Les bancs `npm run tactics` et `npm run roles` acceptent maintenant `-- --set dw
 d'équipe), un hors-jeu par match (quatre en vrai), et le coup franc joué court sur un côté, qui donne deux fois plus de
 tirs que le centré.
 
+### Le douzième tour : le terrain, et plus de pierre-feuille-ciseaux (décembre 2026)
+
+Deux chantiers. Le jeu sur le terrain du noyau, mesuré par `npm run terrain` (`tools/terrain.ts`) et rapproché du vrai
+football : ce qui fait sortir le ballon, les centres, les hors-jeu, les tirs contrés, les possessions. Et les styles :
+aucun n'en bat plus un autre, dans les deux moteurs.
+
+| Par match (48 matchs du championnat type) | Football réel | Avant | Après |
+|---|---|---|---|
+| Touches | 33 à 38 | 7,5 | 22 |
+| Corners | une dizaine | 4,3 | 7 |
+| Six mètres | une quinzaine | 18,6 | 14 |
+| Centres | une trentaine | 9,3 | 15 |
+| Hors-jeu | 3,5 à 4 | 0,8 | 5 |
+| Tirs contrés | 7 (près de trois sur dix) | 0,5 | 5,5 |
+| Possessions (le ballon change d'équipe) | un peu moins de 200 | 321 | 244 |
+
+| Mesure (640 matchs du championnat type) | Football réel | Avant (onzième tour) | Après |
+|---|---|---|---|
+| Buts, tirs / cadrés | 2,7 à 2,8, 25 / 8 à 9 | 2,69, 25,7 / 8,5 | 2,26, 24,5 / 7,3 |
+| Matchs sans but | 7 à 8 % | 7 à 8 % | 10 % |
+| Domicile / nul / extérieur | 44 / 25 / 31 % | 41 / 28 / 32 % | 41 / 28 / 31 % |
+| Passes par match, part réussie | 900, 80 % | 901, 80 % | 928, 78 % |
+| Vitesse moyenne pendant le jeu | 2,4 m/s | 2,40 m/s | 2,42 m/s |
+| Temps au-dessus de 5,5 et de 7 m/s | 6 %, 1,5 % | 6,8 %, 2,1 % | 6,3 %, 1,9 % |
+| 10 points d'écart : favori / nul / plus faible | 75 / 16 / 9 % | 75 / 14 / 11 % | 69 / 19 / 13 % |
+| … le plus faible en bloc bas | — | 63 / 25 / 13 % | 58 / 33 / 9 % |
+| … en bloc bas + contre | — | 54 / 34 / 11 % | 55 / 34 / 11 % |
+
+Les écarts de niveau sont joués sur 160 matchs par ligne.
+
+Ce qui a changé sur le terrain :
+
+- **La touche fantôme** (`carry`, step.ts) : le tireur d'une remise en jeu se tient souvent derrière la ligne, et le
+  ballon « sortait » avec lui : l'adversaire obtenait la touche sans que personne l'ait touché. Le ballon reste sur le
+  terrain tant que le porteur ne l'a pas joué.
+- **Le tacle près de la touche** (`touchOut` 0,6) : collé à la ligne, le défenseur met le ballon dehors plutôt que de
+  chercher à le garder (de moins en moins jusqu'à six mètres d'elle). **Le ballon poussé** par un tacle (`poke` 1,6)
+  file à l'opposé du pied du tacleur, de 4 à 8 m/s ; il partait au hasard, toujours à 4,5 m/s.
+- **Les tirs contrés** (`shotBlocker`, `shotClose` 1,6, `beatenBlock` 0,3, kicks.ts) : le défenseur qui vient au tireur
+  se jette devant le tir, s'il est à moins de quatre mètres et demi sur le chemin du ballon (en retard s'il vient d'être
+  dribblé). Un tir sur cinquante était contré, trois sur dix dans le vrai football. Contré près du but, le tir file
+  derrière quatre fois sur dix (`deflectBehind`) : un corner sur trois environ vient d'un tir contré.
+- **Sur corner**, les buts baissent un peu (sur 400 corners au premier poteau, 4,8 pour 100 au lieu de 7,0 ; autant de
+  tirs et de têtes : sans doute les tirs contrés). Le vrai football en compte deux à trois. Le tableau des
+  combinaisons (« Ce que contient le jeu ») est remesuré : il n'était plus à jour.
+- **Les centres contrés** au départ (`crossBlocker`, `crossClose` 0,9) par un défenseur collé au centreur, dans l'axe de
+  son centre (un centre sur cinq en vrai). Pas sur un corner ni un coup franc : l'adversaire est à 9,15 m.
+- **Les dégagements** d'un joueur de champ visent le côté où il se trouve (`clearWide` 24 m), quitte à sortir en
+  touche ; le gardien dégage plus au centre. La tête défensive renvoie de côté, au jugé : près d'une ligne, le ballon y
+  file parfois.
+- **Le long ballon** (passe longue, dégagement) est moins précis qu'une passe au sol (`longMiss` 0,12), et quand il
+  retombe à hauteur de tête sur un joueur de champ au contact d'un adversaire, les deux sautent : le duel se joue de la
+  tête.
+- **Les passes coupées** : un défenseur n'en garde que trois sur dix dans les pieds (`cutKeep` 0,3), il dévie les
+  autres. Il y avait près de cent interceptions par match (34 maintenant), une vingtaine en vrai.
+- **L'appel trop tôt** (`runEarly` 4) : un attaquant au placement moyen part parfois trop tôt, de quelques mètres, et se
+  retrouve hors jeu si la passe part à ce moment-là.
+- **Les réglages.** On ne tente plus un tir qui a moins de 15 % de chances d'entrer (`shotMin`, 12,5 % avant) : à
+  12,5 %, l'équipe qui a le ballon tirait de loin face au bloc bas, et la possession écrasait la contre-attaque
+  (1,84 point contre 0,88 sur 96 matchs ; 1,44 contre 1,16 à 15 %). La possession n'a plus de goût du risque à part
+  (`possRisk` 1,3 → 1) : elle tirait plus volontiers que les autres styles et battait le pressing (14,8 tirs contre 10,6
+  par match). Le trot vers sa place passe de 0,2 à 0,24 (`jog`) : les nouveaux gestes avaient ralenti le jeu à
+  2,32 m/s. Le gardien (`saveBase` 0,925) reste celui du onzième tour.
+
+**La leçon du placement.** Un essai comptait l'écart d'un joueur à son poste (`drift`, dans `findSpace`) depuis sa place
+d'attaque, montée de l'équipe et consigne d'attaque comprises, plutôt que depuis sa place de formation. Chacun se plaçait
+plus haut, il y avait plus de centres et de buts, mais l'équipe qui avait le ballon écrasait la contre-attaque
+(2,54 points contre 0,29 sur 48 matchs) et le bloc bas ne protégeait plus le plus faible. Retour à la formule d'avant ;
+le poids des centres (`cross`) revient à 1,9, et les essais de joueurs qui s'écartent (`stretch`) ou qui montent
+(`climb`) sont abandonnés.
+
+**Plus de pierre-feuille-ciseaux.** Un style battait celui qu'il « contrait » (la possession la contre-attaque, qui
+battait le pressing, qui battait la possession). Ce n'est plus le cas : le style est une façon de jouer, pas un choix
+qui gagne contre un autre.
+
+- Le moteur par temps forts perd son bonus (+6 % pour le style qui battait l'autre, `BEATS` dans ratings.ts) ; le noyau
+  perd le sien (`styleEdge`, `edgePossession`, `edgeContre` dans `setEdges`).
+- **Les consignes ne se contrent plus** (`orderMods`, orders.ts) : le jeu long ne gagnait 8 % d'attaque face à un pressing
+  haut et une défense haute, le jeu court ne perdait 5 % de contrôle face au pressing haut, le jeu large ne gagnait face
+  à un bloc bas, et le jeu étroit face au jeu large, que parce que l'adversaire avait choisi sa consigne ; comme chaque
+  style a les siennes, la contre-attaque battait encore le pressing, et la possession la contre-attaque. Chaque consigne
+  garde son prix ; seule la vitesse compte encore (une défense haute ou le piège du hors-jeu souffrent face à des
+  attaquants plus rapides). Le jeu court (celui de la possession) coûte 3 % d'attaque au lieu de 2, pour 3 % de
+  contrôle : sans cela, la possession gardait un petit avantage sur le pressing (0,10 point par match sur 3 000 matchs).
+  Les conseils de l'adjoint ne parlent plus que de vitesse.
+- **Le contre du plus faible** (moteur par temps forts) se compte à son retard de niveau, comme dans le noyau
+  (`counterPunch` 0,12 par tranche de dix points au-delà de deux), et non plus à sa part du jeu : une équipe de
+  contre-attaque laisse le ballon par nature, et elle en profitait déjà à forces égales.
+- **L'adversaire qui change de plan** (le moment du match) reste, sans avantage : mené ou à égalité, il passe au pressing
+  pour aller chercher le match ; quand il mène, il recule en contre-attaque (`switchStyleOf`, match.ts). On peut
+  « Garder son plan » (contrôle +4 %) ou « Fermer le jeu ».
+- **L'adjoint** garde le style du club au lieu de prendre celui qui contrait l'adversaire. Préparer l'adversaire à
+  l'entraînement vaut +2 % quel que soit son style.
+- **Les écrans** : le duel des styles (bon ou mauvais pour toi) disparaît de la composition, du match, des consignes et
+  de l'écran du jour ; « Les styles » explique que chacun joue à sa façon.
+
+Les duels à niveau égal, deux équipes jumelles que seul le style sépare : l'avance du premier style, ses points par
+match moins ceux du second. Avant, dans le noyau, le style qui « contrait » l'autre prenait 1,5 à 2 points par match
+(la possession 1,97 contre la contre-attaque, la contre-attaque 1,49 contre le pressing, le pressing 1,69 contre la
+possession, sur 72 matchs).
+
+| Duel à niveau égal | Noyau (96 matchs) | Moteur par temps forts (3 000 matchs) |
+|---|---|---|
+| possession contre contre-attaque | +0,16 ± 0,23 | +0,03 ± 0,05 |
+| contre-attaque contre pressing | −0,34 ± 0,28 | −0,06 ± 0,05 |
+| pressing contre possession | −0,22 ± 0,25 | −0,07 ± 0,05 |
+
+Tout reste dans le hasard. `npm run styles` juge maintenant l'avance d'une équipe sur l'autre, match par match, avec
+sa marge d'erreur (il en tolère deux et demie), et dit quelle avance il aurait pu voir (0,7 point sur 96 matchs) ; il
+comptait la marge des points d'une seule équipe et tolérait plus d'un point d'avance sur 48 matchs, assez pour laisser
+passer l'ancien pierre-feuille-ciseaux. Il joue 48 matchs par duel par défaut. Dans le moteur par temps forts, la
+référence (`tools/reference.json`) est réenregistrée : ses neuf duels de styles y sont notés (de 1,25 à 1,50 point pour
+le premier), et un avantage de style qui reviendrait en sortirait.
+
+Les bancs repassés avec les réglages finaux : `npm run tactics` (7 sur 7), `npm run roles` (chaque rôle et chaque
+consigne dans le sens attendu), `npm run coups-de-pied` et `npm run notes`. Deux de leurs vérifications ne passent
+qu'avec assez d'essais : au point de penalty, le meilleur joueur de tête prend la moitié des têtes sur 400 corners
+(51 % avant ce tour), 58 % sur 1 500 ; sur 8 matchs par valeur, la finition semblait sans effet (1,16 → 0,81 but), sur
+32 elle en ajoute (0,85 → 1,00). `npm run calibrate` laisse trois mesures sur treize hors de la référence, toutes
+liées aux buts qui manquent : les buts par match (2,28 pour 2,57), les tirs cadrés (7,4 pour 8,7) et les buts du favori
+à dix points d'écart (1,52 pour 2,32 ; il gagne pourtant autant : 2,32 points par match pour 2,34).
+
+Restes connus : 2,26 buts par match (2,7 en vrai) et un 0-0 sur dix (7 à 8 % en vrai) : seuls 30 % des tirs sont cadrés
+(un tiers en vrai). Encore trop peu de touches (22 pour 33 à 38), de corners (7 pour une dizaine) et de centres (15 pour
+une trentaine), et un peu trop de hors-jeu (5 pour 3,5 à 4).
+
 ### Le match du joueur sur le noyau (le moteur par défaut)
 
 Avant le coup d'envoi, l'écran de match propose deux moteurs : « Noyau spatial » (par défaut) et « Temps forts » (le
@@ -1798,20 +1925,20 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   plan : voir plus bas). `npm run
   coups-de-pied` (`tools/setpieces.ts`) rejoue directement des centaines de coups de pied arrêtés entre deux équipes
   jumelles placées comme sur une attaque (sur un match, il n'y a qu'une dizaine de corners : trop peu pour juger). Sur
-  400 essais par réglage : le meilleur tireur marque 72 penalties sur 100, le moins bon 61 ; le meilleur centreur fait
-  reprendre 61 corners sur 100, le moins bon 57. Les combinaisons, sur 100 corners :
+  400 essais par réglage : le meilleur tireur marque 71 penalties sur 100, le moins bon 64 ; le meilleur centreur fait
+  reprendre 54 corners sur 100, le moins bon 52. Les combinaisons, sur 100 corners (1 500 essais, au douzième tour) :
 
   | Combinaison | Buts | Tirs | Têtes au but (du meilleur joueur de tête) | Centre repris à |
   |---|---|---|---|---|
-  | Au choix du tireur | 6,3 | 50 | 42 (aucune) | 5,9 m du but |
-  | Premier poteau | 8,3 | 62 | 52 (52) | 5,7 m du but, du côté du tireur |
-  | Point de penalty | 4,5 | 51 | 31 (18) | 9,4 m du but, dans l'axe |
-  | Second poteau | 5,3 | 45 | 38 (38) | 8,8 m du but, de l'autre côté |
-  | Joué à deux | 4,5 | 34 | 22 | 6,2 m du but (centre parti de 26 m au lieu de 33) |
+  | Au choix du tireur | 5,9 | 46 | 39 (aucune) | 6,0 m du but |
+  | Premier poteau | 4,9 | 49 | 39 (39) | 5,6 m du but, du côté du tireur |
+  | Point de penalty | 2,4 | 33 | 20 (12) | 9,3 m du but, dans l'axe |
+  | Second poteau | 4,5 | 36 | 31 (31) | 7,1 m du but, de l'autre côté |
+  | Joué à deux | 3,5 | 35 | 22 | 6,6 m du but (centre parti de 26 m au lieu de 33) |
 
   Laissé à lui-même, le tireur ne cherche presque jamais le meilleur joueur de tête, qui monte d'ordinaire en dernier
   (un défenseur central, à l'entrée de la surface) : une combinaison vers un point le met au bon endroit. Pour cette
-  équipe, le premier poteau est le meilleur choix ; une autre, avec d'autres joueurs, face à une autre défense, peut
+  équipe, le premier poteau donne le plus de tirs ; une autre, avec d'autres joueurs, face à une autre défense, peut
   préférer autre chose. Le centre en l'air, chacun garde maintenant la place de la combinaison (avant, les places
   habituelles revenaient pendant le vol du ballon).
   Les coups francs directs : le noyau ne frappait jamais un coup franc de lui-même (sur 300 coups francs à 22 m, 300
@@ -2063,10 +2190,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - Cartons et blessures : environ 4 cartons et une blessure tous les deux matchs. 3 jaunes = 1 match de suspension,
   rouge direct = 2. Les blessés et suspendus ne peuvent pas être alignés ; le kiné réduit les blessures, le médecin chef les absences.
 - Sons fabriqués par le navigateur (sifflet, frappe, foule), avec un bouton pour les couper.
-- 10 formations, 3 styles qui se battent comme pierre-feuille-ciseaux, 3 états d'esprit.
+- 10 formations, 3 styles de jeu (chacun joue à sa façon, aucun n'en bat un autre), 3 états d'esprit.
 - Consignes d'équipe (Équipe › Consignes, et pendant le match) : pressing, hauteur de la défense, largeur, jeu court ou
-  long, piège du hors-jeu. Chaque consigne a un prix et un contre (jeu long contre un pressing haut, jeu large contre un
-  bloc bas, prudence face à des attaquants plus rapides). Capitaine (maîtrise, moins de cartons), tireurs désignés et
+  long, piège du hors-jeu. Chaque consigne a un prix ; aucune ne contre celles de l'adversaire, seule la vitesse
+  compte (prudence face à des attaquants plus rapides). Capitaine (maîtrise, moins de cartons), tireurs désignés et
   combinaison sur corner (voir « Coups de pied arrêtés »).
   Rapport sur le prochain adversaire avec les conseils de l'adjoint, à appliquer d'un clic. Les clubs de l'ordinateur
   ont des consignes qui suivent leur style.
@@ -2103,7 +2230,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
     (la qualité de chaque geste) ; la fiche du joueur affiche l'apport de l'entraînement à côté de chacune (+2, −1).
     Les points de progression vont aussi un peu plus souvent à une famille travaillée (+40 % de chances par séance).
   - La préparation du prochain match vaut pour chaque match tant qu'elle est au programme. L'étude de l'adversaire
-    donne +2 % au collectif, +4 % si le style de l'adversaire domine le tien. Les coups de pied arrêtés répétés
+    donne +2 % au collectif, quel que soit son style. Les coups de pied arrêtés répétés
     rendent les corners et coups francs plus dangereux, dans les deux moteurs : centres 25 % plus précis dans le
     cœur du match, occasions +15 % dans les temps forts. La carte du prochain match le rappelle (« Séances de la
     semaine : … »).
@@ -2489,7 +2616,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   préfère moins d'animations. Une étape franchie sonne aussi une fanfare, une seule fois, avec un reflet doré sur le
   bandeau « Franchi ! ». Le réglage du son du jeu s'applique.
 - Déléguer à l'adjoint (Staff › Délégations, ou la case à cocher dans Équipe) : la tactique match après match (le style
-  qui contre l'adversaire, l'état d'esprit selon le rapport de force, les consignes conseillées ; la formation reste la
+  du club, l'état d'esprit selon le rapport de force, les consignes conseillées ; la formation reste la
   tienne), la composition (meilleur onze et meilleur banc disponibles) et les changements pendant le match (joueurs épuisés).
   Il faut un entraîneur adjoint ; chaque tâche se reprend en décochant.
 - Confier les ventes au négociateur (Staff › Délégations, `src/core/cellule.ts`) : tu marques des joueurs « À vendre »

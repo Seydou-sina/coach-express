@@ -8,7 +8,7 @@ import { autoLineup, BENCH_SIZE, ovr, POS_LABEL, POS_ORDER } from '../core/ratin
 import { FRESH_LABEL, freshOf, freshState, tiredOnes, TIRED } from '../core/fresh';
 import type { Player } from '../core/types';
 import { useStore } from '../store';
-import { SeasonRating, shortName, StyleDuel, SubTabs, TacticControls } from './bits';
+import { SeasonRating, shortName, SubTabs, TacticControls } from './bits';
 import { Fold, Icon, Info, Level, Meter, Note, PlayerRow, Tag } from './ds';
 import { LineupBoard } from './LineupBoard';
 import { ContractsPage } from './contracts';
@@ -183,10 +183,9 @@ function LineupPage() {
       <section className="card">
         <h2>Tactique</h2>
         <TacticControls value={club.tactic} onChange={setTactic} assistant={delegated(game, 'tactic')} />
-        {opp && <StyleDuel mine={club.tactic.style} theirs={opp.tactic.style} />}
         <DelegateToggle game={game} task="tactic" label="Laisser l'adjoint régler la tactique avant chaque match" />
-        <Info label="Le duel des styles">
-          <p>Le pressing étouffe la possession, la possession use la contre-attaque, la contre-attaque punit le pressing.</p>
+        <Info label="Les styles">
+          <p>La possession garde le ballon et attend l’ouverture ; la contre-attaque laisse venir et part vite à la récupération ; le pressing harcèle le porteur pour le reprendre haut. Aucun style n’en bat un autre : ce sont les joueurs qui font la différence.</p>
           <p>Face à plus fort que toi : l’état d’esprit défensif ferme le jeu (bloc bas), et la contre-attaque profite du peu de ballons que tu as. Plus l’écart est grand, plus ils te protègent ; à forces égales, ils n’apportent rien.</p>
           <p>Pressing, défense, largeur, jeu de passes et capitaine : onglet Consignes. Tireurs, corners et coups francs : onglet Coups de pied arrêtés.</p>
         </Info>

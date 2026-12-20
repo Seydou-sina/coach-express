@@ -122,9 +122,6 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .facts { display: flex; gap: 24px; flex-wrap: wrap; margin: 0 0 12px; }
 .facts dt { color: var(--muted); font-size: 0.8rem; }
 .facts dd { margin: 0; font-weight: 600; }
-.duel { font-weight: 600; margin: 8px 0; color: var(--muted); }
-.duel-good { color: var(--good); }
-.duel-bad { color: var(--warn); }
 .rule { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.92rem; }
 
 .form { display: inline-flex; gap: 4px; }
@@ -652,7 +649,6 @@ code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-si
   .hint { margin-bottom: 4px; font-size: 0.82rem; }
   .versus { margin: 8px 0; }
   .facts { margin-bottom: 6px; }
-  .duel { margin: 4px 0; }
   .choices { margin-top: 8px; gap: 8px; }
   .choice { min-height: 0; padding: 9px 12px; }
   .choice strong { font-size: 1rem; }

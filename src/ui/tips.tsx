@@ -55,7 +55,7 @@ export const TIPS: Tip[] = [
     id: 'lineup',
     when: (c) => c.first && c.where === 'squad' && c.sub === 'compo',
     title: 'Ta composition',
-    text: 'Clique sur un joueur, puis sur un autre, pour les échanger (titulaires, remplaçants, réserve). Les styles se battent comme pierre-feuille-ciseaux : le pressing bat la possession, qui bat la contre-attaque, qui bat le pressing.',
+    text: 'Clique sur un joueur, puis sur un autre, pour les échanger (titulaires, remplaçants, réserve).',
   },
   {
     id: 'match',

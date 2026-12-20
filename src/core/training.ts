@@ -8,13 +8,12 @@
 //   même famille se tassent d'autant : le total ne change pas (la famille reste la moyenne de ses notes détaillées, voir
 //   attributes.ts), seul le relief change, au plus de 6 points dans un sens ou dans l'autre. Et les points de
 //   progression vont un peu plus souvent à la famille travaillée ;
-// - sa préparation : un petit plus au prochain match (contre le style de l'adversaire, sur les coups de pied arrêtés).
+// - sa préparation : un petit plus au prochain match (face à l'adversaire, sur les coups de pied arrêtés).
 //
 // Par défaut, trois séances de jeu collectif : l'entraînement d'avant les séances, au point près.
 
 import { familiesOf, FAMILY_OF, type DetailKey } from './attributes';
 import { growthFactor } from './character';
-import { BEATS } from './ratings';
 import type { Game, Player, StatKey } from './types';
 import { trainingBoost } from './values';
 
@@ -46,7 +45,7 @@ export const SESSIONS: Record<SessionKey, Session> = {
   puissance: { label: 'Force et duels', text: 'La force et le jeu de tête montent ; le reste du physique et de l’attaque se tasse un peu. Une séance chargée.', load: 2, who: 'field', details: ['for', 'tet'] },
   mental: { label: 'Sang-froid et activité', text: 'Le sang-froid et l’activité montent ; la vision se tasse un peu. Une séance légère.', load: 0.5, who: 'all', details: ['sfr', 'act'] },
   gardiens: { label: 'Gardiens', text: 'Les gardiens travaillent réflexes et sorties ; leur jeu au pied se tasse un peu. Une séance légère.', load: 0.5, who: 'keepers', details: ['ref', 'sor'] },
-  adversaire: { label: "Préparer l'adversaire", text: 'Vidéo et mise en place : +2 % au prochain match, +4 % si son style domine le tien.', load: 1, who: 'all', prep: 'adversaire' },
+  adversaire: { label: "Préparer l'adversaire", text: 'Vidéo et mise en place : +2 % au prochain match.', load: 1, who: 'all', prep: 'adversaire' },
   arretes: { label: 'Coups de pied arrêtés', text: 'Corners et coups francs répétés : des centres plus précis au prochain match. Une séance légère.', load: 0.5, who: 'all', prep: 'arretes' },
   repos: { label: 'Repos', text: 'Pas d’entraînement : la fraîcheur revient mieux, mais la progression ralentit.', load: 0, who: 'all' },
 };
@@ -222,19 +221,17 @@ export function familyTilt(g: Game, p: Pick<Player, 'pos'>): Record<StatKey, num
 
 // ---------- La préparation du prochain match ----------
 
-/** Le plus d'une préparation de l'adversaire, et quand son style domine le tien. */
+/** Le plus d'une préparation de l'adversaire. */
 export const PREP_BOOST = 1.02;
-export const PREP_BOOST_COUNTER = 1.04;
 /** Les centres sur coup de pied arrêté répétés : leur imprécision, multipliée d'autant (noyau spatial). */
 export const SET_PIECE_SPREAD = 0.75;
 /** Dans le moteur par temps forts : les chances de but sur corner et coup franc. */
 export const SET_PIECE_GOAL = 1.15;
 
 /** Ce que le programme prépare pour un match contre ce club : le plus (1 = rien) et les coups de pied arrêtés. */
-export function prepFor(g: Game, oppId: number): { boost: number; counter: boolean; setPieces: boolean } {
+export function prepFor(g: Game, oppId: number): { boost: number; setPieces: boolean } {
   const program = programOf(g);
   const setPieces = program.includes('arretes');
-  if (!program.includes('adversaire') || g.userClubId < 0 || !g.clubs[oppId]) return { boost: 1, counter: false, setPieces };
-  const counter = BEATS[g.clubs[oppId].tactic.style] === g.clubs[g.userClubId].tactic.style;
-  return { boost: counter ? PREP_BOOST_COUNTER : PREP_BOOST, counter, setPieces };
+  if (!program.includes('adversaire') || g.userClubId < 0 || !g.clubs[oppId]) return { boost: 1, setPieces };
+  return { boost: PREP_BOOST, setPieces };
 }

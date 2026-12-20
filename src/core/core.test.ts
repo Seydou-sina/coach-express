@@ -13,7 +13,7 @@ import { makeObjectives, objectiveStatus } from './objectives';
 import { jobOffers } from './jobs';
 import { applyChoice as answerMoment, MAX_MOMENTS, nextMoment as momentNow } from './moments';
 import { captainOf, penaltyTakers, takePenalty } from './match';
-import { DEFAULT_ORDERS, orderMods, ordersOf } from './orders';
+import { adviceAgainst, DEFAULT_ORDERS, orderMods, ordersOf } from './orders';
 import type { Game, Instructions, Player, RoleKey } from './types';
 import { available, BENCH_SIZE } from './ratings';
 import { WINTER_ROUND } from './hooks';
@@ -3024,21 +3024,21 @@ describe('les niveaux de difficulté', () => {
 });
 
 describe('les consignes tactiques', () => {
-  it("suivent le style par défaut, et chaque consigne a un prix et un contre", () => {
+  it("suivent le style par défaut, et chaque consigne a un prix, sans contrer celles de l'adversaire", () => {
     expect(ordersOf({ formation: '4-4-2', style: 'pressing', mentality: 'equilibre' }).press).toBe('haut');
     expect(ordersOf({ formation: '4-4-2', style: 'contre', mentality: 'equilibre' }).passing).toBe('long');
     const base = { ...DEFAULT_ORDERS };
-    // Le jeu long fait plus mal contre un pressing haut ; le jeu large contre un bloc bas.
-    expect(orderMods({ ...base, passing: 'long' }, { ...base, press: 'haut' }, false).att).toBeGreaterThan(orderMods({ ...base, passing: 'long' }, base, false).att);
-    expect(orderMods({ ...base, width: 'large' }, { ...base, line: 'basse' }, false).att).toBeGreaterThan(orderMods({ ...base, width: 'large' }, base, false).att);
-    // Défense haute et piège du hors-jeu se paient cher face à des attaquants rapides.
-    expect(orderMods({ ...base, line: 'haute', trap: true }, base, true).def).toBeLessThan(0.9);
-    expect(orderMods({ ...base, trap: true }, base, false).def).toBeGreaterThan(1);
+    // Défense haute et piège du hors-jeu se paient cher face à des attaquants rapides : seule la vitesse les contre.
+    expect(orderMods({ ...base, line: 'haute', trap: true }, true).def).toBeLessThan(0.9);
+    expect(orderMods({ ...base, trap: true }, false).def).toBeGreaterThan(1);
     // Rien n'est gratuit : chaque consigne fait baisser au moins une force.
     for (const o of [{ press: 'haut' }, { press: 'bas' }, { line: 'haute' }, { line: 'basse' }, { width: 'large' }, { width: 'etroit' }, { passing: 'court' }, { passing: 'long' }] as Partial<Instructions>[]) {
-      const m = orderMods({ ...base, ...o }, base, false);
+      const m = orderMods({ ...base, ...o }, false);
       expect(Math.min(m.att, m.def, m.ctl)).toBeLessThan(1);
     }
+    // L'adjoint ne conseille que face à la vitesse : rien à contrer chez un adversaire qui presse haut ou défend bas.
+    expect(adviceAgainst({ ...base, press: 'haut', line: 'basse', width: 'large', passing: 'court' }, false, false).every((a) => !a.set)).toBe(true);
+    expect(adviceAgainst(base, true, false)[0].set).toEqual({ line: 'normale', trap: false });
   });
 
   it('font jouer le capitaine et le tireur choisis', () => {

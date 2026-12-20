@@ -155,7 +155,7 @@ for (const plus of [0, 5, 10, 20]) {
   if (plus === 0) set('avantageDomicile', 'Points par match à domicile, à forces égales', d.homePts, 0.1);
 }
 
-// Les styles se battent comme pierre-feuille-ciseaux.
+// Les neuf duels de styles : aucun style n'en bat un autre (il n'y a plus de pierre-feuille-ciseaux).
 for (const a of STYLES) {
   for (const b of STYLES) {
     const d = duel(even, twin(930000, 0), { style: a }, { style: b }, 600, 70000 + STYLES.indexOf(a) * 5000 + STYLES.indexOf(b) * 1000);

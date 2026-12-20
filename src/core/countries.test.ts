@@ -200,8 +200,10 @@ describe('entre les pays', () => {
 
   it('un entraîneur de Division 1 qui a brillé reçoit l’offre d’un club étranger ; l’accepter change son pays', async () => {
     const { jobOffers } = await import('./jobs');
-    // Une bonne équipe, sans plus : sur le podium, et d'un niveau comparable aux meilleurs clubs étrangers.
-    const { g, me } = strongD1(83, 0);
+    // Une bonne équipe, sans plus : un peu renforcée (trois points), pour finir sur le podium quel que soit le hasard
+    // de la saison (le plus fort de Division 1 n'y est que six fois sur dix), et d'un niveau comparable aux meilleurs
+    // clubs étrangers.
+    const { g, me } = strongD1(83, 3);
     for (let k = 0; k < ROUNDS; k++) completeRound(g);
     expect(standings(g, 0).findIndex((r) => r.clubId === me)).toBeLessThan(3);
     const offer = jobOffers(g).find((o) => o.kind === 'etranger');

@@ -3,11 +3,11 @@ import { detailOf, detailsOf, familiesOf } from './attributes';
 import { createUserMatch, startCareer } from './game';
 import { squadOf } from './league';
 import { progressAfterRound } from './progress';
-import { BEATS, STYLES } from './ratings';
+import { STYLES } from './ratings';
 import { makeRng } from './rng';
 import { attachSpatial } from './spatialMatch';
 import {
-  DEFAULT_PROGRAM, DRILL_CAP, factorsAt, familyTilt, learn, loadFactors, loadOf, prepFor, PREP_BOOST, PREP_BOOST_COUNTER, programOf, sessionsOn,
+  DEFAULT_PROGRAM, DRILL_CAP, factorsAt, familyTilt, learn, loadFactors, loadOf, prepFor, PREP_BOOST, programOf, sessionsOn,
   setSession, SET_PIECE_GOAL, SET_PIECE_SPREAD,
 } from './training';
 import type { Game, Player } from './types';
@@ -113,17 +113,17 @@ describe("l'entraînement en séances", () => {
     expect(familyTilt(g, keeper).att).toBe(1);
   });
 
-  it('prépare le prochain match : l’adversaire, et davantage si son style domine le tien', () => {
+  it('prépare le prochain match : l’adversaire, autant quel que soit son style', () => {
     const g = fresh();
     const me = g.clubs[ME];
     const opp = g.clubs.find((c) => c.division === me.division && c.id !== ME)!;
-    expect(prepFor(g, opp.id)).toEqual({ boost: 1, counter: false, setPieces: false });
+    expect(prepFor(g, opp.id)).toEqual({ boost: 1, setPieces: false });
     setSession(g, 0, 'adversaire');
     me.tactic.style = STYLES[0];
-    opp.tactic.style = STYLES.find((s) => BEATS[s] === STYLES[0])!;
-    expect(prepFor(g, opp.id)).toEqual({ boost: PREP_BOOST_COUNTER, counter: true, setPieces: false });
-    opp.tactic.style = STYLES[0];
-    expect(prepFor(g, opp.id).boost).toBe(PREP_BOOST);
+    for (const style of STYLES) {
+      opp.tactic.style = style;
+      expect(prepFor(g, opp.id)).toEqual({ boost: PREP_BOOST, setPieces: false });
+    }
   });
 
   it('fait entrer la préparation dans le match du joueur, dans les deux moteurs', () => {

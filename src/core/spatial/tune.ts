@@ -16,10 +16,10 @@ export const TUNE = {
   /**
    * L'allure vers sa place : un joueur trottine (`jog` : la part de sa vitesse de pointe) quand sa place est à trois
    * mètres, et n'atteint sa pleine vitesse que si elle est à `jogFar` mètres (aux six dixièmes de cette distance quand
-   * son équipe défend : on revient plus vite qu'on ne monte). À 1, il fonce toujours, comme avant. À 0,2, il marche vers
+   * son équipe défend : on revient plus vite qu'on ne monte). À 1, il fonce toujours, comme avant. À 0,24, il marche vers
    * une place toute proche : dans le vrai football, un joueur marche un tiers du temps.
    */
-  jog: 0.2,
+  jog: 0.24,
   jogFar: 19,
   /**
    * Les gros écarts : au-delà de `gapKnee` points de niveau entre les deux onze, le surplus ne compte plus que pour
@@ -59,7 +59,7 @@ export const TUNE = {
   saveBase: 0.925,
   saveKeep: 0.4,
   /** En dessous de cette chance de marquer, on ne tente pas sa chance (un peu plus loin pour une équipe impatiente, ou face à un bloc regroupé). */
-  shotMin: 0.125,
+  shotMin: 0.15,
   /** Ce que vaut la passe en profondeur aux yeux du passeur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
   through: 1,
   /** Ce que vaut le centre aux yeux du centreur, par rapport à ce qu'il en estime (0 : il n'en joue jamais). */
@@ -86,8 +86,12 @@ export const TUNE = {
   hold: 0.38,
   /** Face à un bloc regroupé devant son but, on tente sa chance de plus loin : la part du seuil de tir qu'on abandonne alors. */
   longShot: 0.15,
-  /** Le goût du risque d'une équipe de possession, par rapport à une équipe sans style (1) : au-dessous, elle craint davantage de perdre le ballon. */
-  possRisk: 1.3,
+  /**
+   * Le goût du risque d'une équipe de possession, par rapport à une équipe sans style (1) : au-dessous, elle craint
+   * davantage de perdre le ballon. À 1,3 (du cinquième au onzième tour), elle tirait plus volontiers que les autres
+   * styles et battait le pressing (14,8 tirs contre 10,6 par match) : aucun style ne doit en battre un autre.
+   */
+  possRisk: 1,
   /** Le temps (secondes) qu'un joueur d'une équipe de possession que personne ne presse prend avant de rejouer. */
   possTempo: 0.7,
   /**
@@ -109,12 +113,53 @@ export const TUNE = {
    * ballon (`glance`).
    */
   deflect: 0.75,
+  /**
+   * Le tir contré au départ par le défenseur qui vient au tireur : sa chance s'il est collé au tireur, dans l'axe du tir,
+   * pour un placement moyen (voir `shotBlocker` dans kicks.ts). À 0, aucun tir n'est contré dans ses premiers mètres :
+   * un tir sur cinquante l'était, contre trois sur dix dans le vrai football.
+   */
+  shotClose: 1.6,
+  /** La part de cette chance qui reste au défenseur qui vient d'être dribblé (0 : battu, il ne contre plus rien). */
+  beatenBlock: 0.3,
   tipOver: 0.85,
   glance: 0.55,
   /** La chance de base de l'attaquant dans un duel aérien sur un centre (avant l'écart entre les joueurs). */
   aerial: 0.36,
   /** La part des centres au ras du sol, interceptés par un défenseur près de son but, qu'il dévie derrière sa ligne. */
   crossBlock: 0.65,
+  /**
+   * La chance qu'un défenseur collé au centreur, dans l'axe de son centre, le contre au départ (voir `crossBlocker` dans
+   * kicks.ts) : un centre sur cinq environ est contré dans le vrai football. À 0, jamais, comme avant.
+   */
+  crossClose: 0.9,
+  /**
+   * Le tacle qui ne prend pas le ballon : il file à l'opposé du pied du tacleur, dévié de côté d'autant plus que `poke`
+   * est grand (0 : tout droit).
+   */
+  poke: 1.6,
+  /**
+   * Le tacle près d'une ligne de touche : la chance que le défenseur mette le ballon dehors plutôt que de chercher à le
+   * garder, s'il est collé à la ligne (de moins en moins jusqu'à six mètres d'elle). À 0, jamais, comme avant.
+   */
+  touchOut: 0.6,
+  /** Le dégagement d'un joueur de champ : de combien de mètres il vise plus loin de l'axe que l'endroit où il se trouve. */
+  clearWide: 24,
+  /**
+   * La part des passes coupées qu'un défenseur garde dans les pieds (les autres, il les dévie). À 1, il les garde aussi
+   * souvent qu'il contrôle un ballon, comme avant : près de cent interceptions par match, contre une vingtaine en vrai.
+   */
+  cutKeep: 0.3,
+  /**
+   * L'imprécision d'un long ballon par les airs (passe longue, dégagement) : l'écart de sa longueur, en part de la
+   * distance visée (tiré entre plus et moins une fois et demie cette part, le plus souvent bien moins), et autant de fois
+   * deux d'imprécision en plus sur sa direction. À 0, il retombe où on le voulait, à l'imprécision d'une passe près.
+   */
+  longMiss: 0.12,
+  /**
+   * L'appel trop tôt : de combien de mètres au plus un attaquant au placement nul dépasse la ligne en lançant sa course.
+   * À 0, il ne la dépasse jamais : moins d'un hors-jeu par match, contre trois ou quatre dans le vrai football.
+   */
+  runEarly: 4,
   /** L'imprécision de base d'une tête au but : une tête est moins précise qu'un tir du pied. */
   headSpread: 0.95,
   /** La chance de marquer (selon la position) au-dessous de laquelle un attaquant qui gagne un centre en l'air l'amortit plutôt que de tenter sa tête. */
@@ -146,15 +191,6 @@ export const TUNE = {
   breakaway: 0.35,
   /** Un pressing bas : à quelle distance (mètres) le joueur qui sort tient le porteur, une fois qu'il est assez près de son but. */
   lowGap: 2.6,
-  /** L'avantage de style : ce que gagne sur chacune de ses qualités l'équipe dont le style bat celui de l'adversaire (de 0 à 1). */
-  styleEdge: 0.04,
-  /**
-   * … réglé duel par duel, car sur le terrain les styles ne partent pas à égalité : la contre-attaque gêne d'elle-même
-   * la possession (il faut un gros avantage pour que la possession l'use), et punit d'elle-même le pressing (presque
-   * aucun avantage à ajouter). `styleEdge` vaut pour le pressing face à la possession.
-   */
-  edgePossession: 0.1,
-  edgeContre: 0,
   /** Une défense basse : de combien de mètres le bloc recule, et combien il se resserre (1 : les places de la formation). */
   lowLine: 3,
   lowCompact: 0.8,

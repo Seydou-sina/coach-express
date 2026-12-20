@@ -93,7 +93,7 @@ export function ProgramCard({ game }: { game: Game }) {
 export function PrepLine({ game, oppId }: { game: Game; oppId: number }) {
   const prep = prepFor(game, oppId);
   const parts: string[] = [];
-  if (prep.boost !== 1) parts.push(`adversaire préparé (+${Math.round((prep.boost - 1) * 100)} %${prep.counter ? ', contre son style' : ''})`);
+  if (prep.boost !== 1) parts.push(`adversaire préparé (+${Math.round((prep.boost - 1) * 100)} %)`);
   if (prep.setPieces) parts.push('coups de pied arrêtés répétés');
   if (parts.length === 0) return null;
   return (

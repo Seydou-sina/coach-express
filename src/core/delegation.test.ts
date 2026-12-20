@@ -11,7 +11,6 @@ import { completeCupRound, completeRound, createUserMatch, startCareer } from '.
 import { nextUserMatch, playerMap, squadOf, validBench, validLineup } from './league';
 import { simulate, stepMinute, substitute, swapBeforeKickoff, type MatchResult } from './match';
 import { DEFAULT_ORDERS } from './orders';
-import { BEATS } from './ratings';
 import { addMember } from './staff';
 import type { Game } from './types';
 import { createWorld } from './world';
@@ -131,16 +130,16 @@ describe("l'adjoint à qui l'on délègue", () => {
     expect(createUserMatch(g)!.match.teams.some((t) => t.autoSubs)).toBe(false);
   });
 
-  it('règle la tactique contre chaque adversaire, match après match, sans toucher à la formation', () => {
+  it('règle la tactique contre chaque adversaire, match après match, sans toucher à la formation ni au style', () => {
     const g = withAssistant();
     const captain = squadOf(g, 33)[3].id;
     g.clubs[33].tactic = { ...g.clubs[33].tactic, captain };
     const formation = g.clubs[33].tactic.formation;
+    const style = g.clubs[33].tactic.style;
     expect(setDelegate(g, 'tactic', true)).toBe(true);
     for (let k = 0; k < 4; k++) {
-      const opp = opponent(g);
       const t = g.clubs[33].tactic;
-      expect(BEATS[t.style]).toBe(opp.tactic.style);
+      expect(t.style).toBe(style);
       expect(t.formation).toBe(formation);
       expect(t.captain).toBe(captain);
       expect(t.orders).toBeDefined();

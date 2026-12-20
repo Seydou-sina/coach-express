@@ -1,15 +1,14 @@
-// Les duels de styles dans le noyau spatial : possession, contre-attaque et pressing doivent se battre comme
-// pierre-feuille-ciseaux, comme dans le moteur par temps forts (tools/reference.json) : la possession bat la
-// contre-attaque, la contre-attaque bat le pressing, le pressing bat la possession. Deux équipes jumelles en 4-4-2, que
-// seul le style sépare, se rencontrent autant de fois à domicile qu'à l'extérieur.
+// Les duels de styles dans le noyau spatial : possession, contre-attaque et pressing jouent chacun à leur façon, mais
+// aucun ne doit en battre un autre (il n'y a plus de pierre-feuille-ciseaux). Deux équipes jumelles en 4-4-2, que seul
+// le style sépare, se rencontrent autant de fois à domicile qu'à l'extérieur.
 //
-//   npm run styles                       24 matchs par duel, sur 6 processus (cinq minutes environ)
-//   npm run styles -- --matches 48       davantage de matchs
+//   npm run styles                       48 matchs par duel, sur 6 processus (six à dix minutes)
+//   npm run styles -- --matches 144      davantage de matchs : une avance d'un demi-point par match se voit
 //   npm run styles -- --plus 10          l'équipe A relevée de 10 points de niveau (l'effet du niveau selon le style)
 //   npm run styles -- --set duel=0.25    essaie d'autres réglages (voir src/core/spatial/tune.ts)
 //
-// Code de sortie 1 si un duel sort de l'ordre attendu : le style qui doit gagner prend moins de points que l'autre, ou
-// un duel entre deux équipes du même style penche d'un côté.
+// Code de sortie 1 si un duel penche d'un côté au-delà du hasard, entre deux styles comme entre deux équipes du même
+// style.
 
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -33,15 +32,13 @@ for (const part of set ? set.split(',') : []) {
   if (!(key in TUNE)) throw new Error(`Réglage inconnu : ${key} (connus : ${Object.keys(TUNE).join(', ')})`);
   (TUNE as Record<string, number>)[key] = Number(value);
 }
-const MATCHES = Number(argOf('matches') ?? 24);
+const MATCHES = Number(argOf('matches') ?? 48);
 const PLUS = Number(argOf('plus') ?? 0);
 
 const STYLES: Style[] = ['possession', 'contre', 'pressing'];
 const NAME: Record<Style, string> = { possession: 'possession', contre: 'contre-attaque', pressing: 'pressing' };
-/** Celui que chaque style bat (pierre-feuille-ciseaux). */
-const BEATS: Record<Style, Style> = { possession: 'contre', contre: 'pressing', pressing: 'possession' };
-/** Les six duels : chaque style contre lui-même, et les trois rencontres de deux styles (le gagnant attendu d'abord). */
-const DUELS: [Style, Style][] = [...STYLES.map((s): [Style, Style] => [s, s]), ...STYLES.map((s): [Style, Style] => [s, BEATS[s]])];
+/** Les six duels : chaque style contre lui-même, et les trois rencontres de deux styles. */
+const DUELS: [Style, Style][] = [...STYLES.map((s): [Style, Style] => [s, s]), ['possession', 'contre'], ['contre', 'pressing'], ['pressing', 'possession']];
 
 interface Row { a: Style; b: Style; pts: number; gf: number; ga: number; sf: number; sa: number; poss: number }
 
@@ -106,28 +103,37 @@ async function drive(): Promise<void> {
     const m = mean(v);
     return Math.sqrt(v.reduce((x, y) => x + (y - m) ** 2, 0) / Math.max(1, v.length - 1) / Math.max(1, v.length));
   };
-  console.log('  duel (A contre B)                      points de A (référence)   points de B   buts        tirs          possession de A');
+  console.log('  duel (A contre B)                      points de A (référence)   points de B   avance de A    buts          tirs          possession de A');
   let failed = 0;
+  let seen = 0;
+  const f = (v: number, d = 2): string => v.toFixed(d);
   for (const [a, b] of DUELS) {
     const R = rows.filter((r) => r.a === a && r.b === b);
     const pts = mean(R.map((r) => r.pts));
     // Les points de B : 3 pour une défaite de A, 1 pour un nul.
     const ptsB = mean(R.map((r) => (r.pts === 0 ? 3 : r.pts === 1 ? 1 : 0)));
-    const err = se(R.map((r) => r.pts));
     const want = ref.metrics[`style_${a}_contre_${b}`]?.value;
-    // Entre deux styles, le gagnant attendu doit prendre plus de points que l'autre. Entre deux équipes du même style,
-    // strictement jumelles, aucune ne doit dominer au-delà du hasard : l'écart entre leurs points a une marge d'erreur
-    // double de celle des points de l'une (elles se les partagent), et on en tolère trois. Avec un écart de niveau, on
-    // ne juge rien : on regarde.
-    const ok = PLUS !== 0 || (a === b ? Math.abs(pts - ptsB) <= Math.max(0.35, 6 * err) : pts > ptsB);
+    // Aucune des deux équipes ne doit dominer au-delà du hasard, qu'elles aient le même style ou non. L'avance de A (ses
+    // points moins ceux de B) se compte match par match, avec sa marge d'erreur ; on en tolère deux et demie (un duel
+    // sur quatre-vingts sonnerait par hasard). Sur 48 matchs, seule une avance d'un point environ se voit ; il en faut
+    // 150 pour voir un demi-point. Avec un écart de niveau, on ne juge rien : on regarde.
+    const lead = R.map((r) => (r.pts === 3 ? 3 : r.pts === 0 ? -3 : 0));
+    const margin = Math.max(0.2, 2.5 * se(lead));
+    seen = Math.max(seen, margin);
+    const ok = PLUS !== 0 || Math.abs(mean(lead)) <= margin;
     if (!ok) failed++;
-    const f = (v: number, d = 2): string => v.toFixed(d);
     console.log(
-      `${ok ? '  ' : '✗ '}${`${NAME[a]} contre ${NAME[b]}`.padEnd(36)} ${f(pts)} ±${f(err)} (${want !== undefined && PLUS === 0 ? f(want) : '—'})`.padEnd(64) +
-      `${f(ptsB)}          ${f(mean(R.map((r) => r.gf)))} – ${f(mean(R.map((r) => r.ga)))}   ${f(mean(R.map((r) => r.sf)), 1).padStart(4)} – ${f(mean(R.map((r) => r.sa)), 1).padEnd(5)}  ${f(100 * mean(R.map((r) => r.poss)), 0)} %`,
+      `${ok ? '  ' : '✗ '}${`${NAME[a]} contre ${NAME[b]}`.padEnd(36)} ${f(pts)} (${want !== undefined && PLUS === 0 ? f(want) : '—'})`.padEnd(64) +
+      `${f(ptsB)}          ${mean(lead) >= 0 ? '+' : ''}${f(mean(lead))} ±${f(se(lead))}   ${f(mean(R.map((r) => r.gf)))} – ${f(mean(R.map((r) => r.ga)))}   ${f(mean(R.map((r) => r.sf)), 1).padStart(4)} – ${f(mean(R.map((r) => r.sa)), 1).padEnd(5)}  ${f(100 * mean(R.map((r) => r.poss)), 0)} %`,
     );
   }
-  console.log(`\n${PLUS !== 0 ? 'Avec un écart de niveau, rien n’est jugé.' : failed === 0 ? 'Les styles se battent dans l’ordre attendu.' : `${failed} duel(s) hors de l'ordre attendu.`} (${((Date.now() - started) / 1000).toFixed(0)} s)`);
+  const verdict =
+    PLUS !== 0
+      ? 'Avec un écart de niveau, rien n’est jugé.'
+      : failed === 0
+        ? `Aucun style n’en bat un autre (sur ${MATCHES} matchs, seule une avance de plus de ${f(seen, 1)} point par match se verrait).`
+        : `${failed} duel(s) penchent d'un côté.`;
+  console.log(`\n${verdict} (${((Date.now() - started) / 1000).toFixed(0)} s)`);
   if (failed > 0) process.exitCode = 1;
 }
 

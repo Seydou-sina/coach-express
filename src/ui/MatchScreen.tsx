@@ -16,7 +16,7 @@ import { MatchHype } from './hooksUi';
 import { isDerby } from '../core/derby';
 import type { Club, Player, Pos, Tactic } from '../core/types';
 import { useStore, type PitchView } from '../store';
-import { Crest, EventIcon, fmtRating, StyleDuel, TacticControls, TeamTag } from './bits';
+import { Crest, EventIcon, fmtRating, TacticControls, TeamTag } from './bits';
 import { Duel, Head, Icon, Note, PlayerRow, Ring, Tag } from './ds';
 import { Portrait } from './Portrait';
 import { teamColors } from './kit';
@@ -860,7 +860,6 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
               {composing ? 'Compose ton onze : avant le coup d’envoi, les échanges avec le banc sont libres.' : 'Le match est en pause.'} En face :{' '}
               {theirs.tactic.formation} · {STYLE_LABEL[theirs.tactic.style]}.
             </p>
-            <StyleDuel mine={mine.tactic.style} theirs={theirs.tactic.style} />
             <TacticControls value={mine.tactic} onChange={changeTactic} row />
             {ordersView ? (
               <OrdersControls value={ordersOf(mine.tactic)} onChange={(o) => changeTactic({ ...mine.tactic, orders: o })} compact />

@@ -306,6 +306,8 @@ export function options(w: Spatial, r: Ref): Option[] {
       const q = rival > 0 ? foes[rival] : null;
       const win = clamp(0.4 + (td - ta) * 0.8 + (q ? 0.25 * (m.heading - q.heading) + 0.08 * (m.power - q.power) : 0.3), 0.08, 0.85);
       const deliver = clamp(0.88 - (1 - p.crossing) * 0.25 - pressurePenalty(press) - d * 0.004 + mix(0, ABILITY_EFFECT.centreur.deliver, p.gifts.centreur), 0.35, 0.95);
+      // (Un défenseur collé à lui peut contrer le centre, voir `crossBlocker` : la pression qu'il met compte déjà dans
+      // la qualité du centre, et le centreur ne renonce pas pour autant, comme dans le vrai football.)
       const prob = deliver * (1 - claim) * win;
       const head = shotChance(tx, ty, s) * 0.5;
       // Raté, il laisse souvent un second ballon ou un corner.
@@ -361,10 +363,12 @@ export function options(w: Spatial, r: Ref): Option[] {
 
   // --- Dégager loin devant : on renonce à garder le ballon, mais on l'éloigne de son but ---
   // C'est un geste de défense : le gardien, ou un joueur dans son camp, serré de près ou près de son but.
-  // Il vise loin, mais pas dans la surface adverse : un dégagement n'est pas un centre.
+  // Il vise loin, mais pas dans la surface adverse : un dégagement n'est pas un centre. Un joueur de champ dégage vers le
+  // côté où il se trouve, loin de l'axe, quitte à envoyer le ballon en touche ; le gardien, plus au centre.
   const own = (p.x - (s === 0 ? 0 : W)) * dir;
   if (r.i === 0 || (own < W / 2 && (press < 2.5 || own < 25))) {
-    const far = { x: clamp(p.x + dir * 40, 20, W - 20), y: clamp(MID + (p.y - MID) * 0.5, 4, H - 4) };
+    const wing = clamp(p.y + (p.y < MID ? -1 : 1) * TUNE.clearWide, 3, H - 3);
+    const far = { x: clamp(p.x + dir * 40, 20, W - 20), y: r.i === 0 ? clamp(MID + (p.y - MID) * 0.5, 4, H - 4) : wing };
     out.push({ kind: 'clear', to: -1, high: true, x: far.x, y: far.y, p: 0.25, u: 0.25 * threat(far.x, far.y, s) - 0.75 * lossFor(w, far.x, far.y, s) });
   }
 
@@ -631,8 +635,8 @@ function keeperInto(a: Aim, w: Spatial, s: 0 | 1): Aim {
 
 /** Le premier point de la course du ballon où ce joueur peut arriver à temps, et quand. */
 function meet(w: Spatial, p: Body): { x: number; y: number; t: number } {
-  // Sur un centre, on va le chercher de la tête.
-  const top = w.kick?.cross ? 2.4 : 1.3;
+  // Sur un centre ou un long ballon, on va le chercher de la tête.
+  const top = w.kick?.cross || w.kick?.lofted ? 2.4 : 1.3;
   for (const q of w.path) {
     if (q.z >= top) continue;
     const dx = q.x - p.x;
@@ -718,7 +722,10 @@ function findSpace(w: Spatial, s: 0 | 1, i: number, from: Body): void {
     const space = openness(w, s, x, y);
     const lane = laneSafety(w, s, from.x, from.y, x, y, 16, false);
     // On ne s'éloigne pas trop de son poste : l'équipe doit garder sa forme.
-    // (Son poste, tel que son rôle le veut : plus haut ou plus bas, plus large ou plus dans l'axe.)
+    // (Son poste, tel que son rôle le veut : plus haut ou plus bas, plus large ou plus dans l'axe. L'écart se compte
+    // depuis sa place de formation, sans la montée de l'équipe ni la consigne d'attaque : compté depuis sa place
+    // d'attaque, chacun se plaçait plus haut, et l'équipe qui a le ballon écrasait la contre-attaque et le bloc bas,
+    // voir le douzième tour du README.)
     const drift = len(x - p.ax - (w.ball.x - W / 2) * FOLLOW[p.slot] - dir * (roleOf(p).attack ?? 0), y - MID - (p.ay - MID) * (roleOf(p).width ?? 1)) * 0.003;
     const v = threat(x, y, s) * (0.4 + 0.6 * lane) + Math.min(space, 8) * 0.004 - drift;
     if (v > best) {
@@ -928,7 +935,12 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
             // L'appel en profondeur : l'attaquant quand le porteur a du temps (jamais un point d'appui), et l'attaquant de
             // profondeur dès que le porteur peut lever la tête, même pressé.
             else if ((run && team[i].slot === 'A' && !roleOf(team[i]).noRuns) || (deep && roleOf(team[i]).runs)) {
-              put(out, i, s === 0 ? lineD - 0.5 : W - lineD + 0.5, team[i].gy, 1);
+              // Il règle sa course sur la ligne des défenseurs. Un attaquant au placement moyen part parfois trop tôt, et se
+              // retrouve hors jeu si la passe part à ce moment-là (`TUNE.runEarly` : de combien de mètres au plus, pour un
+              // placement nul ; son avance va et vient, en quelques secondes).
+              const early = TUNE.runEarly * (1 - team[i].place) * Math.max(0, Math.sin(team[i].id * 2.3 + w.tick * 0.03));
+              const runD = lineD - 0.5 + early;
+              put(out, i, s === 0 ? runD : W - runD, team[i].gy, 1);
             }
             // En contre-attaque, les milieux de couloir se projettent aussi, chacun dans son couloir, jusqu'à la ligne
             // adverse : la contre-attaque se joue à plusieurs.

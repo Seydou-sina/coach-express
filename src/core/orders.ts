@@ -1,5 +1,7 @@
 // Les consignes d'équipe : pressing, hauteur de la défense, largeur, jeu court ou long, piège du hors-jeu.
-// Chaque consigne a un prix (rien n'est gratuit) et un contre : le bon choix dépend de l'adversaire.
+// Chaque consigne a un prix (rien n'est gratuit), mais aucune ne contre celle de l'adversaire : chaque style a les
+// siennes, et un style en aurait battu un autre. Seule la vitesse compte face à elles : une défense haute ou le piège du
+// hors-jeu souffrent face à des attaquants plus rapides.
 // Les clubs de l'ordinateur ont des consignes qui suivent leur style de jeu.
 
 import type { Instructions, Pos, Style, Tactic } from './types';
@@ -29,14 +31,14 @@ export const ORDER_HELP = {
     haute: 'Attaque +3 % en jouant plus haut, mais défense −3 %, et bien pire face à des attaquants rapides.',
   },
   width: {
-    etroit: 'Défense +2 %, attaque −3 %. Bon contre une équipe qui joue large.',
+    etroit: 'Défense +2 %, attaque −3 %.',
     normal: 'L’équilibre.',
-    large: 'Attaque +3 %, défense −2 %. Écarte un bloc bas adverse.',
+    large: 'Attaque +3 %, défense −2 %.',
   },
   passing: {
-    court: 'Garde le ballon (contrôle +3 %), mais perd des ballons face à un pressing haut.',
+    court: 'Garde le ballon (contrôle +3 %), mais attaque moins vite (−3 %).',
     mixte: 'L’équilibre.',
-    long: 'Moins de contrôle (−4 %) mais des attaques directes (+3 %) : idéal contre un pressing haut ou une défense haute.',
+    long: 'Moins de contrôle (−4 %), mais des attaques directes (+3 %).',
   },
   trap: 'Le piège du hors-jeu : défense +2 %, mais il se retourne contre toi face à des attaquants plus rapides que tes défenseurs.',
 } as const;
@@ -61,10 +63,10 @@ export interface OrderMods {
 }
 
 /**
- * L'effet des consignes d'une équipe face à celles de l'adversaire.
- * `oppFaster` : les attaquants adverses sont nettement plus rapides (physique) que nos défenseurs.
+ * L'effet des consignes d'une équipe. Il ne dépend pas des consignes de l'adversaire, seulement de la vitesse de ses
+ * attaquants : `oppFaster`, ils sont nettement plus rapides (physique) que nos défenseurs.
  */
-export function orderMods(own: Instructions, opp: Instructions, oppFaster: boolean): OrderMods {
+export function orderMods(own: Instructions, oppFaster: boolean): OrderMods {
   let att = 1;
   let def = 1;
   let ctl = 1;
@@ -86,19 +88,19 @@ export function orderMods(own: Instructions, opp: Instructions, oppFaster: boole
   }
   // Largeur
   if (own.width === 'large') {
-    att *= opp.line === 'basse' ? 1.06 : 1.03;
+    att *= 1.03;
     def *= 0.98;
   } else if (own.width === 'etroit') {
     att *= 0.97;
-    def *= opp.width === 'large' ? 1.04 : 1.02;
+    def *= 1.02;
   }
   // Jeu court ou long
   if (own.passing === 'court') {
-    ctl *= opp.press === 'haut' ? 0.98 : 1.03;
-    att *= 0.98;
+    ctl *= 1.03;
+    att *= 0.97;
   } else if (own.passing === 'long') {
     ctl *= 0.96;
-    att *= 1.03 * (opp.press === 'haut' ? 1.05 : 1) * (opp.line === 'haute' ? 1.03 : 1);
+    att *= 1.03;
   }
   // Piège du hors-jeu
   if (own.trap) def *= oppFaster ? 0.93 : 1.02;
@@ -125,22 +127,15 @@ export interface Advice {
   set?: Partial<Instructions>;
 }
 
-/** Les conseils de l'adjoint face au prochain adversaire. */
+/**
+ * Les conseils de l'adjoint face au prochain adversaire. Les consignes ne se contrent pas entre elles (voir
+ * `orderMods`) : seule la vitesse des attaquants compte, face à une défense haute ou au piège du hors-jeu.
+ */
 export function adviceAgainst(opp: Instructions, theirFaster: boolean, oursFaster: boolean): Advice[] {
   const out: Advice[] = [];
-  if (opp.press === 'haut') out.push({ text: 'Il presse haut : joue long pour sauter son pressing, évite le jeu court.', set: { passing: 'long' } });
-  if (opp.line === 'haute')
-    out.push({
-      text: oursFaster
-        ? 'Sa défense joue haut et tes attaquants sont plus rapides : jeu long dans son dos !'
-        : 'Sa défense joue haut : des ballons longs dans son dos peuvent faire mal.',
-      set: { passing: 'long' },
-    });
-  if (opp.line === 'basse') out.push({ text: 'Il défend en bloc bas : joue large pour l’écarter.', set: { width: 'large' } });
-  if (opp.width === 'large') out.push({ text: 'Il joue sur les côtés : resserre ta défense (jeu étroit).', set: { width: 'etroit' } });
   if (theirFaster)
     out.push({ text: 'Ses attaquants sont plus rapides que tes défenseurs : pas de défense haute, pas de piège du hors-jeu.', set: { line: 'normale', trap: false } });
-  if (opp.passing === 'court' && opp.press !== 'haut') out.push({ text: 'Il aime garder le ballon : un pressing haut peut le gêner.', set: { press: 'haut' } });
+  if (oursFaster && (opp.line === 'haute' || opp.trap)) out.push({ text: 'Tes attaquants sont plus rapides que ses défenseurs, et il défend haut : il va souffrir.' });
   if (out.length === 0) out.push({ text: 'Rien de particulier à contrer : garde tes consignes habituelles.' });
   return out;
 }

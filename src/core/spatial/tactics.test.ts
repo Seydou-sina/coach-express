@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { playerMap, squadOf } from '../league';
 import { DEFAULT_ORDERS } from '../orders';
-import { autoLineup } from '../ratings';
+import { autoLineup, STYLES } from '../ratings';
 import type { Instructions, Tactic } from '../types';
 import { createWorld } from '../world';
 import { aims, options, transition } from './brain';
@@ -199,7 +199,7 @@ describe('le porteur et la tactique', () => {
   });
 });
 
-describe('les styles se battent comme pierre-feuille-ciseaux', () => {
+describe('les styles : chacun joue à sa façon, aucun n’en bat un autre', () => {
   const styled = (style: Tactic['style']): Tactic => ({ formation: '4-4-2', style, mentality: 'equilibre' });
   const match = (home: Tactic['style'], away: Tactic['style']): Spatial => {
     const g = createWorld(2024);
@@ -211,26 +211,22 @@ describe('les styles se battent comme pierre-feuille-ciseaux', () => {
     return createSpatial(1, [{ on, formation: '4-4-2', tactic: styled(home) }, { on: twin(900000), formation: '4-4-2', tactic: styled(away) }], pm);
   };
 
-  it('l’équipe dont le style bat celui de l’adversaire gagne l’avantage de style sur ses qualités, pas l’autre', () => {
-    const w = match('pressing', 'possession');
-    expect(w.teams[0][5].edge).toBeGreaterThan(0);
-    expect(w.teams[1][5].edge).toBe(0);
-    // Mêmes joueurs, même relief : la seule différence est l'avantage (et celui du terrain, pour l'équipe à domicile).
-    expect(w.teams[0][5].pass).toBeGreaterThan(w.teams[1][5].pass);
+  it('aucun style ne donne d’avantage sur les qualités, quel que soit celui de l’adversaire', () => {
+    // Mêmes joueurs, même relief : quels que soient les deux styles, les qualités ne changent pas.
     const even = match('pressing', 'pressing');
-    expect(even.teams[0][5].edge).toBe(0);
-    expect(even.teams[1][5].edge).toBe(0);
-  });
-
-  it('l’avantage suit un changement de style en cours de match', () => {
+    for (const a of STYLES) {
+      for (const b of STYLES) {
+        const w = match(a, b);
+        expect(w.teams[0][5].pass).toBe(even.teams[0][5].pass);
+        expect(w.teams[1][5].pass).toBe(even.teams[1][5].pass);
+      }
+    }
+    // Un changement de style en cours de match n'en donne pas davantage.
     const w = match('possession', 'contre');
     const before = w.teams[0][5].pass;
-    // L'adversaire passe au pressing : le pressing bat la possession, l'avantage change de camp.
     w.plans[1] = planOf(styled('pressing'));
     setEdges(w);
-    expect(w.teams[0][5].edge).toBe(0);
-    expect(w.teams[1][5].edge).toBeGreaterThan(0);
-    expect(w.teams[0][5].pass).toBeLessThan(before);
+    expect(w.teams[0][5].pass).toBe(before);
   });
 
   it('la contre-attaque laisse son avant-centre devant et part vite à la récupération du ballon', () => {

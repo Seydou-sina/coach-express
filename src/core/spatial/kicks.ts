@@ -77,9 +77,12 @@ export function kickTo(w: Spatial, from: Ref, tx: number, ty: number, to: Ref | 
   // `sure` : la part de l'imprécision qui reste (un spécialiste de la dernière passe, sur une passe en profondeur).
   const spread = spreadOf(w, from, 0.025, d, 700, bodyOf(w, from).pass) * sure;
   if (high || d > 30) {
-    // Un long ballon : on règle sa vitesse pour qu'il retombe près de la cible.
+    // Un long ballon : on règle sa vitesse pour qu'il retombe près de la cible. Il est moins précis qu'une passe au sol,
+    // en direction comme en longueur (`TUNE.longMiss`).
     const lift = Math.min(8.5, 3 + d * 0.11);
-    strike(w, from, tx, ty, Math.min(26, ((d * 0.92) / (2 * lift)) * 9.81), lift, spread, to, false);
+    const reach = TUNE.longMiss > 0 ? 1 + noise(w) * TUNE.longMiss : 1;
+    strike(w, from, tx, ty, Math.min(26, ((d * 0.92 * reach) / (2 * lift)) * 9.81), lift, spread * (1 + 2 * TUNE.longMiss), to, false);
+    if (w.kick) w.kick.lofted = true;
   } else strike(w, from, tx, ty, clamp(6.5 + d * 0.62, 8, 22), 0, spread, to, false);
 }
 
@@ -155,12 +158,118 @@ function crossSpeed(d: number, lift: number): number {
 }
 
 /**
+ * Le ballon dévié par un défenseur garde sa course vers la ligne de but de celui-ci, mais part de côté, assez pour passer
+ * hors du cadre : il sort derrière, et c'est corner.
+ */
+export function deflectBehind(w: Spatial, by: Ref): void {
+  const b = w.ball;
+  const line = by.s === 0 ? 0 : W;
+  const toward = Math.sign(line - b.x) || 1;
+  const vx = toward * Math.max(4, Math.abs(b.vx) * 0.55);
+  const t = Math.max(0.2, Math.abs(line - b.x) / Math.abs(vx));
+  const side = b.y === H / 2 ? (rnd(w.rng) < 0.5 ? -1 : 1) : Math.sign(b.y - H / 2);
+  const want = GOAL_HALF + 1.5 + rnd(w.rng) * 6 - Math.abs(b.y - H / 2);
+  b.vx = vx;
+  b.vy = side * Math.max(4, want / t);
+  b.vz = 0.5 + rnd(w.rng) * 2.5;
+}
+
+/**
+ * L'adversaire qui peut contrer un centre au départ : posté devant le centreur, entre lui et le point visé, à moins de
+ * trois mètres. Sa chance de le contrer : `TUNE.crossClose` s'il est collé au centreur, dans l'axe du centre, moins s'il
+ * est plus loin ou de côté, et moins face à un bon centreur. Dans le vrai football, un centre sur cinq environ est contré.
+ * Il n'y a personne à trois mètres d'un corner ou d'un coup franc : l'adversaire doit s'en tenir à 9,15 m.
+ */
+export function crossBlocker(w: Spatial, from: Ref, tx: number, ty: number): { i: number; chance: number } {
+  const p = bodyOf(w, from);
+  const { i, c } = blockerAhead(w, from, tx, ty, 3, 0.8, 1.8, 0.6, 0);
+  return { i, chance: TUNE.crossClose * c * (1.15 - 0.3 * p.crossing) };
+}
+
+/**
+ * L'adversaire posté devant le frappeur, sur le chemin du ballon, dans ses premiers mètres (que le ballon parcourt avant
+ * que quiconque puisse le toucher) : le mieux placé pour le contrer, et à quel point, de 0 à 1. Pleinement jusqu'à
+ * `near` mètres devant le frappeur et `core` mètres du chemin ; plus du tout au-delà de `depth` et de `width`. Un joueur
+ * encore figé (qui vient d'être dribblé, par exemple) compte pour `beaten` (0 : pas du tout).
+ */
+function blockerAhead(w: Spatial, from: Ref, tx: number, ty: number, depth: number, near: number, width: number, core: number, beaten: number): { i: number; c: number } {
+  const p = bodyOf(w, from);
+  const d = Math.max(0.5, len(tx - p.x, ty - p.y));
+  const ux = (tx - p.x) / d;
+  const uy = (ty - p.y) / d;
+  let pick = -1;
+  let best = 0;
+  const foes = w.teams[other(from.s)];
+  for (let k = 1; k < foes.length; k++) {
+    const q = foes[k];
+    if (q.off || (q.lock > 0 && beaten <= 0)) continue;
+    const dx = q.x - p.x;
+    const dy = q.y - p.y;
+    const along = dx * ux + dy * uy;
+    const side = Math.abs(dx * uy - dy * ux);
+    if (along < 0 || along > depth || side > width) continue;
+    const c = clamp((depth - along) / (depth - near), 0, 1) * clamp((width - side) / (width - core), 0, 1) * (q.lock > 0 ? beaten : 1);
+    if (c > best) {
+      best = c;
+      pick = k;
+    }
+  }
+  return { i: pick, c: best };
+}
+
+/**
+ * Le défenseur qui se jette devant un tir, au départ : à moins de quatre mètres et demi devant le tireur, sur le chemin du
+ * ballon. Sa chance de le contrer : `TUNE.shotClose` s'il est collé au tireur et dans l'axe, plus s'il sait se placer ;
+ * s'il vient d'être dribblé, il se jette encore, mais en retard (`TUNE.beatenBlock`). Dans le vrai football, près de
+ * trois tirs sur dix sont contrés, le plus souvent par le défenseur qui vient au tireur.
+ */
+function shotBlocker(w: Spatial, from: Ref, tx: number, ty: number): { i: number; chance: number } {
+  const { i, c } = blockerAhead(w, from, tx, ty, 4.5, 1.5, 1.3, 0.5, TUNE.beatenBlock);
+  return { i, chance: i > 0 ? TUNE.shotClose * c * (0.7 + 0.6 * w.teams[other(from.s)][i].place) : 0 };
+}
+
+/**
+ * Le centre ou le tir contré : le ballon heurte la jambe du défenseur. Près de sa ligne de but, il file souvent derrière
+ * (corner, une fois sur deux : `behind`) ; sinon il rebondit vers le frappeur, ralenti et plus ou moins de côté, et sort
+ * parfois en touche.
+ */
+function blockKick(w: Spatial, by: Ref, behind = 0.5): void {
+  const b = w.ball;
+  const q = bodyOf(w, by);
+  // Le ballon est arrivé sur lui : il repart de son pied, côté frappeur (et non du pied du frappeur, quelques mètres plus tôt).
+  const k = w.kick ? bodyOf(w, w.kick.from) : null;
+  if (k) {
+    const d = Math.max(0.5, len(k.x - q.x, k.y - q.y));
+    b.x = q.x + ((k.x - q.x) / d) * 0.5;
+    b.y = q.y + ((k.y - q.y) / d) * 0.5;
+  }
+  emit(w, 'block', by);
+  w.stats.blocks[by.s]++;
+  q.lock = 0.5;
+  const line = by.s === 0 ? 0 : W;
+  if (Math.abs(line - q.x) < 22 && rnd(w.rng) < behind) deflectBehind(w, by);
+  else {
+    const keep = 0.25 + rnd(w.rng) * 0.2;
+    b.vx = -b.vx * keep + noise(w) * 4;
+    b.vy = -b.vy * keep + noise(w) * 4;
+    b.z = Math.min(b.z, 0.4);
+    b.vz = 0.5 + rnd(w.rng) * 2;
+  }
+  w.last = by;
+  w.kick = null;
+  w.free = 0.1;
+  w.pathAt = -1;
+}
+
+/**
  * Le centre : un ballon aérien envoyé d'un côté vers un point de la surface, pour un coéquipier qui s'y présente. Il est
- * un peu moins précis qu'une passe, et le hors-jeu se juge comme pour toute passe (pas sur un corner).
+ * un peu moins précis qu'une passe, et le hors-jeu se juge comme pour toute passe (pas sur un corner). Un défenseur collé
+ * au centreur peut le contrer au départ (voir `crossBlocker`).
  */
 export function crossBall(w: Spatial, from: Ref, to: Ref, tx: number, ty: number): void {
   const exempt = w.taken === 'corner';
   const offside = !exempt && isOffside(w, from.s, bodyOf(w, to));
+  const block = w.mustPass ? null : crossBlocker(w, from, tx, ty);
   const p = bodyOf(w, from);
   const d = Math.max(1, len(tx - p.x, ty - p.y));
   // Un ballon en cloche, qui monte à trois ou quatre mètres et redescend à hauteur de tête sur le point visé.
@@ -183,6 +292,7 @@ export function crossBall(w: Spatial, from: Ref, to: Ref, tx: number, ty: number
   w.stats.passes[from.s]++;
   w.stats.crosses[from.s]++;
   emit(w, 'cross', from);
+  if (block && block.chance > 0 && rnd(w.rng) < block.chance) blockKick(w, { s: other(from.s), i: block.i });
 }
 
 /** La tête au but : moins forte et moins précise qu'un tir du pied, vers le bas le plus souvent. */
@@ -223,8 +333,10 @@ export function headAway(w: Spatial, from: Ref): void {
     emit(w, 'header', from);
     return;
   }
+  // Il renvoie de côté, au jugé : près d'une ligne de touche, le ballon y file parfois (avant, il visait toujours
+  // l'intérieur du terrain).
   const tx = clamp(p.x + dirOf(from.s) * (12 + rnd(w.rng) * 12), 1, W - 1);
-  const ty = clamp(p.y + (rnd(w.rng) - 0.5) * 30, 2, H - 2);
+  const ty = p.y + (rnd(w.rng) - 0.5) * 30;
   strike(w, from, tx, ty, 11 + rnd(w.rng) * 5, 3.5 + rnd(w.rng) * 2, 0.2, null, false, clamp(b.z, 0.5, 2.6));
   emit(w, 'header', from);
 }
@@ -255,6 +367,8 @@ export function shoot(w: Spatial, from: Ref): void {
   const across = rnd(w.rng);
   const ty = placed ? MID + open * (GOAL_HALF - 0.6) * (0.45 + 0.55 * across) : MID + (across - 0.5) * 2 * (GOAL_HALF - 0.6);
   const speed = 23 + rnd(w.rng) * 6;
+  // Le défenseur qui vient au tireur peut contrer le tir au départ (pas sur un coup franc : le mur est à 9,15 m).
+  const block = w.taken ? null : shotBlocker(w, from, gx, ty);
   // Un bon finisseur cadre aussi nettement plus souvent (de −30 % à +30 % d'imprécision autour du joueur moyen).
   // Face au bloc bas d'une équipe défensive dominée (voir `setEdges`), la surface est encombrée : on cadre moins.
   const crowded = 1 + 2 * (w.low?.[other(from.s)] ?? 0);
@@ -265,6 +379,8 @@ export function shoot(w: Spatial, from: Ref): void {
   strike(w, from, gx, ty, speed, Math.max(0, lift), spread, null, true);
   w.stats.shots[from.s]++;
   emit(w, 'shot', from);
+  // Contré près du but, le tir file derrière quatre fois sur dix : un corner sur trois environ vient d'un tir contré.
+  if (block && block.chance > 0 && rnd(w.rng) < block.chance) blockKick(w, { s: other(from.s), i: block.i }, 0.4);
 }
 
 /**

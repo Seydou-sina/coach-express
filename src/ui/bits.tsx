@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type React from 'react';
 import type { FormLetter } from '../core/league';
-import { BEATS, FORMATION_IDS, FORMATIONS, MENTALITIES, MENTALITY_LABEL, STYLE_LABEL, STYLES } from '../core/ratings';
-import type { Club, FormationId, Player, Style, Tactic } from '../core/types';
+import { FORMATION_IDS, FORMATIONS, MENTALITIES, MENTALITY_LABEL, STYLE_LABEL, STYLES } from '../core/ratings';
+import type { Club, FormationId, Player, Tactic } from '../core/types';
 
 export const shortName = (p: Player): string => `${p.first[0]}. ${p.last}`;
 
@@ -135,31 +135,6 @@ export function FormDots({ letters }: { letters: FormLetter[] }) {
         </span>
       ))}
     </span>
-  );
-}
-
-/** Dit si mon style prend le dessus sur celui de l'adversaire. */
-export function StyleDuel({ mine, theirs }: { mine: Style; theirs: Style }) {
-  if (BEATS[mine] === theirs) {
-    return (
-      <p className="duel duel-good">
-        ▲ Ton style ({STYLE_LABEL[mine]}) prend le dessus sur le sien ({STYLE_LABEL[theirs]}).
-      </p>
-    );
-  }
-  if (BEATS[theirs] === mine) {
-    const counter = STYLES.find((s) => BEATS[s] === theirs)!;
-    return (
-      <p className="duel duel-bad">
-        ▼ Son style ({STYLE_LABEL[theirs]}) domine le tien. Passe en {STYLE_LABEL[counter]} pour le contrer.
-      </p>
-    );
-  }
-  const counter = STYLES.find((s) => BEATS[s] === theirs)!;
-  return (
-    <p className="duel">
-      ● Styles identiques : aucun avantage. {STYLE_LABEL[counter]} battrait {STYLE_LABEL[theirs]}.
-    </p>
   );
 }
 

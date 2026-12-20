@@ -8,7 +8,7 @@
 //
 // Les mesures : le championnat type (buts, tirs, répartition des scores, et dans le noyau les allures de course) ; le
 // favori contre le plus faible selon l'écart de niveau, sur les affiches du championnat type ramenées à un écart voulu ;
-// ce que les réglages du plus faible y changent (bloc bas, contre, style qui bat celui du favori) ; et la mesure de la
+// ce que les réglages du plus faible y changent (bloc bas, contre) ; et la mesure de la
 // référence, sur deux équipes jumelles.
 //
 // Les repères du football réel (grands championnats européens, ordres de grandeur) : 2,7 à 2,8 buts par match, 25 tirs
@@ -19,7 +19,7 @@
 import { readFileSync } from 'node:fs';
 import { clubLevel, playerMap, squadOf } from '../src/core/league';
 import { createMatch, simulate, type TeamInit } from '../src/core/match';
-import { autoBench, autoLineup, BEATS, STYLES } from '../src/core/ratings';
+import { autoBench, autoLineup } from '../src/core/ratings';
 import { FULL_TIME } from '../src/core/spatial/rules';
 import { runSpatial } from '../src/core/spatial/step';
 import { TUNE } from '../src/core/spatial/tune';
@@ -161,7 +161,7 @@ function measure(): Row[] {
       }
       return squad;
     };
-    type Setting = 'aucun' | 'bloc bas' | 'bloc bas + contre' | 'style qui bat le sien';
+    type Setting = 'aucun' | 'bloc bas' | 'bloc bas + contre';
     const run = (key: string, plus: number, setting: Setting, n: number, seedBase: number): void => {
       for (let k = 0; k < n; k++) {
         const i = part * 1_000_000 + k;
@@ -175,7 +175,6 @@ function measure(): Row[] {
         let weakTactic: Tactic = { ...g.clubs[30 + weak].tactic, mentality: 'equilibre', ...forced };
         if (setting === 'bloc bas') weakTactic = { ...weakTactic, mentality: 'defensif' };
         else if (setting === 'bloc bas + contre') weakTactic = { ...weakTactic, mentality: 'defensif', style: 'contre' };
-        else if (setting === 'style qui bat le sien') weakTactic = { ...weakTactic, style: STYLES.find((st) => BEATS[st] === favTactic.style)! };
         const F = { clubId: 30 + fav, squad: squadAt(fav, plus / 2), tactic: favTactic };
         const Wk = { clubId: 30 + weak, squad: squadAt(weak, -plus / 2), tactic: weakTactic };
         const [h, w, sh, on] = play(seedBase + i, g, pm, favHome ? F : Wk, favHome ? Wk : F);
@@ -188,7 +187,7 @@ function measure(): Row[] {
     const settingGaps = argOf('ecartsReglages')?.split(',').map(Number) ?? [10];
     if (only.includes('reglages'))
       for (const plus of settingGaps)
-        (['bloc bas', 'bloc bas + contre', 'style qui bat le sien'] as Setting[]).forEach((setting, k) => run(`ligue, écart ${plus}, ${setting}`, plus, setting, N, 1_500_000 + plus * 7_000 + k * 50_000));
+        (['bloc bas', 'bloc bas + contre'] as Setting[]).forEach((setting, k) => run(`ligue, écart ${plus}, ${setting}`, plus, setting, N, 1_500_000 + plus * 7_000 + k * 50_000));
   }
   // 4. Deux équipes jumelles (la mesure de la référence) : le favori relevé de `plus` points, autant à domicile qu'à l'extérieur.
   if (!only.includes('jumelles')) return rows;

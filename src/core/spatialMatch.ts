@@ -11,10 +11,10 @@
 
 import {
   aiThink, autoSub, EXTRA_END, FULL_TIME, info, injuryLength, markLeft, maxSubs, name, replacementFor, shootout, substitute,
-  type MatchEvent, type MatchState, type Play, type PlayerMap,
+  switchStyleOf, type MatchEvent, type MatchState, type Play, type PlayerMap,
 } from './match';
 import { applyChoice, freeKick, type MomentId } from './moments';
-import { BEATS, STYLE_LABEL, STYLES } from './ratings';
+import { STYLE_LABEL } from './ratings';
 import { rnd } from './rng';
 import { SET_PIECE_SPREAD } from './training';
 import type { FormationId } from './types';
@@ -625,14 +625,15 @@ export function stepMinuteSpatial(m: MatchState, pm: PlayerMap, live: SpatialLiv
       if (m.teams[side].ai) aiThink(m, side, pm);
       else if (m.teams[side].autoSubs) autoSub(m, side, pm);
     }
-    // Décision prévue : l'adversaire change de style pour contrer celui du joueur.
+    // Décision prévue : l'adversaire change de plan selon le score (voir `switchStyleOf` dans match.ts).
     if (m.plan.oppswitch === start) {
       const human = m.teams.findIndex((t) => !t.ai);
-      const ai = m.teams[human === 0 ? 1 : 0];
-      const counter = human >= 0 ? STYLES.find((st) => BEATS[st] === m.teams[human].tactic.style) : undefined;
-      if (human >= 0 && ai.ai && counter && ai.tactic.style !== counter) {
-        ai.tactic.style = counter;
-        info(m, human === 0 ? 1 : 0, `${ai.name} change de plan et passe en ${STYLE_LABEL[counter]} !`);
+      const side = human === 0 ? 1 : 0;
+      const ai = m.teams[side];
+      const style = switchStyleOf(m, side);
+      if (human >= 0 && ai.ai && ai.tactic.style !== style) {
+        ai.tactic.style = style;
+        info(m, side, `${ai.name} change de plan et passe en ${STYLE_LABEL[style]} !`);
       } else m.plan.oppswitch = 0;
     }
     live.until = start * 60;

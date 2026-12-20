@@ -17,7 +17,7 @@ import { DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { delegated } from '../core/assistant';
 import { useStore } from '../store';
 import { assistantBrief } from './assistant';
-import { FormDots, ordinal, shortName, StyleDuel } from './bits';
+import { FormDots, ordinal, shortName } from './bits';
 import { Head, Icon, Spark, Stat, Todo, Versus, type IconName } from './ds';
 import { MatchHype } from './hooksUi';
 import { challengeAgainst } from './period';
@@ -95,7 +95,6 @@ export function NextMatchHero({ game }: { game: Game }) {
         <p>
           <Icon name="target" /> {opp.name} joue en {opp.tactic.formation}, {STYLE_LABEL[opp.tactic.style].toLowerCase()}.
         </p>
-        <StyleDuel mine={me.tactic.style} theirs={opp.tactic.style} />
         <PrepLine game={game} oppId={opp.id} />
         {stake && (
           <p className="today-stake">

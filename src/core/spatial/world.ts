@@ -9,7 +9,7 @@
 // Même graine, mêmes équipes : même match, au bit près. Aucun accès au navigateur ni à l'horloge.
 
 import type { PlayerMap } from '../match';
-import { BEATS, levelAt, slotsOf, spotsOf, trueLevel } from '../ratings';
+import { levelAt, slotsOf, spotsOf, trueLevel } from '../ratings';
 import { giftsOf, type Gifts } from '../abilities';
 import { playOf, roleAt, type PlayerOrders, type PlayRole, type RoleEffect } from '../roles';
 import { setPiecesOf, type SetPieces } from '../setPieces';
@@ -103,8 +103,7 @@ export interface Body {
   work: number;
   /** Pour un gardien : ses sorties. Son jeu au pied lui tient lieu de passe et de contrôle. */
   rush: number;
-  /** L'avantage de style déjà ajouté à ses qualités (voir `setEdges`), et celui du contre. */
-  edge: number;
+  /** Le contre d'une équipe dominée, déjà ajouté à ses qualités d'attaque (voir `setEdges`). */
   edgeAtt?: number;
   /** Ses capacités spéciales, chacune avec sa force de 0 à 1 selon son niveau (voir abilities.ts). */
   gifts: Gifts;
@@ -238,9 +237,10 @@ export interface Spatial {
   /**
    * Le ballon vient d'être frappé : par qui, vers quel coéquipier, et si c'est un tir. `offside` : le receveur était hors
    * jeu quand le ballon est parti. `penalty` : l'issue décidée d'un penalty. `cross` : c'est un centre ; `header` : un
-   * tir de la tête. `corner` : le centre d'un corner ; `fk` : celui d'un coup franc sur un côté joué « centré ».
+   * tir de la tête. `corner` : le centre d'un corner ; `fk` : celui d'un coup franc sur un côté joué « centré ». `lofted` :
+   * un long ballon par les airs (passe longue, dégagement), qui se dispute de la tête en retombant.
    */
-  kick: { from: Ref; to: Ref | null; shot: boolean; offside?: boolean; penalty?: 'goal' | 'save' | 'miss'; through?: boolean; cross?: boolean; header?: boolean; corner?: boolean; fk?: boolean } | null;
+  kick: { from: Ref; to: Ref | null; shot: boolean; offside?: boolean; penalty?: 'goal' | 'save' | 'miss'; through?: boolean; cross?: boolean; header?: boolean; corner?: boolean; fk?: boolean; lofted?: boolean } | null;
   /** La remise en jeu que le porteur est en train de jouer (null en jeu courant). */
   taken: RestartKind | null;
   /** Sur un corner joué à deux en train d'être joué : le coéquipier venu près du drapeau (-1 sinon). */
@@ -528,7 +528,6 @@ export function makeBody(
     vision: ability(n.vision, c.vision, bonus),
     work: ability(n.work, c.work, bonus),
     rush: ability(n.rush, c.rush, bonus),
-    edge: 0,
     gifts: gifted ? giftsOf(gifted) : {},
     role: null,
     play: {},
@@ -642,32 +641,20 @@ export function setRoles(w: Spatial, s: 0 | 1, tactic: Tactic | undefined): void
   });
 }
 
-/** Les qualités qu'élève l'avantage de style (pas la vitesse : courir ne dépend pas du plan de jeu). */
-const EDGED = ['tech', 'tackle', 'calm', 'keep', 'pass', 'touch', 'finish', 'crossing', 'heading', 'mark', 'place', 'power', 'stamina', 'vision', 'work', 'rush'] as const;
-
 /**
- * L'avantage de style, comme dans le moteur par temps forts : les styles se battent comme pierre-feuille-ciseaux (la
- * possession bat la contre-attaque, qui bat le pressing, qui bat la possession), et l'équipe dont le style bat celui de
- * l'adversaire gagne `TUNE.styleEdge` sur ses qualités. Recalculé à chaque changement de tactique : un écart déjà ajouté
- * est retiré avant d'ajouter le nouveau.
+ * Ce que l'état d'esprit et le style donnent à une équipe dominée : le bloc bas d'une équipe défensive, le contre d'une
+ * équipe de contre-attaque (voir `dominance`). Aucun style n'en bat un autre : à forces égales, rien. Recalculé à
+ * chaque changement de tactique : un écart déjà ajouté est retiré avant d'ajouter le nouveau.
  */
 export function setEdges(w: Spatial): void {
   const clampQ = (v: number): number => Math.min(0.97, Math.max(0.05, v));
   for (const s of [0, 1] as const) {
     const o = s === 0 ? 1 : 0;
     const mine = w.plans[s].style;
-    const theirs = w.plans[o].style;
-    const want = mine && theirs && BEATS[mine] === theirs ? (mine === 'possession' ? TUNE.edgePossession : mine === 'contre' ? TUNE.edgeContre : TUNE.styleEdge) : 0;
-    // Le bloc bas et le contre d'une équipe dominée (voir `dominance`).
     const d = dominance(w, s);
     (w.low ??= [0, 0])[s] = w.plans[s].mentality === 'defensif' ? TUNE.lowBlock * d : 0;
     const wantAtt = mine === 'contre' ? TUNE.counterPunch * d + (w.plans[o].mentality === 'offensif' ? TUNE.counterOpen : 0) : 0;
     for (const p of w.teams[s]) {
-      const delta = want - p.edge;
-      if (delta !== 0) {
-        for (const k of EDGED) p[k] = clampQ(p[k] + delta);
-        p.edge = want;
-      }
       const dAtt = wantAtt - (p.edgeAtt ?? 0);
       if (dAtt !== 0) {
         for (const k of COUNTER) p[k] = clampQ(p[k] + dAtt);
@@ -682,15 +669,11 @@ const COUNTER = ['finish', 'pass', 'touch', 'vision', 'calm'] as const;
 
 /**
  * À quel point une équipe est dominée, de 0 (pas du tout) à 1,5 : son retard de niveau en dizaines de points, compté
- * au-delà de deux points, l'avantage de style de l'adversaire valant trois points de plus. À forces égales : 0.
+ * au-delà de deux points. À forces égales : 0.
  */
 export function dominance(w: Spatial, s: 0 | 1): number {
-  const o = s === 0 ? 1 : 0;
   const behind = (s === 0 ? -1 : 1) * (w.gap ?? 0);
-  const mine = w.plans[s].style;
-  const theirs = w.plans[o].style;
-  const beaten = mine && theirs && BEATS[theirs] === mine ? 3 : 0;
-  return Math.min(1.5, Math.max(0, (behind + beaten - 2) / 10));
+  return Math.min(1.5, Math.max(0, (behind - 2) / 10));
 }
 
 /** Le temps écoulé depuis le coup d'envoi, en secondes. */

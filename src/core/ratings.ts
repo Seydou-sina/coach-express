@@ -25,13 +25,6 @@ export const MENTALITY_LABEL: Record<Mentality, string> = {
 };
 export const POS_LABEL: Record<Pos, string> = { G: 'Gardien', D: 'Défenseur', M: 'Milieu', A: 'Attaquant' };
 
-/** Pierre-feuille-ciseaux : chaque style en bat un autre. */
-export const BEATS: Record<Style, Style> = {
-  pressing: 'possession',
-  possession: 'contre',
-  contre: 'pressing',
-};
-
 /** La ligne de chacune des 11 places d'une formation, dans leur ordre : gardien, puis les rangées de la défense vers l'attaque. */
 export function slotsOf(f: FormationId): readonly Pos[] {
   return (SLOTS[f] ??= placesOf(f).map((p) => p.line));

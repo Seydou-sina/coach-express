@@ -5,7 +5,7 @@
 
 import { availableSquad, clubLevel, nextUserMatch, squadOf, validLineup } from './league';
 import { adviceAgainst, FAST_GAP, ordersOf, speedGap, styleOrders } from './orders';
-import { autoLineup, BEATS, slotsOf, STYLES } from './ratings';
+import { autoLineup, slotsOf } from './ratings';
 import type { Club, DelegateKey, Game, Instructions, Mentality, RoleKey, Tactic } from './types';
 import { holders } from './staff';
 
@@ -59,16 +59,16 @@ function nextOpponent(g: Game): { opp: Club; home: boolean } | null {
 }
 
 /**
- * La tactique que l'adjoint choisirait pour le prochain match : le style qui bat celui de l'adversaire, un état d'esprit
- * selon le rapport de force, et les consignes du style corrigées par ses conseils. La formation, le capitaine et le
- * tireur restent ceux de l'entraîneur. Null s'il n'y a pas de match à venir.
+ * La tactique que l'adjoint choisirait pour le prochain match : le style du club (aucun style n'en bat un autre), un
+ * état d'esprit selon le rapport de force, et les consignes du style corrigées par ses conseils. La formation, le
+ * capitaine et le tireur restent ceux de l'entraîneur. Null s'il n'y a pas de match à venir.
  */
 export function assistantTactic(g: Game): Tactic | null {
   const next = nextOpponent(g);
   if (!next) return null;
   const club = g.clubs[g.userClubId];
   const { opp, home } = next;
-  const style = STYLES.find((s) => BEATS[s] === opp.tactic.style) ?? club.tactic.style;
+  const style = club.tactic.style;
   const gap = clubLevel(g, club.id) - clubLevel(g, opp.id) + (home ? 1 : -1);
   const mentality: Mentality = gap >= MENTALITY_GAP ? 'offensif' : gap <= -MENTALITY_GAP ? 'defensif' : 'equilibre';
 

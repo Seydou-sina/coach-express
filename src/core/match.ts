@@ -4,7 +4,7 @@
 // Aucun accès au navigateur ni à la sauvegarde : on peut le tester et le rejouer à l'identique.
 
 import { hashSeed, makeRng, rint, rnd, weighted, type Rng } from './rng';
-import { autoLineup, BEATS, FORMATIONS, levelAt, levelIn, slotsOf, STYLE_LABEL, STYLES } from './ratings';
+import { autoLineup, FORMATIONS, levelAt, levelIn, slotsOf, STYLE_LABEL } from './ratings';
 import type { Mentality, Player, Pos, Style, Tactic } from './types';
 import { FAST_GAP, orderMods, ordersOf, pressDrain, pressFouls, speedGap } from './orders';
 import { matchLoad } from './fresh';
@@ -35,8 +35,6 @@ export const TUNE = {
   goalExp: 1.3,
   /** Avantage à domicile sur l'attaque et le contrôle. */
   home: 1.07,
-  /** Bonus du style qui bat celui de l'adversaire. */
-  styleBonus: 1.06,
   /** Types de tir : lointain, occasion, grosse occasion, penalty. */
   shotMix: [50, 35, 13, 2],
   shotGoal: [0.0285, 0.102, 0.305, 0.76],
@@ -63,10 +61,11 @@ export const TUNE = {
   dominated: 0.45,
   lowBlock: 1.9,
   /**
-   * Le contre : une équipe de contre-attaque dominée attaque d'autant mieux qu'elle a peu le ballon (`counterPunch`),
+   * Le contre : une équipe de contre-attaque plus faible attaque d'autant mieux qu'elle est dominée (`counterPunch` par
+   * tranche de dix points de retard au-delà de deux, comme dans le noyau ; à forces égales, rien : à dix points, +10 %),
    * et un peu mieux encore face à une équipe offensive, qui laisse des espaces (`counterOpen`).
    */
-  counterPunch: 2,
+  counterPunch: 0.12,
   counterOpen: 0.04,
 };
 
@@ -341,6 +340,8 @@ export interface Powers {
   def: number;
   ctl: number;
   gk: number;
+  /** Le niveau moyen de ses joueurs de champ à cet instant (fatigue comprise), sans tactique : pour savoir qui domine. */
+  lvl: number;
 }
 
 /** Forces d'une équipe à cet instant : attaque, défense, contrôle du jeu, gardien. */
@@ -374,7 +375,7 @@ export function powers(m: MatchState, side: 0 | 1, pm: PlayerMap): Powers {
   const phyOf = (team: MatchTeam, s: readonly Pos[]) =>
     team.on.map((id, k) => ({ phy: team.sentOff.includes(id) ? 0 : (pm.get(id)?.phy ?? 50), slot: s[k] })).filter((x) => x.phy > 0);
   const oppFaster = speedGap(phyOf(o, oSlots), phyOf(t, slots)) >= FAST_GAP;
-  const mods = orderMods(ordersOf(t.tactic), ordersOf(o.tactic), oppFaster);
+  const mods = orderMods(ordersOf(t.tactic), oppFaster);
   // Le capitaine, s'il est sur le terrain, tient l'équipe : un peu plus de maîtrise selon son mental.
   const cap = pm.get(captainOf(t, pm) ?? -1);
   const leader = cap ? 1 + Math.max(0, Math.min(0.02, (cap.men - 60) / 1500)) : 1;
@@ -385,10 +386,6 @@ export function powers(m: MatchState, side: 0 | 1, pm: PlayerMap): Powers {
   let def = force(0.55 * avgD + 0.2 * avgM + 0.25 * gk) * f.def * ment.def * mods.def;
   let ctl = force(0.6 * avgM + 0.2 * avgD + 0.2 * avgA) * f.ctl * mods.ctl * leader;
 
-  if (BEATS[t.tactic.style] === o.tactic.style) {
-    att *= TUNE.styleBonus;
-    ctl *= TUNE.styleBonus;
-  }
   if (side === 0) {
     att *= TUNE.home;
     ctl *= TUNE.home;
@@ -406,7 +403,7 @@ export function powers(m: MatchState, side: 0 | 1, pm: PlayerMap): Powers {
     def *= Math.pow(0.88, reds);
     ctl *= Math.pow(0.88, reds);
   }
-  return { att, def, ctl, gk };
+  return { att, def, ctl, gk, lvl: (sum.D + sum.M + sum.A) / Math.max(1, cnt.D + cnt.M + cnt.A) };
 }
 
 export const name = (pm: PlayerMap, id: number): string => pm.get(id)?.last ?? '?';
@@ -628,7 +625,10 @@ function attackRatio(m: MatchState, side: 0 | 1, A: Powers, D: Powers, share: nu
   const o = m.teams[side === 0 ? 1 : 0].tactic;
   let ratio = soften(A.att / D.def);
   if (o.mentality === 'defensif') ratio /= 1 + TUNE.lowBlock * Math.max(0, TUNE.dominated - (1 - share));
-  if (t.style === 'contre') ratio *= 1 + TUNE.counterPunch * Math.max(0, TUNE.dominated - share) + (o.mentality === 'offensif' ? TUNE.counterOpen : 0);
+  // Le contre se mesure au retard de niveau, comme dans le noyau (voir `dominance` dans spatial/world.ts) : la
+  // contre-attaque laisse le ballon par nature, et à forces égales elle n'en tire rien.
+  const behind = D.lvl - A.lvl;
+  if (t.style === 'contre') ratio *= 1 + TUNE.counterPunch * Math.min(1.5, Math.max(0, (behind - 2) / 10)) + (o.mentality === 'offensif' ? TUNE.counterOpen : 0);
   return ratio;
 }
 
@@ -959,6 +959,15 @@ export function injuryLength(m: MatchState, side: 0 | 1): { out: number; cut: bo
   return { out, cut: out < without };
 }
 
+/**
+ * Le style que prend l'ordinateur quand il change de plan en cours de match (une fois sur trois environ, entre la 30e et
+ * la 60e minute) : devant au score, il recule et joue la contre-attaque ; mené ou à égalité, il presse pour aller
+ * chercher le match. Ce n'est pas pour contrer le style du joueur : aucun style n'en bat un autre.
+ */
+export function switchStyleOf(m: MatchState, side: 0 | 1): Style {
+  return m.teams[side].goals > m.teams[side === 0 ? 1 : 0].goals ? 'contre' : 'pressing';
+}
+
 /** Un joueur blessé reste sur le terrain malgré tout : son absence s'allonge. */
 export function playThroughInjury(m: MatchState, playerId: number): void {
   const inj = m.injuries.find((x) => x.playerId === playerId);
@@ -981,14 +990,15 @@ export function stepMinute(m: MatchState, pm: PlayerMap): MatchEvent[] {
     if (m.teams[side].ai) aiThink(m, side, pm);
     else if (m.teams[side].autoSubs) autoSub(m, side, pm);
   }
-  // Décision prévue : l'adversaire change de style pour contrer celui du joueur.
+  // Décision prévue : l'adversaire change de plan selon le score (voir `switchStyleOf`).
   if (m.plan.oppswitch === min) {
     const human = m.teams.findIndex((t) => !t.ai);
-    const ai = m.teams[human === 0 ? 1 : 0];
-    const counter = human >= 0 ? STYLES.find((st) => BEATS[st] === m.teams[human].tactic.style) : undefined;
-    if (human >= 0 && ai.ai && counter && ai.tactic.style !== counter) {
-      ai.tactic.style = counter;
-      info(m, human === 0 ? 1 : 0, `${ai.name} change de plan et passe en ${STYLE_LABEL[counter]} !`);
+    const side = human === 0 ? 1 : 0;
+    const ai = m.teams[side];
+    const style = switchStyleOf(m, side);
+    if (human >= 0 && ai.ai && ai.tactic.style !== style) {
+      ai.tactic.style = style;
+      info(m, side, `${ai.name} change de plan et passe en ${STYLE_LABEL[style]} !`);
     } else {
       m.plan.oppswitch = 0;
     }

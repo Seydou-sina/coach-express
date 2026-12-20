@@ -11,7 +11,7 @@ import { ABILITIES, abilitiesOf, GRADE_LABEL } from '../core/abilities';
 import { AbilityBadge } from './abilityArt';
 import type { Game, Instructions, Player } from '../core/types';
 import { useStore } from '../store';
-import { Crest, FormDots, StyleDuel } from './bits';
+import { Crest, FormDots } from './bits';
 import { delegated } from '../core/assistant';
 import { DelegateToggle } from './assistant';
 import { Head, Icon, Info, Note, PlayerRow, Row, Stat, Tag } from './ds';
@@ -166,7 +166,6 @@ export function OrdersPage({ game }: { game: Game }) {
                 sub={`${opp.tactic.formation} · ${STYLE_LABEL[opp.tactic.style]} · niveau ${oppLevel}`}
                 end={<FormDots letters={form(game, opp.id).slice(-5)} />}
               />
-              <StyleDuel mine={tactic.style} theirs={opp.tactic.style} />
               <div className="ds-stats opp-stats">
                 <Stat label="Pressing" icon="bolt" value={ORDER_LABEL.press[oppOrders.press]} />
                 <Stat label="Défense" icon="medic" value={ORDER_LABEL.line[oppOrders.line]} />

@@ -5,11 +5,11 @@ import { ABILITY_EFFECT, mix } from '../abilities';
 import { rnd } from '../rng';
 import { DT, stepBall, type Ball } from './ball';
 import { act, aims, foresee, shotChance } from './brain';
-import { ballOut, directChance, headAway, headerShot, setRestart, shoot } from './kicks';
+import { ballOut, deflectBehind, directChance, headAway, headerShot, setRestart, shoot } from './kicks';
 import { foul, foulChance, HALF_TIME, referee } from './rules';
 import { TUNE } from './tune';
 import { crowdEdge } from '../setPieces';
-import { GOAL_HALF, H, W } from './pitch';
+import { H, MID, W } from './pitch';
 import { bodyOf, clamp, emit, len, other, type Body, type Ref, type Restart, type RestartKind, type Spatial } from './world';
 
 /** Deux joueurs ne s'approchent pas à moins de cette distance (mètres, de centre à centre). */
@@ -214,8 +214,10 @@ function stepRestart(w: Spatial): void {
 function carry(w: Spatial, r: Ref): void {
   const o = bodyOf(w, r);
   const b = w.ball;
-  const inside = o.x >= 0 && o.x <= W && o.y >= 0 && o.y <= H;
-  // Tant que le porteur est sur le terrain, le ballon y est aussi : il ne sort que si le joueur sort.
+  // Tant que le porteur est sur le terrain, le ballon y est aussi : il ne sort que si le joueur sort. Le tireur d'une
+  // remise en jeu se tient souvent derrière la ligne (une touche, un corner) : le ballon, lui, reste sur le terrain jusqu'à
+  // ce qu'il le joue. Avant, il « sortait » avec lui, et l'adversaire obtenait la touche sans que personne l'ait touché.
+  const inside = w.mustPass || (o.x >= 0 && o.x <= W && o.y >= 0 && o.y <= H);
   b.x = inside ? clamp(o.x + o.fx * 0.7, 0.1, W - 0.1) : o.x;
   b.y = inside ? clamp(o.y + o.fy * 0.7, 0.1, H - 0.1) : o.y;
   b.z = 0;
@@ -254,17 +256,36 @@ function carry(w: Spatial, r: Ref): void {
     w.stats.tackles[ref.s]++;
     emit(w, 'tackle', ref);
     o.lock = 0.6;
-    if (rnd(w.rng) < 0.55) {
+    // Près d'une ligne de touche, le défenseur ne cherche pas à garder le ballon : il le met dehors, sans risque.
+    const edge = Math.min(o.y, H - o.y);
+    if (edge < 6 && rnd(w.rng) < TUNE.touchOut * (1 - edge / 6)) {
+      const side = o.y < MID ? -1 : 1;
+      b.vx = (rnd(w.rng) - 0.5) * 6;
+      b.vy = side * (4 + rnd(w.rng) * 3);
+      w.owner = null;
+      w.plan = null;
+      w.kick = null;
+      w.last = ref;
+      w.free = 0.1;
+      w.pathAt = -1;
+      q.lock = 0.3;
+    } else if (rnd(w.rng) < 0.55) {
       recovered(w, ref.s);
       gain(w, ref);
     }
     else {
-      // Le ballon est poussé hors de portée des deux : il est à qui le prendra.
-      const ux = rnd(w.rng) - 0.5;
-      const uy = rnd(w.rng) - 0.5;
+      // Le ballon est poussé hors de portée des deux : il est à qui le prendra. Il file à l'opposé du pied du tacleur,
+      // plus ou moins de côté : près d'une ligne de touche, il sort souvent (le défenseur vient de l'intérieur). Avant, il
+      // partait au hasard, toujours à 4,5 m/s.
+      const ax = b.x - q.x;
+      const ay = b.y - q.y;
+      const ad = Math.max(0.3, len(ax, ay));
+      const ux = ax / ad + (rnd(w.rng) - 0.5) * TUNE.poke;
+      const uy = ay / ad + (rnd(w.rng) - 0.5) * TUNE.poke;
       const u = Math.max(0.05, len(ux, uy));
-      b.vx = (ux / u) * 4.5;
-      b.vy = (uy / u) * 4.5;
+      const v = 4 + rnd(w.rng) * 4;
+      b.vx = (ux / u) * v;
+      b.vy = (uy / u) * v;
       w.owner = null;
       w.plan = null;
       w.kick = null;
@@ -304,8 +325,9 @@ function touch(w: Spatial): void {
       // Un joueur bien placé coupe une passe adverse d'un peu plus loin : il l'a vue venir.
       const cutting = !shot && i > 0 && !!kick && !kick.shot && kick.from.s !== s;
       const reach = shot ? 2.2 : i === 0 ? 1.1 : cutting ? 0.7 + 0.4 * p.place : 0.9;
-      // Sur un centre, on saute : un joueur de champ le joue de la tête, le gardien des mains, bras levés.
-      const air = !!kick?.cross;
+      // Sur un centre, on saute : un joueur de champ le joue de la tête, le gardien des mains, bras levés. Un long ballon
+      // qui retombe se dispute aussi de la tête (voir plus bas).
+      const air = !!kick?.cross || (!!kick?.lofted && b.vz < 0);
       const high = shot ? 2.6 : i === 0 ? (air ? 2.8 : 2.3) : air ? 2.5 : 1.3;
       if (d < reach && b.z < high && d < near) {
         near = d;
@@ -409,6 +431,12 @@ function touch(w: Spatial): void {
     aerial(w, best, kick.from.s);
     return;
   }
+  // Un long ballon retombe à hauteur de tête sur un joueur de champ : un adversaire au contact saute avec lui, et le duel
+  // se joue de la tête. Seul, il le contrôle de la poitrine ou du pied, comme un autre ballon.
+  if (kick?.lofted && best.i !== 0 && b.z > 1.3 && rivalOf(w, best)) {
+    aerial(w, best, kick.from.s, false);
+    return;
+  }
   // Le contrôle : sûr pour un ballon qui arrive doucement, plus dur s'il arrive vite ou en l'air, plus facile avec du
   // toucher de balle ; pour couper une passe adverse, c'est le placement qui compte.
   const rel = Math.sqrt((b.vx - p.vx) ** 2 + (b.vy - p.vy) ** 2 + b.vz * b.vz);
@@ -427,7 +455,12 @@ function touch(w: Spatial): void {
       }
     }
   }
-  if (rnd(w.rng) < clamp(0.97 - Math.max(0, rel - 10) * 0.01 * (1.6 - deft) - (b.z > 0.6 ? 0.1 : 0) - marked, 0.3, 0.98)) {
+  // Couper une passe adverse, c'est souvent la dévier plutôt que la contrôler : `TUNE.cutKeep` est la part des passes
+  // coupées que le défenseur garde. Dans le vrai football, il y a une vingtaine d'interceptions par match ; les autres
+  // passes coupées sont des ballons déviés, qui reviennent parfois à l'équipe qui passait, ou sortent.
+  const cut = !!kick && !!kick.to && kick.from.s !== best.s && best.i !== 0;
+  const keep = clamp(0.97 - Math.max(0, rel - 10) * 0.01 * (1.6 - deft) - (b.z > 0.6 ? 0.1 : 0) - marked, 0.3, 0.98) * (cut ? TUNE.cutKeep : 1);
+  if (rnd(w.rng) < keep) {
     if (kick && kick.from.s === best.s && kick.to) {
       w.stats.passesOk[best.s]++;
       if (kick.through && best.i === kick.to.i) w.stats.throughsOk[best.s]++;
@@ -438,6 +471,17 @@ function touch(w: Spatial): void {
       emit(w, 'interception', best);
     }
     gain(w, best);
+  } else if (cut) {
+    // La passe déviée : le ballon heurte la jambe tendue du défenseur et part de côté, ralenti, à qui le prendra.
+    emit(w, 'block', best);
+    b.vx = b.vx * 0.3 + (rnd(w.rng) - 0.5) * 7;
+    b.vy = b.vy * 0.3 + (rnd(w.rng) - 0.5) * 7;
+    b.vz = Math.min(b.vz, 0.5) + rnd(w.rng) * 1.5;
+    w.last = best;
+    w.kick = null;
+    w.free = 0.1;
+    w.pathAt = -1;
+    p.lock = 0.35;
   } else {
     // Contrôle manqué : le ballon lui échappe, ralenti et dévié.
     emit(w, 'miscontrol', best);
@@ -452,15 +496,9 @@ function touch(w: Spatial): void {
   }
 }
 
-/**
- * Le centre arrive : si un adversaire est au contact, les deux sautent, et l'attaquant gagne le duel un peu moins souvent
- * que le défenseur. Gagné en l'air par l'équipe qui centre, c'est une tête au but (de près) ; au sol, une reprise du
- * pied, une fois sur deux, ou un contrôle. Gagné par la défense, le ballon est renvoyé loin de la tête, ou contrôlé s'il
- * arrive au sol.
- */
-export function aerial(w: Spatial, first: Ref, from: 0 | 1): void {
+/** Le plus proche adversaire de celui qui arrive au ballon, s'il est assez près (2,2 m) pour sauter avec lui. */
+function rivalOf(w: Spatial, first: Ref): Ref | null {
   const b = w.ball;
-  // Le plus proche adversaire de celui qui arrive au ballon, s'il est assez près pour sauter avec lui.
   const foes = w.teams[other(first.s)];
   let rival: Ref | null = null;
   let near = 2.2;
@@ -473,13 +511,25 @@ export function aerial(w: Spatial, first: Ref, from: 0 | 1): void {
       rival = { s: other(first.s), i };
     }
   }
+  return rival;
+}
+
+/**
+ * Le centre arrive : si un adversaire est au contact, les deux sautent, et l'attaquant gagne le duel un peu moins souvent
+ * que le défenseur. Gagné en l'air par l'équipe qui centre, c'est une tête au but (de près) ; au sol, une reprise du
+ * pied, une fois sur deux, ou un contrôle. Gagné par la défense, le ballon est renvoyé loin de la tête, ou contrôlé s'il
+ * arrive au sol. `cross` faux : un long ballon disputé de la tête, où personne n'a l'avantage d'avance.
+ */
+export function aerial(w: Spatial, first: Ref, from: 0 | 1, cross = true): void {
+  const b = w.ball;
+  const rival = rivalOf(w, first);
   let win = first;
   if (rival) {
     const att = first.s === from ? first : rival;
     const def = first.s === from ? rival : first;
-    // Le défenseur fait face au jeu et saute le premier : il gagne le plus souvent le duel (`aerial` : la chance de base
-    // de l'attaquant).
-    const pa = clamp(TUNE.aerial + 0.3 * (bodyOf(w, att).heading - bodyOf(w, def).heading) + 0.1 * (bodyOf(w, att).power - bodyOf(w, def).power) + (first.s === from ? 0.05 : -0.05)
+    // Sur un centre, le défenseur fait face au jeu et saute le premier : il gagne le plus souvent le duel (`aerial` : la
+    // chance de base de l'attaquant). Sur un long ballon, les deux partent à égalité.
+    const pa = clamp((cross ? TUNE.aerial : 0.5) + 0.3 * (bodyOf(w, att).heading - bodyOf(w, def).heading) + 0.1 * (bodyOf(w, att).power - bodyOf(w, def).power) + (first.s === from ? 0.05 : -0.05)
       // Le roi des airs, en attaque comme en défense.
       + mix(0, ABILITY_EFFECT.aerien.duel, bodyOf(w, att).gifts.aerien) - mix(0, ABILITY_EFFECT.aerien.duel, bodyOf(w, def).gifts.aerien)
       // Sur un corner ou un coup franc centré, le nombre compte (voir setPieces.ts) : plus d'attaquants ou moins de défenseurs
@@ -490,8 +540,10 @@ export function aerial(w: Spatial, first: Ref, from: 0 | 1): void {
   }
   const q = bodyOf(w, win);
   const inAir = b.z > 1.1;
+  // Le long ballon gagné par un coéquipier du passeur, puis contrôlé : une passe réussie.
+  const aimed = !cross && !!w.kick?.to;
   if (win.s === from) {
-    w.stats.crossesOk[from]++;
+    if (cross) w.stats.crossesOk[from]++;
     const sc = shotChance(q.x, q.y, from);
     if (inAir && sc > TUNE.headMin) {
       headerShot(w, win);
@@ -512,7 +564,10 @@ export function aerial(w: Spatial, first: Ref, from: 0 | 1): void {
     if (win.s !== from) {
       w.stats.interceptions[win.s]++;
       emit(w, 'interception', win);
-    } else emit(w, 'control', win);
+    } else {
+      if (aimed) w.stats.passesOk[from]++;
+      emit(w, 'control', win);
+    }
     gain(w, win);
   } else {
     emit(w, 'miscontrol', win);
@@ -614,21 +669,4 @@ export function runSpatial(w: Spatial, seconds: number): void {
   // Jusqu'à l'instant voulu : un temps mort fait avancer l'horloge de plusieurs pas d'un coup.
   const end = w.tick + Math.round(seconds / DT);
   while (w.tick < end && !w.finished) stepSpatial(w);
-}
-
-/**
- * Le ballon dévié par un défenseur garde sa course vers la ligne de but de celui-ci, mais part de côté, assez pour passer
- * hors du cadre : il sort derrière, et c'est corner.
- */
-function deflectBehind(w: Spatial, by: Ref): void {
-  const b = w.ball;
-  const line = by.s === 0 ? 0 : W;
-  const toward = Math.sign(line - b.x) || 1;
-  const vx = toward * Math.max(4, Math.abs(b.vx) * 0.55);
-  const t = Math.max(0.2, Math.abs(line - b.x) / Math.abs(vx));
-  const side = b.y === H / 2 ? (rnd(w.rng) < 0.5 ? -1 : 1) : Math.sign(b.y - H / 2);
-  const want = GOAL_HALF + 1.5 + rnd(w.rng) * 6 - Math.abs(b.y - H / 2);
-  b.vx = vx;
-  b.vy = side * Math.max(4, want / t);
-  b.vz = 0.5 + rnd(w.rng) * 2.5;
 }

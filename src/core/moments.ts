@@ -11,7 +11,7 @@ import {
 import { giftsOf, mix, playBoost } from './abilities';
 import { takerOf } from './setPieces';
 import { rnd } from './rng';
-import { BEATS, ovr, slotsOf, STYLE_LABEL, STYLES } from './ratings';
+import { ovr, slotsOf } from './ratings';
 import type { Player } from './types';
 import { hasTrait } from './character';
 import { clamp } from './util';
@@ -203,15 +203,16 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
   }
 
   if (m.plan.oppswitch && m.minute === m.plan.oppswitch && !asked('oppswitch')) {
-    const theirs = other.tactic.style;
-    const counter = STYLES.find((st) => BEATS[st] === theirs)!;
+    // Il a changé de style selon le score (voir `switchStyleOf` dans match.ts) : devant, il recule ; sinon, il presse.
     return {
       id: 'oppswitch',
       title: "L'adversaire change de plan",
-      text: `${other.name} passe en ${STYLE_LABEL[theirs]} pour contrer ton ${STYLE_LABEL[t.tactic.style]}. Tu réagis ?`,
+      text:
+        other.tactic.style === 'contre'
+          ? `${other.name} mène et recule pour jouer la contre-attaque. Tu réagis ?`
+          : `${other.name} passe au pressing pour aller chercher le match. Tu réagis ?`,
       choices: [
-        { id: 'sw_counter', label: `Passer en ${STYLE_LABEL[counter]}`, detail: `Ton nouveau style prend le dessus sur le sien. Effet immédiat.` },
-        { id: 'sw_keep', label: 'Garder ton plan', detail: "Tes joueurs restent concentrés : contrôle du jeu +4 % jusqu'à la fin. Son style garde l'avantage." },
+        { id: 'sw_keep', label: 'Garder ton plan', detail: "Tes joueurs restent concentrés : contrôle du jeu +4 % jusqu'à la fin." },
         { id: 'sw_close', label: 'Fermer le jeu', detail: "Défense +10 %, attaque −8 % jusqu'à la fin." },
       ],
     };
@@ -486,12 +487,6 @@ export function applyChoice(m: MatchState, side: 0 | 1, momentId: MomentId, choi
     }
 
     // --- L'adversaire change de plan ---
-    case 'sw_counter': {
-      const counter = STYLES.find((st) => BEATS[st] === m.teams[other].tactic.style)!;
-      t.tactic = { ...t.tactic, style: counter };
-      info(m, side, `Réponse immédiate : ton équipe passe en ${STYLE_LABEL[counter]}.`);
-      break;
-    }
     case 'sw_keep':
       boost(1, 1, 1.04, 90);
       info(m, side, 'Consigne : on garde notre plan, sans paniquer.');
