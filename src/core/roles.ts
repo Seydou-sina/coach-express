@@ -80,9 +80,17 @@ export interface RoleEffect {
   drain?: number;
   /** La distance (mètres) à laquelle il marque son attaquant, en plus ou en moins. */
   markGap?: number;
-  /** Son goût de la conduite de balle (1,35 : il dribble plus ; 0,7 : moins), et sa crainte de perdre le ballon sur une passe. */
+  /** Son goût de la conduite de balle (1,35 : il dribble plus ; 0,7 : moins), et sa crainte de perdre le ballon, quoi qu'il fasse. */
   carry?: number;
   care?: number;
+  /**
+   * Des passes sûres : la chance de réussir qu'il exige d'une passe (ou d'une passe en profondeur), tant qu'il a une passe
+   * aussi sûre qui ne le fait pas reculer. Une passe qu'il croit réussir à une chance sur deux rate six fois sur dix ; à
+   * sept sur dix, une fois sur dix.
+   */
+  sure?: number;
+  /** La chance qu'il prête à ses passes difficiles : leur vraie chance, à cette puissance (sous 1 : il y croit davantage). */
+  caution?: number;
 }
 
 export const ROLE_EFFECT: Record<PlayRole, RoleEffect> = {
@@ -106,6 +114,21 @@ export function roleAt(t: Pick<Tactic, 'roles' | 'formation'> | undefined, i: nu
   const r = t?.roles?.[t.formation]?.[i] ?? null;
   if (!r || !t) return null;
   return ROLES_BY_SPOT[spotsOf(t.formation)[i]].includes(r) ? r : null;
+}
+
+/**
+ * Le jeu que veut le poste de la place `i` de cette formation, quand on n'y a choisi aucun rôle : le plus souvent aucun
+ * en particulier. Mais dans une défense à cinq sans milieu de couloir ni ailier devant elle (le 5-3-2), les latéraux
+ * sont des pistons : ils montent tout le couloir quand l'équipe attaque, comme des latéraux offensifs. (Avant, ils
+ * restaient à hauteur de défense : personne n'occupait les côtés, l'équipe centrait trois fois par match et perdait plus
+ * d'un point par match contre le 4-4-2 dans le noyau, voir `npm run formations -- --moteur noyau`.)
+ */
+export function postRole(f: FormationId, i: number): PlayRole | null {
+  const spots = spotsOf(f);
+  if (spots[i] !== 'DG' && spots[i] !== 'DD') return null;
+  const backs = spots.filter((s) => s === 'DG' || s === 'DC' || s === 'DD').length;
+  const wide = spots.some((s) => s === 'MG' || s === 'MD' || s === 'AG' || s === 'AD');
+  return backs === 5 && !wide ? 'lat_off' : null;
 }
 
 /** La tactique avec ce rôle à la place `i` de sa formation (null : le jeu de son poste, sans rôle particulier). */
@@ -132,7 +155,7 @@ export const ORDER_KEYS: OrderKey[] = ['shoot', 'dribble', 'pass', 'press'];
 export const ORDERS: Record<OrderKey, { label: string; less: string; more: string; text: string }> = {
   shoot: { label: 'Tirer', less: 'Moins', more: 'Plus', text: 'Plus : il tente sa chance de moins bonnes positions. Moins : il cherche plutôt un coéquipier.' },
   dribble: { label: 'Dribbler', less: 'Moins', more: 'Plus', text: 'Plus : il garde le ballon et provoque son défenseur, quitte à le perdre. Moins : il le lâche vite.' },
-  pass: { label: 'Passes', less: 'Sûres', more: 'Risquées', text: 'Risquées : il tente la passe qui casse les lignes, quitte à la rater. Sûres : il ne perd pas le ballon.' },
+  pass: { label: 'Passes', less: 'Sûres', more: 'Risquées', text: 'Risquées : il tente la passe qui casse les lignes, quitte à la rater. Sûres : il perd moins de ballons, mais le jeu avance moins.' },
   press: { label: 'Presser', less: 'Moins', more: 'Plus', text: 'Plus : il sort harceler le porteur, et se fatigue davantage. Moins : il garde sa place.' },
 };
 
@@ -140,11 +163,11 @@ export const ORDERS: Record<OrderKey, { label: string; less: string; more: strin
 const ORDER_EFFECT: Record<OrderKey, Record<-1 | 1, RoleEffect>> = {
   shoot: { [-1]: { shot: 1.3 }, 1: { shot: 0.78 } },
   dribble: { [-1]: { carry: 0.7 }, 1: { carry: 1.35 } },
-  pass: { [-1]: { care: 1.3, through: 0.8 }, 1: { care: 0.75, through: 1.25 } },
+  pass: { [-1]: { care: 1.3, through: 0.8, sure: 0.55 }, 1: { care: 0.75, through: 1.25, caution: 0.5 } },
   press: { [-1]: { pressEager: 1.6, pressReach: -14, drain: 0.96 }, 1: { pressEager: 0.5, pressReach: 16, drain: 1.08 } },
 };
 
-const MULTIPLY = ['width', 'cross', 'through', 'hold', 'shot', 'pressEager', 'carry', 'care', 'drain'] as const;
+const MULTIPLY = ['width', 'cross', 'through', 'hold', 'shot', 'pressEager', 'carry', 'care', 'drain', 'caution'] as const;
 const ADD = ['attack', 'defend', 'markGap', 'pressReach'] as const;
 
 /** Ce que changent ensemble le rôle d'un joueur et ses consignes : les multiplicateurs se multiplient, les écarts s'ajoutent. */
@@ -156,6 +179,7 @@ export function playOf(role: PlayRole | null, orders: PlayerOrders | undefined):
     const e = ORDER_EFFECT[k][v];
     for (const f of MULTIPLY) if (e[f] !== undefined) out[f] = (out[f] ?? 1) * e[f]!;
     for (const f of ADD) if (e[f] !== undefined) out[f] = (out[f] ?? 0) + e[f]!;
+    if (e.sure !== undefined) out.sure = Math.max(out.sure ?? 0, e.sure);
   }
   return out;
 }

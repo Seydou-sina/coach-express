@@ -11,7 +11,7 @@
 import type { PlayerMap } from '../match';
 import { levelAt, slotsOf, spotsOf, trueLevel } from '../ratings';
 import { giftsOf, type Gifts } from '../abilities';
-import { playOf, roleAt, type PlayerOrders, type PlayRole, type RoleEffect } from '../roles';
+import { playOf, postRole, roleAt, type PlayerOrders, type PlayRole, type RoleEffect } from '../roles';
 import { setPiecesOf, type SetPieces } from '../setPieces';
 import { detailsOf, spotFit, type DetailKey, type Spot } from '../attributes';
 import { dayBonus } from '../morale';
@@ -637,7 +637,8 @@ export function setRoles(w: Spatial, s: 0 | 1, tactic: Tactic | undefined): void
   w.setPieces[s] = setPiecesOf(tactic);
   w.teams[s].forEach((p, i) => {
     p.role = w.playRoles[s][i];
-    p.play = playOf(p.role, w.playerOrders[s][p.id]);
+    // Sans rôle choisi, il joue comme le veut son poste dans cette formation (les pistons d'un 5-3-2, voir `postRole`).
+    p.play = playOf(p.role ?? postRole(w.formations[s], i), w.playerOrders[s][p.id]);
   });
 }
 

@@ -63,7 +63,10 @@ export const MIXED_ZONES = [2, 3, 4] as const;
 export type StayUp = 0 | 1 | 2;
 export const STAY_UPS: StayUp[] = [0, 1, 2];
 
-/** Un coup franc sur un côté, près de la surface : centré (les grands montent), ou joué court (on garde le ballon). */
+/**
+ * Un coup franc sur un côté, près de la surface : centré (les grands montent, défenseurs centraux compris), ou joué court
+ * (un coéquipier vient près du ballon, et seuls les attaquants montent : les défenseurs restent couvrir le contre).
+ */
 export type WideKick = 'centre' | 'court';
 export const WIDE_KICKS: WideKick[] = ['centre', 'court'];
 
@@ -86,7 +89,7 @@ export const STAY_LABEL: Record<StayUp, { label: string; text: string }> = {
 export const WIDE_LABEL: Record<WideKick | 'auto', { label: string; text: string }> = {
   auto: { label: 'Au choix', text: 'Le tireur décide : centre ou passe.' },
   centre: { label: 'Centrer', text: 'Tes grands montent comme sur un corner ; le tireur de corners centre.' },
-  court: { label: 'Court', text: 'Un coéquipier vient près du ballon : on garde la possession.' },
+  court: { label: 'Court', text: 'Un coéquipier vient près du ballon ; seuls tes attaquants montent dans la surface.' },
 };
 
 /** Les habitudes d'un club en quelques mots, pour le rapport sur l'adversaire. */

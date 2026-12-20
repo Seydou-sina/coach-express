@@ -416,6 +416,18 @@ export const SCENES: Scene[] = [
   on('Équipe', 'equipe.compo', 'Équipe › Composition', 'petit', 'squad', 'compo'),
   // Une formation à quatre rangées : le terrain de composition prend sa forme (deux milieux défensifs, trois offensifs).
   { ...on('Équipe', 'equipe.compo.4231', 'Équipe › Composition en 4-2-3-1', 'petit', 'squad', 'compo'), act: (t) => t.click('4-2-3-1') },
+  // Un 5-3-2 sans rôle choisi : ses latéraux jouent en pistons, et la carte des rôles le dit (sur téléphone, on ouvre son
+  // volet ; sur ordinateur, on la fait venir à l'écran).
+  {
+    ...on('Équipe', 'equipe.compo.532', 'Équipe › Composition en 5-3-2, ses pistons', 'petit', 'squad', 'compo'),
+    act: async (t) => {
+      await t.click('5-3-2');
+      const card = document.querySelector<HTMLElement>('.roles-card');
+      const fold = card?.querySelector<HTMLDetailsElement>('details.ds-fold');
+      if (fold) fold.open = true;
+      else card?.scrollIntoView({ block: 'end' });
+    },
+  },
   // Des rôles choisis (le latéral gauche monte, un avant-centre prend la profondeur) et la fiche d'un joueur avec ses
   // consignes (tirer plus souvent, passes risquées).
   {

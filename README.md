@@ -20,6 +20,7 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run rythme` | Mesure le rythme du jeu dans le noyau spatial : une passe toutes les combien de secondes, combien de temps un joueur garde le ballon (libre ou pressé), le vol du ballon, et l'allure des joueurs selon leur tâche (10 secondes par match ; `-- --n 16` pour plus de matchs, `-- --set dwell=0` pour essayer un réglage) |
 | `npm run terrain` | Mesure le jeu sur le terrain dans le noyau spatial, à comparer au football réel : touches, corners, six mètres, hors-jeu, centres, tirs contrés, possessions ; ce qui fait sortir le ballon (le dernier geste avant l'arrêt), où se joue le ballon, d'où viennent les hors-jeu (24 matchs, deux minutes environ ; `-- --n 48` pour plus de matchs, `-- --set shotClose=0` pour essayer un réglage) |
 | `npm run styles` | Vérifie qu'aucun style n'en bat un autre dans le noyau spatial : les six duels entre deux équipes jumelles, avec l'avance de chacune et sa marge d'erreur (six à dix minutes ; `-- --matches 144` pour voir une avance d'un demi-point, `-- --plus 10` pour voir l'effet du niveau selon le style, `-- --set wary=0.3` pour essayer un réglage) |
+| `npm run formations` | Vérifie qu'aucune formation ne gagne ni ne perd d'office : chacune affronte le 4-4-2 avec deux équipes jumelles, autant à domicile qu'à l'extérieur, sur 12 effectifs (trois mondes, quatre divisions), dans le moteur par temps forts (une minute) ; `-- --moteur noyau` dans le noyau spatial, sur 5 processus, avec le détail du jeu : tirs, centres, têtes, passes en profondeur, possession (vingt minutes environ) ; `-- --seulement 4-3-3,5-3-2`, `-- --matches 800`, `-- --set 4-3-3.att=1.1` pour essayer d'autres coefficients |
 | `npm run coups-de-pied` | Rejoue des centaines de penalties, coups francs et corners pour vérifier les tireurs désignés, chaque combinaison sur corner et le plan (combien montent, la défense, combien restent devant, les coups francs sur un côté) (cinq minutes environ ; `-- --essais 1500` pour plus d'essais, `-- --seulement tireurs`, `combinaisons` ou `plan`) |
 | `npm run roles` | Vérifie que chaque rôle (latéral offensif, ailier intérieur, attaquant de profondeur…) et chaque consigne individuelle (tirer, dribbler, passes, presser) change ce qu'il promet dans le noyau spatial (quelques minutes ; `-- --only lat` pour un seul duel de rôles, `-- --only press` pour une seule consigne, `-- --matches 16` pour plus de matchs) |
 | `npm run notes` | Vérifie que chaque qualité des joueurs (passe, dribble, finition, tacle, réflexes du gardien…) déplace sa mesure dans le noyau spatial (un quart d'heure environ ; `-- --only finish` pour une seule qualité, `-- --matches 16` pour plus de matchs, `-- --capacites` pour les capacités spéciales seulement) |
@@ -1050,7 +1051,8 @@ tenaient déjà qu'au hasard :
   gagnés par passe réussie. Sur 96 matchs, ces deux mesures ne bougent pas : 19,3 → 19,7 % de passes perdues avant ce
   tour, 17,7 → 17,4 % après. Ce que la consigne change vraiment, ce sont les passes en profondeur des milieux
   centraux : 0,19 → 0,38 par match (0,25 → 1,00 avant ce tour) ; le banc mesure maintenant cela. La crainte du ballon
-  perdu (× 1,3 ou × 0,75) ne se lit dans aucun chiffre : c'est un défaut ancien de la consigne, à reprendre.
+  perdu (× 1,3 ou × 0,75) ne se lit dans aucun chiffre : c'est un défaut ancien de la consigne, à reprendre (repris au
+  treizième tour).
 - **Les mesures rares** du banc des rôles se jouent sur davantage de matchs (`times`) : les tirs des avant-centres
   (« Tirer » : 8,2 → 9,6 par match sur 96 matchs, mais dans le désordre sur 8), les passes en profondeur des milieux,
   l'énergie perdue par ceux qui pressent.
@@ -1058,7 +1060,7 @@ tenaient déjà qu'au hasard :
 Les bancs `npm run tactics` et `npm run roles` acceptent maintenant `-- --set dwell=0,patience=9,jog=0.33,jogFar=18`
 (les réglages d'avant ce tour), comme les autres. Restes connus : 340 possessions par match (le ballon change souvent
 d'équipe), un hors-jeu par match (quatre en vrai), et le coup franc joué court sur un côté, qui donne deux fois plus de
-tirs que le centré.
+tirs que le centré (repris au treizième tour).
 
 ### Le douzième tour : le terrain, et plus de pierre-feuille-ciseaux (décembre 2026)
 
@@ -1185,6 +1187,135 @@ liées aux buts qui manquent : les buts par match (2,28 pour 2,57), les tirs cad
 Restes connus : 2,26 buts par match (2,7 en vrai) et un 0-0 sur dix (7 à 8 % en vrai) : seuls 30 % des tirs sont cadrés
 (un tiers en vrai). Encore trop peu de touches (22 pour 33 à 38), de corners (7 pour une dizaine) et de centres (15 pour
 une trentaine), et un peu trop de hors-jeu (5 pour 3,5 à 4).
+
+### Le treizième tour : aucun choix gagnant d'office (décembre 2026)
+
+Trois choix gagnaient ou perdaient d'office : certaines formations, le coup franc joué court sur un côté et la consigne
+« Passes ». Chacun a maintenant un effet et un prix.
+
+**Les formations.** Un nouveau banc, `npm run formations` (`tools/formations.ts`), fait jouer chaque formation contre
+le 4-4-2 avec deux équipes jumelles, autant à domicile qu'à l'extérieur, sur des effectifs pris dans trois mondes et
+quatre divisions. Comme `npm run styles`, il juge l'avance match par match (3, 0 ou −3 points), avec sa marge d'erreur
+(il en tolère deux et demie, et au moins 0,1 point par match).
+
+Dans le moteur par temps forts, chaque formation a ses coefficients d'attaque, de défense et de contrôle
+(`src/core/formations.ts`), appliqués à la moyenne de chaque ligne. Avec un seul attaquant, cette moyenne est celle du
+meilleur ; avec trois, il y a souvent un ailier plus faible. Les coefficients d'attaque des formations à trois
+attaquants ne suffisaient pas à le compenser. Recalibrés, sur 12 effectifs et 800 matchs par effectif (avance sur le
+4-4-2, en points par match) :
+
+| Formation | Coefficient changé | Avant (400 matchs) | Après (800 matchs) |
+|---|---|---|---|
+| 4-3-3 | attaque 1,07 → 1,14 | −0,21 ✗ | +0,02 |
+| 3-4-3 | attaque 1,10 → 1,19 | −0,21 ✗ | +0,03 |
+| 5-3-2 | défense 1,12 → 1,16 | −0,12 ✗ | +0,02 |
+| 3-5-2 | attaque 1,02 → 1,04 | −0,08 | −0,03 |
+| 4-2-3-1 | attaque 1,00 → 0,98 | +0,05 | +0,00 |
+| 4-3-1-2, 4-1-4-1, 4-5-1, 5-4-1 | aucun | | de −0,04 à +0,01 |
+
+La marge d'erreur est de 0,04 point par match sur 400 matchs, 0,03 sur 800 (le banc tolère 0,10).
+
+Chacune garde son caractère : les formations offensives marquent et encaissent davantage, les défensives moins.
+
+Dans le noyau spatial, les formations n'ont pas de coefficients : les joueurs se placent selon leurs rangées, et le
+reste en découle. Le banc y joue 4 effectifs et 24 matchs par effectif (`-- --moteur noyau`, sur 5 processus), et
+donne le détail du jeu. Le 5-3-2 perdait nettement : ses trois milieux laissaient les côtés vides, et ses latéraux
+restaient à hauteur de défense. Il centrait 3,4 fois par match (14,7 pour le 4-4-2 en face), tirait 4,9 fois (9,0)
+et n'avait que 45 % du ballon. Ses latéraux sont maintenant des pistons, comme dans le vrai football : sans rôle
+choisi, ils montent tout le couloir quand l'équipe attaque, comme des latéraux offensifs (`postRole`, dans roles.ts).
+L'écran des rôles l'affiche : « Selon son poste : piston » (la capture `equipe.compo.532` le montre). Un rôle
+choisi, latéral défensif par exemple, passe avant.
+
+Le 5-3-2 centre maintenant 5,3 fois par match, tire 6,3 fois et a la moitié du ballon. Avance sur le 4-4-2, en points
+par match, sur 96 matchs :
+
+| Formation | Noyau |
+|---|---|
+| 5-4-1 | +0,13 |
+| 4-3-3 | +0,03 |
+| 3-4-3 | −0,06 |
+| 3-5-2 | −0,13 |
+| 4-1-4-1 | −0,19 |
+| 4-5-1 | −0,25 |
+| 4-2-3-1 | −0,38 |
+| 4-3-1-2 | −0,41 |
+| 5-3-2 | −0,47 (−1,09 sans les pistons, hors de la marge) |
+
+Aucune formation ne s'écarte du 4-4-2 plus que le hasard ne l'explique (0,64 point par match sur 96 matchs). Des
+pistons qui défendent plus haut (4 à 12 mètres) n'ont rien apporté de plus : l'adversaire centre toujours 14 à 16 fois
+par match dans les couloirs du 5-3-2. Un troisième joueur à la réception des centres, pour les formations à un seul
+attaquant, n'a rien changé non plus ; il n'a pas été gardé.
+
+**Le coup franc sur un côté.** Il avait deux défauts de réalisme. Le mur renvoyait de la tête neuf coups francs
+centrés sur dix : le ballon partait aussi tendu qu'un centre en jeu, et passait le mur à deux mètres de haut. Le
+centreur le lève maintenant par-dessus le mur (`crossBall`, dans kicks.ts) : il monte à quatre ou cinq mètres et vole
+plus longtemps, ce qui laisse au gardien et aux défenseurs le temps de se placer. Et la défense ne protégeait sa
+surface que si l'équipe allait centrer : elle savait d'avance ce que l'équipe ferait du coup franc. Le coup franc joué
+court trouvait alors un attaquant seul près du point de penalty (13 tirs pour 100 après deux passes). Elle défend
+maintenant sa surface sur tout coup franc sur un côté. Joué court, c'est une vraie combinaison : un coéquipier vient
+près du ballon, les attaquants et le milieu le plus avancé montent dans la surface, et les défenseurs centraux
+restent couvrir. `npm run coups-de-pied -- --seulement plan`, 800 essais par réglage, pour 100 coups francs :
+
+| Coup franc sur un côté | Buts | Tirs | Têtes | Tirs encaissés en contre |
+|---|---|---|---|---|
+| Au choix du tireur | 0,5 | 3,8 | 0 | 1,3 |
+| Centré | 7,8 | 29,9 | 22,5 | 1,4 |
+| Joué court | 4,1 | 37,1 | 19,5 | 0,5 |
+
+Centré, il marque le plus ; joué court, il tire le plus et expose le moins aux contres. Les têtes sur coup franc
+centré entrent encore trois fois plus souvent que sur corner (27 à 30 % contre 9 %) : le gardien sort plus loin de sa
+ligne. Comme il n'y en a qu'un demi par match, cela pèse peu sur les scores. Le choix
+du tireur, le réglage par défaut, reste le plus faible : il garde le ballon sans menacer. Il n'a pas été changé.
+
+**La consigne « Passes ».** Sa crainte du ballon perdu (× 1,3 pour des passes sûres, × 0,75 pour des passes
+risquées) ne changeait aucun chiffre. Dans le noyau, loin de son but, un ballon perdu ne coûte presque rien : la passe
+vers l'avant valait toujours mieux que la passe sûre. Et la crainte ne jouait que sur les passes : avec des passes
+sûres, le joueur gardait le ballon plus longtemps, et le perdait plus souvent. Maintenant :
+
+- la crainte joue sur tout ce qu'il fait (passe, centre, conduite, ballon protégé) ;
+- avec des passes sûres, il ne tente pas une passe qui a moins de 55 % de chances de réussir s'il a une passe plus
+  sûre qui ne le fait pas reculer. Une passe estimée à une chance sur deux rate six fois sur dix ; à sept sur dix,
+  une fois sur dix ;
+- avec des passes risquées, il croit davantage à ses passes difficiles : il leur prête la racine carrée de leur
+  chance de réussir (`caution`).
+
+Les deux milieux centraux d'un 4-4-2 reçoivent la consigne, contre une équipe jumelle qui n'en a pas ; 400 matchs de
+30 minutes par cran, aux mêmes graines (chiffres ramenés à 90 minutes) :
+
+| Passes | Passes réussies des milieux | Mètres gagnés par passe | Vers l'avant (+10 m) | Possession | Écart de tirs | Écart de buts |
+|---|---|---|---|---|---|---|
+| Sûres | 86 % | 3,3 | 37 | 57 % | +1,8 | +0,34 |
+| Sans consigne | 76 % | 8,1 | 61 | 52 % | +2,8 | +0,45 |
+| Risquées | 75 % | 8,3 | 74 | 52 % | +2,9 | +0,39 |
+
+(L'équipe qui reçoit a l'avantage du terrain : +0,45 but par match sans consigne.) Avec des passes sûres, l'équipe
+garde le ballon et en perd moins, mais tire un peu moins. Avec des passes risquées, elle joue plus vers l'avant et
+quatre fois plus de passes en profondeur (1,2 contre 0,3), et perd un peu plus de ballons. Aucun cran ne fait gagner
+ni perdre d'office. Une première version comptait aussi la passe sûre en retrait : le milieu rendait sans cesse le
+ballon à ses défenseurs, qui le perdaient à leur tour : l'équipe tirait 2,5 fois de moins par match sans en encaisser
+moins (écart de buts +0,09). `npm run roles` mesure maintenant aussi le prix des passes risquées : la part
+des passes des milieux centraux que l'équipe perd.
+
+En chemin, le tirage des cartes de récompense a été corrigé. Il écartait d'abord les cartes sorties récemment, puis
+reprenait n'importe laquelle quand les cartes neuves manquaient : une carte du dernier match pouvait revenir aussitôt,
+ce qu'un test interdit. Le nouveau déroulé de la saison du test l'a fait apparaître (« Joueur en feu », deux matchs de
+suite). Il prend maintenant d'abord, parmi les autres, celles qui n'étaient pas au dernier match.
+
+Les bancs repassés avec les réglages finaux : `npm run formations` dans les deux moteurs (ci-dessus) ; `npm run roles`
+(chaque rôle et chaque consigne dans le sens attendu ; « Passes » : 0,09 → 1,31 passe en profondeur des milieux
+centraux par match, 12,3 → 25,4 % de leurs passes perdues) ; `npm run reference` (le moteur par temps forts tient ses
+55 mesures) ; `npm run coups-de-pied` (le coup franc sur un côté tient ses cinq promesses ; comme au tour précédent,
+une vérification des corners ne passe qu'avec assez d'essais : au point de penalty, le meilleur joueur de tête prend
+50 % des têtes sur 400 corners, 58 % sur 1 500) ; `npm run calibrate` (les trois mêmes mesures qu'au tour précédent
+restent hors de la référence : 2,28 buts par match pour 2,57, comme avant ; 6,9 tirs cadrés pour 8,7, contre 7,4 ;
+1,48 but du favori à dix points d'écart pour 2,32, contre 1,52) ; et les 746 tests. Celui qui chronomètre une journée
+des autres pays (une seconde au plus) la dépasse parfois quand tous les tests tournent à la fois (1 003 ms) ; seul, il
+passe.
+
+Restes connus : dans le noyau, presque toutes les formations restent un peu sous le 4-4-2 (−0,19 point par match en
+moyenne, chacune dans le hasard) ; celles à un seul attaquant centrent deux à trois fois moins que lui et ne jouent
+presque aucune passe en profondeur (0,1 à 0,6 par match, contre 4 à 5). Le coup franc sur un côté « au choix du
+tireur », le réglage par défaut, ne menace presque jamais (0,5 but pour 100).
 
 ### Le match du joueur sur le noyau (le moteur par défaut)
 
@@ -1851,9 +1982,12 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   ligne jouait à la même hauteur : un 4-2-3-1 aurait été un 4-5-1. Le 4-4-2 n'a pas bougé d'un mètre ; l'ordre des
   places des cinq formations d'origine non plus (les compositions enregistrées restent justes). Le terrain de
   composition et le onze de l'écran Club se dessinent rangée par rangée, à la forme de l'équipe. Dans le moteur par
-  temps forts, chacune a son effet sur l'attaque, la défense et le contrôle du jeu, comme les cinq premières.
+  temps forts, chacune a son effet sur l'attaque, la défense et le contrôle du jeu, comme les cinq premières. Aucune ne
+  gagne ni ne perd d'office contre le 4-4-2, à effectif égal, dans l'un ou l'autre moteur : `npm run formations` le
+  vérifie (voir le treizième tour du noyau).
 - Rôles (`src/core/roles.ts`, Équipe › Composition, carte « Rôles ») : à chaque place de sa formation, l'entraîneur
-  peut demander une façon de jouer. Sans rôle, le joueur joue comme le veut son poste.
+  peut demander une façon de jouer. Sans rôle, le joueur joue comme le veut son poste (dans un 5-3-2, les latéraux sont
+  des pistons : ils montent comme des latéraux offensifs, et la carte l'affiche, « Selon son poste : piston »).
 
   | Poste | Rôles | Ce qu'ils changent dans le noyau |
   |---|---|---|
@@ -1866,7 +2000,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 
   Le rôle appartient à la place : un remplaçant qui entre le reprend. Chaque formation garde ses rôles (revenir à une
   formation rend les siens). Seul le noyau en tient compte, le moteur par temps forts ne connaissant pas les positions.
-  Les clubs de l'ordinateur n'en choisissent pas : sans rôle, un match est identique, au bit près, à ce qu'il était.
+  Les clubs de l'ordinateur n'en choisissent pas : sans rôle, un match est identique, au bit près, à ce qu'il était (sauf
+  un 5-3-2, dont les latéraux montent en pistons depuis le treizième tour du noyau).
   `npm run roles` (`tools/roles.ts`) vérifie que chaque rôle change ce qu'il promet, entre deux équipes jumelles (8
   matchs de 30 minutes par rôle) : un latéral offensif joue à 35,8 m de son but quand l'équipe a le ballon (20,2 m
   pour un défensif) ; un ailier débordant à 21,8 m de l'axe (11,8 m pour un intérieur), et deux débordants centrent
@@ -1890,7 +2025,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   |---|---|---|
   | Tirer | moins, plus | son seuil de tir : 30 % plus exigeant, ou 22 % plus bas (il tente sa chance de moins bonnes positions) |
   | Dribbler | moins, plus | son goût de la conduite de balle face à sa crainte de la perdre (× 0,7 ou × 1,35) |
-  | Passes | sûres, risquées | sa crainte du ballon perdu sur une passe (× 1,3 ou × 0,75) et son goût de la passe en profondeur (× 0,8 ou × 1,25 ; à × 1,25, il voit aussi les appels lancés de loin) |
+  | Passes | sûres, risquées | sa crainte du ballon perdu, quoi qu'il fasse (× 1,3 ou × 0,75), et son goût de la passe en profondeur (× 0,8 ou × 1,25 ; à × 1,25, il voit aussi les appels lancés de loin) ; sûres, il ne tente pas une passe à moins de 55 % de chances s'il en a une plus sûre qui ne le fait pas reculer ; risquées, il croit davantage à ses passes difficiles |
   | Presser | moins, plus | il sort presser moins ou plus volontiers ; il attend que le porteur soit 10 m plus près de son but que ne le veut son équipe, ou va le chercher 12 m plus haut ; il se fatigue 4 % moins vite, ou 8 % plus vite |
 
   Les consignes suivent le joueur, pas la place : elles restent quand on change de formation, et un remplaçant qui
@@ -1899,8 +2034,9 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   Seul le noyau en tient compte ; sans consigne, un match est identique, au bit près, à ce qu'il était. `npm run roles`
   les vérifie avec les rôles, au cran « moins » puis au cran « plus » (8 matchs de 30 minutes) : deux avant-centres
   tirent 7,9 fois par match au lieu de 3,8 ; deux milieux de couloir dribblent 11,6 défenseurs par match au lieu de
-  4,1 ; deux milieux centraux aux passes risquées perdent 17,2 % de leurs passes au lieu de 16,6 %, mais gagnent 3,3 m
-  vers le but par passe réussie au lieu de 2,9 ; avec deux avant-centres qui pressent plus, l'équipe reprend le ballon
+  4,1 ; deux milieux centraux aux passes risquées jouent 1,31 passe en profondeur par match au lieu de 0,09, et l'équipe
+  perd 25,4 % de leurs passes au lieu de 12,3 % (depuis le treizième tour ; avant, la consigne ne changeait presque
+  rien : 17,2 % au lieu de 16,6 %) ; avec deux avant-centres qui pressent plus, l'équipe reprend le ballon
   à 44,7 m de son but au lieu de 43,6, et eux perdent 14,9 % de leur énergie en 30 minutes au lieu de 11,4 %.
   Deux corrections en chemin. La consigne de pressing ne décidait d'abord que qui sort presser, pas jusqu'où : les deux
   avant-centres pressaient 39 % du temps où l'adversaire avait le ballon au lieu de 7 %, sans que l'équipe récupère le
@@ -1954,7 +2090,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   suite ; mixte, les trois meilleurs de la tête aux six mètres et les autres qui marquent), combien restent devant
   (deux, un, personne : à dix, les deux attaquants gardent les coins de l'entrée de la surface), et le coup franc sur un
   côté (à moins de 32 m de la ligne, à plus de 11 m de l'axe : au choix du tireur, centré — le tireur de corners le
-  frappe et les grands montent, hors jeu compris — ou joué court vers un coéquipier qui vient près du ballon). Réglages
+  frappe et les grands montent, hors jeu compris — ou joué court vers un coéquipier qui vient près du ballon, les
+  attaquants montant seuls dans la surface). Réglages
   absents = comportement d'avant : le calibrage du noyau ne bouge pas. Trois règles leur donnent un prix
   (`crowdEdge`, `markLag`, dans setPieces.ts) : dans un duel aérien sur corner ou coup franc centré, chaque attaquant
   monté au-delà de six donne +2,5 points de chance à l'attaquant, chaque défenseur au-delà de huit −4 ; face à une
@@ -1985,8 +2122,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   7 buts pour 100), le coup franc joué court amène le plus de tirs (27 pour 100, contre 14 centré) et de buts (2,3
   contre 1,4) en exposant le moins aux contres (0,6 contre 1,8), le centré garde les têtes (9 pour 100), et l'effet de
   « deux devant » sur les contres n'est plus mesurable (1,6 pour 100 contre 1,8 à dix derrière) : il reste que défendre
-  à dix enlève des tirs à l'adversaire (34 contre 42). Le banc vérifie ce que promettent les textes du jeu : le centré
-  amène des têtes, le court garde le ballon loin des contres.
+  à dix enlève des tirs à l'adversaire (34 contre 42). Le treizième tour a repris le coup franc sur un côté : centré,
+  7,8 buts et 22 têtes pour 100 ; joué court, 4,1 buts et 37 tirs, et 0,5 tir encaissé en contre (1,4 centré) ; au
+  choix du tireur, 0,5 but. Le banc vérifie ce que promettent les textes du jeu : le centré amène plus de têtes et de buts
+  que le court, le court expose moins aux contres et amène plus de tirs que le choix du tireur.
 - Défier un ami (`src/core/challenge.ts`, Palmarès › Défis entre amis), sans serveur ni compte : un défi en
   aller-retour qui voyage dans des liens à envoyer (par message). Celui qui le lance envoie un lien avec son équipe
   (son onze, son banc, toute sa tactique : rôles, consignes, coups de pied arrêtés) ; son ami l'ouvre et joue l'aller

@@ -168,6 +168,11 @@ export function options(w: Spatial, r: Ref): Option[] {
   const here = openThreat(w, p.x, p.y, s);
   const lost = lossFor(w, p.x, p.y, s);
   const plan = w.plans[s];
+  // La consigne « Passes » : sûres, il craint davantage de perdre le ballon, quoi qu'il fasse (passe, centre, conduite,
+  // ballon protégé) ; risquées, moins, et il croit davantage à ses passes difficiles. (La crainte ne jouait que sur les
+  // passes : le joueur à qui l'on demandait des passes sûres gardait le ballon plus longtemps, et le perdait plus souvent.)
+  const care = roleOf(p).care ?? 1;
+  const caution = roleOf(p).caution ?? 1;
 
   // --- Les passes, au sol ou par les airs, à chaque coéquipier ---
   // On ne sert pas un coéquipier nettement hors jeu (sauf sur une touche, un corner ou un six mètres, où il n'y en a pas) ;
@@ -196,8 +201,10 @@ export function options(w: Spatial, r: Ref): Option[] {
       const value = (j === 0 ? threat(at.x, at.y, s) * 0.5 : openThreat(w, at.x, at.y, s) * (space > 5 ? 1.1 : space > 2.5 ? 0.9 : 0.55)) * style;
       // Une passe ratée est le plus souvent coupée près du passeur quand on le presse : c'est là que le ballon serait perdu.
       const near = press < 2 ? 0.25 : 0.5;
-      // Une consigne de passes sûres fait craindre davantage le ballon perdu, une consigne de passes risquées moins.
-      const u = prob * value - (1 - prob) * lossFor(w, p.x + (at.x - p.x) * near, p.y + (at.y - p.y) * near, s) * (roleOf(p).care ?? 1);
+      // Une consigne de passes sûres fait craindre davantage le ballon perdu ; une consigne de passes risquées moins, et le
+      // passeur prête alors à sa passe difficile plus de chances qu'elle n'en a (`caution`).
+      const pb = prob ** caution;
+      const u = pb * value - (1 - pb) * lossFor(w, p.x + (at.x - p.x) * near, p.y + (at.y - p.y) * near, s) * care;
       out.push({ kind: 'pass', to: j, high, x: at.x, y: at.y, p: prob, u });
     }
   });
@@ -249,7 +256,8 @@ export function options(w: Spatial, r: Ref): Option[] {
       const prob = clamp(0.45 + margin * 0.45, 0.03, 0.85) * lane * clamp(0.98 - (1 - p.pass) * 0.2 - (high ? 0.1 : 0), 0.5, 1);
       // Un coureur lancé vers le but, avec le ballon devant lui : c'est une vraie occasion. Comme toute passe longue, elle
       // plaît davantage à une équipe qui joue long.
-      const u = (prob * gain * 1.15 * style - (1 - prob) * lossFor(w, tx, ty, s) * (roleOf(p).care ?? 1)) * (TUNE.through > 0 ? 1 : 0) - (TUNE.through > 0 ? 0 : 1);
+      const pb = prob ** caution;
+      const u = (pb * gain * 1.15 * style - (1 - pb) * lossFor(w, tx, ty, s) * care) * (TUNE.through > 0 ? 1 : 0) - (TUNE.through > 0 ? 0 : 1);
       // Le goût du joueur pour cette passe la rend plus attirante quand elle vaut la peine, et moins repoussante quand elle
       // ne la vaut pas (multiplier une valeur négative la rendrait encore pire).
       const lean = roleOf(p).through ?? 1;
@@ -311,7 +319,7 @@ export function options(w: Spatial, r: Ref): Option[] {
       const prob = deliver * (1 - claim) * win;
       const head = shotChance(tx, ty, s) * 0.5;
       // Raté, il laisse souvent un second ballon ou un corner.
-      const u = prob * head + (1 - prob) * 0.004 - (1 - prob) * lossFor(w, tx, ty, s);
+      const u = prob * head + (1 - prob) * 0.004 - (1 - prob) * lossFor(w, tx, ty, s) * care;
       // Une équipe qui joue large, ou long, centre plus volontiers ; une équipe qui joue court préfère construire.
       out.push({ kind: 'cross', to: who, high: true, x: tx, y: ty, p: prob, u: u * TUNE.cross * (0.7 + 0.3 * plan.width) * (1 + 0.25 * plan.direct) * (roleOf(p).cross ?? 1) });
     }
@@ -327,7 +335,7 @@ export function options(w: Spatial, r: Ref): Option[] {
       const keep = clamp(laneSafety(w, s, p.x, p.y, tx, ty, p.top * 0.85, false, false, (0.8 - 0.3 * p.touch) * mix(1, 0.8, p.gifts.dribbleur)), 0.05, 0.95);
       // Une consigne de dribbler plus (ou moins) rend la conduite plus (ou moins) tentante.
       const flair = roleOf(p).carry ?? 1;
-      const u = keep * openThreat(w, tx, ty, s) * flair - ((1 - keep) * lost) / flair;
+      const u = keep * openThreat(w, tx, ty, s) * flair - ((1 - keep) * lost * care) / flair;
       out.push({ kind: 'carry', to: -1, high: false, x: tx, y: ty, p: keep, u });
     }
   }
@@ -336,7 +344,7 @@ export function options(w: Spatial, r: Ref): Option[] {
   // Attendre a un prix : pendant ce temps, la défense se replace.
   const shield = clamp(0.35 + press * 0.18 + p.touch * 0.15 + p.power * 0.1, 0.2, 0.98);
   const eager = impatience(w, s);
-  out.push({ kind: 'hold', to: -1, high: false, x: p.x, y: p.y, p: shield, u: 0.85 * (1 - 0.4 * eager) * shield * here * (roleOf(p).hold ?? 1) - (1 - shield) * lost });
+  out.push({ kind: 'hold', to: -1, high: false, x: p.x, y: p.y, p: shield, u: 0.85 * (1 - 0.4 * eager) * shield * here * (roleOf(p).hold ?? 1) - (1 - shield) * lost * care });
 
   // --- Tirer ---
   const sc = shotChance(p.x, p.y, s);
@@ -476,6 +484,13 @@ export function act(w: Spatial): void {
   if (w.taken === 'corner' && w.mustPass) opts = cornerRoutine(w, r, opts);
   // Le coup franc sur un côté : centré, ou joué court vers le coéquipier venu près du ballon.
   if (w.taken === 'freekick' && w.mustPass) opts = wideRoutine(w, r, opts);
+  // Des passes sûres : s'il a une passe assez sûre qui ne le fait pas reculer (voir `RoleEffect.sure`), il ne tente pas
+  // les plus risquées. Sans cela, il ne les craignait guère : loin de son but, un ballon perdu ne coûte presque rien, et
+  // la passe vers l'avant valait toujours mieux que la passe sûre. Une passe sûre en retrait ne compte pas : le milieu qui
+  // rendait sans cesse le ballon à ses défenseurs leur laissait le risque, et l'équipe tirait moins sans encaisser moins.
+  const sure = roleOf(p).sure;
+  const back = (o: Option): boolean => (o.x - p.x) * dirOf(r.s) < -3;
+  if (sure && !w.mustPass && opts.some((o) => o.kind === 'pass' && o.p >= sure && !back(o))) opts = opts.filter((o) => (o.kind !== 'pass' && o.kind !== 'through') || o.p >= sure);
   let pick = choose(w, r, opts);
   // Rien ne presse : il garde le ballon et avance au pas, le temps de voir le jeu.
   if (pick.kind === 'pass' && settles(w, r, press)) pick = stroll(w, r);
@@ -846,9 +861,12 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
       const wall = s !== r.s && r.kind === 'freekick' && Math.abs(goal - r.x) < 32 ? wallOf(w, s, r.x, r.y, goal) : null;
       let cornerBox: number[] | null = null;
       let guard: Guard | null = null;
-      // Un corner, ou un coup franc sur un côté que l'équipe va centrer : ses grands montent dans la surface, l'adversaire
-      // la défend (en zone, à la culotte ou mixte, avec un, deux ou aucun joueur laissé devant).
+      // Un corner, ou un coup franc sur un côté que l'équipe va centrer : ses grands montent dans la surface. L'adversaire
+      // défend la sienne (en zone, à la culotte ou mixte, avec un, deux ou aucun joueur laissé devant) sur tout corner et
+      // tout coup franc sur un côté, centré ou non : il ne sait pas ce que l'équipe va en faire. (Avant, il ne la défendait
+      // que si elle allait centrer, et le coup franc joué court trouvait un attaquant seul près du point de penalty.)
       const setPiece = r.kind === 'corner' || r.cross === true;
+      const guarded = setPiece || (r.kind === 'freekick' && wideFreeKick(r.s, r.x, r.y));
       const fk = r.kind !== 'corner';
       for (let i = 0; i < team.length; i++) {
         if (s === r.s && i === r.taker) {
@@ -873,14 +891,18 @@ export function aims(w: Spatial): [Aim[], Aim[]] {
         }
         // Sur un corner, l'équipe qui le tire envoie ses attaquants, deux défenseurs et un milieu dans la surface (plus ou
         // moins selon sa consigne) ; l'autre défend devant son but.
-        if (setPiece) {
+        // Un coup franc sur un côté joué court : un coéquipier vient près du ballon, les attaquants et le milieu le plus
+        // avancé montent dans la surface, mais pas les défenseurs centraux, qui restent couvrir. (Avant, personne ne
+        // montait : le coéquipier n'avait personne à servir, et l'équipe gardait le ballon sans menacer.)
+        const shortWide = s === r.s && r.kind === 'freekick' && r.mate !== undefined;
+        if (s === r.s ? setPiece || shortWide : guarded) {
           // Le gardien monté pour le dernier corner se poste au point de penalty.
           if (!fk && s === r.s && i === 0 && w.order?.keeperUp && w.order.s === s) {
             put(out, i, goal - dirOf(r.s) * 9, MID + (r.y < MID ? 2 : -2), 1);
             continue;
           }
           if (s === r.s) {
-            const k = (cornerBox ??= cornerRunners(w, s, r.taker, r.mate ?? -1, fk)).indexOf(i);
+            const k = (cornerBox ??= shortWide ? runners(w, s, false, r.taker, r.mate ?? -1) : cornerRunners(w, s, r.taker, r.mate ?? -1, fk)).indexOf(i);
             if (k >= 0) {
               // Sur un coup franc, le hors-jeu compte : chacun se poste à la hauteur du dernier défenseur, pas plus loin.
               boxInto(slot(out, i), s, k, r.y, fk ? offsideLine(w, s) : Infinity, true, fk ? undefined : aimedAt(w, s, k));

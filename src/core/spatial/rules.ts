@@ -2,7 +2,7 @@
 // match, fatigue, blessures et remplacements.
 
 import { ABILITY_EFFECT, mix } from '../abilities';
-import { playOf } from '../roles';
+import { playOf, postRole } from '../roles';
 import { dayNoise, frailty, traitLift } from '../character';
 import { levelAt, slotsOf, spotsOf } from '../ratings';
 import { rnd } from '../rng';
@@ -242,7 +242,7 @@ export function substitute(w: Spatial, s: 0 | 1, i: number, inId: number): boole
   w.all = [...w.teams[0], ...w.teams[1]];
   // L'entrant prend le rôle de la place.
   fresh.role = w.playRoles[s][i] ?? null;
-  fresh.play = playOf(fresh.role, w.playerOrders[s][inId]);
+  fresh.play = playOf(fresh.role ?? postRole(w.formations[s], i), w.playerOrders[s][inId]);
   setEdges(w);
   if (w.owner && w.owner.s === s && w.owner.i === i) w.owner = null;
   // Le sortant devait jouer la remise en jeu : le coéquipier le plus proche du ballon la prend.

@@ -251,8 +251,11 @@ if (ONLY === '' || ONLY === 'plan') {
   line('centré', fkCross);
   line('court', fkShort);
   check(fkCross.headers > fkAuto.headers, `Centré : plus de têtes qu’au choix du tireur (${per100(fkAuto.headers).trim()} → ${per100(fkCross.headers).trim()})`);
-  check(fkShort.reach < fkCross.reach, `Court : moins de contre-attaques qu’en centrant (${per100(fkCross.reach).trim()} → ${per100(fkShort.reach).trim()})`);
+  check(fkCross.goals > fkShort.goals, `Centré : plus de buts que joué court (${per100(fkShort.goals).trim()} → ${per100(fkCross.goals).trim()})`);
   check(fkCross.headers > fkShort.headers, `Centré : plus de têtes que joué court (${per100(fkShort.headers).trim()} → ${per100(fkCross.headers).trim()})`);
+  // Le prix du centré : les défenseurs centraux montés, l'adversaire qui dégage tire plus souvent en contre.
+  check(fkShort.against < fkCross.against, `Court : moins de tirs encaissés en contre qu’en centrant (${per100(fkCross.against).trim()} → ${per100(fkShort.against).trim()})`);
+  check(fkShort.shots > fkAuto.shots, `Court : le coéquipier sert les attaquants, plus de tirs qu’au choix du tireur (${per100(fkAuto.shots).trim()} → ${per100(fkShort.shots).trim()})`);
 }
 
 console.log(`\n${failed === 0 ? 'Chaque réglage tient sa promesse.' : `${failed} vérification(s) sans l'effet attendu.`} (${((Date.now() - started) / 1000).toFixed(0)} s)`);

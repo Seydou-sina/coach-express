@@ -12,7 +12,13 @@ import type { FormationId, Pos } from './types';
 export interface FormationDef {
   /** Les rangées de joueurs de champ, de la défense vers l'attaque ; dans chacune, de la gauche vers la droite. */
   rows: readonly (readonly Spot[])[];
-  /** Effet de la formation sur l'attaque, la défense et le contrôle du jeu (moteur par temps forts). */
+  /**
+   * Effet de la formation sur l'attaque, la défense et le contrôle du jeu (moteur par temps forts). Chaque ligne y vaut la
+   * moyenne de ses joueurs : avec un seul attaquant, c'est le meilleur ; avec trois, souvent un ailier plus faible. Les
+   * coefficients le compensent, pour qu'à effectif égal aucune formation ne prenne plus de points que le 4-4-2 en
+   * moyenne sur douze effectifs (`npm run formations`) ; chacune garde son caractère (les offensives marquent et
+   * encaissent davantage).
+   */
   att: number;
   def: number;
   ctl: number;
@@ -21,14 +27,14 @@ export interface FormationDef {
 
 export const FORMATION_DEFS: Record<FormationId, FormationDef> = {
   '4-4-2': { rows: [['DG', 'DC', 'DC', 'DD'], ['MG', 'MC', 'MC', 'MD'], ['BU', 'BU']], att: 1.0, def: 1.0, ctl: 1.0, label: 'Équilibrée' },
-  '4-3-3': { rows: [['DG', 'DC', 'DC', 'DD'], ['MC', 'MDC', 'MC'], ['AG', 'BU', 'AD']], att: 1.07, def: 0.96, ctl: 0.96, label: 'Offensive' },
-  '3-5-2': { rows: [['DC', 'DC', 'DC'], ['MG', 'MC', 'MDC', 'MC', 'MD'], ['BU', 'BU']], att: 1.02, def: 0.93, ctl: 1.07, label: 'Maîtrise du milieu' },
-  '5-3-2': { rows: [['DG', 'DC', 'DC', 'DC', 'DD'], ['MC', 'MDC', 'MC'], ['BU', 'BU']], att: 0.94, def: 1.12, ctl: 0.96, label: 'Défensive' },
+  '4-3-3': { rows: [['DG', 'DC', 'DC', 'DD'], ['MC', 'MDC', 'MC'], ['AG', 'BU', 'AD']], att: 1.14, def: 0.96, ctl: 0.96, label: 'Offensive' },
+  '3-5-2': { rows: [['DC', 'DC', 'DC'], ['MG', 'MC', 'MDC', 'MC', 'MD'], ['BU', 'BU']], att: 1.04, def: 0.93, ctl: 1.07, label: 'Maîtrise du milieu' },
+  '5-3-2': { rows: [['DG', 'DC', 'DC', 'DC', 'DD'], ['MC', 'MDC', 'MC'], ['BU', 'BU']], att: 0.94, def: 1.16, ctl: 0.96, label: 'Défensive' },
   '4-5-1': { rows: [['DG', 'DC', 'DC', 'DD'], ['MG', 'MC', 'MOC', 'MC', 'MD'], ['BU']], att: 0.91, def: 1.04, ctl: 1.07, label: 'Prudente' },
-  '4-2-3-1': { rows: [['DG', 'DC', 'DC', 'DD'], ['MDC', 'MDC'], ['MG', 'MOC', 'MD'], ['BU']], att: 1.0, def: 1.01, ctl: 1.03, label: 'Moderne' },
+  '4-2-3-1': { rows: [['DG', 'DC', 'DC', 'DD'], ['MDC', 'MDC'], ['MG', 'MOC', 'MD'], ['BU']], att: 0.98, def: 1.01, ctl: 1.03, label: 'Moderne' },
   '4-1-4-1': { rows: [['DG', 'DC', 'DC', 'DD'], ['MDC'], ['MG', 'MC', 'MC', 'MD'], ['BU']], att: 0.92, def: 1.07, ctl: 1.04, label: 'Compacte' },
   '4-3-1-2': { rows: [['DG', 'DC', 'DC', 'DD'], ['MC', 'MDC', 'MC'], ['MOC'], ['BU', 'BU']], att: 1.04, def: 0.97, ctl: 1.03, label: 'En losange' },
-  '3-4-3': { rows: [['DC', 'DC', 'DC'], ['MG', 'MC', 'MC', 'MD'], ['AG', 'BU', 'AD']], att: 1.1, def: 0.9, ctl: 0.99, label: 'Très offensive' },
+  '3-4-3': { rows: [['DC', 'DC', 'DC'], ['MG', 'MC', 'MC', 'MD'], ['AG', 'BU', 'AD']], att: 1.19, def: 0.9, ctl: 0.99, label: 'Très offensive' },
   '5-4-1': { rows: [['DG', 'DC', 'DC', 'DC', 'DD'], ['MG', 'MC', 'MC', 'MD'], ['BU']], att: 0.88, def: 1.15, ctl: 0.99, label: 'Très défensive' },
 };
 

@@ -272,8 +272,12 @@ export function crossBall(w: Spatial, from: Ref, to: Ref, tx: number, ty: number
   const block = w.mustPass ? null : crossBlocker(w, from, tx, ty);
   const p = bodyOf(w, from);
   const d = Math.max(1, len(tx - p.x, ty - p.y));
-  // Un ballon en cloche, qui monte à trois ou quatre mètres et redescend à hauteur de tête sur le point visé.
-  const lift = clamp(6 + d * 0.09, 7.5, 9.5);
+  // Un ballon en cloche, qui monte à trois ou quatre mètres et redescend à hauteur de tête sur le point visé. Sur un coup
+  // franc près du but, le centreur le lève par-dessus le mur, à 9,15 m : il monte à quatre ou cinq mètres et vole plus
+  // longtemps, ce qui laisse au gardien et aux défenseurs le temps de se placer. (Avant, il partait aussi tendu qu'un
+  // centre en jeu, à deux mètres de haut au passage du mur, qui le renvoyait de la tête neuf fois sur dix.)
+  const overWall = w.taken === 'freekick' && Math.abs(goalX(from.s) - p.x) < 32;
+  const lift = overWall ? clamp(7 + d * 0.12, 9.5, 11.5) : clamp(6 + d * 0.09, 7.5, 9.5);
   // Un centreur met le ballon là où il le veut.
   const spread =
     spreadOf(w, from, 0.04, d, 450, bodyOf(w, from).crossing) *

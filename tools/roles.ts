@@ -48,12 +48,15 @@ const B = twin(910000);
 /** Ce qu'on relève pendant le match : la profondeur et l'écart à l'axe des joueurs observés, quand leur équipe a le ballon ou quand elle défend. */
 interface Seen {
   depthOn: number; wideOn: number; nOn: number; depthOff: number; nOff: number; throughs: number; shots: number; dribbles: number; crosses: number; energy: number;
-  /** Les passes jouées par les joueurs observés. */
+  /** Les passes jouées par les joueurs observés, et celles que l'équipe a perdues (coupées, ratées, sorties). */
   passes: number;
+  passesLost: number;
   /** Les ballons repris par l'équipe observée (duel gagné, interception) : la somme des distances à son but, et leur nombre. */
   winX: number; wins: number; closeOff: number;
 }
 type Metric = (w: Spatial, seen: Seen) => number;
+/** Ce qui met fin à une passe : un contrôle (réussie s'il est de l'équipe qui passe), ou ce qui l'en empêche. */
+const ISSUES = new Set(['control', 'interception', 'miscontrol', 'tackle', 'clear', 'header', 'block', 'dead', 'save', 'offside']);
 const perMatch = (v: number): number => (v * 90) / MINUTES;
 
 interface Check {
@@ -98,6 +101,8 @@ const CHECKS: Check[] = [
   { order: 'shoot', formation: '4-4-2', places: [9, 10], what: 'tirs des avant-centres, par match', metric: (_, s) => perMatch(s.shots), digits: 2, times: 6 },
   { order: 'dribble', formation: '4-4-2', places: [5, 8], what: 'défenseurs dribblés par les milieux de couloir, par match', metric: (_, s) => perMatch(s.dribbles), digits: 1 },
   { order: 'pass', formation: '4-4-2', places: [6, 7], what: 'passes en profondeur jouées par les milieux centraux, par match', metric: (_, s) => perMatch(s.throughs), digits: 2, times: 4 },
+  // Le prix des passes risquées : davantage de ballons perdus. (Avant, des passes sûres en perdaient autant.)
+  { order: 'pass', formation: '4-4-2', places: [6, 7], what: 'part des passes des milieux centraux que l’équipe perd (%)', metric: (_, s) => (100 * s.passesLost) / Math.max(1, s.passes), digits: 1 },
   { order: 'press', formation: '4-4-2', places: [9, 10], what: 'part du temps passée à moins de 5 m du ballon quand l’adversaire l’a (%)', metric: (_, s) => (100 * s.closeOff) / Math.max(1, s.nOff), digits: 1 },
   { order: 'press', formation: '4-4-2', places: [9, 10], what: 'énergie perdue par les avant-centres à la 30e minute (%)', metric: (_, s) => 100 * (1 - s.energy), digits: 1, times: 3 },
 ];
@@ -115,15 +120,22 @@ function measure(c: Check, value: PlayRole | -1 | 1, seedBase: number): number {
       { on, formation: c.formation, tactic },
       { on: autoLineup(B, c.formation), formation: c.formation, tactic: plain },
     ], pm);
-    const seen: Seen = { depthOn: 0, wideOn: 0, nOn: 0, depthOff: 0, nOff: 0, throughs: 0, shots: 0, dribbles: 0, crosses: 0, energy: 0, passes: 0, winX: 0, wins: 0, closeOff: 0 };
+    const seen: Seen = { depthOn: 0, wideOn: 0, nOn: 0, depthOff: 0, nOff: 0, throughs: 0, shots: 0, dribbles: 0, crosses: 0, energy: 0, passes: 0, passesLost: 0, winX: 0, wins: 0, closeOff: 0 };
     const ids = new Set(c.places.map((i) => w.teams[0][i].id));
     let read = 0;
+    // Une passe d'un joueur observé, dont on attend l'issue : le premier contrôle, ou ce qui l'en empêche.
+    let pending = false;
     const end = Math.round((MINUTES * 60) / DT);
     while (w.tick < end && !w.finished) {
       stepSpatial(w);
       // Une passe en profondeur jouée par un des joueurs observés (la frappe est encore en l'air juste après le pas).
       for (; read < w.events.length; read++) {
         const e = w.events[read];
+        if (pending && ISSUES.has(e.type)) {
+          if (e.type !== 'control' || e.s !== 0) seen.passesLost++;
+          pending = false;
+        }
+        if (e.type === 'pass' && e.s === 0 && ids.has(e.id)) pending = true;
         if (e.type === 'pass' && e.s === 0 && ids.has(e.id) && w.kick?.through) seen.throughs++;
         // Un tir du pied, ou de la tête (une tête qui n'est qu'un dégagement n'en est pas un).
         if ((e.type === 'shot' || (e.type === 'header' && w.kick?.header)) && e.s === 0 && ids.has(e.id)) seen.shots++;

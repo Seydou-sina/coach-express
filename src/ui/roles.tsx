@@ -6,7 +6,7 @@ import { spotOf } from '../core/attributes';
 import { rowsOf } from '../core/formations';
 import type { PlayerMap } from '../core/match';
 import { spotsOf } from '../core/ratings';
-import { roleAt, ROLES, ROLES_BY_SPOT, withRole, type PlayRole } from '../core/roles';
+import { postRole, roleAt, ROLES, ROLES_BY_SPOT, withRole, type PlayRole } from '../core/roles';
 import type { Tactic } from '../core/types';
 import { shortName } from './bits';
 import { Fold, Info } from './ds';
@@ -36,7 +36,7 @@ export function RolesPanel({ tactic, on, pm, onChange }: { tactic: Tactic; on: n
                   {astray && <span className="muted"> (plutôt {spotOf(p!)})</span>}
                 </span>
                 <select value={role ?? ''} onChange={(e) => onChange(withRole(tactic, i, (e.target.value || null) as PlayRole | null))}>
-                  <option value="">Selon son poste</option>
+                  <option value="">{postRole(tactic.formation, i) ? 'Selon son poste : piston' : 'Selon son poste'}</option>
                   {ROLES_BY_SPOT[spots[i]].map((r) => (
                     <option key={r} value={r}>
                       {ROLES[r].label}
@@ -53,6 +53,11 @@ export function RolesPanel({ tactic, on, pm, onChange }: { tactic: Tactic; on: n
               <strong>{ROLES[r].label}</strong> : {ROLES[r].text}
             </p>
           ))}
+          {places.some((i) => !roleAt(tactic, i) && postRole(tactic.formation, i)) && (
+            <p>
+              <strong>Piston</strong> : dans une défense à cinq sans milieu de couloir, le latéral monte tout le couloir quand l’équipe attaque.
+            </p>
+          )}
           <p>
             À chaque place, tu peux demander une façon de jouer : un latéral offensif monte dédoubler, un ailier intérieur repique dans l'axe, un
             attaquant de profondeur prend le dos de la défense… Sans rôle, le joueur joue comme le veut son poste.

@@ -230,13 +230,17 @@ function makeRewards(g: Game, rng: Rng, won: boolean): Reward[] {
       },
     },
   ];
-  // Deux passes : d'abord les cartes qui ne sont pas sorties récemment, puis les autres si besoin.
+  // Trois passes : d'abord les cartes qui ne sont pas sorties récemment, puis celles qui n'étaient pas au dernier match,
+  // puis les autres si besoin. (Avec deux passes, quand les cartes neuves manquaient, une carte du dernier match pouvait
+  // revenir aussitôt.)
   const order = shuffle(rng, makers);
+  const last = (g.recent ?? []).filter((k) => k.startsWith('r:')).slice(-3);
   const out: Reward[] = [];
-  for (const fresh of [true, false]) {
+  for (const pass of [0, 1, 2]) {
     for (const m of order) {
       if (out.length === 3) break;
-      if (out.some((r) => r.kind === m.kind) || (fresh && isRecent(g, `r:${m.kind}`))) continue;
+      const key = `r:${m.kind}`;
+      if (out.some((r) => r.kind === m.kind) || (pass === 0 && isRecent(g, key)) || (pass === 1 && last.includes(key))) continue;
       const r = m.make();
       if (r) out.push(r);
     }

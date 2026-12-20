@@ -234,6 +234,8 @@ export function SetPiecesPage({ game }: { game: Game }) {
   const fkBall: Pt = { x: 7, y: 19 };
   const fkMate: Pt = { x: 14, y: 22.5 };
   const wide = plan.wide ?? 'auto';
+  // Centré, tes grands montent ; court, tes attaquants seulement ; au choix, personne. L'adversaire défend sa surface.
+  const fkRunners: Pt[] = wide === 'centre' ? ourRunners : wide === 'court' ? [0, 1, 2].map(boxPt) : [];
 
   return (
     <div className="screen screen-setpieces">
@@ -302,11 +304,16 @@ export function SetPiecesPage({ game }: { game: Game }) {
         <section className="card ds-section">
           <Head title="Coups francs et penalties" />
           <MiniPitch label={`Coup franc sur un côté : ${WIDE_LABEL[wide].label.toLowerCase()}`}>
-            {wide === 'centre' && <Dots pts={guardsOf(theirs, ourRunners)} kit={kits.theirs} />}
-            {wide === 'centre' && <Dots pts={ourRunners} kit={kits.ours} />}
+            <Dots pts={guardsOf(theirs, fkRunners)} kit={kits.theirs} />
+            <Dots pts={fkRunners} kit={kits.ours} />
             {wide === 'court' && <Dots pts={[fkMate]} kit={kits.ours} />}
             {wide === 'centre' && <Ball from={fkBall} to={boxPt(1)} />}
-            {wide === 'court' && <Ball from={fkBall} to={fkMate} high={false} />}
+            {wide === 'court' && (
+              <>
+                <Ball from={fkBall} to={fkMate} high={false} />
+                <Ball from={fkMate} to={boxPt(1)} faint />
+              </>
+            )}
             {wide === 'auto' && (
               <>
                 <Ball from={fkBall} to={boxPt(1)} faint />
