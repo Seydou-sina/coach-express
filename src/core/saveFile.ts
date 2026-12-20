@@ -5,7 +5,11 @@ import { emptyCup } from './cup';
 import { emptyEuro } from './euro';
 import { makeObjectives } from './objectives';
 import { initCareer } from './economy';
-import { initHooks } from './hooks';
+import { initHooks, winterStory } from './hooks';
+import { CAMP_EVENTS } from './campEvents';
+import { tell } from './inbox';
+import { round1 } from './util';
+import { scale } from './values';
 import type { Game, Scouting, Staff } from './types';
 import { COUNTRIES } from './scout';
 import { LEGACY_RECRUIT_LEVEL, staffFromLevels } from './staff';
@@ -17,7 +21,7 @@ import { initStatures, refitStatures } from './rivals';
 import { hashSeed, makeRng, rint } from './rng';
 
 /** Version actuelle de la sauvegarde. À augmenter, avec une étape dans migrate(), dès que Game change. */
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 export const SAVE_APP = 'coach-express';
 
 export interface SaveState {
@@ -162,7 +166,27 @@ export function migrate(state: unknown, version: number): unknown {
     // reprise), et sa caisse du jour devient celle du début de sa saison.
     const g = s.game;
     if (g.userClubId >= 0) refitStatures(g);
-    g.version = 18;
+  }
+  if (version < 19 && s?.game) {
+    // Sauvegarde d'avant le stage unique : plus de joueurs à l'essai (ceux qui l'étaient repartent, et l'imprévu qui les
+    // concernait disparaît), plus de stage de la trêve (celui en cours s'arrête, et son prix est remboursé) ; la trêve
+    // hivernale qui attend une réponse ne propose plus que le tournoi ou le repos.
+    const g = s.game;
+    const camp = g.camp as (NonNullable<Game['camp']> & { kind: string; trials?: unknown }) | null | undefined;
+    if (camp) {
+      delete camp.trials;
+      const known = (e: { key: string }): boolean => e.key in CAMP_EVENTS;
+      if (camp.event && !known(camp.event)) delete camp.event;
+      if (camp.lastEvent && !known(camp.lastEvent)) delete camp.lastEvent;
+      if (camp.events) camp.events = camp.events.filter(known);
+      if (camp.kind !== 'presaison') {
+        g.camp = null;
+        g.cash = round1(g.cash + Math.round(8 * scale(g)));
+        tell(g, 'Le stage de la trêve n’existe plus : le tien s’arrête là, et son prix t’est remboursé.');
+      }
+    }
+    if (g.story?.id === 'winter') g.story = winterStory(g);
+    g.version = 19;
   }
   return s;
 }

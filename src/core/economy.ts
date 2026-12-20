@@ -5,7 +5,20 @@ import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from '.
 import { ovr } from './ratings';
 import type { BuildingKey, Fixture, Game, Player, Pos, StatKey } from './types';
 import { isAbroadDivision, tierOf } from './countries';
-import { CARE_DISCOUNT, credit, doubt, ensureCandidates, EXTRA_CARE, initStaff, LEGACY_RECRUIT_LEVEL, staffLevel, staffNewSeason, staffWages } from './staff';
+import {
+  AI_COACH_LEVEL,
+  CARE_DISCOUNT,
+  COACH_GAIN,
+  credit,
+  doubt,
+  ensureCandidates,
+  EXTRA_CARE,
+  initStaff,
+  LEGACY_RECRUIT_LEVEL,
+  staffLevel,
+  staffNewSeason,
+  staffWages,
+} from './staff';
 import { GROW, progressAfterRound, type Gain } from './progress';
 import { loadFactors } from './training';
 import { sponsorPerRound } from './sponsors';
@@ -157,11 +170,36 @@ export function progressChance(p: Player, played: boolean, training = 1): number
   return chance * training;
 }
 
+/** Le centre d'entraînement d'un club de chaque division (celui que trouve un entraîneur qui y prend un poste). */
+export const CENTRE_BY_DIV = [3, 2, 2, 1];
+/** La taille d'un grand club (un niveau de centre de plus), et celle d'un très grand (deux) : voir rivals.ts. */
+export const BIG_CLUB = 1.15;
+export const HUGE_CLUB = 1.35;
+
+/**
+ * Le rythme d'entraînement d'un club de l'ordinateur : le centre d'un club de sa division, un niveau de plus pour un grand
+ * club et deux pour un très grand, et des préparateurs moyens (comme pour les capacités, voir study.ts). Sans lui, ses
+ * joueurs progressaient comme dans le plus petit des centres et sans préparateur : le club du joueur, une fois équipé,
+ * les distançait saison après saison, et le championnat n'était plus disputé.
+ */
+export function aiTraining(g: Game, clubId: number): number {
+  const c = g.clubs[clubId];
+  if (!c || clubId === g.userClubId) return 1;
+  const tier = tierOf(c.division);
+  if (tier < 0 || tier >= CENTRE_BY_DIV.length) return 1;
+  const size = c.stature ?? 1;
+  const level = Math.min(TRAINING.length, CENTRE_BY_DIV[tier] + (size >= BIG_CLUB ? 1 : 0) + (size >= HUGE_CLUB ? 1 : 0));
+  return TRAINING[level - 1] * (1 + COACH_GAIN * AI_COACH_LEVEL);
+}
+
 function train(g: Game, played: Set<number>, rng: Rng, ratings: Map<number, number>): Gain[] {
-  // Les autres clubs : un tirage au sort par joueur.
+  // Les autres clubs : un tirage au sort par joueur, au rythme de leur centre d'entraînement.
+  const pace = new Map<number, number>();
   for (const p of g.players) {
     if (p.clubId === g.userClubId) continue;
-    const chance = progressChance(p, played.has(p.id));
+    let t = pace.get(p.clubId);
+    if (t === undefined) pace.set(p.clubId, (t = aiTraining(g, p.clubId)));
+    const chance = progressChance(p, played.has(p.id), t);
     if (chance <= 0 || rnd(rng) >= chance) continue;
     const stat = STATS[weighted(rng, GROW[p.pos])];
     if (p[stat] < 99) p[stat]++;

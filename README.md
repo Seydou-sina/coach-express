@@ -162,7 +162,9 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
     ses deux points forts étoilés ; pour un gardien, son métier d'abord) ; sa valeur, son salaire et son contrat en chiffres clés ; sa fraîcheur et son moral en jauges ; sa
     saison avec la courbe de ses dernières notes ; son caractère et ses engagements en lignes.
   - **Équipe › Entraînement** : les visages sur le terrain d'entraînement, les progrès en lignes, les explications à la
-    demande ; et l'adjoint, dont les tâches tiennent en trois cases à cocher.
+    demande ; et l'adjoint, dont les tâches tiennent en trois cases à cocher. La carte de l'entraînement individuel :
+    les visages des joueurs qui progressent encore en bande, les exercices en tuiles (la jauge gagnée, la fraîcheur
+    perdue, le risque en pastille), la séance faite en une ligne, et l'entraîneur particulier avec ses journées.
   - **Le staff** (médical, entraînement, formation, recrutement) : une carte par personne, son métier en pictogramme,
     ses notes en jauges sur 5, ce qu'elle apporte ; les candidats dans un volet qui se déplie. Le bâtiment de chaque
     service avec son niveau en jauge ; l'infirmerie, les suspensions et les disponibles avec les visages.
@@ -1632,7 +1634,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/ui/highlights.ts` — le choix des temps forts du résumé d'un match.
 - `src/core/progress.ts` — la jauge de progression des joueurs du club.
 - `src/core/training.ts` — le programme de la semaine : les séances, leur charge, la spécialisation des notes détaillées et la préparation du prochain match (l'écran : `src/ui/training.tsx`).
-- `src/core/camp.ts` — les stages de présaison et de la trêve, joués séance par séance : les exercices, le compte rendu de chaque séance, l'adjoint qui finit, le bilan (l'écran : `src/ui/camp.tsx`).
+- `src/core/individual.ts` — l'entraînement individuel : les séances particulières (un joueur, un exercice, sa jauge et sa fraîcheur), l'entraîneur particulier, et les séances des clubs de l'ordinateur (l'écran : `src/ui/individual.tsx`, dans Équipe › Entraînement).
+- `src/core/camp.ts` — le stage de présaison, joué séance par séance : les exercices, le compte rendu de chaque séance, l'adjoint qui finit, le bilan (l'écran : `src/ui/camp.tsx`).
 - `src/core/fresh.ts` — la fraîcheur physique entre les matchs : ce qu'un match coûte, ce que le repos rend.
 - `src/core/form.ts`, `src/ui/formMark.tsx` — la forme du moment, tirée des dernières notes, et sa flèche à l'écran.
 - `src/core/character.ts` — le caractère des joueurs : les traits, leurs effets, la patience en tribune ; et ses notes cachées (régularité, grands matchs, robustesse), avec ce que le club en sait.
@@ -2155,8 +2158,9 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
     « Progression » non plus.
 - Conférences de presse (`src/core/press.ts`, écran Club) : avant les matchs qui comptent (le derby, une coupe, un choc
   entre équipes de tête, le leader face à un outsider, la zone de descente à partir de la 6e journée, trois victoires ou
-  trois défaites de suite), deux questions au plus ; jamais deux conférences de suite, sauf derby ou coupe (sans cette
-  règle, sept matchs sur dix en avaient une ; avec, un sur trois environ, sur six saisons jouées). La première question
+  trois défaites de suite), deux questions au plus ; au plus une conférence toutes les trois journées, sauf pour un
+  derby (`PRESS_GAP`). Sur huit saisons jouées : 5,8 conférences par saison, un match sur 3,6 (8,6 et un match sur 2,4
+  quand seules deux conférences de suite étaient interdites, sauf derby ou coupe). La première question
   porte sur le match (le derby, la crise, la série, l'outsider, le favori), la seconde sur un joueur : celui qu'on dit sur
   le départ, une star en méforme, ou une star en feu. Chaque réponse annonce ses effets en clair : le moral du groupe ou
   du joueur, les supporters, la confiance de la direction, l'équipe au prochain match ; certaines sont des paris
@@ -2347,7 +2351,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
     part de match grossit de 10 % par match d'affilée, jusqu'à +50 % au 6e, et de sa marge (jusqu'à +25 %). Un match
     manqué en championnat remet la série à zéro.
   - Un joueur ordinaire qui joue progresse en moyenne comme avant ; un remplaçant qui ne joue pas, un peu moins vite.
-    Les joueurs des autres clubs gardent l'ancien tirage au sort, de même vitesse moyenne.
+    Les joueurs des autres clubs gardent le tirage au sort, au rythme d'un vrai centre d'entraînement (`aiTraining`,
+    `src/core/economy.ts`) : celui d'un club de leur division (niveau 3 en Division 1, 2 en Divisions 2 et 3, 1 en
+    Division 4), un niveau de plus pour un grand club, deux pour un très grand, et des préparateurs moyens. Avant, ils
+    progressaient comme dans le plus petit des centres, sans préparateur : le club du joueur, une fois équipé, les
+    distançait saison après saison.
   - Programme de la semaine (`src/core/training.ts`, Équipe › Entraînement) : trois créneaux, une séance dans chacun,
     qui restent en place d'une journée à l'autre. Douze séances : jeu collectif (la séance de base), huit séances de
     spécialisation (finition et jeu de tête, passes et vision, dribble et centres, tacle et marquage, physique : vitesse
@@ -2373,9 +2381,24 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
     rendent les corners et coups francs plus dangereux, dans les deux moteurs : centres 25 % plus précis dans le
     cœur du match, occasions +15 % dans les temps forts. La carte du prochain match le rappelle (« Séances de la
     semaine : … »).
-- Stages (`src/core/camp.ts`, carte sur l'écran du club à la place du prochain match) : à chaque intersaison, un stage de
-  présaison de 6 séances avant la première journée (pas au premier match d'une carrière) ; pendant la trêve hivernale,
-  un stage de 4 séances si l'on choisit « Stage au soleil ». Les séances se jouent une à une : on choisit l'exercice
+- Entraînement individuel (`src/core/individual.ts`, `src/ui/individual.tsx`, Équipe › Entraînement), à la Top Eleven :
+  - Les séances particulières : trois par semaine pour tout le club (une de plus avec un centre d'entraînement de
+    niveau 3, une autre avec un bon adjoint), à donner une à une, toutes au même joueur si l'on veut, à un joueur qui
+    progresse encore (28 ans ou moins, sous son potentiel, pas blessé). On choisit l'exercice parmi les spécialités du
+    programme de la semaine : la séance remplit tout de suite sa jauge (0,4 journée pleine par point de charge) et fait
+    monter ses notes détaillées une fois et demie autant qu'une séance de la semaine. Le prix : sa fraîcheur (8 points
+    par point de charge, pesés comme un match) et, sous 70 de fraîcheur, un risque de blessure (3 % par point de charge
+    à 50 de fraîcheur, le double à 30). Aucun exercice ne gagne d'office : la jauge et la fatigue suivent toutes deux
+    la charge. Les tuiles montrent d'avance ce que la séance donne et coûte, et le risque.
+  - L'entraîneur particulier : engagé pour six journées de championnat auprès d'un joueur, il fait aller tous ses
+    progrès 1,5 fois plus vite (entraînement, matchs, stage, séances particulières). Son salaire des six journées se
+    paie d'avance : 12 k€ en Division 4, 72 k€ en Division 1. Un seul à la fois ; il s'en va si le joueur quitte le club.
+  - Les clubs de l'ordinateur font de même : chaque semaine, leurs trois meilleurs jeunes ont une séance particulière,
+    au rythme de leur centre.
+- Stage (`src/core/camp.ts`, carte sur l'écran du club à la place du prochain match) : à chaque intersaison, un stage de
+  présaison de 6 séances avant la première journée (pas au premier match d'une carrière). C'est le seul : le stage de la
+  trêve (« Stage au soleil ») et les joueurs à l'essai ont été retirés ; dans une vieille partie, un stage de la trêve
+  commencé s'arrête, son prix remboursé. Les séances se jouent une à une : on choisit l'exercice
   (l'adjoint en conseille un), on la lance, et un compte rendu montre ce que chacun y a gagné et laissé.
   - Dix exercices : travail de fond (0,8 journée de jauge, charge 1), match amical (0,5 journée, charge 1,5, et +2 % au
     collectif du premier match, deux au plus), les sept spécialités du programme de la semaine (finition, passes,
@@ -2391,8 +2414,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   - « Laisser l'adjoint finir » joue les séances restantes (du fond, du physique, un amical, du repos sous 72 de
     fraîcheur moyenne) ; si le match commence avant la fin, l'adjoint termine le stage de lui-même. À la fin, une
     semaine de repos rend une partie de la fraîcheur, et le bilan part dans les messages.
-  - Le stage de présaison fait beaucoup progresser : chaque séance y vaut trois fois une séance de la trêve (jauge de
-    progression et notes détaillées, `CAMP_GROWTH` dans camp.ts). Mesuré en Division 4 : +0,56 de niveau moyen par
+  - Le stage de présaison fait beaucoup progresser : chaque séance y compte triple (jauge de progression et notes
+    détaillées, `CAMP_GROWTH` dans camp.ts). Mesuré en Division 4 : +0,56 de niveau moyen par
     joueur, presque autant qu'une saison de 18 journées (+0,61), contre +0,19 avant.
   - Sur 24 clubs (6 mondes), avant ce triplement : un stage de présaison de fond donnait environ 8 points de note à
     l'effectif et laissait 83 de fraîcheur à la reprise ; six séances de physique en blessent environ un ; celui de
@@ -2404,12 +2427,12 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   - Trois objectifs, une étoile chacun, suivis séance après séance (`campGoals`) : le progrès (la jauge gagnée par tous
     atteint 76 % de ce qu'autant de séances de fond auraient donné, `campYield` ; une récupération compte comme une
     séance sans progrès), la forme (fraîcheur moyenne d'au moins 70, aucun blessé) et la variété (quatre exercices
-    différents dont un amical ; trois à la trêve). Mesuré sur 12 stages (4 mondes × 3 clubs) : trois séances de fond,
+    différents dont un amical). Mesuré sur 12 stages (4 mondes × 3 clubs) : trois séances de fond,
     une technique, une récupération et un amical font 3 étoiles 11 fois sur 12 ; l'adjoint 1 ou 2 ; six séances de fond
     une seule (l'équipe finit à 61–68 de fraîcheur) ; six de physique une au plus.
   - À la fin, un podium montre les trois qui ont le plus progressé pendant le stage (points de note, puis jauge) ;
     « Laisser l'adjoint finir » y mène tout de suite.
-  - La destination (présaison seulement, avant la première séance ; trois paysages dessinés) : au centre du club
+  - La destination (avant la première séance ; trois paysages dessinés) : au centre du club
     (gratuit), en altitude (12 k€ × l'échelle de la division : progrès +20 % à chaque séance, fatigue +10 %) ou au bord
     de la mer (8 k€ × l'échelle : fatigue −15 %, la récupération rend 1,6 fois plus, cohésion +4). L'adjoint, ou une
     séance lancée sans choix, reste au club. Mesuré sur 12 stages dosés : au club 3 étoiles 11 fois sur 12 ; en altitude
@@ -2426,18 +2449,10 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
     gratuits, sans fatigue) : 30 mètres (3,70 à 4,60 s, de la vitesse), VMA (14 à 21 km/h, de l'endurance), force (50
     à 130 kg) ; le podium de chaque épreuve, la moyenne du groupe, et un bilan médical qui apprend au club la
     robustesse de chacun (fragiles en rouge, « jamais blessé » en vert). L'adjoint les fait passer s'il finit le stage.
-  - Les joueurs à l'essai (`src/core/trials.ts`) : à chaque présaison, trois joueurs sans club suivent le stage — un
-    jeune de 18-19 ans (9 points sous le onze, 6 à 16 points de marge), un joueur de 22-26 ans (−4) et un vétéran de
-    29-32 ans (−2), aux postes les moins fournis. On ne voit d'abord que des fourchettes (niveau ±8, potentiel ±12,
-    jamais centrées sur la vérité mais toujours autour) qui se resserrent à chaque séance suivie et aux tests : niveau
-    exact après 4, potentiel après 6. On les signe à tout moment du stage, sans prime, au salaire d'un joueur libre ; on
-    peut les renvoyer ; les autres repartent à la fin. Leurs numéros (à partir de 1 000 000) sont à part de ceux du
-    monde, qui ne change donc pas qu'on les invite ou non.
-  - Les imprévus (`src/core/campEvents.ts`) : après la 2e et la 4e séance de présaison (la 2e de la trêve), une carte
-    illustrée tombe — retard au rassemblement, chanson du nouveau, coup de chaleur, soirée libre, sponsor, supporters
-    au bord du terrain, accrochage, le jeune qui en redemande, le joueur à l'essai qui veut jouer avec les titulaires.
-    Deux choix, leurs effets en pastilles (cohésion, fraîcheur du groupe, caisse, supporters, moral, progrès ou
-    fraîcheur du joueur de la carte, séances vues d'un joueur à l'essai) ; aucun n'est gratuit, et les effets restent
+  - Les imprévus (`src/core/campEvents.ts`) : après la 2e et la 4e séance, une carte illustrée tombe — retard au
+    rassemblement, chanson du nouveau, coup de chaleur, soirée libre, sponsor, supporters au bord du terrain,
+    accrochage, le jeune qui en redemande. Deux choix, leurs effets en pastilles (cohésion, fraîcheur du groupe, caisse,
+    supporters, moral, progrès ou fraîcheur du joueur de la carte) ; aucun n'est gratuit, et les effets restent
     petits (quelques points). Il faut trancher avant la séance suivante ; sinon, comme quand l'adjoint finit le stage,
     l'adjoint prend le choix sage (son sifflet sur la carte). Jamais deux fois le même imprévu dans un stage.
 - Fraîcheur physique entre les matchs : chaque joueur a une fraîcheur de 0 à 100, qui sert d'énergie au coup d'envoi
@@ -2568,7 +2583,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - Les clubs de l'ordinateur vivent comme de vrais clubs (`src/core/rivals.ts`, mesuré par `npm run monde`) :
   - **Leurs recettes** sont celles du joueur, à la même échelle de division : billetterie (9 matchs à domicile, selon
     la taille du club, ±10 % selon sa place), sponsors (selon sa taille), droits télé (part fixe, et matchs à l'affiche
-    plus nombreux pour les trois premiers), primes (part au classement, victoires, nuls). Un club de Division 1 gagne
+    plus nombreux pour les trois premiers), primes (part au classement, doublée pour le champion, victoires, nuls). Un club de Division 1 gagne
     environ six fois plus qu'un club de Division 4 ; dans une division, un grand club gagne jusqu'au double d'un petit.
   - **Leurs dépenses** : les salaires (chaque joueur a un contrat de 1 à 4 saisons, au prix du marché) et le
     fonctionnement (46 % des recettes). Le reste va en caisse ; au-delà de 45 % d'une saison de recettes, la moitié du
@@ -2588,6 +2603,15 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
     est racheté par un mécène (budget +10 %), un fonds (+25 %) ou un magnat (+50 %, Divisions 1 et 2 seulement). Il met
     de l'argent en caisse, remet la main à la poche chaque saison, puis se retire au bout de 4 à 7 saisons : le club
     doit alors réduire son train de vie. Annoncé dans les actualités.
+  - **Ta domination attire les repreneurs chez tes rivaux** (`rivalBackers`, `src/core/rivals.ts`) : à chaque
+    intersaison et à l'ouverture du mercato d'hiver, chacun des trois meilleurs clubs de ta division que ton onze
+    dépasse peut être racheté, d'autant plus que l'écart est grand (un tiers de chance par point d'écart, à coup sûr à
+    partir de 3) : par un mécène, un fonds à 3 points d'écart, un magnat à 6 (Divisions 1 et 2). Son apport arrive tout
+    de suite en caisse (« … rachète X pour te détrôner »). Un club racheté recrute sans plafond de niveau tant que
+    l'argent suit (sa caisse et son budget de salaires) : chez les clubs de sa division ou du dessous, et dans les
+    championnats étrangers jusqu'à la division du dessus, jamais chez les grands clubs de la Coupe d'Europe. Mesuré
+    (monde 4242, ton onze remis à 6 points au-dessus du meilleur rival à chaque saison) : en Division 1, les trois
+    premiers rivaux passent de 76, 73 et 73 à 80 environ en six saisons, et tu gagnes encore 4 titres sur 6.
   - **Aucun acheteur n'a un budget sans limite** (`src/core/mercato.ts`, `src/core/proposals.ts`). Un club du pays ne
     t'achète un joueur (proposition, offre reçue, dernier jour du mercato, clause, vente immédiate) que s'il peut payer
     l'indemnité et son salaire, une fois parti son joueur le plus faible au même poste : sinon « Son salaire dépasse
@@ -2626,8 +2650,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   cartes « Prêt d'un club ami » et « Pépite repérée » ont disparu (déjà tirées dans une vieille partie, elles se jouent
   encore). Un joueur ne tombe pas du ciel : il se forme, se repère ou s'achète.
 - 12 petites histoires à 2 choix (la star veut partir, clash dans le vestiaire, retour précipité…), qui pèsent sur le
-  match suivant, et la trêve hivernale après la 9e journée (3 choix : un stage de 4 séances au soleil, un tournoi lucratif,
-  le repos complet).
+  match suivant, et la trêve hivernale après la 9e journée (2 choix : un tournoi lucratif ou le repos complet ; le stage
+  au soleil a été retiré).
 - Les trois histoires de départ (la star veut partir, un ambitieux veut partir, un grand club étranger veut ton meilleur
   jeune) n'ont lieu que si un vrai club peut payer (`suitorFor`, `src/core/proposals.ts`) : le joueur ferait partie de
   ses 14 meilleurs (un jeune de 21 ans ou moins compte presque pour son potentiel), le club peut payer son salaire et
@@ -2783,7 +2807,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   joueur à recruter s'achète de 90 % à 105 %. Chaque mission lui apprend le pays. Un joueur du rapport
   signe ailleurs au bout de 3 journées.
 - Coupe d'Europe : les 2 premiers de Division 1 affrontent la saison suivante les 5 premiers de chaque Division 1
-  étrangère (4 tours, grosses primes).
+  étrangère (4 tours ; une prime pour chaque tour passé : 50, 90 et 150 k€, puis 560 k€ pour la victoire finale, le
+  double d'avant).
 - Direction (Gestion › Direction) : sa confiance (0 à 100) bouge à chaque match et avec le bilan de fin de saison
   (objectifs, titre, montée, descente). Ultimatum à la trêve sous 35 ; sous 25 après le bilan, l'entraîneur est remercié
   et repart dans un club en difficulté de la même division. Une demande par saison : budget de transferts ou
@@ -2823,10 +2848,12 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   titulaire : titulaire 4 fois sur les 6 prochains matchs de championnat (2 sur 3 en fin de saison, rien à moins de 3
   journées de la fin) ; plus engageante, elle relève davantage le moral (+12 au lieu de +8). Elles se suivent match après
   match : tenue dès que le compte y est (moral +10, cohésion +1 si c'est un cadre), rompue dès qu'elle devient
-  impossible (moral −30, il demande son transfert, cohésion −3 si c'est un cadre). Un match où il est blessé ou
-  suspendu ne compte pas ; si la saison finit avant, la promesse tombe sans rancune. Un joueur trahi ne croit plus aux
-  promesses jusqu'à l'intersaison, et son agent lui cherche un club : pendant le mercato, les offres arrivent deux fois
-  plus souvent, pour lui. Sur l'écran du club, une carte montre chaque promesse en cours avec le visage du joueur (une
+  impossible : il exige son départ et part tout de suite, vendu à 80 % de sa valeur à un club autour de ta division qui
+  peut payer l'indemnité et son salaire, même hors mercato (cohésion −3 si c'est un cadre). Si aucun club ne le peut
+  (ou si l'effectif est au plus juste, ou s'il est prêté), il reste : moral −30, il demande son transfert, ne croit plus
+  aux promesses jusqu'à l'intersaison, et son agent lui cherche un club (pendant le mercato, les offres arrivent deux
+  fois plus souvent, pour lui). Un match où il est blessé ou suspendu ne compte pas ; si la saison finit avant, la
+  promesse tombe sans rancune. Sur l'écran du club, une carte montre chaque promesse en cours avec le visage du joueur (une
   case par match pour une place de titulaire, une jauge pour du temps de jeu), en rouge quand il n'y a plus de marge ;
   dans l'effectif, la mention « promis titulaire 2/4 » rappelle la promesse au moment de composer l'équipe.
   Le moral et la carte « Joueur en feu » comptent dans les deux moteurs de match (le noyau spatial les ignorait).
@@ -2942,7 +2969,8 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - Finances de vrai club (voir `src/core/finances.ts`) :
   - Droits télé : une part fixe à chaque journée (1 × l'échelle de la division : 1 k€ en Division 4, 6 k€ en Division 1),
     autant de plus quand le match est à l'affiche (contre le rival, contre un des trois premiers, ou quand on y est
-    soi-même), et la part au classement en fin de saison (l'ancienne prime de fin de saison, mêmes montants).
+    soi-même), et la part au classement en fin de saison (l'ancienne prime de fin de saison ; doublée pour le
+    champion, chez les clubs de l'ordinateur aussi).
   - Maillots : les trois vedettes du club, les joueurs les plus au-dessus du niveau de leur division (de 4 points et plus),
     font vendre des maillots à chaque journée, d'autant plus qu'elles marquent et sont homme du match, et que les
     supporters sont nombreux. Vendre sa star, c'est perdre ces ventes. Gestion › Finances montre qui les fait vendre.

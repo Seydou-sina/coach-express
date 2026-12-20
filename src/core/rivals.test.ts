@@ -6,18 +6,18 @@
 import { describe, expect, it } from 'vitest';
 import { expectedIncome, seasonForecast } from './finances';
 import { completeRound, endSeason, startCareer } from './game';
-import { squadOf } from './league';
+import { clubLevel, squadOf } from './league';
 import { aiTransfer, buyChance, cashOf, foreignCap, isForeignClub, mercatoAfterRound, mercatoSeasonEnd, spendable } from './mercato';
 import { clubView, proposalClubs, proposeSale, WORLD_BUYERS, worldBudget, worldLeft } from './proposals';
 import { ensureForeignClubs, FOREIGN } from './euro';
-import { tierOf } from './countries';
+import { isAbroadDivision, tierOf } from './countries';
 import { valueOf } from './values';
 import { countryOf, scoutPlayer, startMission, teamLevel } from './scout';
 import { addMember } from './staff';
 import { ovr } from './ratings';
 import {
   aiBudget, aiExpected, aiIncome, aiSeasonFinances, aiTakeovers, aiWageBill, BACKER, BUDGET_SLACK, clubMoney, meansOf, mustSell, overBudget,
-  STATURE_MAX, STATURE_MIN, statureOf, WAGE_SHARE, type SeasonPlace,
+  rivalBackers, STATURE_MAX, STATURE_MIN, statureOf, WAGE_SHARE, type SeasonPlace,
 } from './rivals';
 import { makeRng } from './rng';
 import { readSaveFile, SAVE_VERSION } from './saveFile';
@@ -284,6 +284,75 @@ describe('les repreneurs des clubs de l’ordinateur', () => {
     expect(club.backer).toBeUndefined();
     expect(notes.some((n) => n.includes(club.name) && /se retire/.test(n))).toBe(true);
     expect(aiBudget(g, club)).toBeLessThan(backed);
+  });
+});
+
+describe('ta domination attire les repreneurs chez tes rivaux', () => {
+  /** Le onze du joueur, rendu bien plus fort (ou bien plus faible) que sa division. */
+  const setMine = (g: Game, value: number): void => {
+    for (const p of squadOf(g, ME)) for (const k of ['att', 'def', 'phy', 'men'] as const) p[k] = value;
+  };
+  const top3 = (g: Game): Club[] =>
+    ai(g, g.clubs[ME].division)
+      .sort((a, b) => clubLevel(g, b.id) - clubLevel(g, a.id) || a.id - b.id)
+      .slice(0, 3);
+
+  it('ton onze les dépasse de loin : les 3 meilleurs clubs de ta division sont rachetés, et seulement eux', () => {
+    const g = career();
+    for (const c of g.clubs) delete c.backer;
+    setMine(g, 90);
+    const top = top3(g);
+    const cash = top.map((c) => c.cash ?? 0);
+    const notes = rivalBackers(g, makeRng(1));
+    top.forEach((c, i) => {
+      // En Division 4, un fonds au plus : le magnat ne vise que les deux premières divisions.
+      expect(c.backer?.kind).toBe('fonds');
+      expect(c.cash!).toBeGreaterThan(cash[i]);
+      expect(notes.some((n) => n.includes(c.name) && /te détrôner/.test(n))).toBe(true);
+    });
+    expect(g.clubs.filter((c) => c.backer)).toHaveLength(3);
+    // Un club déjà racheté ne l'est pas deux fois.
+    expect(rivalBackers(g, makeRng(2))).toEqual([]);
+  });
+
+  it('personne n’est racheté tant que ton onze ne dépasse pas les meilleurs', () => {
+    const g = career();
+    for (const c of g.clubs) delete c.backer;
+    setMine(g, 20);
+    for (let seed = 1; seed <= 20; seed++) expect(rivalBackers(g, makeRng(seed))).toEqual([]);
+    expect(g.clubs.some((c) => c.backer)).toBe(false);
+  });
+
+  it('un club racheté recrute aussi à l’étranger ; au pays, jamais plus haut que sa division', () => {
+    const buys = (backed: boolean): number[] => {
+      const g = createWorld(2525, 'fr', { abroad: true });
+      startCareer(g, ME);
+      const c = ai(g, 2)[0];
+      c.cash = 100_000;
+      if (backed) c.backer = { kind: 'fonds', since: g.season, until: g.season + 5 };
+      // De la marge dans son budget de salaires, pour ne mesurer que l'endroit où il cherche.
+      for (const p of squadOf(g, c.id)) p.wage = 0.1;
+      for (let seed = 1; seed <= 30; seed++) aiTransfer(g, makeRng(seed), c);
+      return g.mercato.filter((m) => m.to === c.id).map((m) => g.clubs[m.from].division);
+    };
+    const plain = buys(false);
+    const rich = buys(true);
+    expect(plain.length).toBeGreaterThan(0);
+    expect(plain.every((d) => d >= 2 && d < DIVISIONS)).toBe(true);
+    expect(rich.some((d) => isAbroadDivision(d))).toBe(true);
+    // À l'étranger, jusqu'à la division du dessus ; au pays, sa division ou en dessous.
+    expect(rich.every((d) => (isAbroadDivision(d) ? tierOf(d) >= 1 : d >= 2 && d < DIVISIONS))).toBe(true);
+  }, LONG);
+
+  it('à l’ouverture du mercato d’hiver aussi, si ton onze domine', () => {
+    const g = career();
+    for (const c of g.clubs) delete c.backer;
+    setMine(g, 90);
+    g.round = 8;
+    const notes = rivalBackers(g, makeRng(1), true);
+    expect(notes.length).toBe(3);
+    expect(notes.every((n) => /dès cet hiver/.test(n))).toBe(true);
+    expect(g.clubs.filter((c) => c.backer).every((c) => c.backer!.since === g.season)).toBe(true);
   });
 });
 

@@ -15,8 +15,8 @@ export const EURO_ROUND_NAMES = ['Huitièmes de finale', 'Quarts de finale', 'De
 export const EURO_ROUNDS = EURO_ROUND_NAMES.length;
 /** Chaque tour se joue une fois ce nombre de journées de championnat disputées (pas les mêmes que la coupe nationale). */
 export const EURO_AT = [4, 9, 13, 17];
-/** Prime versée au club du joueur pour chaque tour passé (k€). La dernière récompense la victoire finale. */
-export const EURO_PRIZE = [50, 90, 150, 280];
+/** Prime versée au club du joueur pour chaque tour passé (k€). La dernière récompense la victoire finale (le double d'avant). */
+export const EURO_PRIZE = [50, 90, 150, 560];
 /** Places qualificatives : les 2 premiers de Division 1. */
 export const EURO_SPOTS = 2;
 

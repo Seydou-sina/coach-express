@@ -19,6 +19,7 @@ import { shareTeam } from './core/challenge';
 import { identityOf } from './core/identity';
 import { offersFor, refreshSponsors, signSponsor, SLOTS } from './core/sponsors';
 import { setSession } from './core/training';
+import { hireTutor, playSolo, soloCandidates, tutorCost } from './core/individual';
 import { learnable } from './core/study';
 import { abilityOf } from './core/abilities';
 import { chooseDest, playCampSession, runCampTests } from './core/camp';
@@ -28,7 +29,6 @@ import { INTL_AT, playIntl } from './core/intl';
 import { neighbours } from './core/derby';
 import { promiseStarter } from './core/promises';
 import { promiseTime } from './core/morale';
-import { answerStory } from './core/hooks';
 import { answerMeeting, openBudgetMeeting, presidentAfterRound, renewMeeting } from './core/president';
 import { syncFeed } from './core/feed';
 import type { Game } from './core/types';
@@ -375,7 +375,7 @@ export const SCENES: Scene[] = [
       return { screen: 'club' };
     },
   },
-  // Le premier jour, au club : les tests physiques et le bilan médical, les joueurs à l'essai.
+  // Le premier jour, au club : les tests physiques et le bilan médical.
   {
     id: 'club.stage.tests', group: 'Club', title: 'Club : le stage de présaison, les tests du premier jour', base: 'reprise',
     state: (g) => {
@@ -398,15 +398,6 @@ export const SCENES: Scene[] = [
     id: 'club.stage.fin', group: 'Club', title: 'Club : la fin du stage de présaison, le podium', base: 'reprise',
     state: (g) => {
       for (const d of ['collectif', 'technique', 'collectif', 'repos', 'collectif', 'amical'] as const) playCampSession(g, d);
-      return { screen: 'club' };
-    },
-  },
-  // La trêve hivernale : le club part au soleil, le stage commence.
-  {
-    id: 'club.stage.treve', group: 'Club', title: 'Club : le stage de la trêve, au soleil', base: 'petit',
-    state: (g) => {
-      g.rewards = null;
-      answerStory(g, 'a');
       return { screen: 'club' };
     },
   },
@@ -486,6 +477,18 @@ export const SCENES: Scene[] = [
       setSession(g, 0, 'finition');
       setSession(g, 1, 'adversaire');
       setSession(g, 2, 'physique');
+      return { screen: 'squad', sub: { squad: 'entrainement' } };
+    },
+  },
+  // L'entraînement individuel : l'entraîneur particulier engagé pour le plus jeune, et deux séances particulières.
+  {
+    id: 'equipe.entrainement.individuel', group: 'Équipe', title: 'Équipe › Entraînement, deux séances particulières et un entraîneur particulier', base: 'petit',
+    state: (g) => {
+      const p = soloCandidates(g)[0];
+      g.cash = Math.max(g.cash, tutorCost(g) + 100);
+      hireTutor(g, p.id);
+      playSolo(g, p.id, 'finition');
+      playSolo(g, p.id, 'physique');
       return { screen: 'squad', sub: { squad: 'entrainement' } };
     },
   },

@@ -1,6 +1,7 @@
 import type { DetailKey, Spot } from './attributes';
 import type { SessionKey } from './training';
 import type { Camp } from './camp';
+import type { SoloReport } from './individual';
 import type { PlayerOrders, PlayRole } from './roles';
 import type { SetPieces } from './setPieces';
 import type { ChallengeRecord } from './challenge';
@@ -196,7 +197,7 @@ export interface Story {
   text: string;
   a: { label: string; detail: string };
   b: { label: string; detail: string };
-  /** Troisième réponse, pour les grandes décisions (trêve hivernale). */
+  /** Troisième réponse, pour les grandes décisions (un ambitieux qui veut partir, l'offre de rachat du club). */
   c?: { label: string; detail: string };
   playerId?: number;
   amount?: number;
@@ -827,7 +828,7 @@ export interface Objective {
 }
 
 export interface Game {
-  version: 18;
+  version: 19;
   seed: number;
   season: number;
   /** Prochaine journée à jouer (0 à 17). 18 = saison terminée. */
@@ -987,8 +988,12 @@ export interface Game {
   intensity?: 'leger' | 'intense';
   /** Le programme de la semaine : trois séances (absent : trois séances de jeu collectif). Voir training.ts. */
   program?: SessionKey[];
-  /** Le stage en cours (présaison, ou trêve au soleil), joué séance par séance. Voir camp.ts. */
+  /** Le stage de présaison en cours, joué séance par séance. Voir camp.ts. */
   camp?: Camp | null;
+  /** Les séances particulières de la semaine (voir individual.ts) : la journée et le club où elles ont été données. */
+  solo?: { season: number; round: number; club: number; done: SoloReport[] };
+  /** L'entraîneur particulier : le joueur qu'il suit, les journées de championnat qui restent à son contrat, et le club. */
+  tutor?: { playerId: number; left: number; total: number; club: number };
   /** La période de trois journées en cours : son thème et ses trois défis (voir period.ts). */
   period?: Period | null;
   /** Les étapes franchies au dernier match (`at` : le nombre de matchs joués à la tête du club à ce moment-là). */

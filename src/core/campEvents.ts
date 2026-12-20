@@ -7,7 +7,7 @@
 // décide pas. Aucun choix n'est gratuit : celui qui soude le groupe fatigue, celui qui rapporte de l'argent coûte de
 // la fraîcheur, celui qui ménage un joueur froisse le vestiaire.
 
-import type { Camp, Trial } from './camp';
+import type { Camp } from './camp';
 import { cadresOf, shiftCohesion } from './dressing';
 import { freshOf, rest, tire, MATCH_COST } from './fresh';
 import { userSquad } from './league';
@@ -20,7 +20,7 @@ import { scale } from './values';
 
 const SALT = 5519;
 
-export type CampEventKey = 'retard' | 'chanson' | 'chaleur' | 'soiree' | 'sponsor' | 'supporters' | 'accrochage' | 'pepite' | 'essai';
+export type CampEventKey = 'retard' | 'chanson' | 'chaleur' | 'soiree' | 'sponsor' | 'supporters' | 'accrochage' | 'pepite';
 
 /** Ce que coûte ou rapporte un choix. */
 export interface CampEffect {
@@ -38,8 +38,6 @@ export interface CampEffect {
   days?: number;
   /** Fraîcheur du joueur de la carte (en points). */
   pfresh?: number;
-  /** Séances vues en plus (joueur à l'essai). */
-  seen?: number;
 }
 
 export interface CampChoice {
@@ -47,7 +45,7 @@ export interface CampChoice {
   effect: CampEffect;
 }
 
-export type CampEventWho = 'any' | 'young' | 'cadre' | 'trial' | 'none';
+export type CampEventWho = 'any' | 'young' | 'cadre' | 'none';
 
 export interface CampEventInfo {
   title: string;
@@ -140,23 +138,12 @@ export const CAMP_EVENTS: Record<CampEventKey, CampEventInfo> = {
     ],
     adjoint: 1,
   },
-  essai: {
-    title: 'L’essai se fait remarquer',
-    text: '{p}, à l’essai, demande à jouer avec les titulaires.',
-    who: 'trial',
-    choices: [
-      { label: 'L’y mettre', effect: { seen: 2, cohesion: -1 } },
-      { label: 'Il attendra', effect: { cohesion: 1 } },
-    ],
-    adjoint: 1,
-  },
 };
 export const CAMP_EVENT_KEYS = Object.keys(CAMP_EVENTS) as CampEventKey[];
 
 /** Après quelles séances tombe un imprévu (jamais après la dernière). */
 export const EVENT_AFTER: Record<Camp['kind'], number[]> = {
   presaison: [2, 4],
-  treve: [2],
 };
 
 export interface CampEvent {
@@ -169,14 +156,11 @@ export interface CampEvent {
   after: number;
 }
 
-const active = (camp: Camp): Trial[] => (camp.trials ?? []).filter((t) => !t.signed && !t.gone);
-
-/** Le joueur de la carte, selon l'imprévu : n'importe qui, le plus jeune, un cadre, un joueur à l'essai. */
-function whoFor(g: Game, camp: Camp, who: CampEventWho, seed: number): number | undefined | null {
+/** Le joueur de la carte, selon l'imprévu : n'importe qui, le plus jeune, un cadre. */
+function whoFor(g: Game, who: CampEventWho, seed: number): number | undefined | null {
   const squad = userSquad(g).filter((p) => !p.out);
   const rng = makeRng(seed);
   if (who === 'none') return undefined;
-  if (who === 'trial') return active(camp)[0]?.player.id ?? null;
   if (who === 'cadre') return cadresOf(g).find((c) => !c.p.out)?.p.id ?? null;
   if (who === 'young') {
     const young = [...squad].sort((a, b) => a.age - b.age || a.id - b.id).slice(0, 3);
@@ -191,25 +175,25 @@ export function drawCampEvent(g: Game, camp: Camp): CampEvent | null {
   if (!EVENT_AFTER[camp.kind].includes(n) || n >= camp.total || camp.event) return null;
   const seed = hashSeed(g.seed, g.season, g.round, n, SALT);
   const used = new Set((camp.events ?? []).map((e) => e.key));
-  const pool = CAMP_EVENT_KEYS.filter((k) => !used.has(k) && whoFor(g, camp, CAMP_EVENTS[k].who, seed) !== null);
+  const pool = CAMP_EVENT_KEYS.filter((k) => !used.has(k) && whoFor(g, CAMP_EVENTS[k].who, seed) !== null);
   if (pool.length === 0) return null;
   const key = pick(makeRng(seed + 1), pool);
-  const who = whoFor(g, camp, CAMP_EVENTS[key].who, seed);
+  const who = whoFor(g, CAMP_EVENTS[key].who, seed);
   const ev: CampEvent = { key, after: n };
   if (who !== undefined && who !== null) ev.who = who;
   camp.event = ev;
   return ev;
 }
 
-/** Le joueur de la carte : de l'effectif, ou à l'essai. */
-export function eventPlayer(g: Game, camp: Camp, ev: CampEvent): Player | undefined {
+/** Le joueur de la carte. */
+export function eventPlayer(g: Game, ev: CampEvent): Player | undefined {
   if (ev.who === undefined) return undefined;
-  return g.players.find((p) => p.id === ev.who) ?? camp.trials?.find((t) => t.player.id === ev.who)?.player;
+  return g.players.find((p) => p.id === ev.who);
 }
 
 /** La phrase de l'imprévu, avec le nom du joueur. */
-export function eventText(g: Game, camp: Camp, ev: CampEvent): string {
-  const p = eventPlayer(g, camp, ev);
+export function eventText(g: Game, ev: CampEvent): string {
+  const p = eventPlayer(g, ev);
   return CAMP_EVENTS[ev.key].text.replace('{p}', p ? playerName(p) : 'Un joueur');
 }
 
@@ -223,7 +207,7 @@ export function resolveCampEvent(g: Game, choice: 0 | 1): boolean {
   if (!camp || !ev || ev.choice !== undefined) return false;
   const info = CAMP_EVENTS[ev.key];
   const e = info.choices[choice].effect;
-  const p = eventPlayer(g, camp, ev);
+  const p = eventPlayer(g, ev);
   const why = `${info.title} : ${info.choices[choice].label.toLowerCase()}`;
   if (e.cohesion) shiftCohesion(g, e.cohesion, why);
   if (e.fresh) {
@@ -247,10 +231,6 @@ export function resolveCampEvent(g: Game, choice: 0 | 1): boolean {
         sum.points += res.gains.length;
         camp.points += res.gains.length;
       }
-    }
-    if (e.seen) {
-      const t = camp.trials?.find((x) => x.player.id === p.id);
-      if (t) t.seen += e.seen;
     }
   }
   ev.choice = choice;

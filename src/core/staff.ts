@@ -157,6 +157,11 @@ export function trainingBonus(g: Game): Record<StatKey, number> {
   return out;
 }
 export const COACH_GAIN = 0.065;
+/**
+ * Le niveau du staff d'un club de l'ordinateur : un préparateur moyen (une note de 2 environ). Il compte pour ses
+ * capacités (study.ts) et pour son entraînement (`aiTraining`, economy.ts).
+ */
+export const AI_COACH_LEVEL = 1.4;
 
 /** Ce qu'il reste de l'erreur sur un potentiel, selon le niveau de celui qui juge : 1 sans personne, 0 dès le niveau « solide ». */
 export const doubt = (level: number): number => Math.max(0, 1 - level / SOLID);

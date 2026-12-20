@@ -2399,9 +2399,10 @@ describe('variété : cartons, blessures, décisions, cartes, saisons', () => {
       previous = kinds;
       if (round === WINTER_ROUND) {
         expect(g.story?.id).toBe('winter');
-        expect(g.story?.c).toBeTruthy();
+        // Deux choix seulement : le tournoi ou le repos (plus de stage au soleil).
+        expect(g.story?.c).toBeUndefined();
         winter = true;
-        answerStory(g, 'c');
+        answerStory(g, 'b');
         expect(squadOf(g, 36).every((p) => !p.out)).toBe(true);
       }
       if (g.rewards) applyReward(g, 0);

@@ -6,6 +6,7 @@ import { moraleOf, promiseTime } from './morale';
 import {
   BROKEN_COHESION,
   BROKEN_MORALE,
+  BROKEN_SALE,
   KEPT_COHESION,
   KEPT_MORALE,
   promiseStarter,
@@ -16,6 +17,7 @@ import {
   XI_MORALE,
 } from './promises';
 import type { Game, Player } from './types';
+import { valueOf } from './values';
 import { createWorld, ROUNDS } from './world';
 
 const career = (): Game => {
@@ -64,7 +66,7 @@ describe('la promesse d’une place de titulaire', () => {
     expect(moraleOf(p)).toBe(50 + XI_MORALE + KEPT_MORALE);
   });
 
-  it('rompue dès qu’elle devient impossible : il demande son transfert', () => {
+  it('rompue dès qu’elle devient impossible : il part aussitôt, vendu à 80 % de sa valeur, même hors mercato', () => {
     const g = career();
     const p = sub(g);
     promiseStarter(g, p.id);
@@ -73,8 +75,25 @@ describe('la promesse d’une place de titulaire', () => {
     // Plus de marge : il doit être titulaire aux trois derniers matchs.
     expect(games(g, p, [false])).toEqual([]);
     expect(promiseView(g, p)).toMatchObject({ done: 1, left: 3, danger: true });
+    g.round = 5;
+    const cash = g.cash;
+    const price = Math.round(valueOf(p) * BROKEN_SALE);
     const notes = games(g, p, [false]);
-    expect(notes.join(' ')).toMatch(/^Promesse non tenue : .+ \(titulaire 1 fois sur 4, 4 promises\) demande son transfert\.$/);
+    expect(notes.join(' ')).toMatch(/^Promesse non tenue : .+ \(titulaire 1 fois sur 4, 4 promises\) exige son départ\. .+ l’achète \d/);
+    expect(userSquad(g).some((x) => x.id === p.id)).toBe(false);
+    const now = g.players.find((x) => x.id === p.id)!;
+    expect(now.clubId).not.toBe(g.userClubId);
+    expect(notes[0]).toContain(g.clubs[now.clubId].name);
+    expect(g.cash).toBeCloseTo(cash + price, 5);
+  });
+
+  it('si aucun club ne peut l’acheter, il reste et demande son transfert ; trahi, il ne croit plus aux promesses', () => {
+    const g = career();
+    const p = sub(g);
+    for (const c of g.clubs) if (c.id !== g.userClubId) c.cash = 0;
+    promiseStarter(g, p.id);
+    const notes = games(g, p, [false, false, false]);
+    expect(notes.join(' ')).toMatch(/^Promesse non tenue : .+ \(titulaire 0 fois sur 3, 4 promises\) demande son transfert\.$/);
     expect(p.wantsOut).toBe(true);
     expect(p.betrayed).toBeDefined();
     expect(moraleOf(p)).toBe(50 + XI_MORALE + BROKEN_MORALE);
@@ -108,7 +127,9 @@ describe('la promesse d’une place de titulaire', () => {
       g.round++;
     }
     expect(cohesionOf(g)).toBe(before + BROKEN_COHESION + KEPT_COHESION);
-    expect(b.wantsOut).toBe(true);
+    // Le cadre trahi est parti ; l'autre reste, ravi.
+    expect(userSquad(g).some((x) => x.id === b.id)).toBe(false);
+    expect(userSquad(g).some((x) => x.id === a.id)).toBe(true);
     expect(a.wantsOut).toBeUndefined();
   });
 
@@ -149,7 +170,7 @@ describe('la promesse de temps de jeu', () => {
     const notes = promisesAfterMatch(g, new Set());
     expect(notes.find((n) => n.includes(p.last))).toMatch(/^Promesse tenue : .+ a eu son temps de jeu\./);
     // 2 matchs + les 3 journées qui restent après celle-ci : il ne peut plus arriver à 6.
-    expect(notes.find((n) => n.includes(q.last))).toMatch(/^Promesse non tenue : .+ \(2 matchs sur 6 promis\) demande son transfert\./);
-    expect(q.wantsOut).toBe(true);
+    expect(notes.find((n) => n.includes(q.last))).toMatch(/^Promesse non tenue : .+ \(2 matchs sur 6 promis\) exige son départ\./);
+    expect(userSquad(g).some((x) => x.id === q.id)).toBe(false);
   });
 });

@@ -356,11 +356,11 @@ export function PlayerSheet() {
             )}
             {found.where === 'mine' && game && (found.p.wantsTime || found.p.wantsOut) && !found.p.promise && !found.p.promiseXi && found.p.betrayed === undefined && (
               <>
-                <button type="button" className="btn btn-primary" onClick={() => promise(found.p.id)} title="Il devra jouer la moitié des matchs restants, sinon il demandera son transfert">
+                <button type="button" className="btn btn-primary" onClick={() => promise(found.p.id)} title="Il devra jouer la moitié des matchs restants ; sinon il partira tout de suite, vendu à 80 % de sa valeur">
                   Lui promettre du temps de jeu
                 </button>
                 {!starterRefusal(game, found.p) && (
-                  <button type="button" className="btn" onClick={() => promiseXi(found.p.id)} title="Titulaire 4 fois sur les 6 prochains matchs de championnat, sinon il demandera son transfert">
+                  <button type="button" className="btn" onClick={() => promiseXi(found.p.id)} title="Titulaire 4 fois sur les 6 prochains matchs de championnat ; sinon il partira tout de suite, vendu à 80 % de sa valeur">
                     Lui promettre une place de titulaire
                   </button>
                 )}

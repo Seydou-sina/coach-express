@@ -10,10 +10,12 @@
 //   baisser ; une montée fait du club un petit de sa nouvelle division, une descente un gros.
 // - De temps en temps, un repreneur rachète un club (mécène, fonds, magnat) : il gonfle son budget quelques saisons,
 //   puis se retire. Aucun joueur ne tombe du ciel : tout renfort s'achète.
+// - Ta domination attire les repreneurs chez tes rivaux : les meilleurs clubs de ta division que ton onze dépasse
+//   peuvent être rachetés, et un club racheté recrute sans plafond de niveau tant que l'argent suit.
 // - En fin de contrat, le club prolonge ses joueurs utiles ; les autres partent libres (et un jeune les remplace).
 //   Un bon joueur ambitieux refuse parfois de prolonger : c'est l'occasion de le signer sans indemnité.
 
-import { divScale, marketWage, valueOf, wageOf } from './values';
+import { divScale, marketWage, TITLE_PRIZE, valueOf, wageOf } from './values';
 import { round1 } from './util';
 import { note } from './inbox';
 import { ABROAD, FREE, logMove, releaseToFree, spendable, strip } from './mercato';
@@ -21,7 +23,7 @@ import { ovr, slotsOf } from './ratings';
 import { gauss, rint, rnd, weighted, type Rng } from './rng';
 import type { Club, ClubBooks, Game, OwnerKind, Player } from './types';
 import { DIV_BASE, DIVISIONS, makePlayer, ROUNDS } from './world';
-import { squadOf } from './league';
+import { clubLevel, squadOf } from './league';
 import { COUNTRY, countriesOf, isAbroadDivision, leagueName, slotOf, tierOf } from './countries';
 import { EURO_BASE, FOREIGN } from './euro';
 
@@ -85,6 +87,14 @@ export const BACKER: Record<OwnerKind, { budget: number; cash: number; label: st
 const BACKER_PAYS = 0.6;
 /** Une saison sur deux environ, un club du pays est racheté ; le repreneur reste 4 à 7 saisons. */
 const TAKEOVER_CHANCE = 0.45;
+
+/** Les 3 meilleurs clubs de ta division : quand ton onze les dépasse, des repreneurs s'intéressent à eux. */
+const RIVALS_TOP = 3;
+/** En fin de saison et à l'ouverture du mercato d'hiver : un tiers de chances par point d'écart avec ton onze (sûr à 3). */
+const RIVAL_CHANCE = 1 / 3;
+/** À 3 points d'écart, c'est un fonds qui rachète ; à 6, un magnat (Divisions 1 et 2) ; en dessous, un mécène. */
+const FUND_GAP = 3;
+const MAGNATE_GAP = 6;
 
 /** Un bon joueur (4 points au-dessus du onze de son club) refuse de prolonger une fois sur trois. */
 const AMBITION_GAP = 4;
@@ -180,7 +190,7 @@ function incomeOf(S: number, size: number, position: number, wins: number, draws
   const gate = (ROUNDS / 2) * GATE * S * Math.pow(size, 1.5) * fill;
   const sponsors = ROUNDS * SPONSOR * S * size;
   const tv = ROUNDS * TV * S * (1 + (position <= 3 ? SHOWCASE_TOP : SHOWCASE));
-  const prize = ((11 - position) * PLACE_PRIZE + wins * WIN_BONUS + draws * DRAW_BONUS) * S;
+  const prize = ((11 - position) * PLACE_PRIZE * (position === 1 ? TITLE_PRIZE : 1) + wins * WIN_BONUS + draws * DRAW_BONUS) * S;
   return { gate: Math.round(gate), sponsors: Math.round(sponsors), tv: Math.round(tv), prize: Math.round(prize), total: Math.round(gate + sponsors + tv + prize) };
 }
 
@@ -340,6 +350,38 @@ export function aiTakeovers(g: Game, rng: Rng): string[] {
   c.cash = Math.round((c.cash ?? 0) + BACKER[kind].cash * aiExpected(g, c).total);
   c.cashStart = c.cash;
   notes.push(`Actualité : ${BACKER[kind].label} rachète ${c.name} (${leagueName(g, c.division)}) et promet des renforts.`);
+  return notes;
+}
+
+/**
+ * Ta domination attire les repreneurs chez tes rivaux : chaque club du top 3 de ta division que ton onze dépasse peut
+ * être racheté, d'autant plus sûrement que l'écart est grand. Son repreneur paie les renforts, que le club recrute
+ * sans plafond de niveau tant que l'argent suit (voir aiTransfer, mercato.ts). Appelé en fin de saison, une fois les
+ * montées et les descentes faites (c'est la division où tu joueras), et à l'ouverture du mercato d'hiver (`winter`).
+ * Renvoie les actualités.
+ */
+export function rivalBackers(g: Game, rng: Rng, winter = false): string[] {
+  if (g.userClubId < 0) return [];
+  const div = g.clubs[g.userClubId].division;
+  if (div >= DIVISIONS) return [];
+  const mine = clubLevel(g, g.userClubId);
+  const notes: string[] = [];
+  const top = aiClubs(g)
+    .filter((c) => c.division === div && c.cash !== undefined)
+    .map((c) => ({ c, level: clubLevel(g, c.id) }))
+    .sort((a, b) => b.level - a.level || a.c.id - b.c.id)
+    .slice(0, RIVALS_TOP);
+  for (const { c, level } of top) {
+    const gap = mine - level;
+    if (c.backer || gap <= 0 || rnd(rng) >= gap * RIVAL_CHANCE) continue;
+    const kind: OwnerKind = gap >= MAGNATE_GAP && div <= 1 ? 'magnat' : gap >= FUND_GAP ? 'fonds' : 'mecene';
+    c.backer = { kind, since: winter ? g.season : g.season + 1, until: g.season + rint(rng, 4, 7) };
+    const gift = Math.round(BACKER[kind].cash * aiExpected(g, c).total);
+    // Son apport n'est pas un transfert : il compte dans la caisse de départ de la saison (voir aiSeasonFinances).
+    c.cashStart = (c.cashStart ?? c.cash ?? 0) + gift;
+    c.cash = Math.round((c.cash ?? 0) + gift);
+    notes.push(`Actualité : ${BACKER[kind].label} rachète ${c.name} pour te détrôner et promet des renforts${winter ? ' dès cet hiver' : ''}.`);
+  }
   return notes;
 }
 

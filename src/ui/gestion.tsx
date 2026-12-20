@@ -5,6 +5,7 @@
 import { BUILDING_LABEL, buildingEffect, careCost, careLeft, careSlots, homeGate, sponsorIncome, staffWages, upkeep } from '../core/economy';
 import { fmtMoney, MAX_LEVEL, resultBonus, REVEAL_APPS, seasonPrize, SQUAD_MAX, upgradeCost, wageBill, wageOf } from '../core/values';
 import { ProgramCard } from './training';
+import { SoloCard } from './individual';
 import { programOf, SESSIONS, sessionsOn, type SessionKey } from '../core/training';
 import { SponsorsPage } from './sponsors';
 import { ValueCard } from './owner';
@@ -450,7 +451,10 @@ function Workshops({ game }: { game: Game }) {
   );
 }
 
-/** L'entraînement (Équipe › Entraînement) : le programme, le centre, les derniers progrès, et le terrain des ateliers. */
+/**
+ * L'entraînement (Équipe › Entraînement) : l'entraînement individuel et le programme de la semaine ; puis le terrain des
+ * ateliers, le centre et les derniers progrès.
+ */
 export function Training({ game }: { game: Game }) {
   const openSheet = useStore((s) => s.openSheet);
   const r = game.report && game.report.season === game.season ? game.report : null;
@@ -461,7 +465,11 @@ export function Training({ game }: { game: Game }) {
   return (
     <div className="screen screen-two">
       <div className="col">
+        <SoloCard game={game} />
         <ProgramCard game={game} />
+      </div>
+      <div className="col">
+        <Workshops game={game} />
         <BuildingCard game={game} kind="entrainement" />
         <section className="card">
           <h2>Derniers progrès</h2>
@@ -503,9 +511,6 @@ export function Training({ game }: { game: Game }) {
             </p>
           </Info>
         </section>
-      </div>
-      <div className="col">
-        <Workshops game={game} />
       </div>
     </div>
   );

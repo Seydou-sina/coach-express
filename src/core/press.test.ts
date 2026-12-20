@@ -1,12 +1,13 @@
 // Les conférences de presse : quand elles ont lieu, ce que changent les réponses, et le pari réglé après le match.
 
 import { describe, expect, it } from 'vitest';
-import { startCareer } from './game';
+import { derbyName } from './derby';
+import { completeRound, startCareer } from './game';
 import { nextUserMatch, squadOf } from './league';
 import { moraleOf } from './morale';
-import { answerPress, effectText, makePress, settlePress, skipPress } from './press';
+import { answerPress, effectText, makePress, PRESS_GAP, settlePress, skipPress } from './press';
 import type { Game } from './types';
-import { createWorld } from './world';
+import { createWorld, ROUNDS } from './world';
 
 const career = (): Game => {
   const g = createWorld(4321);
@@ -86,6 +87,30 @@ describe('les conférences de presse', () => {
     expect(g.press).toBeNull();
     expect(g.fans).toBe(fans);
     expect(g.pressBet ?? null).toBeNull();
+  });
+
+  it('au plus une conférence toutes les trois journées ; seul un derby passe outre', () => {
+    let seen = 0;
+    for (const seed of [11, 22, 33]) {
+      const g = createWorld(seed);
+      startCareer(g, g.clubs.find((c) => c.division === seed % 4)!.id);
+      let last: number | undefined;
+      while (g.round < ROUNDS) {
+        completeRound(g);
+        g.rewards = null;
+        g.story = null;
+        const press = makePress(g);
+        if (!press) continue;
+        seen++;
+        if (!derbyName(g, press.opponentId) && last !== undefined) expect(g.round - last).toBeGreaterThanOrEqual(PRESS_GAP);
+        last = g.round;
+        g.press = press;
+        skipPress(g);
+      }
+    }
+    // Quelques-unes par saison, pas une à chaque match.
+    expect(seen).toBeGreaterThanOrEqual(6);
+    expect(seen).toBeLessThanOrEqual(3 * 9);
   });
 
   it('les effets se disent en clair', () => {

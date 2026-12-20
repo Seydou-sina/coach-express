@@ -19,7 +19,7 @@ import { isAbroadDivision } from './countries';
 import { freshOf } from './fresh';
 import { squadOf, userSquad } from './league';
 import { hashSeed, makeRng, rnd } from './rng';
-import { SOLID, staffLevel } from './staff';
+import { AI_COACH_LEVEL, SOLID, staffLevel } from './staff';
 import { programOf, SESSIONS } from './training';
 import type { Club, Game, Player, RoleKey } from './types';
 import { DIVISIONS } from './world';
@@ -61,8 +61,6 @@ export const AI_PLACES = [3, 2, 2, 1] as const;
  * qui travaillent finissent leur travail) : sans elle, les capacités deviendraient banales en quelques saisons.
  */
 export const AI_TARGET = [0.35, 0.28, 0.22, 0.16] as const;
-/** Le niveau du staff qui leur enseigne (un préparateur moyen : une note de 2 environ). */
-export const AI_COACH_LEVEL = 1.4;
 
 /** Le rang d'une division, de 0 (la première) à 3, pour le pays du joueur comme pour les autres ; -1 hors championnat. */
 export function tierOf(c: Pick<Club, 'division'>): number {

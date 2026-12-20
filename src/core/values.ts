@@ -89,8 +89,12 @@ export const difficultyOf = (g: Game): Difficulty => g.difficulty ?? 'normal';
 /** Ce que la difficulté fait aux recettes (sponsors, billetterie, primes) : ×1,2 en facile, ×0,9 en difficile. */
 export const incomeFactor = (g: Game): number => DIFFICULTY[difficultyOf(g)].income;
 
-/** Prime de fin de saison selon la place au classement. */
-export const seasonPrize = (g: Game, position: number): number => Math.round((11 - position) * 4 * scale(g) * incomeFactor(g));
+/** Le champion touche le double de sa prime de classement (les clubs de l'ordinateur aussi, voir rivals.ts). */
+export const TITLE_PRIZE = 2;
+
+/** Prime de fin de saison selon la place au classement : le titre compte double. */
+export const seasonPrize = (g: Game, position: number): number =>
+  Math.round((11 - position) * 4 * scale(g) * incomeFactor(g) * (position === 1 ? TITLE_PRIZE : 1));
 
 /** Le montant habituel du sponsor maillot, par journée : il grandit avec la division (voir sponsors.ts pour les contrats). */
 export const sponsorStandard = (g: Game): number => 7 * scale(g) * incomeFactor(g);

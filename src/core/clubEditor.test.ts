@@ -91,19 +91,26 @@ describe('l’éditeur : installations et staff', () => {
 });
 
 describe('le stage de présaison', () => {
-  it('fait progresser trois fois plus qu’un stage de la trêve', () => {
+  it('fait progresser trois fois plus que les mêmes séances sans le coup de pouce de la présaison', () => {
     expect(CAMP_GROWTH.presaison).toBe(3);
-    const points = (kind: 'presaison' | 'treve'): number => {
+    const points = (growth: number): number => {
+      const before = CAMP_GROWTH.presaison;
+      CAMP_GROWTH.presaison = growth;
       let total = 0;
-      for (const seed of [21, 22, 23]) {
-        const g = career(seed);
-        g.camp = newCamp(kind);
-        for (let i = 0; i < CAMP_TOTAL.treve; i++) playCampSession(g, 'collectif');
-        total += g.camp.points;
+      try {
+        for (const seed of [21, 22, 23]) {
+          const g = career(seed);
+          g.camp = newCamp('presaison');
+          for (let i = 0; i < 4; i++) playCampSession(g, 'collectif');
+          total += g.camp.points;
+        }
+      } finally {
+        CAMP_GROWTH.presaison = before;
       }
       return total;
     };
-    expect(points('presaison')).toBeGreaterThan(2 * points('treve'));
+    expect(points(3)).toBeGreaterThan(2 * points(1));
+    expect(CAMP_TOTAL.presaison).toBe(6);
   });
 });
 

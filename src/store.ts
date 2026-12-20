@@ -5,6 +5,7 @@ import { fmtMoney } from './core/values';
 import { dismiss, hire, startCourse } from './core/staff';
 import { setSession, type SessionKey } from './core/training';
 import { startStudy, stopStudy } from './core/study';
+import { hireTutor, playSolo } from './core/individual';
 import type { AbilityKey } from './core/abilities';
 import { negotiateSponsor, signSponsor, type SponsorHaggle } from './core/sponsors';
 import { openAll } from './core/unlocks';
@@ -12,7 +13,6 @@ import { completeCupRound, completeEuroRound, completeRound, endSeason, startCar
 import { squadOf, validLineup, type UserFixture, playerMap } from './core/league';
 import { answerStory, applyReward, refreshBadges } from './core/hooks';
 import { autoCamp, chooseDest, finishCamp, playCampSession, runCampTests, type CampDest, type CampDrill, type FriendlyTier } from './core/camp';
-import { releaseTrial, signTrial } from './core/trials';
 import { resolveCampEvent } from './core/campEvents';
 import { advanceDeadline } from './core/deadline';
 import { intlOf, playIntl, setKeep } from './core/intl';
@@ -149,6 +149,9 @@ interface Store {
   /** Met un joueur au travail sur une capacité spéciale, ou arrête son travail (voir study.ts). */
   startStudy: (playerId: number, key: AbilityKey) => void;
   stopStudy: (playerId: number) => void;
+  /** Donne une séance particulière à un joueur, ou lui engage un entraîneur particulier (voir individual.ts). */
+  playSolo: (playerId: number, key: SessionKey) => void;
+  hireTutor: (playerId: number) => void;
   /** Envoie un membre du staff en stage de qualification : sa spécialité, ou sa direction pour un chef. */
   trainStaff: (memberId: number, what: 'skill' | 'lead') => void;
   /** Soigne un blessé au centre médical : un match d'absence en moins. */
@@ -239,8 +242,6 @@ interface Store {
   playCamp: (drill: CampDrill, tier?: FriendlyTier) => void;
   campDest: (dest: CampDest) => void;
   campTests: () => void;
-  signTrial: (id: number) => void;
-  releaseTrial: (id: number) => void;
   campEvent: (choice: 0 | 1) => void;
   /** Le dernier jour du mercato : l'horloge avance d'une heure. */
   deadlineTick: () => void;
@@ -435,8 +436,6 @@ export const useStore = create<Store>()(
         playCamp: (drill, tier) => update((g) => void playCampSession(g, drill, tier)),
         campDest: (dest) => update((g) => void chooseDest(g, dest)),
         campTests: () => update((g) => void runCampTests(g)),
-        signTrial: (id) => update((g) => void signTrial(g, id)),
-        releaseTrial: (id) => update((g) => void releaseTrial(g, id)),
         campEvent: (choice) => update((g) => void resolveCampEvent(g, choice)),
         deadlineTick: () => update((g) => void advanceDeadline(g)),
         intlKeep: (id, keep) => update((g) => void setKeep(g, id, keep)),
@@ -574,6 +573,8 @@ export const useStore = create<Store>()(
         setSession: (slot, key) => update((g) => void setSession(g, slot, key)),
         startStudy: (playerId, key) => update((g) => void startStudy(g, playerId, key)),
         stopStudy: (playerId) => update((g) => void stopStudy(g, playerId)),
+        playSolo: (playerId, key) => update((g) => void playSolo(g, playerId, key)),
+        hireTutor: (playerId) => update((g) => void hireTutor(g, playerId)),
         dismissStaff: (memberId) => update((g) => void dismiss(g, memberId)),
         trainStaff: (memberId, what) => update((g) => void startCourse(g, memberId, what)),
         inboxOpen: false,

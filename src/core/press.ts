@@ -99,10 +99,16 @@ function run(g: Game, letter: 'V' | 'D'): number {
 }
 
 /**
+ * Les journées d'écart au moins entre deux conférences de presse ; seul un derby passe outre. Avec un écart d'une
+ * journée, un match sur 2,4 avait la sienne (8,6 par saison) ; avec trois, un sur 3,6 (5,8 par saison).
+ */
+export const PRESS_GAP = 3;
+
+/**
  * La conférence de presse avant le prochain match, s'il compte : le derby, une coupe, un choc entre équipes de tête, le
  * leader face à un outsider, la zone de descente (à partir de la 6e journée), une série de trois victoires ou de trois
- * défaites. Jamais deux de suite, sauf pour un derby ou une coupe : la presse reste un moment, pas une corvée (sans
- * cette règle, sept matchs sur dix en avaient une, surtout pour une équipe qui restait en zone de descente). Sinon null.
+ * défaites. Au plus une toutes les trois journées, sauf pour un derby : la presse reste un moment, pas une corvée (voir
+ * PRESS_GAP). Sinon null.
  */
 export function makePress(g: Game): Press | null {
   if (g.userClubId < 0 || g.round >= ROUNDS) return null;
@@ -124,7 +130,7 @@ export function makePress(g: Game): Press | null {
   const clash = settled && uf.kind === 'league' && myPos <= 3 && theirPos <= 4;
   const giant = settled && uf.kind === 'league' && theirPos > 0 && theirPos <= 2 && myPos > 4;
   if (!derby && !cup && !clash && !giant && !bottom && wins < 3 && losses < 3) return null;
-  if (!derby && !cup && g.pressRound === g.round - 1) return null;
+  if (!derby && g.pressRound !== undefined && g.round - g.pressRound < PRESS_GAP) return null;
   g.pressRound = g.round;
 
   const gap = levelOf(g, oppId) - levelOf(g, me.id);

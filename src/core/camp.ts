@@ -1,6 +1,5 @@
-// Les stages : la présaison (6 séances avant la première journée) et, si le club part au soleil pendant la trêve
-// hivernale, un stage de 4 séances. À la différence du programme de la semaine (training.ts), qui tourne tout seul, les
-// séances d'un stage se jouent une à une, à la Top Eleven : on choisit l'exercice, puis on voit ce que chacun y a gagné
+// Le stage de présaison : 6 séances avant la première journée (il n'y a plus de stage à la trêve). À la différence du
+// programme de la semaine (training.ts), qui tourne tout seul, les séances du stage se jouent une à une, à la Top Eleven : on choisit l'exercice, puis on voit ce que chacun y a gagné
 // (jauge de progression, note détaillée travaillée) et ce qu'il y a laissé (fraîcheur), le joueur qui s'est distingué et,
 // parfois, un blessé.
 //
@@ -33,7 +32,8 @@ import type { Game, Player, StatKey } from './types';
 import { addBoost, plural, round1 } from './util';
 import { fanFactor, fmtMoney, scale, trainingBoost } from './values';
 
-export type CampKind = 'presaison' | 'treve';
+/** Le seul stage : la présaison (le stage de la trêve a été retiré ; une vieille sauvegarde l'arrête, voir saveFile.ts). */
+export type CampKind = 'presaison';
 export type CampDrill = 'collectif' | 'finition' | 'passes' | 'technique' | 'defense' | 'physique' | 'puissance' | 'mental' | 'amical' | 'repos';
 
 export interface CampDrillInfo {
@@ -76,14 +76,14 @@ export const CAMP_DRILLS: Record<CampDrill, CampDrillInfo> = {
 };
 export const CAMP_DRILL_KEYS = Object.keys(CAMP_DRILLS) as CampDrill[];
 
-/** Le nombre de séances de chaque stage. */
-export const CAMP_TOTAL: Record<CampKind, number> = { presaison: 6, treve: 4 };
-export const CAMP_TITLE: Record<CampKind, string> = { presaison: 'Stage de présaison', treve: 'Stage de la trêve' };
+/** Le nombre de séances du stage. */
+export const CAMP_TOTAL: Record<CampKind, number> = { presaison: 6 };
+export const CAMP_TITLE: Record<CampKind, string> = { presaison: 'Stage de présaison' };
 /**
- * Le stage de présaison fait beaucoup progresser : chaque séance y vaut trois fois une séance de la trêve (jauge de
- * progression et notes détaillées). Six séances de présaison valent ainsi à peu près une demi-saison d'entraînement.
+ * Le stage de présaison fait beaucoup progresser : chaque séance compte triple (jauge de progression et notes
+ * détaillées). Six séances de présaison valent ainsi à peu près une demi-saison d'entraînement.
  */
-export const CAMP_GROWTH: Record<CampKind, number> = { presaison: 3, treve: 1 };
+export const CAMP_GROWTH: Record<CampKind, number> = { presaison: 3 };
 /** Points de fraîcheur qu'une séance de charge 1 coûte à un joueur de champ au physique moyen. */
 export const CAMP_FRESH = 6;
 /** La récupération : la part de la fraîcheur manquante qu'elle rend. */
@@ -105,7 +105,6 @@ const SALT = 7717;
 /** Ce que l'adjoint fait faire quand on lui laisse le stage : du fond, du physique, un amical, et du repos si besoin. */
 const ADJOINT_PLAN: Record<CampKind, CampDrill[]> = {
   presaison: ['physique', 'collectif', 'technique', 'defense', 'collectif', 'amical'],
-  treve: ['collectif', 'finition', 'amical', 'collectif'],
 };
 /** Sous cette fraîcheur moyenne, l'adjoint fait souffler l'équipe. */
 const ADJOINT_REST = 72;
@@ -159,8 +158,6 @@ export interface Camp {
   friendlies?: CampFriendly[];
   /** Les tests physiques du premier jour, une fois passés. */
   tests?: CampTests;
-  /** Les joueurs invités à l'essai (présaison) : on découvre leur niveau au fil des séances, et on peut les signer. */
-  trials?: Trial[];
   /** L'imprévu à trancher avant la séance suivante (voir campEvents.ts). */
   event?: CampEvent;
   /** Le dernier imprévu tranché, montré jusqu'à la séance suivante. */
@@ -201,8 +198,7 @@ export const canTest = (camp: Camp): boolean => camp.kind === 'presaison' && !ca
 
 /**
  * Les tests physiques du premier jour : chacun court, saute, soulève ; le bilan médical qui va avec apprend au club la
- * robustesse de chacun (« fragile », « jamais blessé »). Les joueurs à l'essai les passent aussi : on en sait un peu
- * plus sur eux (une séance de plus, voir trialEstimate).
+ * robustesse de chacun (« fragile », « jamais blessé »).
  */
 export function runCampTests(g: Game): CampTests | null {
   const camp = g.camp;
@@ -215,8 +211,7 @@ export function runCampTests(g: Game): CampTests | null {
       learned.push(p.id);
     }
   }
-  const rows = [...squad, ...(camp.trials ?? []).map((t) => t.player)].map((p) => ({ id: p.id, ...testOf(p) }));
-  for (const t of camp.trials ?? []) t.seen++;
+  const rows = squad.map((p) => ({ id: p.id, ...testOf(p) }));
   camp.tests = { rows, learned };
   return camp.tests;
 }
@@ -225,43 +220,6 @@ export function runCampTests(g: Game): CampTests | null {
 export const fragileOf = (g: Game, tests: CampTests): Player[] =>
   userSquad(g).filter((p) => tests.learned.includes(p.id) && hiddenOf(p).rob <= 2);
 
-// ---------- Les joueurs à l'essai ----------
-
-export interface Trial {
-  player: Player;
-  /** Les séances (et tests) suivies : plus on l'a vu, mieux on connaît son niveau. */
-  seen: number;
-  /** Signé ou renvoyé. */
-  signed?: boolean;
-  gone?: boolean;
-}
-/** Ce qu'on croit de son niveau et de son potentiel : une fourchette qui se resserre à chaque séance. */
-export interface TrialGuess {
-  lo: number;
-  hi: number;
-  potLo: number;
-  potHi: number;
-  /** De 0 (rien vu) à 1 (on sait tout). */
-  known: number;
-}
-/** Il faut le voir quatre fois (séances ou tests) pour connaître son niveau, six pour son potentiel. */
-export const TRIAL_SEEN_LEVEL = 4;
-export const TRIAL_SEEN_POT = 6;
-
-export function trialEstimate(t: Trial, level: number): TrialGuess {
-  const p = t.player;
-  // Un biais tiré de son identifiant : la fourchette n'est pas centrée sur la vérité.
-  const bias = (rnd(makeRng(hashSeed(p.id, SALT + 5))) * 2 - 1) * 0.8;
-  const range = (truth: number, width: number, seen: number, need: number): [number, number] => {
-    const half = width * Math.max(0, 1 - seen / need);
-    const mid = truth + bias * half;
-    return [Math.min(truth, Math.round(mid - half)), Math.max(truth, Math.round(mid + half))];
-  };
-  const [lo, hi] = range(level, 8, t.seen, TRIAL_SEEN_LEVEL);
-  const [potLo, potHi] = range(p.pot, 12, t.seen, TRIAL_SEEN_POT);
-  return { lo, hi, potLo: Math.max(potLo, lo), potHi: Math.max(potHi, hi), known: Math.min(1, t.seen / TRIAL_SEEN_POT) };
-}
-
 // ---------- La destination ----------
 
 export type CampDest = 'club' | 'montagne' | 'mer';
@@ -269,7 +227,7 @@ export interface CampDestInfo {
   label: string;
   /** Ce qu'elle change, en une phrase. */
   text: string;
-  /** Son prix, en k€ à l'échelle de la Division 4 (×6 en Division 1, comme le stage au soleil). */
+  /** Son prix, en k€ à l'échelle de la Division 4 (×6 en Division 1). */
   cost: number;
   /** Ce qu'elle fait aux séances : progrès, fatigue, et ce que rend la récupération. */
   growth: number;
@@ -285,7 +243,7 @@ export const CAMP_DESTS: Record<CampDest, CampDestInfo> = {
 };
 export const CAMP_DEST_KEYS = Object.keys(CAMP_DESTS) as CampDest[];
 export const destCost = (g: Game, d: CampDest): number => Math.round(CAMP_DESTS[d].cost * scale(g));
-/** Où se passe le stage : la trêve est au soleil (son prix est déjà payé), un vieux stage au club. */
+/** Où se passe le stage (un vieux stage d'avant ce choix : au club). */
 export const destOf = (camp: Camp): CampDest => camp.dest ?? 'club';
 /** Le stage attend-il qu'on choisisse sa destination ? (présaison, avant la première séance) */
 export const needsDest = (camp: Camp): boolean => camp.kind === 'presaison' && camp.dest === undefined && camp.done.length === 0;
@@ -515,8 +473,6 @@ export function playCampSession(g: Game, drill: CampDrill, tier: FriendlyTier = 
     }
   }
   if (star !== undefined) (camp.stars ??= {})[star] = (camp.stars?.[star] ?? 0) + 1;
-  // Les joueurs à l'essai suivent la séance : on les connaît un peu mieux (sauf pendant la récupération).
-  if (drill !== 'repos') for (const t of camp.trials ?? []) if (!t.signed && !t.gone) t.seen++;
   const report: CampReport = { drill, rows };
   if (friendly) report.friendly = friendly;
   if (star !== undefined) report.star = star;

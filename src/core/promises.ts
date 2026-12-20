@@ -1,13 +1,19 @@
 // Les promesses aux joueurs : du temps de jeu (la moitié des matchs qui restent, voir morale.ts) ou une place de
 // titulaire (4 des 6 prochains matchs de championnat). On les suit match après match : tenue, le joueur est ravi et le
-// vestiaire le voit ; rompue, il demande son transfert (son agent lui cherche un club, voir economy.ts), et si c'est un
-// cadre, tout le vestiaire t'en veut. Un joueur trahi ne croit plus à tes promesses jusqu'à l'intersaison.
+// vestiaire le voit ; rompue, il exige son départ et part tout de suite, vendu à 80 % de sa valeur à un club qui peut
+// payer, même hors mercato ; et si c'est un cadre, tout le vestiaire t'en veut. Si aucun club ne peut l'acheter, il
+// reste et demande son transfert (son agent lui cherche un club, voir economy.ts) : il ne croit plus à tes promesses
+// jusqu'à l'intersaison.
 
 import { cadresOf, shiftCohesion } from './dressing';
+import { removePlayer } from './economy';
 import { userSquad } from './league';
+import { ABROAD, buyerNear, sellToAi } from './mercato';
 import { moraleOf } from './morale';
+import { hashSeed, makeRng } from './rng';
 import type { Game, Player } from './types';
-import { playerName, toGauge } from './util';
+import { playerName, round1, toGauge } from './util';
+import { fmtMoney, SQUAD_MIN, valueOf } from './values';
 import { ROUNDS } from './world';
 
 /** Une place de titulaire : sur les 6 prochains matchs de championnat (moins en fin de saison), titulaire 4 fois. */
@@ -22,6 +28,8 @@ export const BROKEN_MORALE = -30;
 /** Une promesse rompue envers un cadre : le vestiaire perd confiance. Tenue, il la regagne un peu. */
 export const BROKEN_COHESION = -3;
 export const KEPT_COHESION = 1;
+/** Une promesse rompue : le joueur part tout de suite, vendu à cette part de sa valeur. */
+export const BROKEN_SALE = 0.8;
 
 const stamp = (g: Game): number => g.season * 100 + g.round;
 
@@ -94,15 +102,36 @@ function keep(g: Game, p: Player, what: string): string {
   return `Promesse tenue : ${playerName(p)} ${what}. Il est ravi.`;
 }
 
+/**
+ * Le club qui achète tout de suite un joueur trahi, à ce prix : un club autour de ta division qui peut payer le prix et
+ * son salaire. Null si aucun ne le peut, s'il est prêté chez toi, ou si l'effectif est déjà au plus juste.
+ */
+export function brokenBuyer(g: Game, p: Player, price: number): number | null {
+  if (p.loanIn || userSquad(g).length <= SQUAD_MIN) return null;
+  const buyer = buyerNear(g, g.clubs[g.userClubId].division, makeRng(hashSeed(g.seed, g.season, g.round, p.id, 6767)), price, p);
+  return buyer === ABROAD ? null : buyer;
+}
+
 function breakPromise(g: Game, p: Player, what: string): string {
+  const cadre = cadresOf(g).some((c) => c.p.id === p.id);
+  if (cadre) shiftCohesion(g, BROKEN_COHESION, `Promesse rompue envers ${playerName(p)}`);
+  const upset = cadre ? ' Le vestiaire t’en veut.' : '';
+  const price = Math.max(1, Math.round(valueOf(p) * BROKEN_SALE));
+  const buyer = brokenBuyer(g, p, price);
+  if (buyer !== null) {
+    // Il exige son départ et l'obtient : même hors mercato, le club qui l'achète paie de sa caisse.
+    g.cash = round1(g.cash + price);
+    removePlayer(g, p.id);
+    sellToAi(g, p, buyer, price);
+    return `Promesse non tenue : ${playerName(p)} (${what}) exige son départ. ${g.clubs[buyer].name} l’achète ${fmtMoney(price)}.${upset}`;
+  }
+  // Personne ne peut l'acheter : il reste, et demande son transfert.
   p.morale = toGauge(moraleOf(p) + BROKEN_MORALE);
   p.wantsOut = true;
   p.betrayed = stamp(g);
   delete p.wantsTime;
   delete p.benched;
-  const cadre = cadresOf(g).some((c) => c.p.id === p.id);
-  if (cadre) shiftCohesion(g, BROKEN_COHESION, `Promesse rompue envers ${playerName(p)}`);
-  return `Promesse non tenue : ${playerName(p)} (${what}) demande son transfert.${cadre ? ' Le vestiaire t’en veut.' : ''}`;
+  return `Promesse non tenue : ${playerName(p)} (${what}) demande son transfert.${upset}`;
 }
 
 /**

@@ -10,14 +10,14 @@ import { gauss, hashSeed, makeRng, pick, rint, rnd, shuffle, weighted, type Rng 
 import type { Club, Game, MercatoMove, Player } from './types';
 import { DIV_BASE, DIVISIONS, makePlayer, ROUNDS } from './world';
 import { signOn } from './contracts';
-import { isWindowOpen } from './transfers';
-import { isAbroadDivision } from './countries';
+import { isWindowOpen, WINDOWS } from './transfers';
+import { isAbroadDivision, tierOf } from './countries';
 import { FOREIGN } from './euro';
 import { clauseRaids } from './perks';
 import { note, tell } from './inbox';
 import {
   aiBudget, aiContractsSeasonEnd, aiExpected, aiSeasonFinances, aiTakeovers, aiWageRoom, debtLimit, ensureAiContracts, freedNews, initStatures,
-  meansOf, moneyScale, mustSell, risingStars, typicalIncome, type SeasonPlace,
+  meansOf, moneyScale, mustSell, risingStars, rivalBackers, typicalIncome, type SeasonPlace,
 } from './rivals';
 
 /** Le club d'arrivée ou de départ dans le journal : un club, un joueur libre, ou l'étranger. */
@@ -316,7 +316,9 @@ export function buyChance(g: Game, c: Club): number {
 /**
  * Un club achète, à un club de sa division ou d'en dessous, un joueur meilleur que son titulaire le plus faible : s'il
  * peut payer l'indemnité, et le salaire sans crever son budget. Le vendeur demande 10 % de plus que la valeur du
- * joueur, sauf s'il doit vendre. `buyer` : le club qui cherche (sinon, un club tiré au sort parmi ceux qui ont de l'argent).
+ * joueur, sauf s'il doit vendre. Un club racheté (voir rivals.ts) cherche aussi dans les championnats étrangers (jusqu'à
+ * la division du dessus), et sans plafond de niveau : seul l'argent le limite. `buyer` : le club qui cherche (sinon, un
+ * club tiré au sort parmi ceux qui ont de l'argent).
  */
 export function aiTransfer(g: Game, rng: Rng, buyer?: Club): boolean {
   if (!buyer) {
@@ -331,11 +333,16 @@ export function aiTransfer(g: Game, rng: Rng, buyer?: Club): boolean {
   if (!weak) return false;
   const w = ovr(weak);
   const priceOf = (p: Player): number => Math.round(valueOf(p) * (mustSell(g, g.clubs[p.clubId]) ? 1 : SELLER_PREMIUM));
+  const backed = !!club.backer;
   const targets = g.players
-    .filter((p) => !p.loanOut && !p.investor && p.pos === pos && p.age <= 30 && ovr(p) > w + 1 && ovr(p) <= w + 8)
+    .filter((p) => !p.loanOut && !p.investor && p.pos === pos && p.age <= 30 && ovr(p) > w + 1 && (backed || ovr(p) <= w + 8))
     .filter((p) => {
       const c = g.clubs[p.clubId];
-      return c && c.id !== club.id && c.id !== g.userClubId && c.division < DIVISIONS && c.division >= club.division;
+      if (!c || c.id === club.id || c.id === g.userClubId) return false;
+      if (c.division < DIVISIONS) return c.division >= club.division;
+      // Un club racheté recrute aussi dans les championnats étrangers, jusqu'à la division du dessus ; jamais chez les
+      // grands clubs de Coupe d'Europe, pour que la coupe garde son niveau.
+      return backed && isAbroadDivision(c.division) && tierOf(c.division) >= club.division - 1;
     })
     .filter((p) => canPay(g, club.id, priceOf(p)) && fitsBudget(g, club, marketWage(p), wageOf(weak)))
     .sort((a, b) => ovr(b) - ovr(a))
@@ -489,6 +496,8 @@ export function mercatoAfterRound(g: Game): string[] {
       if (cashOf(g, c.id) > 0 && !mustSell(g, c) && rnd(rng) < buyChance(g, c)) aiTransfer(g, rng, c);
     }
   }
+  // À l'ouverture du mercato d'hiver, ta domination attire aussi les repreneurs (voir rivals.ts).
+  if (g.round === WINDOWS[1].from) notes.push(...rivalBackers(g, makeRng(hashSeed(g.seed, g.season, g.round, 6464)), true));
   if (rnd(rng) < FREE_SIGNING) {
     const note = aiSignsFree(g, rng);
     if (note) notes.push(note);
@@ -516,6 +525,8 @@ export function mercatoSeasonEnd(g: Game, places?: Map<number, SeasonPlace>): vo
   ensureAiContracts(g, rng);
   aiSeasonFinances(g, places, rng);
   const takeovers = aiTakeovers(g, makeRng(hashSeed(g.seed, g.season, 6363)));
+  // Ta domination attire aussi les repreneurs chez les meilleurs clubs de ta division (voir rivals.ts).
+  takeovers.push(...rivalBackers(g, makeRng(hashSeed(g.seed, g.season, 6464))));
   g.free = g.free
     .map((a) => {
       const p = { ...a.player, age: a.player.age + 1 };

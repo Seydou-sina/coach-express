@@ -35,6 +35,13 @@ export const LAST_AGE = 28;
 
 // ---------- Ce qui remplit la jauge ----------
 
+/** L'entraîneur particulier (voir individual.ts) : tous les progrès du joueur qu'il suit vont 1,5 fois plus vite. */
+export const TUTOR_BOOST = 1.5;
+export const tutorBoost = (g: Game, p: Player): number => {
+  const t = g.tutor;
+  return t && t.playerId === p.id && t.left > 0 && t.club === g.userClubId && p.clubId === g.userClubId ? TUTOR_BOOST : 1;
+};
+
 /** Pourquoi un joueur ne progresse plus : trop âgé, ou arrivé à son potentiel. Null s'il progresse. */
 export const stuck = (p: Player): 'age' | 'pot' | null => (p.age > LAST_AGE ? 'age' : ovr(p) >= p.pot ? 'pot' : null);
 
@@ -85,8 +92,8 @@ export function coachShare(g: Game, p: Player, bonus: Record<StatKey, number>): 
  * et à part ce qui vient des préparateurs. `streak` : ses matchs joués d'affilée, celui-ci compris.
  */
 export function gaugeGain(g: Game, p: Player, played: boolean, streak: number, rating?: number, training = true): { own: number; coach: number } {
-  // Le caractère : un professionnel ou un ambitieux progresse plus vite (voir character.ts).
-  const rate = baseRate(p) * trainingBoost(g) * growthFactor(p);
+  // Le caractère : un professionnel ou un ambitieux progresse plus vite (voir character.ts) ; l'entraîneur particulier aussi.
+  const rate = baseRate(p) * trainingBoost(g) * growthFactor(p) * tutorBoost(g, p);
   if (rate <= 0) return { own: 0, coach: 0 };
   const train = training ? rate * TRAIN_SHARE * loadFactors(g).gauge : 0;
   const match = played ? Math.max(0, rate * MATCH_SHARE * youthBoost(p, streak) + ratingBonus(rating)) : 0;
@@ -171,16 +178,21 @@ export function progressAfterRound(g: Game, played: Set<number>, ratings: Map<nu
 }
 
 /**
- * Une séance de stage (voir camp.ts) : `days` journées pleines d'un coup, préparateurs compris. Renvoie les points de
- * jauge gagnés et les points de note qu'ils donnent.
+ * Une séance de stage (voir camp.ts) ou une séance particulière (voir individual.ts) : `days` journées pleines d'un coup,
+ * préparateurs et entraîneur particulier compris. Renvoie les points de jauge gagnés et les points de note qu'ils donnent.
  */
 export function progressInCamp(g: Game, p: Player, days: number, rng: Rng): { gauge: number; gains: Gain[] } {
-  const rate = baseRate(p) * trainingBoost(g) * growthFactor(p);
-  if (rate <= 0 || days <= 0) return { gauge: 0, gains: [] };
-  const bonus = trainingBonus(g);
+  const gain = daysGain(g, p, days);
+  if (gain.own <= 0) return { gauge: 0, gains: [] };
+  return { gauge: round1(gain.own + gain.coach), gains: fill(g, p, gain, rng, trainingBonus(g)) };
+}
+
+/** Ce que `days` journées pleines d'entraînement remplissent de sa jauge : sa part, et celle des préparateurs. */
+export function daysGain(g: Game, p: Player, days: number): { own: number; coach: number } {
+  const rate = baseRate(p) * trainingBoost(g) * growthFactor(p) * tutorBoost(g, p);
+  if (rate <= 0 || days <= 0) return { own: 0, coach: 0 };
   const own = rate * days;
-  const coach = own * coachShare(g, p, bonus);
-  return { gauge: round1(own + coach), gains: fill(g, p, { own, coach }, rng, bonus) };
+  return { own, coach: own * coachShare(g, p, trainingBonus(g)) };
 }
 
 /** Après un match de coupe : seuls ceux qui l'ont joué avancent (pas d'entraînement en plus, et la série continue). */

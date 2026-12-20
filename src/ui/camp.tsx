@@ -1,4 +1,4 @@
-// Le stage, sur l'écran du club (voir core/camp.ts) : la présaison, ou la trêve au soleil. Tout passe par l'image :
+// Le stage de présaison, sur l'écran du club (voir core/camp.ts). Tout passe par l'image :
 // le fil des séances en vignettes, les trois objectifs (une étoile chacun), les exercices en tuiles illustrées, puis,
 // après chaque séance, les cartes des joueurs qui se retournent et le joueur de la séance sous les projecteurs ; à la
 // fin, le podium des trois qui ont le plus progressé. « Laisser l'adjoint finir » mène tout de suite au podium.
@@ -32,7 +32,6 @@ import {
   type Camp,
   type CampTestKey,
   type CampTests,
-  type Trial,
   type CampDest,
   type CampDrill,
   type CampFriendly,
@@ -46,8 +45,6 @@ import {
 import { clubLevel } from '../core/league';
 import { fmtMoney } from '../core/values';
 import { hiddenOf, HIDDEN_WORDS } from '../core/character';
-import { freeWage } from '../core/mercato';
-import { trialGuess, trialRefusal } from '../core/trials';
 import { CAMP_EVENTS, effectCash, eventPlayer, eventText, type CampEffect, type CampEvent } from '../core/campEvents';
 import { STAT_LABEL } from '../core/development';
 import { userSquad } from '../core/league';
@@ -56,7 +53,7 @@ import { plural } from '../core/util';
 import { useStore } from '../store';
 import { Crest, shortName } from './bits';
 import { CampStarsView, DestArt, DRILL_COLOR, DrillArt, EVENT_COLOR, EventArt } from './campArt';
-import { Icon, Info, PosBadge, Tag, type IconName } from './ds';
+import { Icon, Info, Tag, type IconName } from './ds';
 import { Portrait } from './Portrait';
 
 /** Les exercices, dans l'ordre des tuiles : le groupe, les spécialités, la récupération. */
@@ -119,7 +116,7 @@ export function CampCard({ game }: { game: Game }) {
           <h2 id="camp-title">
             {CAMP_TITLE[camp.kind]}
             {CAMP_GROWTH[camp.kind] > 1 && (
-              <Tag tone="good" title="Chaque séance de présaison fait progresser trois fois plus qu'une séance de la trêve">
+              <Tag tone="good" title={`Chaque séance de présaison compte ${CAMP_GROWTH[camp.kind] === 3 ? 'triple' : `×${CAMP_GROWTH[camp.kind]}`} : jauge de progression et notes détaillées`}>
                 progrès ×{CAMP_GROWTH[camp.kind]}
               </Tag>
             )}
@@ -148,12 +145,11 @@ export function CampCard({ game }: { game: Game }) {
       ) : left > 0 ? (
         <>
           {canTest(camp) && <TestsInvite onRun={runTests} />}
-          {camp.tests && n === 0 && <TestsView game={game} camp={camp} tests={camp.tests} />}
+          {camp.tests && n === 0 && <TestsView game={game} tests={camp.tests} />}
           {/* L'imprévu d'abord : c'est la décision qui attend. */}
-          {camp.event && <EventCard game={game} camp={camp} ev={camp.event} />}
+          {camp.event && <EventCard game={game} ev={camp.event} />}
           {camp.last && <CampReportView key={n} game={game} report={camp.last} index={n} />}
           {camp.lastEvent && <EventDone game={game} ev={camp.lastEvent} />}
-          {camp.trials && <TrialsStrip game={game} camp={camp} />}
           {!camp.event && (
             <div className="camp-next">
               <h3>Séance {n + 1} : choisis l’exercice</h3>
@@ -189,7 +185,6 @@ export function CampCard({ game }: { game: Game }) {
       ) : (
         <>
           {camp.lastEvent && <EventDone game={game} ev={camp.lastEvent} />}
-          {camp.trials && <TrialsStrip game={game} camp={camp} end />}
           <CampEnd game={game} camp={camp} onFinish={finish} />
         </>
       )}
@@ -637,9 +632,8 @@ function TestsInvite({ onRun }: { onRun: () => void }) {
 }
 
 /** Les résultats des tests : le podium de chaque épreuve, puis ce que le bilan médical a appris. */
-function TestsView({ game, camp, tests }: { game: Game; camp: Camp; tests: CampTests }) {
-  const byId = new Map([...userSquad(game), ...(camp.trials ?? []).map((t) => t.player)].map((p) => [p.id, p]));
-  const trialIds = new Set((camp.trials ?? []).map((t) => t.player.id));
+function TestsView({ game, tests }: { game: Game; tests: CampTests }) {
+  const byId = new Map(userSquad(game).map((p) => [p.id, p]));
   const fragile = fragileOf(game, tests);
   const solid = userSquad(game).filter((p) => tests.learned.includes(p.id) && hiddenOf(p).rob >= 4);
   return (
@@ -660,10 +654,7 @@ function TestsView({ game, camp, tests }: { game: Game; camp: Camp; tests: CampT
                   return p ? (
                     <li key={r.id} className={`is-${i + 1}`}>
                       <Portrait p={p} size={28} />
-                      <span className="camp-test-name">
-                        {shortName(p)}
-                        {trialIds.has(p.id) && <small> essai</small>}
-                      </span>
+                      <span className="camp-test-name">{shortName(p)}</span>
                       <b>
                         {r[t.key].toLocaleString('fr-FR', {
                           minimumFractionDigits: t.digits,
@@ -710,63 +701,6 @@ function TestsView({ game, camp, tests }: { game: Game; camp: Camp; tests: CampT
   );
 }
 
-// ---------- Les joueurs à l'essai ----------
-
-/** Les joueurs à l'essai : leur niveau en fourchette, qui se resserre ; on peut les signer ou les renvoyer. */
-function TrialsStrip({ game, camp, end }: { game: Game; camp: Camp; end?: boolean }) {
-  const sign = useStore((s) => s.signTrial);
-  const release = useStore((s) => s.releaseTrial);
-  const trials = (camp.trials ?? []).filter((t) => !t.gone);
-  if (trials.length === 0) return null;
-  return (
-    <div className="camp-trials">
-      <p className="camp-trials-head">
-        <Icon name="eye" /> À l’essai
-        <span className="muted small">{end ? 'ceux que tu ne signes pas repartent' : 'chaque séance en dit plus'}</span>
-      </p>
-      <ul>
-        {trials.map((t) => (
-          <TrialCard key={t.player.id} game={game} t={t} onSign={() => sign(t.player.id)} onRelease={() => release(t.player.id)} />
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function TrialCard({ game, t, onSign, onRelease }: { game: Game; t: Trial; onSign: () => void; onRelease: () => void }) {
-  const p = t.player;
-  const guess = trialGuess(t);
-  const refusal = t.signed ? null : trialRefusal(game, p.id);
-  const exact = guess.lo === guess.hi;
-  return (
-    <li className={t.signed ? 'camp-trial is-signed' : 'camp-trial'}>
-      <Portrait p={p} size={48} />
-      <span className="camp-trial-body">
-        <span className="camp-trial-name">
-          <PosBadge pos={p.pos} small /> {shortName(p)} <small>{p.age} ans</small>
-        </span>
-        <span className="camp-trial-guess">
-          <b className={exact ? 'is-known' : undefined}>niv. {exact ? guess.lo : `${guess.lo}–${guess.hi}`}</b>
-          <span>pot. {guess.potLo === guess.potHi ? guess.potLo : `${guess.potLo}–${guess.potHi}`}</span>
-        </span>
-        <span className="camp-trial-fog" style={{ ['--v' as string]: guess.known }} title={`Connu à ${Math.round(guess.known * 100)} %`} />
-      </span>
-      {t.signed ? (
-        <Tag tone="good">signé</Tag>
-      ) : (
-        <span className="camp-trial-actions">
-          <button type="button" className="btn btn-small btn-primary" disabled={refusal !== null} title={refusal ?? undefined} onClick={onSign}>
-            Signer · {num(freeWage(p))} k€
-          </button>
-          <button type="button" className="btn btn-small" onClick={onRelease} aria-label={`Renvoyer ${p.first} ${p.last}`}>
-            ✕
-          </button>
-        </span>
-      )}
-    </li>
-  );
-}
-
 // ---------- Les imprévus ----------
 
 /** Ce qu'un choix coûte ou rapporte, en pastilles. */
@@ -793,15 +727,14 @@ function effectChips(game: Game, e: CampEffect): { icon: IconName; text: string;
   add('heart', 'Moral', e.morale);
   if (e.days) out.push({ icon: 'chart', text: 'Progrès', tone: 'good' });
   add('bolt', 'Sa fraîcheur', e.pfresh);
-  if (e.seen) out.push({ icon: 'eye', text: 'Mieux connu', tone: 'good' });
   return out;
 }
 
 /** L'imprévu à trancher : sa carte illustrée, le joueur concerné, et deux choix. */
-function EventCard({ game, camp, ev }: { game: Game; camp: Camp; ev: CampEvent }) {
+function EventCard({ game, ev }: { game: Game; ev: CampEvent }) {
   const choose = useStore((s) => s.campEvent);
   const info = CAMP_EVENTS[ev.key];
-  const p = eventPlayer(game, camp, ev);
+  const p = eventPlayer(game, ev);
   return (
     <div className="camp-event" style={{ ['--event' as string]: EVENT_COLOR[ev.key] }} aria-live="polite">
       <div className="camp-event-head">
@@ -811,7 +744,7 @@ function EventCard({ game, camp, ev }: { game: Game; camp: Camp; ev: CampEvent }
             <Icon name="alert" /> Imprévu
           </span>
           <strong>{info.title}</strong>
-          <span className="camp-event-text">{eventText(game, camp, ev)}</span>
+          <span className="camp-event-text">{eventText(game, ev)}</span>
         </span>
         {p && <Portrait p={p} size={56} />}
       </div>

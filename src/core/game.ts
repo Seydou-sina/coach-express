@@ -21,7 +21,6 @@ import { prepFor, SET_PIECE_GOAL } from './training';
 import { clubHabits } from './setPieces';
 import { finishCamp, newCamp } from './camp';
 import { openIntl, playIntl } from './intl';
-import { inviteTrials } from './trials';
 import { createMatch, simulate, type MatchResult, type MatchState, type PlayerMap, type TeamInit } from './match';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, type Rng } from './rng';
 import { autoBench, autoLineup, available, ovr, STYLES } from './ratings';
@@ -35,6 +34,7 @@ import { mercatoAfterRound, mercatoSeasonEnd } from './mercato';
 import { meansOf, type SeasonPlace } from './rivals';
 import { developmentAfterRound } from './development';
 import { seedLearned, studyAfterRound } from './study';
+import { aiSoloAfterRound, tutorAfterRound } from './individual';
 import { note, tell, summarize } from './inbox';
 import { boardAfterMatch, boardVerdict, nextSeasonTrust, winterWarning } from './board';
 import { checkPromises, moraleAfterMatch, playingTimeAfterMatch } from './morale';
@@ -604,6 +604,9 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   // Le match du club était-il à l'affiche (droits télé) ? D'après le classement d'avant la journée.
   const showcase = !!mine && g.userClubId >= 0 && onShowcase(g, mine, top3Before);
   afterRound(g, played, mine, (mineResult as MatchResult | null)?.ratings, showcase);
+  // Les clubs de l'ordinateur font travailler seuls leurs meilleurs jeunes ; l'entraîneur particulier du club compte ses
+  // journées (voir individual.ts).
+  aiSoloAfterRound(g);
   notes.push(...scoutAfterRound(g));
   // La cellule de recrutement, si on le lui a confié : ventes du négociateur, pépites signées par le chef scout.
   notes.push(...celluleAfterRound(g));
@@ -612,6 +615,7 @@ export function completeRound(g: Game, user?: { div: number; idx: number; result
   notes.push(...developmentAfterRound(g));
   // Les élèves travaillent leur capacité (voir study.ts), après le repos de la semaine.
   notes.push(...studyAfterRound(g));
+  notes.push(...tutorAfterRound(g));
   // Un emplacement qui s'ouvre en cours de saison (stade agrandi) attire aussitôt des offres.
   if (refreshSponsors(g)) notes.push('Sponsors : de nouvelles offres t\'attendent (Gestion › Sponsors).');
   // Ce que le staff a fait aujourd'hui figure aussi dans le bilan de la journée.
@@ -857,6 +861,4 @@ export function endSeason(g: Game, opts: { newClubId?: number } = {}): void {
   else dressingSeasonEnd(g);
   // La présaison : six séances de stage avant la première journée (voir camp.ts).
   g.camp = g.userClubId >= 0 ? newCamp('presaison') : null;
-  // Trois joueurs sans club suivent le stage à l'essai (voir trials.ts).
-  inviteTrials(g);
 }

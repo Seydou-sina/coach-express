@@ -13,7 +13,9 @@ import { completeCupRound, completeEuroRound, completeRound, createUserMatch, en
 import { availableSquad, clubLevel, playerMap, squadOf, standings, validLineup } from '../src/core/league';
 import { answerStory, applyReward } from '../src/core/hooks';
 import { trustOf } from '../src/core/board';
-import { simulate } from '../src/core/match';
+import { simulate, tired } from '../src/core/match';
+import { moraleBonus } from '../src/core/morale';
+import { formBonus } from '../src/core/form';
 import { objectiveStatus } from '../src/core/objectives';
 import { autoLineup, levelAt, ovr, slotsOf } from '../src/core/ratings';
 import { budgetRefusal, wageBudget } from '../src/core/finances';
@@ -29,6 +31,9 @@ import { proposeSwap, swapTerms } from '../src/core/swaps';
 import { alreadyTried, answerCounter, clubView, proposalClubs, proposeSale } from '../src/core/proposals';
 import { isWindowOpen } from '../src/core/transfers';
 import { acceptNational, nationalOffer, playNations, reputation } from '../src/core/coach';
+import { hireTutor, playSolo, soloCandidates, soloLeft, tutorCost, tutorOf } from '../src/core/individual';
+import { freshOf, TIRED } from '../src/core/fresh';
+import type { SessionKey } from '../src/core/training';
 
 /** Nombre de saisons par carrière (SEASONS=15 npm run career pour voir plus loin). */
 const SEASONS = Number(process.env.SEASONS ?? 10);
@@ -47,7 +52,12 @@ const CAREERS = [
   { seed: 1010, pick: 3 },
   { seed: 1111, pick: 5 },
   { seed: 1212, pick: 7 },
-].slice(0, Number(process.env.CAREERS ?? 6));
+]
+  // ONLY=606 npm run career : une seule carrière, celle de cette graine.
+  .filter((c) => !process.env.ONLY || c.seed === Number(process.env.ONLY))
+  .slice(0, Number(process.env.CAREERS ?? 6));
+/** LOG_SEASON=7 : le détail de chaque journée de cette saison (résultat, niveau du onze, moral, forme, fraîcheur, blessés). */
+const LOG_SEASON = Number(process.env.LOG_SEASON ?? 0);
 
 /** Ce que le joueur a dépensé en achats sur le marché cette saison (buyListing ne passe pas par le journal du mercato). */
 let spent = 0;
@@ -57,6 +67,8 @@ const SIMPLE = !!process.env.SIMPLE;
 /** NO_FREE=1 ou NO_SWAPS=1 : sans joueurs libres, ou sans échanges (pour mesurer chacun). */
 const NO_FREE = !!process.env.NO_FREE;
 const NO_SWAPS = !!process.env.NO_SWAPS;
+/** NO_SOLO=1 : sans entraînement individuel (ni séances particulières, ni entraîneur particulier). */
+const NO_SOLO = !!process.env.NO_SOLO;
 /** NO_QUICK_PCT=1 : pas de pourcentage à la revente sur les ventes immédiates. */
 const NO_QUICK_PCT = !!process.env.NO_QUICK_PCT;
 /** NO_PROPOSE=1 : pas de propositions de vente aux clubs (ventes immédiates seulement). */
@@ -276,6 +288,42 @@ function manage(g: Game): void {
   }
 }
 
+/** L'exercice d'une séance particulière, selon le poste : le cœur du métier, d'une charge ordinaire. */
+const SOLO_DRILL: Record<Pos, SessionKey> = { G: 'gardiens', D: 'defense', M: 'passes', A: 'finition' };
+
+/**
+ * L'entraînement individuel, comme un joueur raisonnable : les séances de la semaine au jeune le plus prometteur tant
+ * qu'il est frais (sous 70, il risquerait la blessure : on passe au suivant), et l'entraîneur particulier pour lui quand
+ * la caisse en vaut cinq fois le prix.
+ */
+function individual(g: Game): void {
+  if (NO_SOLO) return;
+  const keen = soloCandidates(g)
+    .filter((p) => p.age <= 23 && !(p.out ?? 0))
+    .sort((a, b) => b.pot - a.pot || a.age - b.age || a.id - b.id);
+  if (keen.length === 0) return;
+  if (!tutorOf(g) && g.cash >= 5 * tutorCost(g)) hireTutor(g, keen[0].id);
+  for (const p of keen) {
+    while (soloLeft(g) > 0 && freshOf(p) >= TIRED && !(p.out ?? 0)) if (!playSolo(g, p.id, SOLO_DRILL[p.pos])) break;
+    if (soloLeft(g) === 0) break;
+  }
+}
+
+/** Le détail d'une journée : le résultat du club, le niveau de son onze, la fraîcheur des titulaires, les blessés. */
+function logRound(g: Game): void {
+  const div = g.clubs[g.userClubId].division;
+  const f = g.fixtures[div]?.find((x) => x.round === g.round - 1 && (x.home === g.userClubId || x.away === g.userClubId));
+  if (!f || f.hg === null || f.ag === null) return;
+  const home = f.home === g.userClubId;
+  const xi = validLineup(g, g.clubs[g.userClubId]).map((id) => g.players.find((p) => p.id === id)!).filter(Boolean);
+  const fresh = xi.length ? Math.round(xi.reduce((s, p) => s + freshOf(p), 0) / xi.length) : 0;
+  const hurt = mine(g).filter((p) => (p.out ?? 0) > 0).length;
+  const avg = (f: (p: Player) => number): string => (xi.reduce((s, p) => s + f(p), 0) / Math.max(1, xi.length)).toFixed(2);
+  const opp = g.clubs[home ? f.away : f.home];
+  console.log(`      j${g.round} ${home ? f.hg : f.ag}-${home ? f.ag : f.hg} ${home ? 'contre' : 'chez'} ${opp.name} (${clubLevel(g, opp.id)}) · onze ${clubLevel(g, g.userClubId)} · fraîcheur ${fresh} · blessés ${hurt} · séances ${g.solo?.done.length ?? 0}`);
+  console.log(`        moral ${avg(moraleBonus)} · forme ${avg(formBonus)} · fatigue ${avg((p) => tired(freshOf(p)))}`);
+}
+
 /** Joue le prochain match du joueur, l'ordinateur faisant les changements à sa place. */
 function playNext(g: Game): void {
   // Comme un joueur attentif : avant chaque match, le onze le plus en forme (fatigue et forme du moment comprises).
@@ -315,9 +363,11 @@ for (const c of CAREERS) {
     for (const key of Object.keys(money) as (keyof typeof money)[]) money[key] = 0;
     while (g.round < ROUNDS) {
       manage(g);
+      individual(g);
       // Ce que le budget de salaires a bloqué sur le marché à cette journée.
       blocked += g.market.filter((l) => budgetRefusal(g, marketWage(l.player)) && g.cash >= l.price).length;
       playNext(g);
+      if (s + 1 === LOG_SEASON) logRound(g);
       tvSum += g.report?.tv ?? 0;
       jerseySum += g.report?.jerseys ?? 0;
       track(g);

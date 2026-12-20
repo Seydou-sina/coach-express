@@ -3,6 +3,7 @@
 
 import type { ReactNode } from 'react';
 import type { CampDest, CampDrill } from '../core/camp';
+import type { SessionKey } from '../core/training';
 import type { CampEventKey } from '../core/campEvents';
 
 /** La couleur de chaque exercice : le fond de sa vignette, et sa marque dans le fil du stage. */
@@ -141,6 +142,40 @@ export function DrillArt({ drill, size = 56, className }: { drill: CampDrill; si
   );
 }
 
+/** Les gardiens, pour les séances particulières : un gant devant le cadre. */
+const KEEPER_ART = (
+  <>
+    <path d="M8 48V14h48v34" {...S} opacity={0.45} />
+    <rect x={22} y={15} width={6} height={17} rx={3} fill={W} />
+    <rect x={29} y={11} width={6} height={21} rx={3} fill={W} />
+    <rect x={36} y={12} width={6} height={20} rx={3} fill={W} />
+    <rect x={43} y={16} width={6} height={16} rx={3} fill={W} />
+    <path d="M14 33c-1-3 2-6 5-4l3 2v-1h27v11c0 6-4 10-10 10h-6c-5 0-8-3-10-7z" fill={W} />
+    <rect x={25} y={50} width={20} height={6} rx={2} fill="#1b2a22" opacity={0.4} />
+  </>
+);
+const KEEPER_COLOR = '#5e9e2f';
+
+/** La couleur d'un exercice de séance particulière : celle du stage, ou le vert des gardiens. */
+export const soloColor = (k: SessionKey): string => (k === 'gardiens' ? KEEPER_COLOR : (DRILL_COLOR[k as CampDrill] ?? '#6b7a8c'));
+
+/** La vignette d'un exercice de séance particulière : celle du stage, ou le gant des gardiens. */
+export function SoloArt({ k, size = 44 }: { k: SessionKey; size?: number }) {
+  const color = soloColor(k);
+  return (
+    <svg
+      className="drill-art"
+      viewBox="0 0 64 64"
+      width={size}
+      height={size}
+      aria-hidden="true"
+      style={{ background: `radial-gradient(circle at 30% 20%, color-mix(in srgb, ${color} 70%, #fff), ${color} 70%)` }}
+    >
+      {k === 'gardiens' ? KEEPER_ART : ART[k as CampDrill]}
+    </svg>
+  );
+}
+
 /** Les étoiles du stage : `value` pleines sur `max`. */
 export function CampStarsView({ value, max = 3, size = 22 }: { value: number; max?: number; size?: number }) {
   return (
@@ -252,7 +287,6 @@ export const EVENT_COLOR: Record<CampEventKey, string> = {
   supporters: '#2f9e62',
   accrochage: '#d64545',
   pepite: '#d9a521',
-  essai: '#4a6b8c',
 };
 
 const EVENT_ART: Record<CampEventKey, ReactNode> = {
@@ -315,13 +349,6 @@ const EVENT_ART: Record<CampEventKey, ReactNode> = {
     <>
       <path d="M32 8l5 12 13 1-10 8 3 13-11-7-11 7 3-13-10-8 13-1z" fill="#ffd34d" stroke={W} strokeWidth={2} strokeLinejoin="round" />
       <Ball x={32} y={52} r={6} />
-    </>
-  ),
-  essai: (
-    <>
-      <circle cx={28} cy={28} r={13} {...S} />
-      <path d="M37 37l13 13" {...S} strokeWidth={5} />
-      <Body x={28} y={20} s={0.6} />
     </>
   ),
 };

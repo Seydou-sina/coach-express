@@ -676,6 +676,56 @@ html.capture .ds-screen { animation: none; }
 .camp-dest-cost.is-free { color: var(--c-good); }
 .camp-dest-chips { display: flex; flex-wrap: wrap; gap: 3px; }
 .camp-gain.is-bad { background: rgb(255 110 110 / 0.16); color: var(--c-bad); }
+
+/* L'entraînement individuel (Équipe › Entraînement) : le joueur choisi, sa jauge, les exercices, l'entraîneur particulier. */
+.solo-week { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; color: var(--c-text-2); }
+.solo-week i { width: 10px; height: 10px; border-radius: 50%; background: var(--c-well); }
+.solo-week i.is-on { background: #ffd34d; }
+.solo-week span { margin-left: 4px; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.solo-picks { display: flex; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: 2px 2px var(--sp-2); list-style: none; overflow-x: auto; scrollbar-width: thin; }
+.solo-pick { position: relative; display: grid; justify-items: center; gap: 3px; width: 66px; padding: 6px 4px; font: inherit; color: var(--c-text); background: var(--c-raised); border: 2px solid transparent; border-radius: var(--r-md); cursor: pointer; }
+.solo-pick:hover { border-color: var(--c-line-strong); }
+.solo-pick.is-picked { border-color: var(--c-good); background: color-mix(in srgb, var(--c-good) 14%, var(--c-raised)); }
+.solo-pick-name { max-width: 100%; overflow: hidden; font-size: var(--fs-2xs); font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.solo-pick-bar { position: relative; width: 80%; height: 4px; overflow: hidden; border-radius: 2px; background: var(--c-well); }
+.solo-pick-bar::after { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--v)); background: var(--c-good); }
+.solo-pick-coach { position: absolute; top: 2px; left: 2px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--c-info); color: #06263d; }
+.solo-pick-coach .ds-icon { width: 11px; height: 11px; }
+.solo-pick-count { position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; border-radius: 9px; background: #ffd34d; color: #3a2a00; font-size: var(--fs-2xs); font-weight: 800; line-height: 18px; text-align: center; }
+.solo-player { display: grid; gap: var(--sp-3); }
+.solo-head { display: flex; align-items: center; gap: var(--sp-3); }
+.solo-face { padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.solo-head-body { display: grid; flex: 1; gap: 6px; min-width: 0; }
+.solo-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-2); margin: 0; }
+.solo-gauge { position: relative; display: block; height: 12px; overflow: hidden; border-radius: 6px; background: var(--c-well); }
+.solo-gauge::before, .solo-gauge::after { content: ''; position: absolute; inset: 0; transform-origin: left; border-radius: inherit; }
+.solo-gauge::before { transform: scaleX(var(--add)); background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c-good) 60%, transparent) 0 6px, color-mix(in srgb, var(--c-good) 30%, transparent) 6px 12px); }
+.solo-gauge::after { transform: scaleX(var(--v)); background: var(--c-good); }
+.solo-numbers { display: flex; justify-content: space-between; gap: var(--sp-2); margin: 0; font-size: var(--fs-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
+.solo-plus { margin-left: 4px; color: var(--c-good); }
+.solo-point { margin-left: 6px; padding: 0 6px; border-radius: var(--r-pill); background: var(--c-good); color: #052414; font-size: var(--fs-2xs); }
+.solo-fresh { display: inline-flex; align-items: center; gap: 2px; }
+.solo-fresh .ds-icon { width: 14px; height: 14px; color: #ffd34d; }
+.solo-fresh.is-low { color: var(--c-bad); }
+.solo-minus { margin-left: 4px; color: var(--c-bad); }
+.solo-tiles { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; }
+.solo-go { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.solo-drill-text { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-sm); }
+.solo-refusal { margin: 0; }
+.solo-result { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; padding: var(--sp-2); border-radius: var(--r-md); background: color-mix(in srgb, var(--drill) 14%, var(--c-raised)); }
+.solo-result-head { display: inline-flex; align-items: center; gap: 4px; margin-right: 4px; font-size: var(--fs-sm); font-weight: 800; }
+.solo-result .ds-icon { width: 12px; height: 12px; }
+.solo-tutor { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--c-line); }
+.solo-tutor-icon { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--c-well); color: var(--c-info); }
+.solo-tutor-icon .ds-icon { width: 18px; height: 18px; }
+.solo-tutor.is-on .solo-tutor-icon { background: var(--c-info); color: #06263d; }
+.solo-tutor-body { display: grid; flex: 1; gap: 3px; min-width: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .solo-gauge::before { transition: transform 0.35s ease-out; }
+  .solo-gauge::after { transition: transform 0.6s ease-out; }
+  .solo-result { animation: solo-in 0.4s ease-out; }
+  @keyframes solo-in { from { opacity: 0; transform: translateY(4px); } }
+}
 .camp-posters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); margin: 0 0 var(--sp-4); }
 .camp-poster { display: grid; justify-items: center; gap: 4px; padding: var(--sp-2) var(--sp-1) var(--sp-3); font: inherit; color: var(--c-text); border: 2px solid transparent; border-radius: var(--r-md); cursor: pointer; min-width: 0;
   background: linear-gradient(180deg, color-mix(in srgb, var(--tier) 35%, transparent), var(--c-raised) 55%); }
@@ -717,28 +767,12 @@ html.capture .ds-screen { animation: none; }
 .camp-test li.is-1 { border-left-color: #ffd34d; }
 .camp-test li.is-3 { border-left-color: #c98552; }
 .camp-test-name { font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.camp-test-name small, .camp-trial-name small { font-weight: 600; color: var(--c-info); }
 .camp-test li b { font-family: var(--font-display); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .camp-test li b small { font-family: var(--font-body); font-size: var(--fs-2xs); color: var(--c-text-3); }
 .camp-test-avg { margin: var(--sp-2) 0 0; font-size: var(--fs-2xs); color: var(--c-text-3); }
 .camp-medical { display: grid; gap: var(--sp-2); }
 .camp-medical-head { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-xs); font-weight: 700; color: var(--c-text-2); }
 .camp-medical .camp-gains { justify-content: flex-start; }
-.camp-trials { margin-bottom: var(--sp-4); }
-.camp-trials-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); margin: 0 0 var(--sp-2); font-size: var(--fs-sm); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--c-info); }
-.camp-trials-head .ds-icon { width: 15px; height: 15px; align-self: center; }
-.camp-trials-head .muted { text-transform: none; letter-spacing: 0; font-weight: 500; }
-.camp-trials ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
-.camp-trial { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--c-raised); border: 1px dashed rgb(124 196 255 / 0.5); }
-.camp-trial.is-signed { border-style: solid; border-color: var(--c-good); }
-.camp-trial-body { display: grid; gap: 3px; min-width: 0; }
-.camp-trial-name { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); font-weight: 700; white-space: nowrap; overflow: hidden; }
-.camp-trial-guess { display: flex; gap: var(--sp-3); font-size: var(--fs-xs); color: var(--c-text-2); }
-.camp-trial-guess b { font-family: var(--font-display); font-size: var(--fs-sm); color: var(--c-info); }
-.camp-trial-guess b.is-known { color: var(--c-text); }
-.camp-trial-fog { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--c-info) calc(var(--v) * 100%), var(--c-well) 0); }
-.camp-trial-actions { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
-.camp-trial-actions .btn { white-space: nowrap; }
 /* Les imprévus du stage : une carte à la couleur de l'imprévu, deux choix. */
 .camp-event { position: relative; margin-bottom: var(--sp-4); padding: var(--sp-3); border-radius: var(--r-lg); background: linear-gradient(135deg, color-mix(in srgb, var(--event) 32%, var(--c-raised)), var(--c-raised) 70%); border: 2px solid color-mix(in srgb, var(--event) 70%, transparent); box-shadow: 0 8px 24px rgb(0 0 0 / 0.25); }
 .camp-event-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }

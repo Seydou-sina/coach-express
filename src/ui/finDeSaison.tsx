@@ -63,7 +63,13 @@ export function SeasonEnd() {
         <div className="ds-stats season-stats">
           <Stat label="Place" icon="chart" value={ordinal(out.position)} note={leagueName(game, div)} />
           <Stat label="Points" icon="star" value={out.points} />
-          <Stat label="Prime" icon="euro" value={`+${fmtMoney(seasonPrize(game, out.position))}`} tone="good" note="de classement" />
+          <Stat
+            label="Prime"
+            icon="euro"
+            value={`+${fmtMoney(seasonPrize(game, out.position))}`}
+            tone="good"
+            note={out.position === 1 ? 'de champion, doublée' : 'de classement'}
+          />
           <Stat
             label="Direction"
             icon="users"

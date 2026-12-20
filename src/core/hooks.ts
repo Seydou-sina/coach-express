@@ -6,7 +6,6 @@ import { EURO_PRIZE, EURO_ROUND_NAMES, EURO_ROUNDS } from './euro';
 import { makeOneYouth, removePlayer } from './economy';
 import { fanFactor, fmtMoney, scale, SQUAD_MAX, SQUAD_MIN, ticketIncome, valueOf, wageOf } from './values';
 import { addBoost, round1 } from './util';
-import { CAMP_TOTAL, newCamp } from './camp';
 import type { MatchResult } from './match';
 import { hashSeed, makeRng, pick, rint, rnd, shuffle, type Rng } from './rng';
 import { ovr, stars } from './ratings';
@@ -306,17 +305,15 @@ export function applyReward(g: Game, index: number): boolean {
 /** La trêve hivernale, après la 9e journée : un choix qui marque la seconde moitié de saison. */
 export const WINTER_ROUND = 8;
 
-function winterStory(g: Game): Story {
-  const S = scale(g);
-  const cost = Math.round(8 * S);
-  const amount = Math.round(15 * S);
+/** La trêve hivernale : un tournoi qui rapporte, ou le repos (il n'y a plus de stage au soleil : un seul stage, la présaison). */
+export function winterStory(g: Game): Story {
+  const amount = Math.round(15 * scale(g));
   return {
-    id: 'winter', cost, amount,
+    id: 'winter', amount,
     title: 'Trêve hivernale',
     text: 'La moitié de la saison est passée. Deux semaines sans match : comment les utiliser ?',
-    a: { label: 'Stage au soleil', detail: `−${fmtMoney(cost)}. ${CAMP_TOTAL.treve} séances d'entraînement à mener une à une : progrès et notes détaillées, au prix d'un peu de fraîcheur.` },
-    b: { label: 'Tournoi lucratif', detail: `+${fmtMoney(amount)} et supporters +3. Mais tes joueurs reprendront fatigués : attaque −4 % au premier match.` },
-    c: { label: 'Repos complet', detail: "Tous tes blessés sont guéris, et l'équipe reprend fraîche : contrôle du jeu +5 % au premier match." },
+    a: { label: 'Tournoi lucratif', detail: `+${fmtMoney(amount)} et supporters +3. Mais tes joueurs reprendront fatigués : attaque −4 % au premier match.` },
+    b: { label: 'Repos complet', detail: "Tous tes blessés sont guéris, et l'équipe reprend fraîche : contrôle du jeu +5 % au premier match." },
   };
 }
 
@@ -693,10 +690,6 @@ export function answerStory(g: Game, choice: 'a' | 'b' | 'c'): boolean {
     }
     case 'winter':
       if (choice === 'a') {
-        // Le stage se joue séance par séance sur l'écran du club (voir camp.ts).
-        g.cash = round1(g.cash - (s.cost ?? 0));
-        g.camp = newCamp('treve');
-      } else if (choice === 'b') {
         g.cash = round1(g.cash + (s.amount ?? 0));
         g.fans = clampFans(g.fans + 3);
         addBoost(g, { att: 0.96, def: 1, ctl: 1, label: 'Reprise fatiguée : attaque −4 %' });
