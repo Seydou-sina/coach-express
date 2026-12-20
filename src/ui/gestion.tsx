@@ -20,7 +20,7 @@ import { ordinal, SubTabs } from './bits';
 import { FansMeter } from './hooksUi';
 import { Potential } from './ds';
 import { ReportCard } from './marche';
-import { Gauge, Head, Icon, Info, Meter, Note, PlayerFull, PlayerRow, PosBadge, Row, Stat, Tag } from './ds';
+import { Fold, Gauge, Head, Icon, Info, Meter, Note, PlayerFull, PlayerRow, PosBadge, Row, Stat, Tag, useNarrow } from './ds';
 import { Portrait } from './Portrait';
 import { BoardPage } from './board';
 import { LoanCard, WorksCard } from './stadium';
@@ -135,6 +135,20 @@ function Finances({ game }: { game: Game }) {
   const perRound = Math.round((sponsor + gate / 2 + win / 2 + tv + showcase / 3 + jerseys - wages - staff - buildings - loan) * 10) / 10;
   const topWages = squadOf(game, me)
     .sort((a, b) => wageOf(b) - wageOf(a));
+  // Sur téléphone, les trois plus gros salaires, et les autres dans un volet (la liste entière faisait 1,3 écran).
+  const narrow = useNarrow();
+  const TOP = 3;
+  const wageRow = (p: (typeof topWages)[number]) => (
+    <li key={p.id}>
+      <PlayerRow
+        p={p}
+        size={32}
+        onOpen={() => openSheet(p.id)}
+        sub={<Meter value={wageOf(p)} max={wageOf(topWages[0]) || 1} tone="muted" className="fin-wage-bar" />}
+        end={<strong className="fin-wage">{fmtMoney(wageOf(p))}</strong>}
+      />
+    </li>
+  );
 
   return (
     <div className="screen screen-fin">
@@ -252,23 +266,12 @@ function Finances({ game }: { game: Game }) {
             <h2>Masse salariale</h2>
             <strong className="fin-total">{fmtMoney(Math.round(topWages.reduce((s, p) => s + wageOf(p), 0) * 10) / 10)}/j.</strong>
           </div>
-          <ul className="ds-list is-flush">
-            {topWages.map((p) => (
-              <li key={p.id}>
-                <PlayerRow
-                  p={p}
-                  size={32}
-                  onOpen={() => openSheet(p.id)}
-                  sub={<Meter value={wageOf(p)} max={wageOf(topWages[0]) || 1} tone="muted" className="fin-wage-bar" />}
-                  end={
-                    <>
-                      <strong className="fin-wage">{fmtMoney(wageOf(p))}</strong>
-                    </>
-                  }
-                />
-              </li>
-            ))}
-          </ul>
+          <ul className="ds-list is-flush">{(narrow ? topWages.slice(0, TOP) : topWages).map(wageRow)}</ul>
+          {narrow && topWages.length > TOP && (
+            <Fold label={`Voir les ${topWages.length - TOP} autres`}>
+              <ul className="ds-list is-flush">{topWages.slice(TOP).map(wageRow)}</ul>
+            </Fold>
+          )}
         </section>
       </div>
     </div>

@@ -8,7 +8,7 @@ import {
 } from '../core/stadium';
 import type { Game } from '../core/types';
 import { useStore } from '../store';
-import { Gauge, Head, Icon, Info, Meter, Note, Row, Stat, Tag, type IconName } from './ds';
+import { Fold, Gauge, Head, Icon, Info, Meter, Note, Row, Stat, Tag, type IconName } from './ds';
 
 const KINDS: WorksKind[] = ['stade', 'vip', 'loges'];
 const EFFECT: Record<WorksKind, string> = {
@@ -120,7 +120,12 @@ export function LoanCard({ game }: { game: Game }) {
           </Info>
         </>
       ) : (
-        <>
+        // Sans emprunt en cours, le formulaire attend dans un volet sur téléphone ; le refus de la banque se voit fermé.
+        // L'espace insécable garde le montant avec son unité quand la ligne se coupe.
+        <Fold
+          label={`Emprunter jusqu'à ${fmtMoney(max).replace(' ', ' ')}`}
+          extra={refusal === 'trust' ? <Tag tone="warn">confiance {LOAN_TRUST} requise</Tag> : undefined}
+        >
           <div className="loan-form">
             <label className="field">
               <span>Montant</span>
@@ -160,7 +165,7 @@ export function LoanCard({ game }: { game: Game }) {
           <Info label="À quoi sert un emprunt">
             <p>Pour financer des travaux ou un renfort tout de suite. Un seul emprunt à la fois ; l'échéance est prélevée à chaque journée.</p>
           </Info>
-        </>
+        </Fold>
       )}
     </section>
   );

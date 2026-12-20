@@ -93,7 +93,10 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
   (décembre 2026) : 807 textes sous 11 points et 1 178 cibles sur 2 796 sous 40 points avant ; après, il n'en reste que
   sur la carte du scout (ses 14 noms et ses 13 points), dessinée à l'échelle : plus grands, les noms se chevaucheraient,
   et la liste des pays au-dessus offre le même choix en grands boutons. Les autres dessins qui rétrécissent sur
-  téléphone (le parcours du club, le réseau de passes) grossissent leurs textes d'autant.
+  téléphone (le parcours du club, le réseau de passes) grossissent leurs textes d'autant. Les trois écrans les plus
+  longs rangent leur détail dans des volets : Composition passe de 5,4 à 2,6 hauteurs d'écran (leur onze, les rôles, la
+  liste de l'effectif), Club de 4,8 à 3,4 (le classement, les résultats, ton onze, les objectifs), Finances de 4,6 à
+  3,1 (de quoi la valeur est faite, l'emprunt, les salaires au-delà des trois plus gros).
 - **Les briques** (`src/ui/ds.tsx`, classes `ds-…`) :
   - la **carte de joueur**, partout la même, en trois tailles : sur le terrain (son visage, son niveau en coin, son nom,
     sa jauge de fraîcheur ou d'énergie, la mention qui compte : hors poste, fatigué, blessé), en ligne (effectif, notes
@@ -105,7 +108,10 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
     mesure pour les deux équipes, à leurs couleurs) ;
   - les **graphiques** : une courbe, des barres, un anneau ;
   - l'**étiquette**, la pastille de poste, la case de niveau, le **bandeau** d'état, l'**aide à la demande** (l'explication
-    derrière un « ? », au lieu d'un paragraphe), l'**affiche de match** (deux blasons face à face), les pictogrammes.
+    derrière un « ? », au lieu d'un paragraphe), l'**affiche de match** (deux blasons face à face), les pictogrammes ;
+  - le **volet** du téléphone : sur un écran de téléphone, le détail d'une carte se range derrière une ligne à toucher,
+    avec une étiquette quand quelque chose mérite l'attention (« 7 à surveiller ») ; sur un écran plus large, il
+    s'affiche tel quel.
 - **La planche** (`src/ui/dsBoard.tsx`) : chaque brique dans tous ses états, sur une page. C'est leur documentation, et
   la scène de capture « design » la photographie à chaque passe : une brique qui change se voit.
 - **Les écrans refaits avec le système** :

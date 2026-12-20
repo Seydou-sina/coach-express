@@ -15,7 +15,7 @@ import { Crest, ordinal, SubTabs } from './bits';
 import { boardMood, trustOf } from '../core/board';
 import { CareerCard } from './coach';
 import { ChallengesPage } from './challenges';
-import { Head, Icon, Info, Meter, Note, Ring, Row, Stat, Tag, type IconName } from './ds';
+import { Fold, Head, Icon, Info, Meter, Note, Ring, Row, Stat, Tag, type IconName } from './ds';
 import { leagueName } from '../core/countries';
 import { isDerby } from '../core/derby';
 import { DerbiesCard, DerbyBand } from './derby';
@@ -434,11 +434,36 @@ export function EuroCard() {
 const STATE_ICON = { ok: 'check', ko: 'alert', pending: 'target' } as const satisfies Record<string, IconName>;
 const STATE_WORD = { ok: 'atteint', ko: 'manqué', pending: 'en cours' } as const;
 
-export function ObjectivesCard({ title = 'Objectifs de la direction', trust = false }: { title?: string; trust?: boolean }) {
+/** Les objectifs de la direction ; `fold` les range dans un volet sur téléphone (l'écran Club, où ils ne sont qu'un rappel). */
+export function ObjectivesCard({ title = 'Objectifs de la direction', trust = false, fold = false }: { title?: string; trust?: boolean; fold?: boolean }) {
   const game = useStore((s) => s.game)!;
   const goSub = useStore((s) => s.goSub);
   if (game.objectives.length === 0) return null;
   const t = trustOf(game);
+  const list = (
+    <ul className="ds-list is-flush">
+      {game.objectives.map((o) => {
+        const st = objectiveStatus(game, o);
+        return (
+          <li key={o.id}>
+            <Row
+              className={`objective obj-${st.state}`}
+              lead={
+                <span className="obj-mark" role="img" aria-label={STATE_WORD[st.state]}>
+                  <Icon name={STATE_ICON[st.state]} />
+                </span>
+              }
+              title={o.text}
+              sub={st.progress}
+              wrap
+              end={<span className="obj-reward">+{fmtMoney(o.reward)}</span>}
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+  const reached = game.objectives.filter((o) => objectiveStatus(game, o).state === 'ok').length;
   return (
     <section className="card">
       <Head title={title}>
@@ -448,27 +473,13 @@ export function ObjectivesCard({ title = 'Objectifs de la direction', trust = fa
           </button>
         )}
       </Head>
-      <ul className="ds-list is-flush">
-        {game.objectives.map((o) => {
-          const st = objectiveStatus(game, o);
-          return (
-            <li key={o.id}>
-              <Row
-                className={`objective obj-${st.state}`}
-                lead={
-                  <span className="obj-mark" role="img" aria-label={STATE_WORD[st.state]}>
-                    <Icon name={STATE_ICON[st.state]} />
-                  </span>
-                }
-                title={o.text}
-                sub={st.progress}
-                wrap
-                end={<span className="obj-reward">+{fmtMoney(o.reward)}</span>}
-              />
-            </li>
-          );
-        })}
-      </ul>
+      {fold ? (
+        <Fold label={`Voir les ${game.objectives.length} objectifs`} extra={reached > 0 ? <Tag tone="good">{reached} atteint{reached > 1 ? 's' : ''}</Tag> : undefined}>
+          {list}
+        </Fold>
+      ) : (
+        list
+      )}
     </section>
   );
 }

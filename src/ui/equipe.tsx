@@ -9,7 +9,7 @@ import { FRESH_LABEL, freshOf, freshState, tiredOnes, TIRED } from '../core/fres
 import type { Player } from '../core/types';
 import { useStore } from '../store';
 import { SeasonRating, shortName, StyleDuel, SubTabs, TacticControls } from './bits';
-import { Icon, Info, Level, Meter, Note, PlayerRow, Tag } from './ds';
+import { Fold, Icon, Info, Level, Meter, Note, PlayerRow, Tag } from './ds';
 import { LineupBoard } from './LineupBoard';
 import { ContractsPage } from './contracts';
 import { moraleOf, moraleWord } from '../core/morale';
@@ -174,6 +174,8 @@ function LineupPage() {
   const rotate = (): void => setMatchSquad(autoLineup(availableSquad(game, club.id), club.tactic.formation, undefined, true), []);
 
   const ROLE_TITLE = { on: 'Titulaires', bench: 'Remplaçants', reserve: 'Réserve' } as const;
+  // Les joueurs dont la mention est une alerte (blessé, fatigué, veut partir…), comptés sur le volet du téléphone.
+  const watch = squad.filter((p) => ['bad', 'warn'].includes(squadAlert(p)?.tone ?? '')).length;
 
   return (
     <div className="screen screen-squad">
@@ -243,24 +245,27 @@ function LineupPage() {
         <div className="card-head">
           <h2>Effectif ({squad.length} joueurs)</h2>
         </div>
-        {(['on', 'bench', 'reserve'] as const).map((r) => {
-          const list = squad.filter((p) => role(p.id) === r).sort((a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a));
-          if (list.length === 0) return null;
-          return (
-            <div key={r} className="sq-group">
-              <h3>
-                {ROLE_TITLE[r]} <span>{list.length}</span>
-              </h3>
-              <ul className="ds-list">
-                {list.map((p) => (
-                  <li key={p.id}>
-                    <SquadRow p={p} dim={r === 'reserve'} onOpen={() => openSheet(p.id)} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          );
-        })}
+        {/* Sur téléphone, le terrain et le banc montrent déjà chacun : la liste détaillée attend dans un volet. */}
+        <Fold label="Fraîcheur, moral et mentions" extra={watch > 0 ? <Tag tone="warn">{watch} à surveiller</Tag> : undefined}>
+          {(['on', 'bench', 'reserve'] as const).map((r) => {
+            const list = squad.filter((p) => role(p.id) === r).sort((a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || ovr(b) - ovr(a));
+            if (list.length === 0) return null;
+            return (
+              <div key={r} className="sq-group">
+                <h3>
+                  {ROLE_TITLE[r]} <span>{list.length}</span>
+                </h3>
+                <ul className="ds-list">
+                  {list.map((p) => (
+                    <li key={p.id}>
+                      <SquadRow p={p} dim={r === 'reserve'} onOpen={() => openSheet(p.id)} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </Fold>
       </section>
       </div>
     </div>

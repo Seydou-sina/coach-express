@@ -238,6 +238,14 @@ button.ds-row:hover, a.ds-row:hover { border-color: var(--c-accent); background:
 .ds-info > summary:hover { color: var(--c-text); }
 .ds-info-body { display: grid; gap: var(--sp-3); margin-top: var(--sp-3); padding: var(--sp-5); line-height: var(--lh-text); background: var(--c-well); border-radius: var(--r-md); }
 
+/* Le volet du téléphone (Fold) : le détail d'une carte derrière une ligne à toucher, qui se déplie sur place. */
+.ds-fold > summary { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--tap); padding: var(--sp-3) var(--sp-5); cursor: pointer; list-style: none; font-size: var(--fs-sm); font-weight: 700; color: var(--c-text-2); border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-raised); }
+.ds-fold > summary::-webkit-details-marker { display: none; }
+.ds-fold > summary::after { content: '▾'; margin-left: auto; color: var(--c-text-3); transition: transform var(--t-fast) ease-out; }
+.ds-fold > summary:hover, .ds-fold[open] > summary { color: var(--c-text); }
+.ds-fold[open] > summary::after { transform: rotate(180deg); }
+.ds-fold-body { display: grid; gap: var(--sp-5); margin-top: var(--sp-5); min-width: 0; }
+
 /* ---------- Carte de joueur : son visage, son nom, son niveau — partout la même ---------- */
 .ds-pc { --pos: var(--c-text-2); color: inherit; font: inherit; text-align: left; min-width: 0; }
 .ds-pc.pos-G { --pos: var(--c-pos-g); }

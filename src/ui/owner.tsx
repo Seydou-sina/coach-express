@@ -3,7 +3,7 @@
 import { fmtMoney } from '../core/values';
 import { clubValue, fireBelowOf, OWNER, OWNER_LABEL, ownerOf, TAKEOVER_REST, valueGain, VALUE_STEPS } from '../core/owner';
 import type { OwnerKind, Game } from '../core/types';
-import { Gauge, Head, Icon, Info, Note, Row, Stat, Tag, type IconName } from './ds';
+import { Fold, Gauge, Head, Icon, Info, Note, Row, Stat, Tag, type IconName } from './ds';
 
 /** Ce que vaut le club, de quoi cette valeur est faite, et le chemin parcouru depuis le début de la saison. */
 export function ValueCard({ game }: { game: Game }) {
@@ -28,24 +28,27 @@ export function ValueCard({ game }: { game: Game }) {
         tone={gain === null ? undefined : gain >= 0 ? 'good' : 'bad'}
         note={gain !== null ? `${gain >= 0 ? '+' : '−'}${fmtMoney(Math.abs(gain))} depuis le début de la saison` : undefined}
       />
-      <div className="value-parts">
-        {parts.map((p) => (
-          <Gauge key={p.label} label={<span title={p.note}>{p.label}</span>} text={fmtMoney(p.value)} value={Math.abs(p.value)} max={max} tone={p.value < 0 ? 'bad' : undefined} />
-        ))}
-      </div>
-      {next && (
-        <Gauge
-          label={`Prochain palier : ${fmtMoney(next)}`}
-          text={`encore ${fmtMoney(next - v.total)}`}
-          value={v.total - prev}
-          max={next - prev}
-          tone="warn"
-          size="thin"
-        />
-      )}
-      <Info label="À quoi sert cette valeur">
-        <p>C'est sur elle qu'un repreneur fonde son offre de rachat. Elle monte avec l'effectif, les installations, le renom et la caisse.</p>
-      </Info>
+      {/* Sur téléphone, de quoi la valeur est faite attend dans un volet : le chiffre suffit d'un coup d'œil. */}
+      <Fold label="De quoi elle est faite">
+        <div className="value-parts">
+          {parts.map((p) => (
+            <Gauge key={p.label} label={<span title={p.note}>{p.label}</span>} text={fmtMoney(p.value)} value={Math.abs(p.value)} max={max} tone={p.value < 0 ? 'bad' : undefined} />
+          ))}
+        </div>
+        {next && (
+          <Gauge
+            label={`Prochain palier : ${fmtMoney(next)}`}
+            text={`encore ${fmtMoney(next - v.total)}`}
+            value={v.total - prev}
+            max={next - prev}
+            tone="warn"
+            size="thin"
+          />
+        )}
+        <Info label="À quoi sert cette valeur">
+          <p>C'est sur elle qu'un repreneur fonde son offre de rachat. Elle monte avec l'effectif, les installations, le renom et la caisse.</p>
+        </Info>
+      </Fold>
     </section>
   );
 }

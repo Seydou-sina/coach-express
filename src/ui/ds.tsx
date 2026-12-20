@@ -3,7 +3,7 @@
 // duel, les graphiques (courbe, barres, anneau), l'étiquette, l'aide à la demande, l'affiche de match.
 // La planche « ?capture=design » (src/ui/dsBoard.tsx) les montre toutes : c'est leur documentation.
 
-import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
+import { useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
 import { ABILITIES, abilitiesOf, GRADE_LABEL } from '../core/abilities';
 import { DETAIL_LABEL, DETAIL_TEXT, detailsOf, familiesOf, familyOrder, secondSpotOf, SPOT_LABEL, spotOf, strengthsOf, type DetailKey } from '../core/attributes';
 import { REVEAL_APPS } from '../core/values';
@@ -292,6 +292,43 @@ export function Info({ label, children }: { label: string; children: ReactNode }
     <details className="ds-info">
       <summary>{label}</summary>
       <div className="ds-info-body">{children}</div>
+    </details>
+  );
+}
+
+// ---------- Le volet du téléphone ----------
+
+/** La largeur d'un téléphone : la même que la règle du confort sur téléphone, en fin de design.css. */
+const NARROW = '(max-width: 700px)';
+let narrowList: MediaQueryList | null | undefined;
+const narrowQuery = (): MediaQueryList | null =>
+  narrowList === undefined ? (narrowList = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(NARROW) : null) : narrowList;
+const onNarrowChange = (fire: () => void): (() => void) => {
+  const q = narrowQuery();
+  q?.addEventListener('change', fire);
+  return () => q?.removeEventListener('change', fire);
+};
+
+/** Vrai sur un écran de téléphone, et suit la rotation de l'appareil. */
+export function useNarrow(): boolean {
+  return useSyncExternalStore(onNarrowChange, () => narrowQuery()?.matches ?? false, () => false);
+}
+
+/**
+ * Un volet : sur téléphone, le détail d'une carte se replie derrière une ligne à toucher (ce qu'elle ouvre, et une
+ * étiquette quand quelque chose mérite l'attention) ; sur un écran plus large, il s'affiche tel quel. `always` le
+ * replie partout (la planche du système de design).
+ */
+export function Fold({ label, extra, always, children }: { label: string; extra?: ReactNode; always?: boolean; children: ReactNode }) {
+  const narrow = useNarrow();
+  if (!narrow && !always) return <>{children}</>;
+  return (
+    <details className="ds-fold">
+      <summary>
+        <span>{label}</span>
+        {extra}
+      </summary>
+      <div className="ds-fold-body">{children}</div>
     </details>
   );
 }

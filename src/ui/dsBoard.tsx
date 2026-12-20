@@ -7,7 +7,7 @@ import { squadOf } from '../core/league';
 import { levelAt, ovr } from '../core/ratings';
 import type { Game, Player } from '../core/types';
 import { SubTabs } from './bits';
-import { Bars, Duel, freshBar, Gauge, Head, Icon, Info, Level, Meter, Note, PlayerChip, PlayerFull, PlayerRow, PosBadge, Ring, Row, Spark, Stat, Tag, Todo, Versus } from './ds';
+import { Bars, Duel, Fold, freshBar, Gauge, Head, Icon, Info, Level, Meter, Note, PlayerChip, PlayerFull, PlayerRow, PosBadge, Ring, Row, Spark, Stat, Tag, Todo, Versus } from './ds';
 
 const SWATCHES: [string, string][] = [
   ['--c-bg', 'Fond'], ['--c-well', 'Creux'], ['--c-surface', 'Carte'], ['--c-raised', 'Relief'], ['--c-line', 'Trait'],
@@ -170,6 +170,9 @@ export function DesignBoard({ game }: { game: Game }) {
           <Info label="Comment marche la fraîcheur ?">
             <p>Un match l'entame d'environ 20 points ; une semaine de repos en rend la moitié.</p>
           </Info>
+          <Fold label="Voir la liste" extra={<Tag tone="warn">2 à surveiller</Tag>} always>
+            <p className="muted small">Le volet : sur téléphone, le détail d'une carte attend ici ; sur un écran plus large, il s'affiche tel quel.</p>
+          </Fold>
         </section>
 
         <section className="card ds-section">

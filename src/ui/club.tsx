@@ -7,7 +7,7 @@ import { levelIn, STYLE_LABEL } from '../core/ratings';
 import type { Game } from '../core/types';
 import { leagueName } from '../core/countries';
 import { useStore } from '../store';
-import { PlayerChip } from './ds';
+import { Fold, PlayerChip } from './ds';
 import { ClubNumbers, NextMatchHero, TodoCard } from './today';
 import { ObjectivesCard, PressCard, RewardCard, StoryCard } from './hooksUi';
 import { StepsCard } from './milestones';
@@ -47,19 +47,22 @@ export function StartingEleven({ game, clubId, title, toLineup, compact }: { gam
       <p className="muted small eleven-line">
         {toLineup ? "" : `${club.name} · `}{club.tactic.formation} · {STYLE_LABEL[club.tactic.style]} · niveau moyen <strong>{level}</strong>
       </p>
-      <div className="pitch pitch-view">
-        {rowsOf(club.tactic.formation).map((row) => (
-          <div className="pitch-row" key={row[0]}>
-            {row.map((i) => {
-              const p = pm.get(on[i]);
-              if (!p) return null;
-              return (
-                <PlayerChip key={p.id} p={p} level={Math.round(levelIn(p, club.tactic.formation, i))} onClick={() => openSheet(p.id)} title={`${p.first} ${p.last} : voir sa fiche`} />
-              );
-            })}
-          </div>
-        ))}
-      </div>
+      {/* Sur téléphone, le terrain attend dans un volet : la ligne du dessus en dit l'essentiel. */}
+      <Fold label={toLineup ? 'Voir ton onze' : 'Voir leur onze'}>
+        <div className="pitch pitch-view">
+          {rowsOf(club.tactic.formation).map((row) => (
+            <div className="pitch-row" key={row[0]}>
+              {row.map((i) => {
+                const p = pm.get(on[i]);
+                if (!p) return null;
+                return (
+                  <PlayerChip key={p.id} p={p} level={Math.round(levelIn(p, club.tactic.formation, i))} onClick={() => openSheet(p.id)} title={`${p.first} ${p.last} : voir sa fiche`} />
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </Fold>
     </section>
   );
 }
@@ -99,25 +102,31 @@ export function ClubScreen() {
       <div className="col">
         <ClubNumbers game={game} />
         <FeedCard game={game} />
+        {/* Sur téléphone, le classement et les résultats attendent dans un volet : le chiffre clé « Classement » dit
+            déjà la place. */}
         <section className="card">
           <h2>{leagueName(game, div)}</h2>
-          <Standings game={game} div={div} compact />
-          <Legend div={div} />
+          <Fold label="Voir le classement">
+            <Standings game={game} div={div} compact />
+            <Legend div={div} />
+          </Fold>
         </section>
         {last.length > 0 && (
           <section className="card">
             <h2>Résultats de la journée {game.round}</h2>
-            <ul className="results">
-              {last.map((f) => (
-                <li key={`${f.home}-${f.away}`} className={f.home === me.id || f.away === me.id ? 'is-me' : ''}>
-                  <span className="res-home">{game.clubs[f.home].name}</span>
-                  <span className="res-score">
-                    {f.hg} – {f.ag}
-                  </span>
-                  <span className="res-away">{game.clubs[f.away].name}</span>
-                </li>
-              ))}
-            </ul>
+            <Fold label="Voir les résultats">
+              <ul className="results">
+                {last.map((f) => (
+                  <li key={`${f.home}-${f.away}`} className={f.home === me.id || f.away === me.id ? 'is-me' : ''}>
+                    <span className="res-home">{game.clubs[f.home].name}</span>
+                    <span className="res-score">
+                      {f.hg} – {f.ag}
+                    </span>
+                    <span className="res-away">{game.clubs[f.away].name}</span>
+                  </li>
+                ))}
+              </ul>
+            </Fold>
           </section>
         )}
       </div>
@@ -125,7 +134,7 @@ export function ClubScreen() {
       {/* Colonne 3 : l'équipe, ce que la direction attend, et les étapes à portée de main */}
       <div className="col">
         <StartingEleven game={game} clubId={me.id} title="Ton onze" toLineup />
-        <ObjectivesCard trust />
+        <ObjectivesCard trust fold />
         <StepsCard game={game} />
       </div>
     </div>
