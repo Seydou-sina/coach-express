@@ -103,11 +103,12 @@ function RequestsCard({ game }: { game: Game }) {
                 sub={
                   <>
                     <span>{r.blocked ?? r.gives}</span>
-                    <span className="board-ask-cost">
-                      <span className={enough ? 'money-good' : 'money-bad'}>
-                        confiance {REQUEST_TRUST[r.what]} requise
-                      </span>
-                      {' · '}coûte {REQUEST_COST[r.what]} points
+                    {/* Ce qu'il faut et ce que ça coûte, en pastilles : la confiance qu'on a sur celle qu'il faut, et les points dépensés. */}
+                    <span className="board-ask-cost ds-tags">
+                      <Tag tone={enough ? 'good' : 'bad'} title={`Confiance de la direction : ${trust}, il en faut ${REQUEST_TRUST[r.what]}`}>
+                        confiance {trust}/{REQUEST_TRUST[r.what]}
+                      </Tag>
+                      <Tag title={`La demande coûte ${REQUEST_COST[r.what]} points de confiance`}>−{REQUEST_COST[r.what]} points</Tag>
                     </span>
                   </>
                 }

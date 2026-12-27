@@ -497,6 +497,8 @@ function Workshops({ game }: { game: Game }) {
         </button>
       </div>
       <p className="muted small workshop-week">Cette semaine : {programOf(game).map((k) => SESSIONS[k].label).join(' · ')}</p>
+      {/* Sur téléphone, le terrain et ses dix-huit joueurs attendent dans un volet : la page reste courte. */}
+      <Fold label={`Voir les ${squad.length} joueurs à l’atelier`}>
       <div className="training">
         {groups.map((g) => (
           <div key={g.key} className={`workshop workshop-${g.key}`}>
@@ -518,6 +520,7 @@ function Workshops({ game }: { game: Game }) {
           </div>
         ))}
       </div>
+      </Fold>
     </section>
   );
 }
@@ -699,7 +702,7 @@ export function Medical({ game }: { game: Game }) {
             </Note>
           )}
           {slots === 0 && (
-            <Note icon="up">Pas de soins au niveau 1 du bâtiment : améliore le centre médical pour soigner tes blessés et les faire revenir plus vite.</Note>
+            <Note icon="up">Pas de soins au niveau 1 : améliore le centre médical.</Note>
           )}
           <Info label="Comment marchent les soins">
             <p>

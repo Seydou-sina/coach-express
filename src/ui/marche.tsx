@@ -388,8 +388,7 @@ export function MarketScreen() {
           </p>
         </Info>
         <label className="small swap-sellon">
-          <input type="checkbox" checked={keepPct} onChange={(e) => setKeepPct(e.target.checked)} /> Garder {Math.round(SELL_ON_PCT * 100)} % de leur prochaine revente
-          (prix −{Math.round(SELL_ON_DISCOUNT * 100)} %) : utile pour un jeune qui va percer
+          <input type="checkbox" checked={keepPct} onChange={(e) => setKeepPct(e.target.checked)} /> Garder {Math.round(SELL_ON_PCT * 100)} % de la revente (prix −{Math.round(SELL_ON_DISCOUNT * 100)} %)
         </label>
         <div className="table-wrap">
           <table className="table">

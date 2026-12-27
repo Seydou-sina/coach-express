@@ -1,18 +1,21 @@
 // Les moments : ce qui arrive au club et demande une réponse sur-le-champ — la carte de récompense d'après-match, une
-// histoire des coulisses, une réunion avec le président, une conférence de presse. Chacun s'ouvre en grand, par-dessus
+// histoire des coulisses, une réunion avec le président, une conférence de presse, le dernier jour du mercato. Chacun
+// s'ouvre en grand, par-dessus
 // l'écran du club, puis disparaît une fois réglé. On peut le remettre à plus tard : il attend alors dans la cloche
 // (« À décider »), et nulle part ailleurs. Tant qu'un moment qui engage le club attend (tous, sauf la conférence de
-// presse, facultative), le prochain match ne se joue pas.
+// presse et le dernier jour du mercato, facultatifs), le prochain match ne se joue pas.
 
 import { useEffect, useRef } from 'react';
+import { DEADLINE_HOURS, deadlineDeals, deadlineHour, deadlinePending } from '../core/deadline';
 import type { Game } from '../core/types';
 import { useStore } from '../store';
+import { DeadlineCard } from './deadline';
 import { openDialog } from './dialog';
 import type { IconName } from './ds';
 import { PressCard, RewardCard, StoryCard } from './hooksUi';
 import { MeetingCard } from './president';
 
-export type MomentKind = 'reward' | 'story' | 'meeting' | 'said' | 'press';
+export type MomentKind = 'reward' | 'story' | 'meeting' | 'said' | 'press' | 'deadline';
 
 /** Le moment en cours, du plus pressant au moins pressant ; « said » : la réponse du président, à lire une fois. */
 export function momentOf(game: Game): MomentKind | null {
@@ -20,6 +23,7 @@ export function momentOf(game: Game): MomentKind | null {
   if (game.story) return 'story';
   if (game.meeting) return game.meeting.picked === undefined ? 'meeting' : 'said';
   if (!game.camp && game.press) return 'press';
+  if (!game.camp && deadlinePending(game)) return 'deadline';
   return null;
 }
 
@@ -40,6 +44,11 @@ export function momentTask(game: Game): { icon: IconName; title: string; sub: st
       return { icon: 'users', title: 'Le président t’attend', sub: 'Une réunion, une réponse', blocks: true };
     case 'press':
       return { icon: 'fans', title: 'Conférence de presse', sub: 'Avant le match · facultative', blocks: false };
+    case 'deadline': {
+      const deals = deadlineDeals(game).length + (game.offer?.deadline ? 1 : 0);
+      const sub = deals > 0 ? `${DEADLINE_HOURS[deadlineHour(game)]} · ${deals} affaire${deals > 1 ? 's' : ''} sur la table` : `${DEADLINE_HOURS[deadlineHour(game)]} · une affaire par heure, jusqu’à minuit`;
+      return { icon: 'clock', title: 'Dernier jour du mercato', sub, blocks: false };
+    }
     default:
       return null;
   }
@@ -78,6 +87,7 @@ export function MomentDialog() {
           {kind === 'story' && <StoryCard />}
           {(kind === 'meeting' || kind === 'said') && <MeetingCard game={game} />}
           {kind === 'press' && <PressCard />}
+          {kind === 'deadline' && <DeadlineCard game={game} />}
           <div className="moment-end">
             <button type="button" className={kind === 'said' ? 'btn btn-primary' : 'btn btn-quiet'} onClick={() => key && setLater(key)}>
               {kind === 'said' ? 'Continuer' : 'Plus tard'}

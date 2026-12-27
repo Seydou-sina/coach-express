@@ -851,22 +851,20 @@ html.capture .ds-screen { animation: none; }
 .deadline-hours li.is-past { opacity: 0.45; }
 .deadline-hours li.is-now { background: #ff4d4d; color: #fff; }
 .deadline-intro { margin: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--c-text-2); }
-.deadline-deal { position: relative; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); padding: var(--sp-4) var(--sp-3) var(--sp-3); border-radius: var(--r-lg); background: linear-gradient(135deg, color-mix(in srgb, var(--kind) 28%, var(--c-raised)), var(--c-raised) 65%); border: 2px solid var(--kind); }
-.deadline-deal-tag { position: absolute; top: -11px; left: var(--sp-3); padding: 2px 10px; border-radius: 999px; background: var(--kind); color: #fff; font-size: var(--fs-xs); font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
-.deadline-deal-who { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: var(--sp-2); align-items: center; min-width: 0; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.deadline-deal-who > :first-child { grid-row: span 2; }
-.deadline-deal.is-offer .deadline-deal-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); cursor: default; }
-.deadline-deal-name { display: flex; align-items: center; gap: 4px; min-width: 0; font-weight: 700; }
-.deadline-deal-name small { color: var(--c-text-2); font-weight: 500; }
-.deadline-deal-lvl { font-size: var(--fs-sm); color: var(--c-text-2); }
-.deadline-deal-lvl b { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--c-text); }
-.deadline-deal-price { display: grid; justify-items: end; gap: 1px; }
-.deadline-deal-price s { font-size: var(--fs-xs); color: var(--c-text-2); }
-.deadline-deal-price b { font-family: var(--font-display); font-size: var(--fs-xl, 1.4rem); color: var(--kind); line-height: 1; }
-.deadline-deal-price small { font-size: var(--fs-xs); color: var(--c-text-2); }
-.deadline-deal-time { display: flex; align-items: center; gap: 3px; font-weight: 700; color: #ff8a8a !important; }
-.deadline-deal-time .ds-icon { width: 12px; height: 12px; }
-.deadline-deal-btns { display: grid; gap: 4px; }
+/* Une affaire du jour, comme une réponse de conférence de presse : le joueur en image, ses effets en pastilles. */
+.choice.deal { border-left: 4px solid var(--kind); cursor: default; margin-bottom: var(--sp-3); }
+.choice.deal:hover { transform: none; background: var(--panel-2, var(--c-raised)); border-color: var(--line, var(--c-line)); border-left-color: var(--kind); }
+.choice .choice-art.is-picture { width: auto; height: auto; background: none; box-shadow: none; }
+.choice-art.is-picture > * { border-radius: 50%; box-shadow: 0 0 0 2px var(--kind, var(--c-line)); }
+.choice .deal-kind { display: inline-flex; flex-basis: 100%; align-items: center; gap: var(--sp-2); color: var(--kind); font-size: var(--fs-xs); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.deal-kind .ds-icon { width: 14px; height: 14px; }
+.deal-who { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.choice.deal > .deal-go { grid-column: 1 / -1; justify-self: stretch; width: 100%; }
+.deal-offer { margin-bottom: var(--sp-3); padding: var(--sp-3); border-left: 4px solid var(--kind); border-radius: var(--r-lg); background: color-mix(in srgb, var(--kind) 10%, transparent); }
+.deal-ask { display: flex; align-items: center; gap: var(--sp-3); margin: 0; font-weight: 700; }
+.deal-ask > span { display: grid; gap: 2px; }
+.deal-ask .deal-kind { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--kind); font-size: var(--fs-xs); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.deal-offer .choices { margin-top: var(--sp-3); }
 .deadline-arrow { width: 16px; height: 16px; color: var(--c-text-2); }
 .deadline-feed { margin-bottom: var(--sp-3); }
 .deadline-feed-head { display: flex; align-items: center; gap: 6px; margin: 0 0 var(--sp-2); font-size: var(--fs-sm); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c-warn, #f0b429); }
@@ -878,9 +876,6 @@ html.capture .ds-screen { animation: none; }
 .deadline-move.is-fresh { outline: 2px solid var(--c-warn, #f0b429); }
 .deadline-end { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 700; color: #ff8a8a; }
 @media (max-width: 520px) {
-  .deadline-deal { grid-template-columns: 1fr auto; }
-  .deadline-deal > .btn, .deadline-deal-btns { grid-column: 1 / -1; }
-  .deadline-deal-btns { grid-template-columns: 1fr 1fr; }
   .deadline-move { grid-template-columns: auto auto auto 1fr; }
   .deadline-move b { grid-column: 4; justify-self: end; }
   .deadline-move-name { grid-column: 1 / -1; grid-row: 2; }
@@ -888,7 +883,6 @@ html.capture .ds-screen { animation: none; }
 @media (prefers-reduced-motion: no-preference) {
   .deadline-live { animation: deadline-blink 1.2s ease-in-out infinite; }
   .deadline-hand-h, .deadline-hand-m { transition: transform 0.8s cubic-bezier(0.3, 1.4, 0.5, 1); }
-  .deadline-deal { animation: camp-event-in 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
   .deadline-move.is-fresh { animation: camp-rise 0.45s ease-out both; }
 }
 @keyframes deadline-blink { 50% { opacity: 0.25; } }
@@ -1759,3 +1753,89 @@ html.capture .derby-flame { animation: none; }
   html.capture .club-action { position: absolute; }
   .club-action .btn-big { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
 }
+
+/* ---------- Des écrans courts sur téléphone ----------
+   L'écran du club : ses quatre chiffres sur une seule rangée (le nom, la valeur ; le détail est une touche plus loin). */
+@media (max-width: 700px) {
+  .today-numbers { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
+  .today-numbers .ds-stat { justify-items: center; padding: var(--sp-3) var(--sp-1); text-align: center; min-height: 56px; }
+  .today-numbers .ds-stat-label { font-size: var(--fs-2xs); letter-spacing: 0; }
+  .today-numbers .ds-stat-label .ds-icon { display: none; }
+  .today-numbers .ds-stat-value { font-size: var(--fs-lg); }
+  .today-numbers .ds-stat > :not(.ds-stat-label):not(.ds-stat-value) { display: none; }
+}
+@media (max-width: 700px) {
+  /* Dans un volet, le titre est déjà sur sa ligne : celui du détail ne se répète pas. */
+  .ds-fold-body > .sub:first-child { display: none; }
+  /* La cérémonie de fin de saison : les prix deux par deux (le visage, le prix, le nom), le joueur de la saison en large. */
+  .awards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .awards .award { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--sp-2); padding: var(--sp-4) var(--sp-3); text-align: center; }
+  .awards .award .muted.small { display: none; }
+  .awards .award-best { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); justify-items: start; text-align: left; }
+  .awards .award-best .muted.small { display: block; }
+  /* L'image de la saison : une vignette, les boutons dessous. */
+  .share-canvas { max-width: 200px; }
+}
+@media (max-width: 700px) {
+  /* Le bilan de fin de saison : ses quatre chiffres sur une rangée, comme ceux de l'écran du club. */
+  .season-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
+  .season-stats .ds-stat { justify-items: center; padding: var(--sp-3) var(--sp-1); text-align: center; min-height: 56px; }
+  .season-stats .ds-stat-label { font-size: var(--fs-2xs); letter-spacing: 0; }
+  .season-stats .ds-stat-label .ds-icon { display: none; }
+  .season-stats .ds-stat-value { font-size: var(--fs-lg); }
+  .season-stats .ds-stat > :not(.ds-stat-label):not(.ds-stat-value) { display: none; }
+}
+
+/* La grande carte de joueur sur téléphone (marché, joueurs libres, scout, centre de formation) : ses quatre notes sur une
+   rangée, et un seul bouton en vue, les autres façons de faire derrière « ⋯ ». */
+@media (max-width: 700px) {
+  .ds-pc-full { gap: var(--sp-3); padding: var(--sp-4); }
+  .ds-pc-full .ds-notes:not(.is-detail) { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
+  .ds-pc-full .ds-notes:not(.is-detail) > div { grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--sp-2); align-items: baseline; }
+  .ds-pc-full .ds-notes:not(.is-detail) dt { font-size: var(--fs-2xs); }
+  .ds-pc-full .ds-notes:not(.is-detail) strong { font-size: var(--fs-sm); text-align: left; }
+  .ds-pc-full .ds-notes:not(.is-detail) .ds-meter { grid-column: 1 / -1; grid-row: 2; }
+  .ds-pc-actions.is-folded { display: grid; grid-template-columns: minmax(0, 1fr) var(--tap); gap: var(--sp-3); }
+  .ds-pc-more { min-width: var(--tap); padding: 0; font-size: var(--fs-xl); line-height: 1; }
+  .ds-pc-more[aria-expanded='true'] { border-color: var(--c-warn); color: var(--c-warn); }
+  .ds-pc-others { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+  .ds-pc-others > * { flex: 1 1 0; min-width: max-content; }
+}
+
+/* Le joueur qu'on glisse : son double flotte au-dessus de tout l'écran (le terrain coupe ce qui dépasse de son cadre),
+   et lui reste à sa place, pâli, pour qu'on voie d'où il vient. */
+.drag-ghost { position: fixed; z-index: 200; pointer-events: none; transform: scale(1.1) rotate(-2deg); filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.65)); }
+.drag-ghost .ds-pc-chip { width: 100%; max-width: none; min-height: 100%; background: rgba(7, 18, 13, 0.96); border-color: var(--c-warn); }
+.ds-pc-chip.is-drag, .chip.is-drag { opacity: 0.3; transform: none; box-shadow: none; }
+/* L'avis de l'adjoint sur la forme de l'équipe : deux mots par constat. */
+.board-notes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-3); color: var(--c-warn); }
+
+/* Une histoire des coulisses : qui est en scène (le joueur, le club qui appelle), avant le texte. */
+.story-scene { display: flex; align-items: center; justify-content: center; gap: var(--sp-4); margin: 0; }
+.story-scene > :first-child { border-radius: 50%; box-shadow: 0 0 0 2px var(--c-warn); }
+.story-scene .ds-icon { width: 22px; height: 22px; color: var(--c-text-2); }
+
+/* Le stage sur téléphone : quatre exercices par rangée (dix tuiles en trois rangées au lieu de quatre). */
+@media (max-width: 700px) {
+  .camp-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
+  .camp-tiles .camp-tile { padding: var(--sp-2) 2px; font-size: var(--fs-2xs); }
+}
+
+/* La boucle d'une mission de scout : allumée, il repart tout seul. */
+.loop-btn { display: inline-grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border-radius: 50%; border: 1.5px solid var(--c-line); background: var(--c-well); color: var(--c-text-2); cursor: pointer; }
+.loop-btn .ds-icon { width: 20px; height: 20px; }
+.loop-btn.is-on { border-color: var(--c-good); background: color-mix(in srgb, var(--c-good) 18%, var(--c-well)); color: var(--c-good); }
+.scout-new .deleg-switch { margin-top: var(--sp-3); }
+/* Un scout sans mission permanente : la ligne mène là où on l'envoie. */
+button.deleg-go { width: 100%; border: 0; font: inherit; font-weight: 600; color: var(--c-text-2); text-align: left; }
+.deleg-switch > .ds-icon { flex: none; width: 18px; height: 18px; color: var(--c-text-2); }
+
+/* Les messages des journées passées, déjà lus : rangés dans un volet. */
+.inbox-older { display: grid; gap: var(--sp-3); }
+.inbox-older > summary { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--tap); padding: 0 var(--sp-4); border-radius: var(--r-md); background: var(--c-well); color: var(--c-text-2); font-weight: 600; cursor: pointer; list-style: none; }
+.inbox-older > summary::-webkit-details-marker { display: none; }
+.inbox-older > summary::after { content: '▾'; margin-left: auto; }
+.inbox-older[open] > summary::after { content: '▴'; }
+.country-name { display: flex; align-items: center; gap: var(--sp-2); }
+.country-name .flag, .scout-country .flag { flex: none; border-radius: 2px; box-shadow: 0 0 0 1px #0006; }
+.camp-drill-ups { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); margin-left: var(--sp-3); vertical-align: middle; }

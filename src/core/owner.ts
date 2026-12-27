@@ -6,6 +6,7 @@
 import { quickSalePrice } from './economy';
 import { divScale, fmtMoney, scale, upgradeCost } from './values';
 import { round1 } from './util';
+import { effect, money } from './effects';
 import { fixWageBudget } from './finances';
 import { hashSeed, makeRng, pick, rnd } from './rng';
 import type { Game, Owner, OwnerKind, Story } from './types';
@@ -129,9 +130,9 @@ export function takeoverStory(g: Game): Story | null {
     amount: bid.cash,
     title: 'Offre de rachat du club',
     text: `${bid.name} (${OWNER_LABEL[bid.kind].toLowerCase()}) veut racheter le club, estimé à ${fmtMoney(clubValue(g).total)}, et promet d'y injecter ${fmtMoney(bid.cash)}. ${spec.text} ${spec.wants} La direction te demande ton avis : elle t'écoutera d'autant plus qu'elle te fait confiance.`,
-    a: { label: 'Soutenir le rachat', detail: `S'il se fait : +${fmtMoney(bid.cash)} en caisse, et un propriétaire qui sait que tu l'as voulu (confiance +5).` },
-    b: { label: "S'y opposer", detail: "Le club reste à ses propriétaires actuels, si la direction te suit. Si le rachat se fait malgré toi, le nouveau propriétaire s'en souviendra (confiance −10)." },
-    c: { label: 'Ne pas te prononcer', detail: 'La direction décide seule : une chance sur deux.' },
+    a: { label: 'Soutenir le rachat', detail: `S'il se fait : +${fmtMoney(bid.cash)} en caisse, et un propriétaire qui sait que tu l'as voulu (confiance +5).`, effects: [money('caisse', bid.cash), effect('direction', 5)], note: 'Si le rachat se fait.' },
+    b: { label: "S'y opposer", detail: "Le club reste à ses propriétaires actuels, si la direction te suit. Si le rachat se fait malgré toi, le nouveau propriétaire s'en souviendra (confiance −10).", effects: [effect('direction', -10)], note: 'Seulement si le rachat se fait malgré toi ; sinon le club reste à ses propriétaires.' },
+    c: { label: 'Ne pas te prononcer', detail: 'La direction décide seule : une chance sur deux.', effects: [], note: 'La direction décide seule : une chance sur deux.' },
   };
 }
 

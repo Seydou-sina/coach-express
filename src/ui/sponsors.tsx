@@ -126,7 +126,7 @@ function SlotCard({ game, slot }: { game: Game; slot: SponsorSlot }) {
         <DealBlock game={game} deal={deal} slot={slot} />
       ) : slot === 'maillot' ? (
         <Note tone="warn">
-          Pas de contrat : un sponsor local dépanne, à {Math.round(LOCAL_SHARE * 100)} % du montant habituel. Signe une offre pour toucher davantage.
+          Sans contrat, un sponsor local dépanne à {Math.round(LOCAL_SHARE * 100)} %. Signe une offre.
         </Note>
       ) : (
         <Note tone="warn">Pas de contrat : cet emplacement ne rapporte rien tant que tu n'as pas signé.</Note>

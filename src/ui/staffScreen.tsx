@@ -5,9 +5,11 @@
 import { useState, type ReactNode } from 'react';
 import { ADJOINT_TASKS, canDelegate, DELEGATE_HELP, DELEGATE_LABEL, DELEGATE_ROLE, delegated } from '../core/assistant';
 import { askingPrice, forSaleOf, NEGO_MARGIN, saleStatus, squadNeeds, usefulPepite, YOUNG_AGE } from '../core/cellule';
-import { nextUserMatch } from '../core/league';
+import { careCost, careLeft } from '../core/economy';
+import { nextUserMatch, userSquad } from '../core/league';
+import { countryOf, standingOf } from '../core/scout';
 import {
-  chiefRole, DEPT_BUILDING, DEPT_LABEL, deptCapacity, fullName, holders, membersOf, ROLE_LABEL, seasonTally, staffLevel,
+  chiefRole, DEPT_BUILDING, DEPT_LABEL, deptCapacity, fullName, holders, membersOf, ROLE_LABEL, scoutsOf, seasonTally, staffLevel,
 } from '../core/staff';
 import { isWindowOpen, windowText } from '../core/transfers';
 import type { DelegateKey, DeptKey, Game, RoleKey } from '../core/types';
@@ -113,7 +115,13 @@ function StaffPage({ game }: { game: Game }) {
   );
 }
 
-// ---------- Délégations : l'adjoint, le négociateur, le chef scout ----------
+// ---------- Délégations : l'adjoint, le négociateur, le médecin chef, le chef scout et ses scouts ----------
+
+/** Le pictogramme de chaque tâche : on la reconnaît avant de la lire. */
+const DELEGATE_ICON: Record<DelegateKey, IconName> = {
+  tactic: 'board', lineup: 'pitch', subs: 'swap', press: 'fans', solo: 'dumbbell', sales: 'euro', youth: 'cap', care: 'medic',
+};
+const ROLE_WHO: Partial<Record<RoleKey, string>> = { chefscout: 'le chef scout', negociateur: 'le négociateur', medecin: 'le médecin chef' };
 
 function DelegationsPage({ game }: { game: Game }) {
   return (
@@ -127,11 +135,15 @@ function DelegationsPage({ game }: { game: Game }) {
         <PersonCard game={game} role="negociateur" icon="swap" tasks={['sales']}>
           <SalesStatus game={game} />
         </PersonCard>
+        <PersonCard game={game} role="medecin" icon="medic" tasks={['care']}>
+          <CareStatus game={game} />
+        </PersonCard>
       </div>
       <div className="col">
         <PersonCard game={game} role="chefscout" icon="eye" tasks={['youth']}>
           <NeedsStatus game={game} />
         </PersonCard>
+        <ScoutsLoopCard game={game} />
       </div>
     </div>
   );
@@ -170,6 +182,7 @@ function PersonCard({ game, role, icon, tasks, children }: { game: Game; role: R
               <label className={delegated(game, k) ? 'deleg-switch is-on' : 'deleg-switch'}>
                 <input type="checkbox" role="switch" checked={delegated(game, k)} onChange={(e) => setDelegate(k, e.target.checked)} />
                 <span className="deleg-knob" aria-hidden="true" />
+                <Icon name={DELEGATE_ICON[k]} />
                 <span>{DELEGATE_LABEL[k]}</span>
               </label>
             </li>
@@ -177,13 +190,82 @@ function PersonCard({ game, role, icon, tasks, children }: { game: Game; role: R
         </ul>
       )}
       {can && children}
-      <Info label={`Ce que fait ${role === 'chefscout' ? 'le chef scout' : role === 'negociateur' ? 'le négociateur' : 'l’adjoint'}`}>
+      <Info label={`Ce que fait ${ROLE_WHO[role] ?? 'l’adjoint'}`}>
         {tasks.map((k) => (
           <p key={k}>
             <strong>{DELEGATE_LABEL[k]}</strong> : {DELEGATE_HELP[k]}
           </p>
         ))}
         <p>Il faut un {ROLE_LABEL[DELEGATE_ROLE[tasks[0]]].toLowerCase()} au club. Tu reprends la main quand tu veux.</p>
+      </Info>
+    </section>
+  );
+}
+
+/** Ce que le médecin a sous la main : les soins qui restent cette semaine, leur prix, les blessés. */
+function CareStatus({ game }: { game: Game }) {
+  const hurt = userSquad(game).filter((p) => (p.out ?? 0) > 0);
+  return (
+    <div className="deleg-status">
+      <div className="deleg-tags">
+        <Tag tone={careLeft(game) > 0 ? 'good' : undefined}>{careLeft(game)} soin{careLeft(game) > 1 ? 's' : ''} cette semaine</Tag>
+        <Tag>{fmtMoney(careCost(game))} le soin</Tag>
+        <Tag tone={hurt.length > 0 ? 'bad' : 'good'}>{hurt.length} blessé{hurt.length > 1 ? 's' : ''}</Tag>
+      </div>
+    </div>
+  );
+}
+
+/** Les scouts en mission permanente : ils repartent tout seuls. Le réglage se fait là où on les envoie (Marché › Scout). */
+function ScoutsLoopCard({ game }: { game: Game }) {
+  const goSub = useStore((s) => s.goSub);
+  const setStanding = useStore((s) => s.setStanding);
+  const scouts = scoutsOf(game);
+  if (scouts.length === 0) return null;
+  const looping = scouts.filter((m) => standingOf(game, m.id));
+  return (
+    <section className="card deleg-card">
+      <header className="deleg-head">
+        <span className="deleg-icon">
+          <Icon name="loop" />
+        </span>
+        <span className="deleg-who">
+          <span className="deleg-role">Missions permanentes</span>
+          <strong>
+            {looping.length} scout{looping.length > 1 ? 's' : ''} sur {scouts.length}
+          </strong>
+        </span>
+      </header>
+      <ul className="deleg-tasks">
+        {scouts.map((m) => {
+          const o = standingOf(game, m.id);
+          return (
+            <li key={m.id}>
+              {o ? (
+                <label className="deleg-switch is-on">
+                  <input type="checkbox" role="switch" checked onChange={() => setStanding(m.id, false)} />
+                  <span className="deleg-knob" aria-hidden="true" />
+                  <Icon name="away" />
+                  <span>
+                    {m.last} · {countryOf(o.country).name}
+                  </span>
+                </label>
+              ) : (
+                <button type="button" className="deleg-switch deleg-go" onClick={() => goSub('market', 'scout')}>
+                  <span className="deleg-knob" aria-hidden="true" />
+                  <Icon name="home" />
+                  <span>{m.last} · attend tes ordres</span>
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <Info label="Comment ça marche">
+        <p>
+          Dans Marché › Scout, allume « Il repart tout seul » en envoyant un scout (ou la boucle d’une mission en cours) : à chaque retour, il repart pour
+          la même mission, tant que la caisse garde de quoi payer une journée de salaires.
+        </p>
       </Info>
     </section>
   );

@@ -8,7 +8,7 @@ import { formationName } from '../core/formations';
 import type { Game } from '../core/types';
 import { useStore } from '../store';
 import { sfx } from './sfx';
-import { Note, PosBadge } from './ds';
+import { Fold, Note, PosBadge, Tag } from './ds';
 import { Portrait } from './Portrait';
 import type { Player } from '../core/types';
 import { leagueName } from '../core/countries';
@@ -71,6 +71,7 @@ export function StepsCard({ game }: { game: Game }) {
         </ul>
       )}
       {steps.length > 0 && (
+        <Fold label={steps.length > 1 ? `Voir les ${steps.length} étapes` : 'Voir l’étape'}>
         <ul className="steps">
           {steps.map((s) => (
             <li key={s.id}>
@@ -92,6 +93,7 @@ export function StepsCard({ game }: { game: Game }) {
             </li>
           ))}
         </ul>
+        </Fold>
       )}
     </section>
   );
@@ -194,7 +196,7 @@ export function AwardsCard({ game }: { game: Game }) {
         </p>
       )}
       {done && eleven.length === 11 && (
-        <>
+        <Fold label={`Onze type de la saison · ${formationName(formation)}`}>
           <h3 className="sub">Onze type de la saison · {formationName(formation)}</h3>
           <ul className="eleven">
             {eleven.map((p) => (
@@ -203,10 +205,10 @@ export function AwardsCard({ game }: { game: Game }) {
               </li>
             ))}
           </ul>
-        </>
+        </Fold>
       )}
       {done && figures.length > 0 && (
-        <>
+        <Fold label="Ta saison en chiffres">
           <h3 className="sub">Ta saison en chiffres</h3>
           <dl className="figures">
             {figures.map((f) => (
@@ -216,7 +218,7 @@ export function AwardsCard({ game }: { game: Game }) {
               </div>
             ))}
           </dl>
-        </>
+        </Fold>
       )}
     </section>
   );
@@ -238,6 +240,7 @@ export function DivisionAwardsCard({ game }: { game: Game }) {
           ? 'Aucun de tes joueurs n’est récompensé cette saison.'
           : `${won > 0 ? `${won} prix pour ton club` : 'Pas de prix individuel'}, ${ours} de tes joueurs dans le onze type : le vestiaire et les supporters apprécient.`}
       </Note>
+      <Fold label="Voir les prix et le onze type" extra={won + ours > 0 ? <Tag tone="good">{won + ours} pour toi</Tag> : undefined}>
       <ol className="awards">
         {awards.map((a) => (
           <li key={a.id} className={a.mine ? 'award is-mine' : 'award'}>
@@ -266,6 +269,7 @@ export function DivisionAwardsCard({ game }: { game: Game }) {
           </ul>
         </>
       )}
+      </Fold>
     </section>
   );
 }

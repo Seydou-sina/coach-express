@@ -995,7 +995,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
           <div className="choices">
             {moment.choices.map((c) => (
               <button key={c.id} type="button" className="choice has-art" onClick={() => choose(c.id)}>
-                <ChoiceBody label={c.label} detail={c.detail} art={choiceArt(c.label)} />
+                <ChoiceBody label={c.label} detail={c.detail} art={choiceArt(c.label)} given={c.effects} note={c.note} />
               </button>
             ))}
           </div>

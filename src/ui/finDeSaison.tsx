@@ -5,7 +5,7 @@ import { seasonOutcome, squadOf } from '../core/league';
 import { leagueName } from '../core/countries';
 import { useStore } from '../store';
 import { Crest, ordinal } from './bits';
-import { Head, Note, PlayerRow, Row, Stat, Tag } from './ds';
+import { Fold, Head, Note, PlayerRow, Row, Stat, Tag } from './ds';
 import { EURO_SPOTS } from '../core/euro';
 import { jobOffers } from '../core/jobs';
 import { ObjectivesCard } from './hooksUi';
@@ -136,10 +136,13 @@ export function SeasonEnd() {
         <Head title="Classement final">
           <Tag tone={out.outcome === 'relegue' ? 'bad' : out.outcome === 'maintenu' ? undefined : 'good'}>{ordinal(out.position)}</Tag>
         </Head>
-        <Standings game={game} div={div} />
-        <Legend div={div} />
+        {/* Sur téléphone, la place est dans le bandeau : le classement entier attend dans un volet, comme les objectifs. */}
+        <Fold label="Voir le classement final">
+          <Standings game={game} div={div} />
+          <Legend div={div} />
+        </Fold>
       </section>
-      <ObjectivesCard title="Bilan des objectifs" />
+      <ObjectivesCard title="Bilan des objectifs" fold />
       </div>
       <div className="col">
       <DivisionAwardsCard game={game} />

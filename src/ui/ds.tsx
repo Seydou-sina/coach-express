@@ -3,7 +3,7 @@
 // duel, les graphiques (courbe, barres, anneau), l'étiquette, l'aide à la demande, l'affiche de match.
 // La planche « ?capture=design » (src/ui/dsBoard.tsx) les montre toutes : c'est leur documentation.
 
-import { useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
+import { Children, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
 import { ABILITIES, abilitiesOf, GRADE_LABEL } from '../core/abilities';
 import { DETAIL_LABEL, DETAIL_TEXT, detailsOf, familiesOf, familyOrder, secondSpotOf, SPOT_LABEL, spotOf, strengthsOf, type DetailKey } from '../core/attributes';
 import { REVEAL_APPS } from '../core/values';
@@ -41,6 +41,8 @@ const ICONS = {
   users: 'M9 11a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7zM2.5 20c0-3.5 3-5.500 6.500-5.500s6.500 2 6.500 5.500M16 4.500a3.500 3.500 0 0 1 0 6.500M17.500 14.800c2.400.600 4 2.300 4 5.200',
   trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8',
   swap: 'M4 8h13l-3-3M20 16H7l3 3',
+  // Une boucle : ce qui se refait tout seul (la mission permanente d'un scout).
+  loop: 'M4 12a8 8 0 0 1 14-5.300L20 8.500M20 4v4.500h-4.500M20 12a8 8 0 0 1-14 5.300L4 15.500M4 20v-4.500h4.500',
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
   away: 'M3 12l18-8-6 16-3-6.500z',
   clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3.500 2',
@@ -331,9 +333,9 @@ export function useNarrow(): boolean {
  * étiquette quand quelque chose mérite l'attention) ; sur un écran plus large, il s'affiche tel quel. `always` le
  * replie partout (la planche du système de design).
  */
-export function Fold({ label, extra, always, children }: { label: string; extra?: ReactNode; always?: boolean; children: ReactNode }) {
+export function Fold({ label, extra, always, skip, children }: { label: string; extra?: ReactNode; always?: boolean; /** Ne rien replier (une liste sur plusieurs dont une seule attend dans un volet). */ skip?: boolean; children: ReactNode }) {
   const narrow = useNarrow();
-  if (!narrow && !always) return <>{children}</>;
+  if (skip || (!narrow && !always)) return <>{children}</>;
   return (
     <details className="ds-fold">
       <summary>
@@ -570,6 +572,12 @@ export function Notes({ p }: { p: Player }) {
  */
 export function PlayerFull({ p, onOpen, meta, tags, why, children }: { p: Player; onOpen?: () => void; meta?: ReactNode; tags?: ReactNode; why?: ReactNode; children?: ReactNode }) {
   const gifts = abilitiesOf(p);
+  // Sur téléphone, un seul bouton en vue : le premier (l'action principale). Les autres façons de faire (en plusieurs
+  // fois, négocier, prêt…) attendent derrière « ⋯ », dès qu'il y en a deux.
+  const narrow = useNarrow();
+  const [more, setMore] = useState(false);
+  const kids = Children.toArray(children);
+  const folded = narrow && kids.length > 2;
   return (
     <div className={`ds-pc ds-pc-full pos-${p.pos}`}>
       <div className="ds-pc-top">
@@ -607,7 +615,18 @@ export function PlayerFull({ p, onOpen, meta, tags, why, children }: { p: Player
           {tags}
         </div>
       )}
-      {children && <div className="ds-pc-actions">{children}</div>}
+      {kids.length > 0 &&
+        (folded ? (
+          <div className="ds-pc-actions is-folded">
+            {kids[0]}
+            <button type="button" className="btn ds-pc-more" aria-expanded={more} aria-label={more ? 'Cacher les autres façons de faire' : 'Voir les autres façons de faire'} onClick={() => setMore(!more)}>
+              ⋯
+            </button>
+            {more && <div className="ds-pc-others">{kids.slice(1)}</div>}
+          </div>
+        ) : (
+          <div className="ds-pc-actions">{children}</div>
+        ))}
       {why && <p className="ds-pc-why">{why}</p>}
     </div>
   );

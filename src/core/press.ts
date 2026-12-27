@@ -15,6 +15,7 @@ import type { Game, NextBoost, Player } from './types';
 import { ROUNDS } from './world';
 import { toGauge, playerName } from './util';
 import { derbyName, derbyPhrase } from './derby';
+import { effect, under, type Effect } from './effects';
 
 /** Ce que fait une réponse. Les écarts de moral, de supporters et de confiance sont en points (sur 100). */
 export interface PressEffect {
@@ -70,6 +71,11 @@ const pct = (m: number): string => `${m > 1 ? '+' : '−'}${Math.round(Math.abs(
 
 /** Les effets d'une réponse, dits en une phrase (ceux du pari compris). */
 export function effectText(e: PressEffect, who?: string): string {
+  const text = effectWords(e, who);
+  return `${text[0].toUpperCase()}${text.slice(1)}.`;
+}
+/** La même phrase, sans majuscule ni point : celle d'un pari se glisse dans celle de la réponse. */
+function effectWords(e: PressEffect, who?: string): string {
   const parts: string[] = [];
   if (e.team) parts.push(`moral du groupe ${sign(e.team)}`);
   if (e.player && who) parts.push(`moral de ${who} ${sign(e.player)}`);
@@ -83,9 +89,30 @@ export function effectText(e: PressEffect, who?: string): string {
     if (b.ctl !== 1) parts.push(`contrôle du jeu ${pct(b.ctl)} au prochain match`);
   }
   let text = parts.length > 0 ? parts.join(', ') : 'aucun effet';
-  if (e.bet) text += `. Victoire : ${effectText(e.bet.win, who)} ; sinon : ${effectText(e.bet.other, who)}`;
-  return `${text[0].toUpperCase()}${text.slice(1)}.`;
+  if (e.bet) text += `. Victoire : ${effectWords(e.bet.win, who)} ; sinon : ${effectWords(e.bet.other, who)}`;
+  return text;
 }
+
+/** Les mêmes effets, un par ligne et en chiffres : de quoi en faire des pastilles (voir effects.ts). */
+export function effectChips(e: PressEffect, who?: string): Effect[] {
+  const out: Effect[] = [];
+  if (e.team) out.push(effect('moral du groupe', e.team));
+  if (e.player && who) out.push(effect(`moral de ${who}`, e.player));
+  if (e.fire && who) out.push(effect(`niveau de ${who}`, 4));
+  if (e.fans) out.push(effect('supporters', e.fans));
+  if (e.trust) out.push(effect('direction', e.trust));
+  if (e.boost) {
+    const part = (label: string, m: number): void => void (m !== 1 && out.push(effect(label, Math.round((m - 1) * 100), '%')));
+    part('attaque', e.boost.att);
+    part('défense', e.boost.def);
+    part('contrôle du jeu', e.boost.ctl);
+  }
+  if (e.bet) out.push(...under('Victoire', effectChips(e.bet.win, who)), ...under('Sinon', effectChips(e.bet.other, who)));
+  return out;
+}
+
+/** Ce que les chiffres d'une réponse ne disent pas : quand elle joue sur le terrain. */
+export const effectNote = (e: PressEffect): string => (e.boost || e.fire ? 'Sur le terrain : au prochain match.' : '');
 
 /** Une réponse, avec son détail tiré de ses effets. */
 const answer = (label: string, effect: PressEffect, who?: string): PressAnswer => ({ label, effect, detail: effectText(effect, who) });

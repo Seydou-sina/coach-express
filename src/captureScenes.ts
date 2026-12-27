@@ -6,6 +6,7 @@
 // Rien ici ne touche au navigateur à la lecture du fichier : l'outil de captures et les tests le lisent sous Node.
 
 import { addMember, hire, hireRefusal, holders } from './core/staff';
+import { startMission } from './core/scout';
 import { setDelegate } from './core/assistant';
 import { setForSale } from './core/cellule';
 import { completeRound, endSeason, playAbroadUpTo, startCareer } from './core/game';
@@ -255,8 +256,9 @@ export const SCENES: Scene[] = [
       g.press = null;
       advanceDeadline(g);
       advanceDeadline(g);
-      return { screen: 'club' };
+      return { screen: 'club', momentLater: null };
     },
+    view: 'ecran',
   },
   // La trêve internationale d'un club de Division 1 : les convocations, puis le retour.
   {
@@ -620,8 +622,10 @@ export const SCENES: Scene[] = [
   {
     id: 'staff.delegations', group: 'Staff', title: 'Staff › Délégations', base: 'grand',
     state: (g) => {
-      for (const role of ['adjoint', 'negociateur', 'chefscout'] as const) if (!holders(g, role).length) addMember(g, role, 3, 2);
-      for (const k of ['tactic', 'sales', 'youth'] as const) setDelegate(g, k, true);
+      for (const role of ['adjoint', 'negociateur', 'chefscout', 'medecin', 'scout'] as const) if (!holders(g, role).length) addMember(g, role, 3, 2);
+      for (const k of ['tactic', 'sales', 'youth', 'press', 'care'] as const) setDelegate(g, k, true);
+      // Un scout en mission permanente : il repart tout seul.
+      startMission(g, 'es', null, 'pepites', undefined, undefined, true);
       const squad = squadOf(g, g.userClubId).sort((a, b) => ovr(a) - ovr(b));
       for (const p of squad.slice(0, 2)) setForSale(g, p.id, true);
       return { screen: 'staff', sub: { staff: 'delegations' } };

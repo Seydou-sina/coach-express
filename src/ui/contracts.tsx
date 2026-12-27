@@ -14,7 +14,7 @@ import { squadOf } from '../core/league';
 import { ovr, POS_LABEL, POS_ORDER } from '../core/ratings';
 import type { Game, Player } from '../core/types';
 import { useStore } from '../store';
-import { Head, Icon, Info, Level, Note, PlayerRow, Potential, Stat, Tag } from './ds';
+import { Fold, Head, Icon, Info, Level, Note, PlayerRow, Potential, Stat, Tag } from './ds';
 
 const odds = (x: number): string => (x >= 0.6 ? 'bonnes' : x >= 0.35 ? 'moyennes' : 'faibles');
 const seasons = (n: number): string => `${n} saison${n > 1 ? 's' : ''}`;
@@ -50,6 +50,7 @@ export function ContractsPage({ game }: { game: Game }) {
                 <h3>
                   {g.title} <span>{g.players.length}</span>
                 </h3>
+                <Fold label={`Voir les ${g.players.length} joueurs`} skip={g.title !== 'Sous contrat'}>
                 <ul className="ds-list">
                   {g.players.map((p) => {
                     const ask = canRenew(p) ? askOf(demandOf(game, p)) : null;
@@ -81,6 +82,7 @@ export function ContractsPage({ game }: { game: Game }) {
                     );
                   })}
                 </ul>
+                </Fold>
               </div>
             ))}
         </section>
@@ -146,10 +148,16 @@ function Negotiation({ game, p }: { game: Game; p: Player }) {
         </Note>
       ) : (
         <>
-          <p className="nego-note">
-            {agent.style === 'famille' ? AGENT_STYLE.famille.text : `Son agent : ${agentText(agent)}. ${AGENT_STYLE[agent.style].text}`}
-            {fee > 0 ? ` Sa commission : ${fmtMoney(fee)} à la signature (${fmtMoney(agentFee(p, lower))} si ton offre plus basse passe).` : ''}
+          <p className="ds-tags nego-agent">
+            <Tag>{agent.style === 'famille' ? 'Conseillé par sa famille' : `Agent : ${agentText(agent)}`}</Tag>
+            {fee > 0 && <Tag tone="warn">Commission {fmtMoney(fee)}</Tag>}
           </p>
+          <Info label="Son agent">
+            <p>
+              {AGENT_STYLE[agent.style].text}
+              {fee > 0 ? ` Sa commission : ${fmtMoney(fee)} à la signature (${fmtMoney(agentFee(p, lower))} si ton offre plus basse passe).` : ''}
+            </p>
+          </Info>
           {d.reasons.length > 0 && (
             <ul className="nego-reasons">
               {d.reasons.map((r) => (
@@ -170,8 +178,9 @@ function Negotiation({ game, p }: { game: Game; p: Player }) {
               ))}
             </div>
           </fieldset>
-          <p className="nego-note">
-            Nouveau contrat jusqu'à la fin de la saison {contractEnd(game, p) + y}.{max < 4 ? ` À ${p.age} ans, ${seasons(max)} au plus.` : ''}
+          <p className="ds-tags nego-end">
+            <Tag tone="info">jusqu’à la fin de la saison {contractEnd(game, p) + y}</Tag>
+            {max < 4 && <Tag title={`À ${p.age} ans, ${seasons(max)} au plus.`}>{seasons(max)} au plus, à {p.age} ans</Tag>}
           </p>
           <div className="perks">
             <label className="field">
@@ -215,12 +224,18 @@ function Negotiation({ game, p }: { game: Game; p: Player }) {
               Proposer {fmtMoney(lower)}
             </button>
           </div>
-          <p className="nego-note">
-            {haggle
-              ? `Chances qu'il accepte ${fmtMoney(lower)} : ${odds(d.haggle)}. S'il refuse, il se vexe et demande davantage.`
-              : 'Il vient de refuser ton offre : attends le prochain match pour en refaire une.'}
-          </p>
-          {p.contract === 1 && <Note tone="bad">Sans accord, il quittera le club libre à la fin de la saison.</Note>}
+          {/* Ce que risque l'offre plus basse, en deux pastilles plutôt qu'en phrase. */}
+          {haggle ? (
+            <p className="ds-tags nego-odds">
+              <Tag tone={d.haggle >= 0.6 ? 'good' : d.haggle >= 0.35 ? 'warn' : 'bad'} title={`Chances qu'il accepte ${fmtMoney(lower)} : ${odds(d.haggle)}`}>
+                {fmtMoney(lower)} : chances {odds(d.haggle)}
+              </Tag>
+              <Tag tone="bad" title="S'il refuse ton offre, il se vexe et demande davantage.">refus : il demande plus</Tag>
+            </p>
+          ) : (
+            <p className="nego-note">Il vient de refuser ton offre : attends le prochain match pour en refaire une.</p>
+          )}
+          {p.contract === 1 && <Note tone="bad">Sans accord, il partira libre en fin de saison.</Note>}
           <Info label="Prime, clause, promesse : que changent-elles ?">
             <p>
               Chacune fait baisser le salaire fixe qu'il demande : une prime (−15 %) le paie quand il atteint un objectif, une clause libératoire lui
@@ -247,7 +262,7 @@ export function LastCallCard({ game }: { game: Game }) {
         <Tag tone="bad">{ending.length}</Tag>
       </Head>
       <Note tone="warn" icon="clock">
-        Dernière chance de les garder, au salaire qu'ils demandent. Les autres partiront libres.
+        Dernière chance, au salaire demandé. Les autres partiront libres.
       </Note>
       <ul className="ds-list">
         {ending.map((p) => {
@@ -255,10 +270,16 @@ export function LastCallCard({ game }: { game: Game }) {
           const ask = askOf(demandOf(game, p));
           return (
             <li key={p.id} className="lastcall">
-              <PlayerRow p={p} onOpen={() => openSheet(p.id)} sub={<span>{p.age} ans · niveau {ovr(p)}</span>} end={<span className="fin-wage">{fmtMoney(ask)}/j.</span>} />
-              <button type="button" className="btn btn-small" onClick={() => renew(p.id, years, 'accept')}>
-                Prolonger {seasons(years)} · {fmtMoney(ask)}
-              </button>
+              <PlayerRow
+                p={p}
+                onOpen={() => openSheet(p.id)}
+                sub={<span>{p.age} ans · niveau {ovr(p)}</span>}
+                end={
+                  <button type="button" className="btn btn-small" onClick={() => renew(p.id, years, 'accept')} aria-label={`Prolonger ${p.first} ${p.last} de ${seasons(years)}, à ${fmtMoney(ask)} par journée`}>
+                    +{seasons(years)} · {fmtMoney(ask)}/j.
+                  </button>
+                }
+              />
             </li>
           );
         })}

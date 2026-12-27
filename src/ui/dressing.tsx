@@ -34,10 +34,15 @@ export function DressingPage({ game }: { game: Game }) {
             <Tag tone={word.tone}>{word.word}</Tag>
           </Head>
           <Gauge label="Cohésion du groupe" text={`${fmt(cohesion)}/100`} value={cohesion} tone={word.tone} />
-          <p className="muted small">
-            {spirit === 0
-              ? 'En match : sans effet pour l’instant (elle est à son niveau de départ).'
-              : `En match : ${signed(spirit)} point${Math.abs(spirit) >= 2 ? 's' : ''} de niveau pour chacun de tes joueurs.`}
+          {/* Ce que la cohésion donne en match, en pastille. */}
+          <p className="ds-tags">
+            {spirit === 0 ? (
+              <Tag title="La cohésion est à son niveau de départ : aucun effet en match pour l’instant.">En match : sans effet</Tag>
+            ) : (
+              <Tag tone={spirit > 0 ? 'good' : 'bad'} title={`${signed(spirit)} point${Math.abs(spirit) >= 2 ? 's' : ''} de niveau pour chacun de tes joueurs, à chaque match.`}>
+                En match : niveau {signed(spirit)}
+              </Tag>
+            )}
           </p>
           {log.length > 0 && (
             <div className="sq-group">
@@ -69,7 +74,9 @@ export function DressingPage({ game }: { game: Game }) {
       <div className="col">
         <section className="card ds-section">
           <Head title="Les cadres" />
-          <p className="muted small">Les trois joueurs les plus influents du vestiaire : leur humeur déteint sur tout le groupe.</p>
+          <Info label="Qui sont les cadres ?">
+            <p>Les trois joueurs les plus influents du vestiaire : leur humeur déteint sur tout le groupe.</p>
+          </Info>
           <ul className="ds-list">
             {cadres.map((c) => {
               const m = moraleOf(c.p);

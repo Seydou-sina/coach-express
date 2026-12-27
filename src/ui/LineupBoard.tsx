@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent } from 'react';
-import { formationName, gridOf, isFree, moveProblem, rowsOf, type Cell } from '../core/formations';
+import { createPortal } from 'react-dom';
+import { formationName, gridOf, isFree, moveProblem, rowsOf, shapeNotes, type Cell } from '../core/formations';
 import { FRESH_LABEL, freshOf, freshState } from '../core/fresh';
 import type { PlayerMap } from '../core/match';
 import { secondSpotOf, SPOT_LABEL, SPOT_LINE, spotFit, spotOf, type Spot } from '../core/attributes';
 import { levelAt, levelIn, ovr, POS_LABEL, slotsOf, spotsOf } from '../core/ratings';
 import type { FormationId, Player, Pos } from '../core/types';
 import { shortName } from './bits';
-import { PlayerChip } from './ds';
+import { Icon, PlayerChip, Tag } from './ds';
 import { haptics } from './haptics';
 
 interface Props {
@@ -49,7 +50,9 @@ const SLOP = 9;
 
 /** Ce sur quoi on lâche un joueur : un autre joueur, ou une place libre du terrain (son poste, son rang, sa case). */
 type Target = { pid: number } | { spot: Spot; rank: number; cell: string };
-interface Drag { id: number; dx: number; dy: number; over: Target | null }
+/** Le cadre d'un joueur à l'écran, au moment où on le prend. */
+interface Box { left: number; top: number; width: number; height: number }
+interface Drag { id: number; dx: number; dy: number; over: Target | null; box: Box }
 
 /**
  * Terrain vu du dessus. On glisse un joueur sur un autre pour les échanger, ou sur une place libre pour changer son
@@ -61,8 +64,8 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, onMove, energy, 
   const [drag, setDrag] = useState<Drag | null>(null);
   /** Pourquoi le dernier geste n'a rien donné (une ligne serait trop vide…), jusqu'au geste suivant. */
   const [why, setWhy] = useState<string | null>(null);
-  const start = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
-  const touch = useRef<{ id: number; tid: number; x: number; y: number; timer: number; held: boolean } | null>(null);
+  const start = useRef<{ id: number; x: number; y: number; moved: boolean; box: Box } | null>(null);
+  const touch = useRef<{ id: number; tid: number; x: number; y: number; timer: number; held: boolean; box: Box } | null>(null);
   /** Un glisser vient de se terminer : le clic qui suit ne doit pas sélectionner le joueur. */
   const justDragged = useRef(false);
   const slots = slotsOf(formation);
@@ -148,7 +151,7 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, onMove, energy, 
       const dy = e.clientY - st.y;
       if (!st.moved && Math.hypot(dx, dy) < DRAG_START) return;
       st.moved = true;
-      setDrag({ id: st.id, dx, dy, over: overAt(st.id, e.clientX, e.clientY) });
+      setDrag({ id: st.id, dx, dy, over: overAt(st.id, e.clientX, e.clientY), box: st.box });
     };
     const up = (e: PointerEvent): void => {
       const st = start.current;
@@ -175,7 +178,7 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, onMove, energy, 
       }
       // Le joueur est en main : la page ne défile plus sous lui.
       if (e.cancelable) e.preventDefault();
-      setDrag({ id: st.id, dx, dy, over: overAt(st.id, t.clientX, t.clientY) });
+      setDrag({ id: st.id, dx, dy, over: overAt(st.id, t.clientX, t.clientY), box: st.box });
     };
     const touchEnd = (e: TouchEvent): void => {
       const st = touch.current;
@@ -205,10 +208,14 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, onMove, energy, 
   // Le terrain disparaît pendant un appui : le joueur ne se soulève plus.
   useEffect(() => () => clearTimeout(touch.current?.timer), []);
 
+  const boxOf = (el: HTMLElement): Box => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  };
   const grab = (e: ReactPointerEvent<HTMLButtonElement>, id: number): void => {
     // Au doigt, c'est l'appui prolongé qui soulève le joueur (voir `press`).
     if (readOnly || e.pointerType === 'touch' || e.button !== 0) return;
-    start.current = { id, x: e.clientX, y: e.clientY, moved: false };
+    start.current = { id, x: e.clientX, y: e.clientY, moved: false, box: boxOf(e.currentTarget) };
   };
   const press = (e: ReactTouchEvent<HTMLButtonElement>, id: number): void => {
     if (readOnly || e.touches.length !== 1 || e.currentTarget.disabled) return;
@@ -220,9 +227,9 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, onMove, energy, 
       st.held = true;
       haptics.tick();
       setWhy(null);
-      setDrag({ id, dx: 0, dy: 0, over: null });
+      setDrag({ id, dx: 0, dy: 0, over: null, box: st.box });
     }, HOLD);
-    touch.current = { id, tid: t.identifier, x: t.clientX, y: t.clientY, timer, held: false };
+    touch.current = { id, tid: t.identifier, x: t.clientX, y: t.clientY, timer, held: false, box: boxOf(e.currentTarget) };
   };
 
   /** Le joueur en main ou choisi, s'il peut changer de poste : c'est pour lui que les places libres s'allument. */
@@ -276,7 +283,6 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, onMove, energy, 
         aria-disabled={readOnly || undefined}
         disabled={locked}
         data-pid={p.id}
-        style={drag?.id === p.id ? { transform: `translate(${drag.dx}px, ${drag.dy}px) scale(1.08)` } : undefined}
         onPointerDown={(ev) => grab(ev, p.id)}
         onTouchStart={(ev) => press(ev, p.id)}
         onClick={() => choose(p.id)}
@@ -326,6 +332,15 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, onMove, energy, 
     return p ? chip(p, slots[i], i) : free ? <span key={`vide-${i}`} /> : null;
   };
   const selected = sel !== null ? pm.get(sel) : undefined;
+  // Le joueur en main : son double flotte au-dessus de tout l'écran (le terrain coupe ce qui dépasse de son cadre).
+  const dragged = drag ? pm.get(drag.id) : undefined;
+  const draggedAt = drag ? on.indexOf(drag.id) : -1;
+  // L'avis de l'adjoint sur la forme de l'équipe : un couloir vide, trop peu de milieux, des joueurs loin de leur poste.
+  const astrayCount = on.filter((id, i) => {
+    const p = pm.get(id);
+    return !!p && i > 0 && (slots[i] !== p.pos || (spotFit(p, spots[i]) < 1 && secondSpotOf(p) !== spots[i]));
+  }).length;
+  const notes = free ? [...shapeNotes(formation), ...(astrayCount >= 3 ? [`${astrayCount} joueurs loin de leur poste`] : [])] : [];
 
   return (
     // Un appui prolongé soulève un joueur : il ne doit pas ouvrir le menu du navigateur.
@@ -349,6 +364,17 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, onMove, energy, 
           </span>
         )}
       </div>
+      {notes.length > 0 && (
+        <p className="board-notes" role="status">
+          <Icon name="users" />
+          <span className="sr-only">L’avis de l’adjoint :</span>
+          {notes.map((n) => (
+            <Tag key={n} tone="warn">
+              {n}
+            </Tag>
+          ))}
+        </p>
+      )}
       {free ? (
         <div className="pitch pitch-free">
           {/* Les cinq bandes du terrain, de l'attaque vers la défense, puis le gardien : chaque place attend un joueur. */}
@@ -389,6 +415,20 @@ export function LineupBoard({ formation, on, bench, pm, onSwap, onMove, energy, 
           )}
         </details>
       )}
+      {drag &&
+        dragged &&
+        createPortal(
+          <div className="drag-ghost" style={{ left: drag.box.left + drag.dx, top: drag.box.top + drag.dy, width: drag.box.width, height: drag.box.height }} aria-hidden="true">
+            <PlayerChip
+              p={dragged}
+              level={Math.round(draggedAt >= 0 ? levelIn(dragged, formation, draggedAt) : levelAt(dragged, dragged.pos))}
+              spot={draggedAt >= 0 ? spots[draggedAt] : spotOf(dragged)}
+              name={free && draggedAt >= 0 ? dragged.last : undefined}
+              tabIndex={-1}
+            />
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

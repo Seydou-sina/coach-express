@@ -96,7 +96,7 @@ export function SwapsPage({ game }: { game: Game }) {
         <section className="card ds-section">
           <Head title="Tes pourcentages à la revente">{sold.length > 0 && <Tag tone="good">{sold.length}</Tag>}</Head>
           {sold.length === 0 ? (
-            <Note icon="euro">Aucun pour l'instant. Tu touches ta part quand le club revend le joueur.</Note>
+            <Note icon="euro">Aucun pour l'instant : ta part arrive quand le club revend.</Note>
           ) : (
             <ul className="ds-list">
               {sold.map((p) => (
@@ -119,6 +119,12 @@ export function SwapsPage({ game }: { game: Game }) {
         </section>
         <section className="card ds-section">
           <Head title="Comment marche un échange" />
+          <p className="ds-tags">
+            <Tag>joueur contre joueur</Tag>
+            <Tag>+ un complément d’argent</Tag>
+            <Tag>{pct} % de la revente, si tu veux</Tag>
+          </p>
+          <Info label="Le détail du calcul">
           <ul className="ds-list">
             <li>
               <Row className="advice-row" lead={<Icon name="swap" />} title="Un de tes joueurs contre celui d'un club du pays." sub={`Le club demande 10 % de plus que la valeur de son joueur, 35 % pour l'un de ses 3 meilleurs.`} wrap />
@@ -130,6 +136,7 @@ export function SwapsPage({ game }: { game: Game }) {
               <Row className="advice-row" lead={<Icon name="chart" />} title={`Garde ${pct} % de la prochaine revente.`} sub={`Le club estime alors ton joueur ${Math.round(SELL_ON_DISCOUNT * 100)} % de moins. Même chose quand tu acceptes une offre.`} wrap />
             </li>
           </ul>
+          </Info>
           <Info label="Les salaires et les fins de contrat des autres clubs">
             <p>
               Les clubs paient des salaires, que couvrent leurs recettes (selon leur taille et leur classement). En fin de contrat, ils prolongent leurs joueurs

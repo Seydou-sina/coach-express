@@ -3,12 +3,12 @@
 // Chaque mission dans un pays fait grandir SA connaissance de ce pays : elle part avec lui s'il quitte le club.
 // Son flair fait le niveau des joueurs ramenés ; l'analyste rend les rapports fiables, le négociateur baisse les prix.
 
-import { marketWage, scale, SQUAD_MAX, valueOf } from './values';
+import { fmtMoney, marketWage, scale, SQUAD_MAX, valueOf, wageBill } from './values';
 import { round1 } from './util';
 import { budgetRefusal } from './finances';
 import { ovr, stars, POS_ORDER } from './ratings';
 import { gauss, hashSeed, makeRng, pick, rint, rnd, weighted, type Rng } from './rng';
-import type { Game, Player, Pos, ScoutBand, ScoutCriteria, ScoutFind, Scouting, StaffMember, StatKey } from './types';
+import type { Game, Player, Pos, ScoutBand, ScoutCriteria, ScoutFind, Scouting, StaffMember, StandingMission, StatKey } from './types';
 import { tell } from './character';
 import { credit, fullName, memberById, memberLevel, onMission, scoutsOf, SOLID, staffLevel } from './staff';
 import { makePlayer } from './world';
@@ -194,14 +194,64 @@ export function missionRefusal(g: Game, country: string, criteria?: ScoutCriteri
 /**
  * Envoie un scout en mission (celui qu'on désigne, sinon le premier prêt à partir).
  * Avec des critères, c'est une recherche ciblée : il ne ramène que les joueurs qui y répondent.
+ * `standing` : une mission permanente, qu'il refera de lui-même à chaque retour (voir `setStanding`).
  */
-export function startMission(g: Game, country: string, pos: Pos | null, band: ScoutBand, criteria?: ScoutCriteria, scoutId?: number): boolean {
+export function startMission(g: Game, country: string, pos: Pos | null, band: ScoutBand, criteria?: ScoutCriteria, scoutId?: number, standing = false): boolean {
   const wanted = cleanCriteria(criteria);
   const scout = scoutFor(g, scoutId);
   if (!scout || !COUNTRIES.some((c) => c.id === country) || missionRefusal(g, country, wanted, scout.id)) return false;
   g.cash = round1(g.cash - missionCost(g, country, wanted));
   g.scouting.missions.push({ id: g.scouting.nextId++, country, pos, band, left: tripOf(g, country, scout.id), scoutId: scout.id, ...(wanted ? { criteria: wanted } : {}) });
+  if (standing) (g.scouting.standing ??= {})[scout.id] = { country, pos, band, ...(wanted ? { criteria: wanted } : {}) };
   return true;
+}
+
+// ---------- Les missions permanentes ----------
+
+/** La mission permanente d'un scout (undefined : il attend qu'on l'envoie). */
+export const standingOf = (g: Game, scoutId: number): StandingMission | undefined => g.scouting.standing?.[scoutId];
+
+/**
+ * Rend permanente la mission en cours d'un scout (il la refera à chaque retour), ou l'arrête. Rend faux s'il n'a pas
+ * de mission à répéter.
+ */
+export function setStanding(g: Game, scoutId: number, on: boolean): boolean {
+  if (!on) {
+    if (g.scouting.standing) delete g.scouting.standing[scoutId];
+    return true;
+  }
+  const m = g.scouting.missions.find((x) => x.scoutId === scoutId);
+  if (!m) return false;
+  (g.scouting.standing ??= {})[scoutId] = { country: m.country, pos: m.pos, band: m.band, ...(m.criteria ? { criteria: m.criteria } : {}) };
+  return true;
+}
+
+/**
+ * Les scouts en mission permanente repartent : la même mission, dès qu'ils sont libres et que la caisse garde de quoi
+ * payer une journée de salaires après le voyage. Un scout qui a quitté le club n'a plus de mission. Rend ce qu'il faut
+ * dire à l'entraîneur : rien quand tout roule, un mot quand un scout reste à quai faute d'argent (une fois, à son retour).
+ */
+export function standingMissions(g: Game, back: number[] = []): string[] {
+  const notes: string[] = [];
+  const orders = g.scouting.standing;
+  if (!orders || g.userClubId < 0) return notes;
+  for (const key of Object.keys(orders)) {
+    const id = Number(key);
+    const o = orders[id];
+    const scout = scoutsOf(g).find((m) => m.id === id);
+    if (!scout) {
+      delete orders[id];
+      continue;
+    }
+    if (!scoutReady(g, scout)) continue;
+    const cost = missionCost(g, o.country, o.criteria);
+    if (g.cash - cost < wageBill(g)) {
+      if (back.includes(id)) notes.push(`${fullName(scout)} reste à quai : la caisse ne permet pas de repartir en ${countryOf(o.country).name} (${fmtMoney(cost)}).`);
+      continue;
+    }
+    startMission(g, o.country, o.pos, o.band, o.criteria, id);
+  }
+  return notes;
 }
 
 /** Le potentiel d'un joueur tel que le scout l'estime (son avis peut être faux tant qu'il connaît mal le pays). */
@@ -403,8 +453,11 @@ export function scoutAfterRound(g: Game): string[] {
   });
   if (gone > 0) notes.push(`${gone} joueur${gone > 1 ? 's' : ''} repéré${gone > 1 ? 's' : ''} par tes scouts ${gone > 1 ? 'ont' : 'a'} signé ailleurs.`);
   for (const m of g.scouting.missions) m.left--;
-  for (const m of g.scouting.missions.filter((x) => x.left <= 0)) notes.push(returnFromMission(g, m));
+  const back = g.scouting.missions.filter((x) => x.left <= 0);
+  for (const m of back) notes.push(returnFromMission(g, m));
   g.scouting.missions = g.scouting.missions.filter((x) => x.left > 0);
+  // Ceux qui ont une mission permanente repartent aussitôt.
+  notes.push(...standingMissions(g, back.map((m) => m.scoutId).filter((id): id is number => id !== undefined)));
   return notes;
 }
 

@@ -7,6 +7,7 @@
 
 import { TRUST_START, trustOf } from './board';
 import { COUNTRY, countriesOf } from './countries';
+import { effect, under, type Effect } from './effects';
 import { budgetFixed, fixWageBudget, wageBudget } from './finances';
 import { tell } from './inbox';
 import { form, userSquad } from './league';
@@ -95,6 +96,20 @@ function effectParts(e: MeetingEffect): string[] {
   if (e.pledge === 'renew') parts.push(`prolongé avant la fin de saison : direction ${sign(PLEDGE.renew.kept)}, sinon ${sign(PLEDGE.renew.broken)}`);
   return parts;
 }
+/** Les mêmes effets, un par ligne et en chiffres : de quoi en faire des pastilles (voir effects.ts). */
+export function meetingChips(e: MeetingEffect): Effect[] {
+  if (e.ask) return [...under('Oui', meetingChips(e.ask.ok)), ...under('Non', meetingChips(e.ask.no))];
+  const out: Effect[] = [];
+  if (e.budget) out.push(effect('budget de salaires', Math.round(e.budget * 100), '%'));
+  if (e.trust) out.push(effect('direction', e.trust));
+  if (e.team) out.push(effect('moral du groupe', e.team));
+  if (e.pledge) out.push(...under(e.pledge === 'win' ? 'Victoire' : 'Prolongé', [effect('direction', PLEDGE[e.pledge].kept)]), ...under('Sinon', [effect('direction', PLEDGE[e.pledge].broken)]));
+  return out;
+}
+
+/** Ce que les chiffres d'une réponse ne disent pas : l'échéance d'une promesse. */
+export const meetingNote = (e: MeetingEffect): string => (e.pledge === 'win' ? 'Promesse : gagner le prochain match.' : e.pledge === 'renew' ? 'Promesse : le prolonger avant la fin de saison.' : '');
+
 const sentence = (parts: string[]): string => {
   const t = parts.length > 0 ? parts.join(', ') : 'aucun effet';
   return `${t.charAt(0).toUpperCase()}${t.slice(1)}.`;

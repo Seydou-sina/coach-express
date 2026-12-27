@@ -29,7 +29,7 @@ import type { Spot } from './core/attributes';
 import { migrate, readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './core/saveFile';
 import type { BuildingKey, DelegateKey, Difficulty, Game, Pos, ScoutBand, ScoutCriteria, StatKey, Tactic } from './core/types';
 import { setFocus, startRetrain, stopRetrain } from './core/development';
-import { dropFind, signFind, startMission } from './core/scout';
+import { dropFind, setStanding, signFind, startMission } from './core/scout';
 import { contractEnd, renew, type RenewOptions } from './core/contracts';
 import { signFree } from './core/mercato';
 import { markAllRead, markRead, tell } from './core/inbox';
@@ -195,7 +195,9 @@ interface Store {
   /** Signe un joueur libre. */
   signFree: (index: number) => void;
   /** Envoie un scout en mission à l'étranger ; avec des critères, il ne ramène que les joueurs qui y répondent. */
-  sendScout: (country: string, pos: Pos | null, band: ScoutBand, criteria?: ScoutCriteria, scoutId?: number) => void;
+  sendScout: (country: string, pos: Pos | null, band: ScoutBand, criteria?: ScoutCriteria, scoutId?: number, standing?: boolean) => void;
+  /** Rend permanente la mission en cours d'un scout (il repart tout seul à chaque retour), ou l'arrête. */
+  setStanding: (scoutId: number, on: boolean) => void;
   /** Signe une pépite ou achète une recrue du rapport du scout. */
   signFind: (index: number) => void;
   /** Laisse filer un joueur du rapport du scout. */
@@ -570,7 +572,8 @@ export const useStore = create<Store>()(
             signFree(g, index);
             refreshBadges(g);
           }),
-        sendScout: (country, pos, band, criteria, scoutId) => update((g) => void startMission(g, country, pos, band, criteria, scoutId)),
+        sendScout: (country, pos, band, criteria, scoutId, standing) => update((g) => void startMission(g, country, pos, band, criteria, scoutId, standing)),
+        setStanding: (scoutId, on) => update((g) => void setStanding(g, scoutId, on)),
         signFind: (index) =>
           update((g) => {
             signFind(g, index);

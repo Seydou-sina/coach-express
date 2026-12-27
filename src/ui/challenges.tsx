@@ -88,9 +88,16 @@ function NewsCard({ game, news }: { game: Game; news: ChallengeNews }) {
     body = (
       <>
         <p className="lead">{name} te défie en aller-retour !</p>
-        <p className="muted small">
-          {LEVEL_RULE_LABEL[rec.rule].label}. {LEVEL_RULE_LABEL[rec.rule].text} Tu joues l'aller chez toi, en direct ; puis tu lui renvoies un lien, et il jouera le retour.
+        <p className="ds-tags">
+          <Tag tone="info">{LEVEL_RULE_LABEL[rec.rule].label}</Tag>
+          <Tag>aller chez toi, en direct</Tag>
+          <Tag>retour chez lui, par un lien</Tag>
         </p>
+        <Info label="Les règles de ce défi">
+          <p>
+            {LEVEL_RULE_LABEL[rec.rule].label}. {LEVEL_RULE_LABEL[rec.rule].text} Tu joues l'aller chez toi, en direct ; puis tu lui renvoies un lien, et il jouera le retour.
+          </p>
+        </Info>
         <button type="button" className="btn btn-primary" onClick={() => playFriendly(rec.id)}>
           Jouer l'aller
         </button>
@@ -222,11 +229,13 @@ export function ChallengesPage({ game }: { game: Game }) {
         {news && <NewsCard game={game} news={news} />}
         <section className="card ds-section">
           <Head title="Défier un ami" />
-          <p className="muted small">
-            Un défi en aller-retour avec ton équipe du moment. Ton ami ouvre ton lien et joue l'aller chez lui ; tu joues le retour chez toi ; les deux scores s'additionnent. Un match amical : rien n'en reste dans ta saison.
+          <p className="ds-tags">
+            <Tag>aller chez lui</Tag>
+            <Tag>retour chez toi</Tag>
+            <Tag tone="good">les scores s’additionnent</Tag>
           </p>
           <Segmented<LevelRule> legend="Les équipes" options={['tel', 'egal']} label={(o) => LEVEL_RULE_LABEL[o].label} value={rule} onChange={setRule} />
-          <p className="muted small order-help">{LEVEL_RULE_LABEL[rule].text}</p>
+          <p className="muted small order-help">{LEVEL_RULE_LABEL[rule].short}</p>
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void start()}>
             {busy ? 'Préparation du lien…' : 'Créer le lien du défi'}
           </button>

@@ -17,6 +17,8 @@ import { loanFee, optionPrice, WINDOWS } from './transfers';
 import type { DeadlineDay, Game, Listing, MercatoMove, Pos } from './types';
 import { fmtMoney, SQUAD_MIN, valueOf } from './values';
 import { canPayWage, spendable } from './mercato';
+import { effect, fact, money, type Effect } from './effects';
+import { marketWage } from './values';
 
 const SALT = 4242;
 
@@ -53,6 +55,39 @@ export const deadlineHour = (g: Game): number => deadlineOf(g)?.hour ?? 0;
 /** Les affaires du jour encore sur le marché, avec leur place dans le marché. */
 export const deadlineDeals = (g: Game): { l: Listing; index: number }[] =>
   g.market.map((l, index) => ({ l, index })).filter((x) => x.l.deadline !== undefined);
+
+/** Le dernier jour attend-il encore quelque chose de toi : une heure à venir, ou une affaire encore sur la table ? */
+export const deadlinePending = (g: Game): boolean => isDeadlineDay(g) && (deadlineHour(g) < LAST_HOUR || deadlineDeals(g).length > 0 || !!g.offer?.deadline);
+
+/** L'heure où une affaire part, dite en clair. */
+export const dealExpiry = (l: Listing): string => (l.deadline!.until >= LAST_HOUR ? 'Jusqu’à minuit' : `Part à ${DEADLINE_HOURS[l.deadline!.until + 1]}`);
+
+/** Ce que vaut un joueur face à ton onze : son niveau, moins le niveau moyen de tes titulaires. */
+const versusEleven = (g: Game, level: number): Effect[] => {
+  const gap = Math.round(level - clubLevel(g, g.userClubId));
+  return gap === 0 ? [] : [effect('face à ton onze', gap)];
+};
+
+/** Ce qu'une affaire du jour change, en chiffres (voir effects.ts) : son rabais, ce qu'elle coûte, ce qu'elle apporte. */
+export function dealEffects(g: Game, l: Listing): { effects: Effect[]; note: string } {
+  const p = l.player;
+  if (l.deadline?.kind === 'pret' && l.loan)
+    return { effects: [...versusEleven(g, ovr(p)), money('caisse', -l.loan.fee)], note: `Prêt jusqu’à la fin de la saison · potentiel ${p.pot}. ${dealExpiry(l)}.` };
+  const cut = Math.round((l.price / Math.max(1, Math.round(valueOf(p))) - 1) * 100);
+  return {
+    effects: [...versusEleven(g, ovr(p)), ...(cut !== 0 ? [effect('prix', cut, '%', true)] : []), money('caisse', -l.price), money('salaires', marketWage(p), true)],
+    note: `${dealExpiry(l)}.`,
+  };
+}
+
+/** Ce que l'offre panique change, selon la réponse : vendre, ou refuser. */
+export function offerEffects(g: Game): { sell: Effect[]; keep: Effect[] } | null {
+  const o = g.offer;
+  const p = o?.deadline ? g.players.find((x) => x.id === o.playerId) : undefined;
+  if (!o || !p) return null;
+  const over = Math.round((o.amount / Math.max(1, Math.round(valueOf(p))) - 1) * 100);
+  return { sell: [money('caisse', o.amount), ...(over !== 0 ? [effect('prix', over, '%')] : []), fact('il part tout de suite', false)], keep: [fact('il reste au club', true)] };
+}
 
 /** Un joueur à vendre pour une affaire du jour : son niveau, par rapport à la division. */
 function dealPlayer(g: Game, kind: DeadlineKind, seed: number): Listing {

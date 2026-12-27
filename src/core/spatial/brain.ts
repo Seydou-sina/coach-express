@@ -740,7 +740,7 @@ function findSpace(w: Spatial, s: 0 | 1, i: number, from: Body): void {
     // (Son poste, tel que son rôle le veut : plus haut ou plus bas, plus large ou plus dans l'axe. L'écart se compte
     // depuis sa place de formation, sans la montée de l'équipe ni la consigne d'attaque : compté depuis sa place
     // d'attaque, chacun se plaçait plus haut, et l'équipe qui a le ballon écrasait la contre-attaque et le bloc bas,
-    // voir le douzième tour du README.)
+    // voir le douzième tour dans docs/noyau-spatial.md.)
     const drift = len(x - p.ax - (w.ball.x - W / 2) * FOLLOW[p.slot] - dir * (roleOf(p).attack ?? 0), y - MID - (p.ay - MID) * (roleOf(p).width ?? 1)) * 0.003;
     const v = threat(x, y, s) * (0.4 + 0.6 * lane) + Math.min(space, 8) * 0.004 - drift;
     if (v > best) {

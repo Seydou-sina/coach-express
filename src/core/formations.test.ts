@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Spot } from './attributes';
 import {
   BANDS, FORMATION_IDS, formationDef, formationName, formationOf, gridOf, isFormation, isFree, LINE_MIN, linesOf, moveProblem, moveTo,
-  placesOf, rowsOf, shapeOf, shapeProblem, type Shape,
+  placesOf, rowsOf, shapeNotes, shapeOf, shapeProblem, type Shape,
 } from './formations';
 import { playerMap, squadOf } from './league';
 import { createMatch, FULL_TIME, moveOnPitch, simulate, stepMinute } from './match';
@@ -122,6 +122,20 @@ describe('une formation libre', () => {
     for (const p of placesOf('L:121-1-020-2-010')) {
       expect(placesOf('L:121-1-020-2-010').some((q) => q.spot !== 'GB' && Math.abs(q.y + p.y - 68) < 1e-9 && q.x === p.x) || p.spot === 'GB').toBe(true);
     }
+  });
+});
+
+describe('l’avis de l’adjoint sur une forme', () => {
+  it('dit le couloir vide et le milieu trop mince ; rien à dire d’une forme équilibrée', () => {
+    expect(shapeNotes('4-4-2')).toEqual([]);
+    expect(shapeNotes('4-3-3')).toEqual([]);
+    // Trois défenseurs centraux, trois milieux centraux, des milieux offensifs et des avant-centres : personne sur les côtés.
+    expect(shapeNotes('L:030-0-030-2-020')).toEqual(['Couloirs vides']);
+    // Un latéral gauche et un milieu gauche, rien à droite.
+    expect(shapeNotes('L:120-1-120-1-020')).toEqual(['Couloir droit vide']);
+    // Le losange à quatre défenseurs : des latéraux, mais personne devant eux (ils joueront comme des pistons à cinq derrière seulement).
+    expect(shapeNotes('4-3-1-2')).toEqual(['Personne devant tes latéraux']);
+    expect(shapeNotes('L:121-0-020-0-121')).toEqual(['Deux milieux seulement']);
   });
 });
 

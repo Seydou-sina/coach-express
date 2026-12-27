@@ -30,9 +30,13 @@ import type { Club, Game, Player, Pos, Tactic } from './types';
 export const CHALLENGE_VERSION = 1;
 
 export type LevelRule = 'tel' | 'egal';
-export const LEVEL_RULE_LABEL: Record<LevelRule, { label: string; text: string }> = {
-  tel: { label: 'Telles quelles', text: 'Chacun joue avec son équipe telle qu’elle est : le club le plus fort a l’avantage.' },
-  egal: { label: 'À niveau égal', text: 'Dans chaque match, l’équipe invitée est ramenée au niveau moyen du onze qui la reçoit : seuls les choix des entraîneurs départagent.' },
+export const LEVEL_RULE_LABEL: Record<LevelRule, { label: string; text: string; /** La règle en quelques mots, sous le choix. */ short: string }> = {
+  tel: { label: 'Telles quelles', text: 'Chacun joue avec son équipe telle qu’elle est : le club le plus fort a l’avantage.', short: 'Le club le plus fort a l’avantage.' },
+  egal: {
+    label: 'À niveau égal',
+    text: 'Dans chaque match, l’équipe invitée est ramenée au niveau moyen du onze qui la reçoit : seuls les choix des entraîneurs départagent.',
+    short: 'Seuls les choix des entraîneurs départagent.',
+  },
 };
 
 /** Un joueur tel qu'il voyage dans un lien : de quoi le refaire à l'identique chez un ami (0 : absent). */

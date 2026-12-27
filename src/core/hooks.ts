@@ -34,6 +34,7 @@ import { marketWage } from './values';
 import { leagueName } from './countries';
 import { playerName } from './util';
 import { userSquad } from './league';
+import { effect, fact, money, type Effect } from './effects';
 import { STAT_LABEL } from './development';
 import { isDerby, recordDerby } from './derby';
 import { feedAfterMatch } from './feed';
@@ -248,6 +249,43 @@ function makeRewards(g: Game, rng: Rng, won: boolean): Reward[] {
   return out;
 }
 
+/**
+ * Ce qu'une carte de récompense donne, en chiffres (voir effects.ts) : tiré de ce que la carte porte (sa nature, sa
+ * somme, ses joueurs), pas de sa phrase. `note` dit ce que les chiffres ne disent pas : pour combien de temps.
+ */
+export function rewardEffects(g: Game, r: Reward): { effects: Effect[]; note: string } {
+  const names = [...g.players, ...g.youth].filter((p) => r.playerIds?.includes(p.id)).map((p) => p.last);
+  const who = names.join(names.length === 2 ? ' et ' : ', ') || 'ton joueur';
+  switch (r.kind) {
+    case 'cash':
+      return { effects: [money('caisse', r.amount ?? 0)], note: '' };
+    case 'fire':
+      return { effects: [effect(`niveau de ${who}`, 4)], note: 'En feu pendant 3 matchs.' };
+    case 'camp':
+      return { effects: names.map((n) => effect(`note principale de ${n}`, 1)), note: 'Pour toujours.' };
+    case 'fans':
+      return { effects: [effect('supporters', r.amount ?? 0)], note: 'Donc plus de recettes au stade.' };
+    case 'scout':
+      return { effects: [fact(`potentiel de ${who} révélé`, true)], note: 'Tout de suite.' };
+    case 'discount':
+      return { effects: [effect('prix du marché', -25, '%', true)], note: 'Jusqu’au prochain match.' };
+    case 'drill':
+      return { effects: [effect(`${r.stat ? STAT_LABEL[r.stat] : 'note'} de ${who}`, 2)], note: 'Pour toujours.' };
+    case 'heal':
+      return { effects: [fact(`${who} guéri`, true)], note: 'Il revient tout de suite.' };
+    case 'video':
+      return { effects: [effect('contrôle du jeu', 6, '%')], note: 'Au prochain match.' };
+    case 'amnesty':
+      return { effects: [fact('cartons jaunes effacés', true), fact('suspensions levées', true)], note: '' };
+    case 'youthfind':
+      return { effects: [fact('un jeune de plus au centre', true)], note: '' };
+    case 'loan':
+      return { effects: r.player ? [fact(`${r.player.last} prêté, niveau ${ovr(r.player)}`, true)] : [], note: 'Jusqu’à la fin de la saison.' };
+    case 'mental':
+      return { effects: [effect(`mental de ${who}`, 3)], note: 'Pour toujours.' };
+  }
+}
+
 export function applyReward(g: Game, index: number): boolean {
   const r = g.rewards?.[index];
   if (!r) return false;
@@ -312,8 +350,8 @@ export function winterStory(g: Game): Story {
     id: 'winter', amount,
     title: 'Trêve hivernale',
     text: 'La moitié de la saison est passée. Deux semaines sans match : comment les utiliser ?',
-    a: { label: 'Tournoi lucratif', detail: `+${fmtMoney(amount)} et supporters +3. Mais tes joueurs reprendront fatigués : attaque −4 % au premier match.` },
-    b: { label: 'Repos complet', detail: "Tous tes blessés sont guéris, et l'équipe reprend fraîche : contrôle du jeu +5 % au premier match." },
+    a: { label: 'Tournoi lucratif', detail: `+${fmtMoney(amount)} et supporters +3. Mais tes joueurs reprendront fatigués : attaque −4 % au premier match.`, effects: [money('caisse', amount), effect('supporters', 3), effect('attaque', -4, '%')], note: 'Au premier match de la reprise.' },
+    b: { label: 'Repos complet', detail: "Tous tes blessés sont guéris, et l'équipe reprend fraîche : contrôle du jeu +5 % au premier match.", effects: [fact('blessés guéris', true), effect('contrôle du jeu', 5, '%')], note: 'Au premier match de la reprise.' },
   };
 }
 
@@ -339,6 +377,12 @@ const callerName = (g: Game, c: Club): string => (c.division >= DIVISIONS ? `${c
 const overValue = (amount: number, p: Player): string => {
   const pct = Math.round((100 * amount) / valueOf(p)) - 100;
   return pct > 0 ? `, ${pct} % de plus que sa valeur` : '';
+};
+
+/** La même chose, pour la note d'un choix : « 12 % de plus que sa valeur. » (rien s'il part à sa valeur ou moins). */
+const overNote = (amount: number, p: Player): string => {
+  const over = overValue(amount, p).replace(/^, /, '');
+  return over ? `${over.charAt(0).toUpperCase()}${over.slice(1)}.` : '';
 };
 
 export function makeStory(g: Game, rng: Rng): Story | null {
@@ -376,12 +420,14 @@ export function makeStory(g: Game, rng: Rng): Story | null {
         id, playerId: p.id, amount, cost, clubId: club.id,
         title: 'Un ambitieux veut partir',
         text: `${playerName(p)}, un ambitieux, a reçu un appel de ${callerName(g, club)}. Il veut tenter sa chance plus haut, et te le dit en face.`,
-        a: { label: 'Le laisser partir', detail: `Il part tout de suite pour ${fmtMoney(amount)}${overValue(amount, p)}.` },
+        a: { label: 'Le laisser partir', detail: `Il part tout de suite pour ${fmtMoney(amount)}${overValue(amount, p)}.`, effects: [money('caisse', amount), fact('il part tout de suite', false)], note: overNote(amount, p) },
         b: {
           label: 'Lui promettre un grand rôle',
           detail: `Prime de ${fmtMoney(cost)} et promesse de temps de jeu (la moitié des matchs restants). Il reste, moral +10.`,
+          effects: [money('caisse', -cost), effect(`moral de ${p.last}`, 10), fact('il reste', true)],
+          note: 'Promesse : le faire jouer la moitié des matchs restants.',
         },
-        c: { label: 'Refuser net', detail: 'Il reste, mais il a la tête ailleurs : moral −25, sa forme chute, et il demande son transfert.' },
+        c: { label: 'Refuser net', detail: 'Il reste, mais il a la tête ailleurs : moral −25, sa forme chute, et il demande son transfert.', effects: [effect(`moral de ${p.last}`, -25), fact('il reste', true), fact('il demande son transfert', false)], note: 'Sa forme chute.' },
       };
     }
     case 'star': {
@@ -392,8 +438,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
         id, playerId: p.id, amount, cost, clubId: club.id,
         title: 'La star veut partir',
         text: `${playerName(p)} a reçu un appel de ${callerName(g, club)}. Il vient te voir dans ton bureau.`,
-        a: { label: 'Le retenir', detail: `Tu lui verses une prime de ${fmtMoney(cost)}. Il reste, et joue en feu (niveau +4) pendant 3 matchs.` },
-        b: { label: 'Le laisser partir', detail: `Il part tout de suite pour ${fmtMoney(amount)}${overValue(amount, p)}.` },
+        a: { label: 'Le retenir', detail: `Tu lui verses une prime de ${fmtMoney(cost)}. Il reste, et joue en feu (niveau +4) pendant 3 matchs.`, effects: [money('caisse', -cost), effect(`niveau de ${p.last}`, 4), fact('il reste', true)], note: 'En feu pendant 3 matchs.' },
+        b: { label: 'Le laisser partir', detail: `Il part tout de suite pour ${fmtMoney(amount)}${overValue(amount, p)}.`, effects: [money('caisse', amount), fact('il part tout de suite', false)], note: overNote(amount, p) },
       };
     }
     case 'press':
@@ -401,8 +447,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
         id,
         title: 'Un journaliste provoque',
         text: "« Votre équipe a-t-elle vraiment le niveau ? » La question fuse en conférence de presse.",
-        a: { label: 'Répondre du tac au tac', detail: "Supporters +6. Mais l'adversaire sera remonté : ta défense −5 % au prochain match." },
-        b: { label: 'Botter en touche', detail: 'Supporters −2. Aucun autre effet.' },
+        a: { label: 'Répondre du tac au tac', detail: "Supporters +6. Mais l'adversaire sera remonté : ta défense −5 % au prochain match.", effects: [effect('supporters', 6), effect('défense', -5, '%')], note: 'Au prochain match.' },
+        b: { label: 'Botter en touche', detail: 'Supporters −2. Aucun autre effet.', effects: [effect('supporters', -2)] },
       };
     case 'friendly': {
       const amount = Math.round(5 * S);
@@ -410,8 +456,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
         id, amount,
         title: 'Un match amical bien payé',
         text: 'Un sponsor propose un match de gala en milieu de semaine.',
-        a: { label: "Accepter l'invitation", detail: `+${fmtMoney(amount)}. Mais tes joueurs seront fatigués : attaque −5 % au prochain match.` },
-        b: { label: 'Refuser poliment', detail: 'Tes joueurs restent frais : contrôle du jeu +4 % au prochain match.' },
+        a: { label: "Accepter l'invitation", detail: `+${fmtMoney(amount)}. Mais tes joueurs seront fatigués : attaque −5 % au prochain match.`, effects: [money('caisse', amount), effect('attaque', -5, '%')], note: 'Au prochain match.' },
+        b: { label: 'Refuser poliment', detail: 'Tes joueurs restent frais : contrôle du jeu +4 % au prochain match.', effects: [effect('contrôle du jeu', 4, '%')], note: 'Au prochain match.' },
       };
     }
     case 'bonus': {
@@ -420,8 +466,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
         id, cost,
         title: 'Le capitaine réclame une prime',
         text: 'Avant le prochain match, le vestiaire demande une prime de victoire.',
-        a: { label: 'Payer la prime', detail: `−${fmtMoney(cost)}. Équipe motivée : attaque +6 % au prochain match.` },
-        b: { label: 'Refuser', detail: 'Vestiaire déçu : défense −3 % au prochain match.' },
+        a: { label: 'Payer la prime', detail: `−${fmtMoney(cost)}. Équipe motivée : attaque +6 % au prochain match.`, effects: [money('caisse', -cost), effect('attaque', 6, '%')], note: 'Au prochain match.' },
+        b: { label: 'Refuser', detail: 'Vestiaire déçu : défense −3 % au prochain match.', effects: [effect('défense', -3, '%')], note: 'Au prochain match.' },
       };
     }
     case 'tv': {
@@ -430,8 +476,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
         id, amount,
         title: 'Les caméras au centre',
         text: "Une chaîne de télé veut filmer une semaine d'entraînement pour un documentaire.",
-        a: { label: 'Ouvrir les portes', detail: `+${fmtMoney(amount)} et supporters +3. Mais tes joueurs sont distraits : attaque −4 % au prochain match.` },
-        b: { label: 'Travailler à huis clos', detail: 'Semaine studieuse : contrôle du jeu +3 % au prochain match.' },
+        a: { label: 'Ouvrir les portes', detail: `+${fmtMoney(amount)} et supporters +3. Mais tes joueurs sont distraits : attaque −4 % au prochain match.`, effects: [money('caisse', amount), effect('supporters', 3), effect('attaque', -4, '%')], note: 'Au prochain match.' },
+        b: { label: 'Travailler à huis clos', detail: 'Semaine studieuse : contrôle du jeu +3 % au prochain match.', effects: [effect('contrôle du jeu', 3, '%')], note: 'Au prochain match.' },
       };
     }
     case 'charity':
@@ -439,8 +485,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
         id,
         title: 'Match de bienfaisance',
         text: "Une association locale demande à ton équipe de jouer un match caritatif en milieu de semaine.",
-        a: { label: 'Accepter avec plaisir', detail: 'Supporters +7. Mais un match de plus dans les jambes : attaque −3 % au prochain match.' },
-        b: { label: 'Décliner', detail: 'Supporters −3 : la presse locale te reproche ton manque de cœur.' },
+        a: { label: 'Accepter avec plaisir', detail: 'Supporters +7. Mais un match de plus dans les jambes : attaque −3 % au prochain match.', effects: [effect('supporters', 7), effect('attaque', -3, '%')], note: 'Au prochain match.' },
+        b: { label: 'Décliner', detail: 'Supporters −3 : la presse locale te reproche ton manque de cœur.', effects: [effect('supporters', -3)] },
       };
     case 'dressing': {
       // Une tête brûlée est souvent dans le coup.
@@ -451,8 +497,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
         id, playerId: p.id,
         title: 'Clash dans le vestiaire',
         text: `${playerName(p)} et ${q ? playerName(q) : 'un coéquipier'} en sont venus aux mains à l'entraînement.`,
-        a: { label: `Sanctionner ${p.last}`, detail: `${p.last} perd 2 points de mental, mais le groupe apprécie la fermeté : cohésion +3, contrôle du jeu +3 % au prochain match.` },
-        b: { label: 'Laisser couler', detail: "L'ambiance reste lourde : cohésion −5, contrôle du jeu −4 % au prochain match." },
+        a: { label: `Sanctionner ${p.last}`, detail: `${p.last} perd 2 points de mental, mais le groupe apprécie la fermeté : cohésion +3, contrôle du jeu +3 % au prochain match.`, effects: [effect(`mental de ${p.last}`, -2), effect('cohésion', 3), effect('contrôle du jeu', 3, '%')], note: 'Au prochain match.' },
+        b: { label: 'Laisser couler', detail: "L'ambiance reste lourde : cohésion −5, contrôle du jeu −4 % au prochain match.", effects: [effect('cohésion', -5), effect('contrôle du jeu', -4, '%')], note: 'Au prochain match.' },
       };
     }
     case 'agent': {
@@ -469,8 +515,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
           agent.style === 'carrieriste'
             ? `${agent.name}, agent de ${playerName(p)}, laisse entendre que de grands clubs s'intéressent à son client, et demande une revalorisation.`
             : `${agentText(agent)[0].toUpperCase()}${agentText(agent).slice(1)}, agent de ${playerName(p)}, réclame une revalorisation, sinon son joueur « réfléchira à son avenir ».`,
-        a: { label: 'Payer', detail: `−${fmtMoney(cost)}. ${p.last} est rassuré : +2 en mental.` },
-        b: { label: 'Refuser net', detail: `${p.last} boude : défense −3 % au prochain match.` },
+        a: { label: 'Payer', detail: `−${fmtMoney(cost)}. ${p.last} est rassuré : +2 en mental.`, effects: [money('caisse', -cost), effect(`mental de ${p.last}`, 2)] },
+        b: { label: 'Refuser net', detail: `${p.last} boude : défense −3 % au prochain match.`, effects: [effect('défense', -3, '%')], note: 'Au prochain match.' },
       };
     }
     case 'client': {
@@ -488,8 +534,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
         id, client: p, amount, cost,
         title: 'Un agent propose son client',
         text: `${agentText(agent)[0].toUpperCase()}${agentText(agent).slice(1)} te propose ${playerName(p)}, ${POS_LABEL[p.pos].toLowerCase()} de ${p.age} ans (niveau ${ovr(p)}) : libre de signer chez toi pour ${fmtMoney(amount)}, un peu moins que sa valeur.`,
-        a: { label: 'Le faire signer', detail: `−${fmtMoney(amount + cost)}, dont ${fmtMoney(cost)} de commission pour l'agent. Salaire : ${fmtMoney(marketWage(p))} par journée.` },
-        b: { label: 'Décliner', detail: 'Aucun effet.' },
+        a: { label: 'Le faire signer', detail: `−${fmtMoney(amount + cost)}, dont ${fmtMoney(cost)} de commission pour l'agent. Salaire : ${fmtMoney(marketWage(p))} par journée.`, effects: [money('caisse', -(amount + cost)), money('salaires', marketWage(p), true)], note: `Dont ${fmtMoney(cost)} de commission pour l'agent.` },
+        b: { label: 'Décliner', detail: 'Aucun effet.', effects: [], note: 'Aucun effet.' },
       };
     }
     case 'provoc':
@@ -497,8 +543,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
         id,
         title: 'Le rival provoque',
         text: `Le président de ${g.clubs[g.rivalId].name} se moque de ton club dans la presse.`,
-        a: { label: 'Répondre publiquement', detail: 'Supporters +4, équipe galvanisée : attaque +5 % au prochain match.' },
-        b: { label: 'Rester au-dessus de ça', detail: 'Supporters +1. Aucun autre effet.' },
+        a: { label: 'Répondre publiquement', detail: 'Supporters +4, équipe galvanisée : attaque +5 % au prochain match.', effects: [effect('supporters', 4), effect('attaque', 5, '%')], note: 'Au prochain match.' },
+        b: { label: 'Rester au-dessus de ça', detail: 'Supporters +1. Aucun autre effet.', effects: [effect('supporters', 1)] },
       };
     case 'rush': {
       const p = [...mine].filter((x) => (x.out ?? 0) >= 2).sort((a, b) => ovr(b) - ovr(a))[0];
@@ -506,8 +552,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
         id, playerId: p.id,
         title: 'Retour précipité ?',
         text: `${playerName(p)} (encore ${p.out} matchs d'absence prévus) assure qu'il est prêt à rejouer.`,
-        a: { label: 'Le laisser revenir', detail: 'Il est disponible tout de suite. Risque : 1 fois sur 3, rechute plus longue.' },
-        b: { label: 'Respecter le protocole', detail: 'Il reste à l’infirmerie le temps prévu.' },
+        a: { label: 'Le laisser revenir', detail: 'Il est disponible tout de suite. Risque : 1 fois sur 3, rechute plus longue.', effects: [fact('disponible tout de suite', true)], note: 'Risque : 1 fois sur 3, rechute plus longue.' },
+        b: { label: 'Respecter le protocole', detail: 'Il reste à l’infirmerie le temps prévu.', effects: [], note: 'Il reste à l’infirmerie le temps prévu.' },
       };
     }
     case 'rumor': {
@@ -517,8 +563,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
         id, playerId: p.id, amount, clubId: club.id,
         title: 'Un grand club étranger',
         text: `${callerName(g, club)} veut ${playerName(p)}, ${p.age} ans. Son offre : ${fmtMoney(amount)}${overValue(amount, p)}.`,
-        a: { label: 'Vendre', detail: `+${fmtMoney(amount)}. Il part tout de suite.` },
-        b: { label: 'Le garder', detail: 'Il veut prouver que tu as eu raison : il joue en feu (niveau +4) pendant 2 matchs.' },
+        a: { label: 'Vendre', detail: `+${fmtMoney(amount)}. Il part tout de suite.`, effects: [money('caisse', amount), fact('il part tout de suite', false)] },
+        b: { label: 'Le garder', detail: 'Il veut prouver que tu as eu raison : il joue en feu (niveau +4) pendant 2 matchs.', effects: [effect(`niveau de ${p.last}`, 4), fact('il reste', true)], note: 'En feu pendant 2 matchs.' },
       };
     }
     default: {
@@ -527,8 +573,8 @@ export function makeStory(g: Game, rng: Rng): Story | null {
         id: 'patron', amount,
         title: 'Un mécène encombrant',
         text: 'Un riche homme d’affaires veut mettre de l’argent dans le club… à condition de rebaptiser le stade à son nom.',
-        a: { label: 'Accepter son argent', detail: `+${fmtMoney(amount)}. Les supporters détestent l'idée : humeur −10.` },
-        b: { label: "Refuser l'offre", detail: 'Les supporters applaudissent : humeur +5.' },
+        a: { label: 'Accepter son argent', detail: `+${fmtMoney(amount)}. Les supporters détestent l'idée : humeur −10.`, effects: [money('caisse', amount), effect('supporters', -10)] },
+        b: { label: "Refuser l'offre", detail: 'Les supporters applaudissent : humeur +5.', effects: [effect('supporters', 5)] },
       };
     }
   }

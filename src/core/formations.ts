@@ -208,6 +208,24 @@ export function shapeProblem(shape: Shape): string | null {
 }
 
 /**
+ * Ce qu'un adjoint dirait de la forme d'une formation, en deux mots chacun : un couloir où personne ne joue, un milieu
+ * réduit à deux joueurs. Des constats, pas des interdits : l'entraîneur fait ce qu'il veut, il le sait.
+ */
+export function shapeNotes(f: FormationId): string[] {
+  const shape = shapeOf(f);
+  const out: string[] = [];
+  const left = shape.DG + shape.MG + shape.AG;
+  const right = shape.DD + shape.MD + shape.AD;
+  if (left === 0 && right === 0) out.push('Couloirs vides');
+  else if (left === 0) out.push('Couloir gauche vide');
+  else if (right === 0) out.push('Couloir droit vide');
+  // Un seul joueur dans tout un couloir, et c'est un défenseur : personne ne l'accompagne devant.
+  else if (shape.MG + shape.AG + shape.MD + shape.AD === 0) out.push('Personne devant tes latéraux');
+  if (linesOf(shape).M === 2) out.push('Deux milieux seulement');
+  return out;
+}
+
+/**
  * Le nom d'une formation, tel qu'on l'écrit : celui d'une formation toute faite, ou, pour une formation libre, le nombre
  * de joueurs de chaque bande occupée, de la défense vers l'attaque (« 4-1-3-2 »).
  */

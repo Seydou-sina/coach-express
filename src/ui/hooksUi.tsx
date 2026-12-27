@@ -7,7 +7,8 @@ import { EURO_AT, EURO_PRIZE, EURO_ROUND_NAMES, euroStatus, euroTieWinner, inEur
 import { objectiveStatus } from '../core/objectives';
 import { targetBoost } from '../core/game';
 import { standings } from '../core/league';
-import { BADGES } from '../core/hooks';
+import { BADGES, rewardEffects } from '../core/hooks';
+import { effectChips, effectNote } from '../core/press';
 import { SECTION_LABEL, sectionItems, type SectionItem } from './sections';
 import { choiceArt, ChoiceBody, rewardArt } from './choiceArt';
 import type { Game } from '../core/types';
@@ -21,6 +22,7 @@ import { Fold, Head, Icon, Info, Meter, Note, Ring, Row, Stat, Tag, type IconNam
 import { leagueName } from '../core/countries';
 import { isDerby } from '../core/derby';
 import { DerbiesCard, DerbyBand } from './derby';
+import { Portrait } from './Portrait';
 
 /**
  * Le parcours du club, saison après saison : une seule courbe, du bas de la Division 4 (40e) au sommet de la
@@ -100,33 +102,51 @@ const matches = (n: number): string => (n <= 1 ? `${n} match` : `${n} matchs`);
 // ---------- Après le match : la carte à choisir ----------
 
 export function RewardCard() {
-  const rewards = useStore((s) => s.game?.rewards);
+  const game = useStore((s) => s.game);
+  const rewards = game?.rewards;
   const pick = useStore((s) => s.pickReward);
-  if (!rewards) return null;
+  if (!game || !rewards) return null;
+  // Le joueur d'une carte qui n'en concerne qu'un : son portrait à la place du pictogramme.
+  const only = (ids?: number[]) => (ids?.length === 1 ? [...game.players, ...game.youth].find((p) => p.id === ids[0]) : undefined);
   return (
     <section className="card moment" aria-labelledby="reward-title">
       <p className="kicker">Récompense d'après-match</p>
       <h2 id="reward-title">Choisis une carte</h2>
-      <p className="lead">Une seule des trois. Les deux autres disparaissent.</p>
+      <p className="lead">Une seule des trois.</p>
       <div className="choices">
-        {rewards.map((r, i) => (
-          <button key={i} type="button" className={`choice has-art reward reward-${r.kind}`} onClick={() => pick(i)}>
-            <ChoiceBody label={r.title} detail={r.text} art={rewardArt(r.kind)} />
-          </button>
-        ))}
+        {rewards.map((r, i) => {
+          const fx = rewardEffects(game, r);
+          const who = only(r.playerIds);
+          return (
+            <button key={i} type="button" className={`choice has-art reward reward-${r.kind}`} onClick={() => pick(i)} title={r.text}>
+              <ChoiceBody label={r.title} detail={r.text} art={rewardArt(r.kind)} given={fx.effects} note={fx.note} picture={who && <Portrait p={who} size={52} />} />
+            </button>
+          );
+        })}
       </div>
     </section>
   );
 }
 
 export function StoryCard() {
-  const story = useStore((s) => s.game?.story);
+  const game = useStore((s) => s.game);
+  const story = game?.story;
   const answer = useStore((s) => s.answerStory);
-  if (!story) return null;
+  if (!game || !story) return null;
+  // Qui est en scène : le joueur dont parle l'histoire (ou celui qu'un agent propose), et le club qui appelle.
+  const who = story.client ?? (story.playerId !== undefined ? game.players.find((p) => p.id === story.playerId) : undefined);
+  const caller = story.clubId !== undefined ? game.clubs[story.clubId] : undefined;
   return (
     <section className="card moment story" aria-labelledby="story-title">
       <p className="kicker">Dans les coulisses</p>
       <h2 id="story-title">{story.title}</h2>
+      {(who || caller) && (
+        <p className="story-scene" aria-hidden="true">
+          {who && <Portrait p={who} size={64} />}
+          {who && caller && <Icon name="chevron" />}
+          {caller && <Crest club={caller} size={48} />}
+        </p>
+      )}
       <p className="lead">{story.text}</p>
       <div className="choices">
         {(['a', 'b', 'c'] as const).map((k) => {
@@ -134,7 +154,7 @@ export function StoryCard() {
           return (
             c && (
               <button key={k} type="button" className="choice has-art" onClick={() => answer(k)}>
-                <ChoiceBody label={c.label} detail={c.detail} art={choiceArt(c.label)} />
+                <ChoiceBody label={c.label} detail={c.detail} art={choiceArt(c.label)} given={c.effects} note={c.note} />
               </button>
             )
           );
@@ -150,10 +170,13 @@ export function StoryCard() {
  */
 export function PressCard() {
   const press = useStore((s) => s.game?.press);
+  const players = useStore((s) => s.game?.players);
   const answer = useStore((s) => s.answerPress);
   const skip = useStore((s) => s.skipPress);
   if (!press) return null;
   const done = press.questions.every((q) => q.picked !== undefined);
+  // Le joueur dont parle une question, par son nom : le jeu donne les effets de chaque réponse en chiffres.
+  const whoOf = (id?: number): string | undefined => (id === undefined ? undefined : players?.find((p) => p.id === id)?.last);
   return (
     <section className="card moment press" aria-labelledby="press-title">
       <p className="kicker">Avant le match · facultatif</p>
@@ -166,7 +189,7 @@ export function PressCard() {
             <div className="choices">
               {q.answers.map((a, j) => (
                 <button key={a.label} type="button" className="choice has-art" onClick={() => answer(i, j)}>
-                  <ChoiceBody label={a.label} detail={a.detail} art={choiceArt(a.label)} />
+                  <ChoiceBody label={a.label} detail={a.detail} art={choiceArt(a.label)} given={effectChips(a.effect, whoOf(q.playerId))} note={effectNote(a.effect)} />
                 </button>
               ))}
             </div>
@@ -530,7 +553,7 @@ export function TrophyScreen() {
           </Note>
         )}
         {titles.length === 0 && game.cupWins.length === 0 && game.euroWins.length === 0 && !(game.national?.wins.length) ? (
-          <Note icon="trophy">La vitrine est vide pour l'instant. Ta première montée ou ton premier titre viendra s'y ranger.</Note>
+          <Note icon="trophy">Vitrine vide : ta première montée ou ton premier titre s’y rangera.</Note>
         ) : (
           <ul className="cups">
             {(game.national?.wins ?? []).map((season) => (

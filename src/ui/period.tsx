@@ -4,7 +4,7 @@
 import { challengeNote, currentPeriod, PERIOD_EVENTS, periodSpan } from '../core/period';
 import type { Game, PeriodChallenge } from '../core/types';
 import { fmtMoney } from '../core/values';
-import { Head, Icon, Row, Tag, type IconName } from './ds';
+import { Fold, Head, Icon, Row, Tag, type IconName } from './ds';
 
 const LEVEL: Record<PeriodChallenge['level'], { word: string; tone: 'info' | 'warn' | 'fire' }> = {
   1: { word: 'Facile', tone: 'info' },
@@ -30,6 +30,8 @@ export function PeriodCard({ game }: { game: Game }) {
           Journées {a} à {b}
         </span>
       </Head>
+      {/* Sur téléphone, les défis attendent derrière une ligne : le thème de la période, et combien sont réussis. */}
+      <Fold label={ev.title} extra={<Tag tone={done > 0 ? 'good' : undefined}>{done} sur {p.challenges.length}</Tag>}>
       <p className={`period-event ev-${p.event}`}>
         <strong>{ev.title}</strong>
         <span>{ev.text}</span>
@@ -70,6 +72,7 @@ export function PeriodCard({ game }: { game: Game }) {
           </>
         )}
       </p>
+      </Fold>
     </section>
   );
 }

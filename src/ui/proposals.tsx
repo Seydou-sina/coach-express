@@ -172,7 +172,7 @@ function SaleForm(props: {
         <Stat label="Vente immédiate" icon="euro" value={fmtMoney(quick)} note="sans négocier" />
       </div>
       <h3 className="sub">À quel club le proposer ?</h3>
-      <p className="nego-note">Chaque club te dit son intérêt, pas son prix. Une seule proposition par club pour ce joueur pendant ce mercato.</p>
+      <p className="nego-note">Une seule proposition par club : il dit son intérêt, pas son prix.</p>
       <ul className="picker-list" role="radiogroup" aria-label="Club à qui proposer le joueur">
         {clubs.map(({ c, view, tried }) => {
           const on = c.id === clubId;

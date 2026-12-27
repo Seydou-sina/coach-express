@@ -4,10 +4,10 @@
 import type { CSSProperties } from 'react';
 import { trustOf } from '../core/board';
 import { form } from '../core/league';
-import { pledgeText, presidentLook, presidentMood, presidentName, presidentTitle } from '../core/president';
+import { meetingChips, meetingNote, pledgeText, presidentLook, presidentMood, presidentName, presidentTitle } from '../core/president';
 import type { Game, Meeting } from '../core/types';
 import { useStore } from '../store';
-import { Head, Icon, Note, Tag } from './ds';
+import { Head, Icon, Tag } from './ds';
 import { Portrait } from './Portrait';
 import { choiceArt, ChoiceBody } from './choiceArt';
 
@@ -134,6 +134,8 @@ export function MeetingCard({ game }: { game: Game }) {
               label={a.label}
               detail={a.detail}
               art={choiceArt(a.label)}
+              given={meetingChips(a.effect)}
+              note={meetingNote(a.effect)}
               extra={
                 a.effect.ask && (
                   <Tag tone={trust >= a.effect.ask.need ? 'good' : 'bad'} title={`Confiance de la direction : ${trust}, il en faut ${a.effect.ask.need}`}>
@@ -177,7 +179,12 @@ export function PresidentCard({ game }: { game: Game }) {
           ))}
         </ul>
       ) : (
-        <Note icon="users">Il te convoque après trois défaites de suite, pour un contrat qui finit, et pour le budget de chaque saison.</Note>
+        <p className="ds-tags" title="Il te convoque après trois défaites de suite, pour un contrat qui finit, et pour le budget de chaque saison.">
+          <span className="muted small">Il te convoque pour :</span>
+          <Tag>3 défaites de suite</Tag>
+          <Tag>un contrat qui finit</Tag>
+          <Tag>le budget de la saison</Tag>
+        </p>
       )}
     </section>
   );

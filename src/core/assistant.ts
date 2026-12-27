@@ -1,32 +1,52 @@
 // Le staff peut prendre une partie du travail de l'entraîneur (Staff › Délégations). L'adjoint, match après match :
-// régler la tactique face au prochain adversaire, composer l'équipe, gérer les changements pendant le match. Le
+// régler la tactique face au prochain adversaire, composer l'équipe, gérer les changements pendant le match, répondre
+// aux journalistes, donner les séances individuelles de la semaine. Le médecin chef : soigner les blessés. Le
 // négociateur : vendre les joueurs marqués « À vendre ». Le chef scout : signer les pépites utiles (voir cellule.ts).
-// Chaque tâche demande la personne qui la fait ; elle se confie et se reprend à tout moment.
+// Chaque tâche demande la personne qui la fait ; elle se confie et se reprend à tout moment. (Les scouts, eux,
+// repartent tout seuls en mission permanente : voir scout.ts.)
 
 import { availableSquad, clubLevel, nextUserMatch, squadOf, validLineup } from './league';
 import { adviceAgainst, FAST_GAP, ordersOf, speedGap, styleOrders } from './orders';
 import { autoLineup, slotsOf } from './ratings';
-import type { Club, DelegateKey, Game, Instructions, Mentality, RoleKey, Tactic } from './types';
+import type { Club, DelegateKey, Game, Instructions, Mentality, Player, RoleKey, Tactic } from './types';
 import { holders } from './staff';
+import { careCost, careLeft, treatPlayer } from './economy';
+import { freshOf } from './fresh';
+import { playSolo, soloCandidates, soloDone, soloKeys, soloLeft, soloRefusal } from './individual';
+import { tell } from './inbox';
+import { userSquad } from './league';
+import { skipPress } from './press';
+import { ovr } from './ratings';
+import type { SessionKey } from './training';
+import { wageBill } from './values';
 
-/** Les tâches de l'adjoint, puis toutes (avec celles de la cellule de recrutement). */
-export const ADJOINT_TASKS: DelegateKey[] = ['tactic', 'lineup', 'subs'];
-export const DELEGATE_KEYS: DelegateKey[] = [...ADJOINT_TASKS, 'sales', 'youth'];
+/** L'adjoint ne fait travailler seul qu'un joueur frais : il le reste après la séance, et ne risque rien. */
+export const SOLO_FRESH_MIN = 85;
+
+/** Les tâches de l'adjoint, puis toutes (avec celles de la cellule de recrutement et du médecin). */
+export const ADJOINT_TASKS: DelegateKey[] = ['tactic', 'lineup', 'subs', 'press', 'solo'];
+export const DELEGATE_KEYS: DelegateKey[] = [...ADJOINT_TASKS, 'sales', 'youth', 'care'];
 /** Qui fait chaque tâche. */
 export const DELEGATE_ROLE: Record<DelegateKey, RoleKey> = {
   tactic: 'adjoint',
   lineup: 'adjoint',
   subs: 'adjoint',
+  press: 'adjoint',
+  solo: 'adjoint',
   sales: 'negociateur',
   youth: 'chefscout',
+  care: 'medecin',
 };
 
 export const DELEGATE_LABEL: Record<DelegateKey, string> = {
   tactic: 'La tactique, match après match',
   lineup: "La composition d'équipe",
   subs: 'Les changements pendant le match',
+  press: 'Les conférences de presse',
+  solo: 'Les séances individuelles',
   sales: 'Vendre les joueurs « À vendre »',
   youth: 'Signer les pépites utiles',
+  care: 'Soigner les blessés',
 };
 
 /** Ce que fait chaque personne pour chaque tâche, dit en clair. */
@@ -35,6 +55,9 @@ export const DELEGATE_HELP: Record<DelegateKey, string> = {
     "Avant chaque match, il choisit le style qui contre celui de l'adversaire, l'état d'esprit selon le rapport de force, et les consignes adaptées. Tu gardes la formation, le capitaine et le tireur.",
   lineup: 'Avant chaque match, il aligne le meilleur onze disponible et le meilleur banc, sans les blessés ni les suspendus.',
   subs: 'Pendant le match, il remplace les joueurs épuisés (vers la 60e, la 68e et la 76e minute) quand un remplaçant ferait mieux. Tu peux toujours faire tes propres changements.',
+  press: 'Il répond aux journalistes à ta place, sans faire de vagues : aucun effet, aucun pari. Tu ne vois plus la conférence.',
+  solo: `Chaque semaine, il donne les séances individuelles aux joueurs qui progressent encore, les plus jeunes et les plus prometteurs d’abord : une chacun, sur l’exercice de leur axe de travail ou de leur poste. Seulement à ceux qui sont frais (${SOLO_FRESH_MIN} de fraîcheur au moins) : aucun risque de blessure. Pas pendant un stage.`,
+  care: 'Entre deux matchs, il soigne les blessés, le plus fort d’abord, tant qu’il reste des soins et que la caisse garde de quoi payer une journée de salaires.',
   sales:
     'Après chaque journée de mercato, il cherche un acheteur pour chaque joueur marqué « À vendre », et le vend jamais sous sa valeur : un peu au-dessus selon sa note de négociation, si l’acheteur peut payer. Il répond aussi aux offres reçues pour eux.',
   youth:
@@ -89,7 +112,48 @@ export function assistantTactic(g: Game): Tactic | null {
  * L'adjoint prépare le prochain match : il règle ce qu'on lui a confié (tactique, composition).
  * Appelé après chaque action du joueur : ce qu'il gère est toujours à jour, même après un achat ou une blessure.
  */
+/** L'exercice que l'adjoint donne à un joueur : celui de son axe de travail, sinon celui de son poste. */
+export function soloDrillFor(p: Player): SessionKey {
+  const byFocus: Record<string, SessionKey> = { att: 'finition', def: 'defense', phy: 'physique', men: 'mental' };
+  const byPos: Record<Player['pos'], SessionKey> = { G: 'gardiens', D: 'defense', M: 'passes', A: 'finition' };
+  const keys = soloKeys(p);
+  const wanted = (p.focus && byFocus[p.focus]) || byPos[p.pos];
+  return keys.includes(wanted) ? wanted : keys.includes(byPos[p.pos]) ? byPos[p.pos] : keys[0];
+}
+
+/**
+ * Le travail de la semaine que le staff fait seul, si on le lui a confié : répondre aux journalistes, donner les séances
+ * individuelles, soigner les blessés. Sans effet s'il n'y a rien à faire : on peut l'appeler après chaque action.
+ */
+export function staffRoutine(g: Game): void {
+  if (g.userClubId < 0) return;
+  // La conférence de presse : l'adjoint répond, sans faire de vagues (skipPress le dit dans les messages).
+  if (g.press && delegated(g, 'press')) skipPress(g);
+  // Les séances individuelles : une par joueur, aux plus prometteurs qui sont frais. Pas pendant un stage.
+  if (!g.camp && delegated(g, 'solo') && soloLeft(g) > 0) {
+    const had = new Set(soloDone(g).map((r) => r.id));
+    const given: string[] = [];
+    for (const p of soloCandidates(g)) {
+      if (soloLeft(g) <= 0) break;
+      if (had.has(p.id) || freshOf(p) < SOLO_FRESH_MIN || soloRefusal(g, p)) continue;
+      if (playSolo(g, p.id, soloDrillFor(p))) given.push(p.last);
+    }
+    if (given.length > 0) tell(g, `Séances individuelles données par ton adjoint : ${given.join(', ')}.`);
+  }
+  // Les soins : le plus fort d'abord, tant qu'il reste des soins et de quoi payer une journée de salaires.
+  if (delegated(g, 'care')) {
+    const treated = new Map<string, number>();
+    for (;;) {
+      const hurt = userSquad(g).filter((p) => (p.out ?? 0) > 0).sort((a, b) => ovr(b) - ovr(a) || a.id - b.id)[0];
+      if (!hurt || careLeft(g) <= 0 || g.cash - careCost(g) < wageBill(g) || !treatPlayer(g, hurt.id)) break;
+      treated.set(hurt.last, (treated.get(hurt.last) ?? 0) + 1);
+    }
+    if (treated.size > 0) tell(g, `Soins donnés par ton médecin : ${[...treated].map(([n, k]) => (k > 1 ? `${n} (${k})` : n)).join(', ')}.`);
+  }
+}
+
 export function assistantPrepare(g: Game): void {
+  staffRoutine(g);
   if (!canDelegate(g, 'tactic')) return;
   const club = g.clubs[g.userClubId];
   if (g.delegate?.tactic) {

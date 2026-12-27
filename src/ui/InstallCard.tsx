@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { install, isInstalled, isIos, useCanInstall } from './install';
-import { Head, Note } from './ds';
+import { Head, Note, Tag } from './ds';
 
 /** Petit bouton, visible seulement quand le navigateur propose l'installation. */
 export function InstallButton({ className = 'btn btn-small' }: { className?: string }) {
@@ -29,9 +29,10 @@ export function InstallCard() {
         </Note>
       ) : (
         <>
-          <p className="install-text">
-            Coach Express s'installe comme une application, sur ton téléphone ou ton ordinateur : une icône sur l'écran d'accueil, un écran
-            plein, et le jeu marche même sans connexion.
+          <p className="ds-tags">
+            <Tag>une icône sur l’écran d’accueil</Tag>
+            <Tag>en plein écran</Tag>
+            <Tag tone="good">même sans connexion</Tag>
           </p>
           {can ? (
             <div className="actions">
@@ -46,10 +47,10 @@ export function InstallCard() {
               <li>Choisis « Sur l'écran d'accueil », puis « Ajouter ».</li>
             </ol>
           ) : (
-            <p className="muted small">
-              Dans le menu du navigateur (⋮ ou …), choisis « Installer l'application » ou « Ajouter à l'écran d'accueil ». Le jeu doit être
-              ouvert depuis son adresse en ligne (https), pas depuis un fichier.
-            </p>
+            <ol className="steps">
+              <li>Ouvre le menu du navigateur (⋮ ou …).</li>
+              <li>Choisis « Installer l'application » ou « Ajouter à l'écran d'accueil ».</li>
+            </ol>
           )}
           {isIos() && (
             <p className="install-text">

@@ -7,7 +7,7 @@ import { squadOf } from '../core/league';
 import { POS_LABEL } from '../core/ratings';
 import {
   BAND_LABEL, bestCountryFor, cleanCriteria, COUNTRIES, countryOf, expectedLevel, FIND_DAYS, knowledgeOf, knowledgeWord, missionCost,
-  missionRefusal, scoutFor, scoutReady, TARGETED_FEE, tripOf,
+  missionRefusal, scoutFor, scoutReady, standingOf, TARGETED_FEE, tripOf,
 } from '../core/scout';
 import { fullName, memberById, scoutsOf } from '../core/staff';
 import type { Game, Pos, ScoutBand, ScoutCriteria, StatKey } from '../core/types';
@@ -15,6 +15,7 @@ import { useStore } from '../store';
 import { isWindowOpen } from '../core/transfers';
 import { BudgetRoom } from './marcheCommun';
 import { Head, Icon, Info, Meter, Note, PlayerFull, Row, Tag } from './ds';
+import { Flag } from './flags';
 
 const POS_CHOICES: (Pos | null)[] = [null, 'G', 'D', 'M', 'A'];
 const BANDS: ScoutBand[] = ['pepites', 'espoirs', 'confirmes'];
@@ -113,18 +114,38 @@ function ScoutMap({ game, country, scoutId, onPick }: { game: Game; country: str
   );
 }
 
+/** La boucle d'une mission : allumée, le scout repart tout seul pour la même mission à chaque retour. */
+function LoopSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      className={on ? 'loop-btn is-on' : 'loop-btn'}
+      aria-pressed={on}
+      aria-label={on ? 'Mission permanente : il repart tout seul. Toucher pour arrêter.' : 'Rendre cette mission permanente : il repartira tout seul.'}
+      title={on ? 'Mission permanente : il repart tout seul' : 'Rendre cette mission permanente'}
+      onClick={() => onChange(!on)}
+    >
+      <Icon name="loop" />
+    </button>
+  );
+}
+
 export function ScoutPage({ game }: { game: Game }) {
   const send = useStore((s) => s.sendScout);
   const sign = useStore((s) => s.signFind);
   const openBuyHaggle = useStore((s) => s.openBuyHaggle);
   const drop = useStore((s) => s.dropFind);
   const openSheet = useStore((s) => s.openSheet);
+  const setStanding = useStore((s) => s.setStanding);
+  // La mission permanente : le scout la refait de lui-même à chaque retour.
+  const [standing, setRepeat] = useState(false);
   const sc = game.scouting;
   // Le scout qui partira : celui qu'on a choisi, sinon le premier prêt à partir.
   const scouts = scoutsOf(game);
   const [picked, setPicked] = useState<number | undefined>(undefined);
   const scout = scouts.find((m) => m.id === picked) ?? scoutFor(game);
   const sid = scout?.id;
+  const waiting = scouts.filter((m) => standingOf(game, m.id) && !sc.missions.some((x) => x.scoutId === m.id));
   // Par défaut, le pays que le scout connaît le mieux ; quand on change de scout, le sien.
   const bestKnown = (id?: number): string => [...COUNTRIES].sort((a, b) => knowledgeOf(game, b.id, id) - knowledgeOf(game, a.id, id))[0].id;
   const [country, setCountry] = useState(() => bestKnown(sid));
@@ -192,7 +213,27 @@ export function ScoutPage({ game }: { game: Game }) {
                         {m.criteria ? ` · ${criteriaText(m.criteria)}` : ''}
                       </>
                     }
-                    end={<Tag tone="info">retour dans {days(m.left)}</Tag>}
+                    end={
+                      <>
+                        {m.scoutId !== undefined && <LoopSwitch on={!!standingOf(game, m.scoutId)} onChange={(on) => setStanding(m.scoutId!, on)} />}
+                        <Tag tone="info">retour dans {days(m.left)}</Tag>
+                      </>
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+          {/* Un scout en mission permanente resté au club : il attend la caisse (ou la fin de son stage) pour repartir. */}
+          {waiting.length > 0 && (
+            <ul className="ds-list">
+              {waiting.map((m) => (
+                <li key={m.id}>
+                  <Row
+                    lead={<Icon name="loop" />}
+                    title={countryOf(standingOf(game, m.id)!.country).name}
+                    sub={`${m.last} · ${m.course ? 'en stage' : 'attend la caisse'} pour repartir`}
+                    end={<LoopSwitch on onChange={(on) => setStanding(m.id, on)} />}
                   />
                 </li>
               ))}
@@ -231,10 +272,13 @@ export function ScoutPage({ game }: { game: Game }) {
                     onClick={() => setCountry(x.id)}
                     title={x.profile}
                   >
-                    <span className="country-name">{x.name}</span>
+                    {/* Le pays par son drapeau ; ce que le scout en sait, par la jauge ; le voyage, en journées. */}
+                    <span className="country-name">
+                      <Flag nation={x.id} size={22} /> {x.name}
+                    </span>
                     <Meter value={k} size="thin" tone={k >= 50 ? undefined : k >= 20 ? 'warn' : 'muted'} />
-                    <span className="country-sub">
-                      connu à {k} % · {days(tripOf(game, x.id, sid))}
+                    <span className="country-sub" title={`Connu à ${k} %, ${days(tripOf(game, x.id, sid))} de voyage`}>
+                      {k} % · {tripOf(game, x.id, sid)} j.
                     </span>
                   </button>
                 );
@@ -243,11 +287,11 @@ export function ScoutPage({ game }: { game: Game }) {
           </fieldset>
           <Row
             className="scout-country"
-            lead={<Icon name="target" />}
+            lead={<Flag nation={c.id} size={34} />}
             title={c.name}
-            sub={`${c.profile}. ${scout ? scout.last : 'Ton scout'} : ${knowledgeWord(know)}.`}
+            sub={c.profile}
             wrap
-            end={<strong>{know} %</strong>}
+            end={<strong title={`${scout ? scout.last : 'Ton scout'} : ${knowledgeWord(know)}.`}>{know} %</strong>}
           />
           {advised.id !== country && (
             <div className="scout-advice">
@@ -327,8 +371,15 @@ export function ScoutPage({ game }: { game: Game }) {
               <input type="text" inputMode="decimal" value={budget} placeholder="Sans limite" onChange={(e) => setBudget(e.target.value.replace(/[^0-9.,]/g, ''))} />
             </label>
           </div>
+          <label className={standing ? 'deleg-switch is-on' : 'deleg-switch'} title="À chaque retour, il repart pour la même mission, tant que la caisse garde de quoi payer une journée de salaires.">
+            <input type="checkbox" role="switch" checked={standing} onChange={(e) => setRepeat(e.target.checked)} />
+            <span className="deleg-knob" aria-hidden="true" />
+            <span>
+              <Icon name="loop" /> Il repart tout seul
+            </span>
+          </label>
           <div className="ds-cta">
-            <button type="button" className="btn btn-primary btn-big" disabled={refusal !== null} onClick={() => send(country, pos, band, criteria, sid)}>
+            <button type="button" className="btn btn-primary btn-big" disabled={refusal !== null} onClick={() => send(country, pos, band, criteria, sid, standing)}>
               {criteria ? 'Lancer la recherche ciblée' : 'Envoyer le scout'} · {fmtMoney(cost)}
             </button>
             <p className={why ? 'ds-cta-note money-bad' : 'ds-cta-note'}>
@@ -349,7 +400,7 @@ export function ScoutPage({ game }: { game: Game }) {
             <BudgetRoom game={game} />
           </p>
           {sc.finds.length === 0 ? (
-            <Note icon="eye">Aucun joueur en vue. Envoie ton scout en mission : il reviendra avec 1 à 3 noms, ou seulement ceux qui remplissent tes critères.</Note>
+            <Note icon="eye">Aucun joueur en vue : envoie un scout, il reviendra avec 1 à 3 noms.</Note>
           ) : (
             <ul className="ds-pcs">
               {sc.finds.map((f, i) => (

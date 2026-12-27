@@ -7,14 +7,13 @@ import { levelIn, STYLE_LABEL } from '../core/ratings';
 import type { Game } from '../core/types';
 import { leagueName } from '../core/countries';
 import { useStore } from '../store';
-import { Fold, PlayerChip } from './ds';
+import { Fold, PlayerChip, useNarrow } from './ds';
 import { ClubNumbers, MatchAction, NextMatchHero } from './today';
 import { ObjectivesCard } from './hooksUi';
 import { StepsCard } from './milestones';
 import { OpeningCard } from './unlocks';
 import { PeriodCard } from './period';
 import { CampCard } from './camp';
-import { DeadlineCard } from './deadline';
 import { IntlCard } from './intl';
 import { PromisesCard } from './promises';
 import { FeedCard } from './feed';
@@ -73,6 +72,11 @@ export function ClubScreen() {
   const me = game.clubs[game.userClubId];
   const div = me.division;
   const last = game.fixtures[div].filter((f) => f.round === game.round - 1);
+  // Sur téléphone, le plan du club mène au classement, aux résultats et à la composition : leurs cartes n'y sont plus.
+  const narrow = useNarrow();
+  // Pendant le stage, sur téléphone : le stage, les chiffres et le plan du club. Le reste (défis, supporters, objectifs,
+  // étapes) revient avec la saison ; le plan y mène toujours.
+  const busy = narrow && !!game.camp;
 
   return (
     <div className="screen screen-club ds-enter">
@@ -88,10 +92,9 @@ export function ClubScreen() {
             histoire, réunion, presse) s'ouvrent par-dessus (ui/moment.tsx) ; les décisions vivent dans la cloche. */}
         {game.camp ? <CampCard game={game} /> : <NextMatchHero game={game} />}
         {!game.camp && <IntlCard game={game} />}
-        {!game.camp && <DeadlineCard game={game} />}
         {!game.camp && <PromisesCard game={game} />}
         <OpeningCard game={game} />
-        <PeriodCard game={game} />
+        {!busy && <PeriodCard game={game} />}
       </div>
 
       {/* Colonne 2 : les chiffres du club, et sa division */}
@@ -99,9 +102,10 @@ export function ClubScreen() {
         <ClubNumbers game={game} />
         {/* Le plan du club : chaque bâtiment est une porte vers sa page (voir clubMap.tsx). */}
         <ClubMap game={game} />
-        <FeedCard game={game} />
+        {!busy && <FeedCard game={game} />}
         {/* Sur téléphone, le classement et les résultats attendent dans un volet : le chiffre clé « Classement » dit
             déjà la place. */}
+        {!narrow && (
         <section className="card">
           <h2>{leagueName(game, div)}</h2>
           <Fold label="Voir le classement">
@@ -109,7 +113,8 @@ export function ClubScreen() {
             <Legend div={div} />
           </Fold>
         </section>
-        {last.length > 0 && (
+        )}
+        {!narrow && last.length > 0 && (
           <section className="card">
             <h2>Résultats de la journée {game.round}</h2>
             <Fold label="Voir les résultats">
@@ -131,9 +136,9 @@ export function ClubScreen() {
 
       {/* Colonne 3 : l'équipe, ce que la direction attend, et les étapes à portée de main */}
       <div className="col">
-        <StartingEleven game={game} clubId={me.id} title="Ton onze" toLineup />
-        <ObjectivesCard trust fold />
-        <StepsCard game={game} />
+        {!narrow && <StartingEleven game={game} clubId={me.id} title="Ton onze" toLineup />}
+        {!busy && <ObjectivesCard trust fold />}
+        {!busy && <StepsCard game={game} />}
       </div>
     </div>
   );

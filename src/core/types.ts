@@ -1,4 +1,5 @@
 import type { DetailKey, Spot } from './attributes';
+import type { Effect } from './effects';
 import type { SessionKey } from './training';
 import type { Camp } from './camp';
 import type { SoloReport } from './individual';
@@ -192,6 +193,17 @@ export interface Reward {
   player?: Player;
 }
 
+/**
+ * Une réponse à une histoire : son nom, ce qu'elle change dit en une phrase, et les mêmes effets en chiffres (voir
+ * effects.ts) avec ce que les chiffres ne disent pas (jusqu'à quand, à quel risque). Une vieille partie n'a que la phrase.
+ */
+export interface StoryChoice {
+  label: string;
+  detail: string;
+  effects?: Effect[];
+  note?: string;
+}
+
 /** Une petite histoire de la vie du club, avec deux réponses possibles. */
 export interface Story {
   id:
@@ -199,10 +211,10 @@ export interface Story {
     | 'agent' | 'provoc' | 'rush' | 'rumor' | 'winter' | 'takeover' | 'ambition' | 'client';
   title: string;
   text: string;
-  a: { label: string; detail: string };
-  b: { label: string; detail: string };
+  a: StoryChoice;
+  b: StoryChoice;
   /** Troisième réponse, pour les grandes décisions (un ambitieux qui veut partir, l'offre de rachat du club). */
-  c?: { label: string; detail: string };
+  c?: StoryChoice;
   playerId?: number;
   amount?: number;
   cost?: number;
@@ -328,8 +340,11 @@ export interface Staff {
   tally?: StaffTally;
 }
 /** Les tâches que l'on peut confier à l'adjoint (voir assistant.ts). */
-/** Les tâches qu'on peut confier : à l'adjoint (tactique, composition, changements), au négociateur (ventes), au chef scout (pépites). */
-export type DelegateKey = 'tactic' | 'lineup' | 'subs' | 'sales' | 'youth';
+/**
+ * Les tâches qu'on peut confier : à l'adjoint (tactique, composition, changements, conférences de presse, séances
+ * individuelles), au négociateur (ventes), au chef scout (pépites), au médecin chef (soins).
+ */
+export type DelegateKey = 'tactic' | 'lineup' | 'subs' | 'press' | 'solo' | 'sales' | 'youth' | 'care';
 /** Un match de Coupe des nations, vu de ta sélection (hg : tes buts). */
 export interface NationsGame {
   opp: string;
@@ -563,7 +578,12 @@ export interface MercatoMove {
   swap?: boolean;
 }
 
+/** Une mission permanente : ce que le scout refait de lui-même à chaque retour. */
+export type StandingMission = Pick<ScoutMission, 'country' | 'pos' | 'band' | 'criteria'>;
+
 export interface Scouting {
+  /** Les missions permanentes, par scout : il repart tout seul, la même mission, tant que la caisse le permet. */
+  standing?: Record<number, StandingMission>;
   missions: ScoutMission[];
   finds: ScoutFind[];
   nextId: number;

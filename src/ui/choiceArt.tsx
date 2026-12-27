@@ -4,6 +4,7 @@
 // quand, à quel risque) reste écrit dessous, en petit.
 
 import type { ReactNode } from 'react';
+import type { Effect } from '../core/effects';
 import type { Reward } from '../core/types';
 import { Icon, Tag, type IconName } from './ds';
 
@@ -41,7 +42,7 @@ export function choiceArt(label: string): { icon: IconName; color: string } {
   return { icon: 'target', color: '#4a6b8c' };
 }
 
-export interface Effect { label: string; value: string; good: boolean }
+export type { Effect };
 /** Ce qui vaut mieux bas que haut : monter coûte, baisser rapporte. */
 const COSTLY = /fatigue|blessure|carton|faute|risque|coût|salaire|dette/i;
 
@@ -69,14 +70,24 @@ export function effectsOf(text: string): { effects: Effect[]; rest: string } {
   return { effects, rest: rest.replace(/^\.+$/, '').length < 4 ? '' : rest.charAt(0).toUpperCase() + rest.slice(1) };
 }
 
-/** Le contenu d'un choix : son pictogramme, son nom, ses effets en pastilles, et le reste en petit. */
-export function ChoiceBody({ label, detail, art, extra }: { label: ReactNode; detail: string; art: { icon: IconName; color: string }; extra?: ReactNode }) {
-  const { effects, rest } = effectsOf(detail);
+/**
+ * Le contenu d'un choix : son pictogramme, son nom, ses effets en pastilles, et le reste en petit. Les effets viennent
+ * du jeu quand il les donne (`given` : presse, réunion, causerie, avec `note` pour ce que les chiffres ne disent pas) ;
+ * sinon l'écran les lit dans la phrase.
+ */
+export function ChoiceBody({ label, detail, art, extra, given, note, picture }: { label: ReactNode; detail: string; art: { icon: IconName; color: string }; extra?: ReactNode; given?: Effect[]; note?: string; /** Une image à la place du pictogramme : le portrait du joueur dont on parle. */ picture?: ReactNode }) {
+  const { effects, rest } = given ? { effects: given, rest: note ?? '' } : effectsOf(detail);
   return (
     <>
-      <span className="choice-art" style={{ background: `radial-gradient(circle at 30% 20%, color-mix(in srgb, ${art.color} 70%, #fff), ${art.color} 70%)` }} aria-hidden="true">
-        <Icon name={art.icon} />
-      </span>
+      {picture ? (
+        <span className="choice-art is-picture" style={{ ['--kind' as string]: art.color }} aria-hidden="true">
+          {picture}
+        </span>
+      ) : (
+        <span className="choice-art" style={{ background: `radial-gradient(circle at 30% 20%, color-mix(in srgb, ${art.color} 70%, #fff), ${art.color} 70%)` }} aria-hidden="true">
+          <Icon name={art.icon} />
+        </span>
+      )}
       <span className="choice-text">
         <strong>
           {label}
@@ -86,7 +97,7 @@ export function ChoiceBody({ label, detail, art, extra }: { label: ReactNode; de
           <span className="choice-effects">
             {effects.map((e, i) => (
               <Tag key={i} tone={e.good ? 'good' : 'bad'}>
-                {e.label} {e.value}
+                {e.value ? `${e.label} ${e.value}` : e.label}
               </Tag>
             ))}
           </span>

@@ -162,7 +162,7 @@ export function euroReached(g: Game): number {
 /** Où en est le joueur dans la Coupe d'Europe, en une phrase. */
 export function euroStatus(g: Game): string {
   const me = g.userClubId;
-  if (!inEuro(g)) return `Finis dans les ${EURO_SPOTS} premiers de Division 1 pour jouer la Coupe d'Europe la saison suivante.`;
+  if (!inEuro(g)) return `Pour la jouer : finis dans les ${EURO_SPOTS} premiers de Division 1.`;
   if (g.euro.winner === me) return "Tu as remporté la Coupe d'Europe !";
   for (let k = 0; k < g.euro.rounds.length; k++) {
     const tie = g.euro.rounds[k].find((t) => t.home === me || t.away === me);

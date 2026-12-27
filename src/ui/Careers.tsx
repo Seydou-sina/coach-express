@@ -31,7 +31,7 @@ export function CareersCard({ title = 'Mes carrières', hideEmpty = false }: { t
       <Head title={title}>{careers.length > 0 && <Tag>{careers.length}</Tag>}</Head>
       {careers.length === 0 ? (
         <Note icon="doc">
-          Aucune autre carrière. « Nouvelle carrière », ci-dessous, range celle-ci ici avant d'en commencer une autre : tu pourras la reprendre quand tu veux.
+          Aucune autre carrière. En commencer une range celle-ci ici.
         </Note>
       ) : (
         <>

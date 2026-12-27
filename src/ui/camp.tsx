@@ -53,7 +53,7 @@ import { plural } from '../core/util';
 import { useStore } from '../store';
 import { Crest, shortName } from './bits';
 import { CampStarsView, DestArt, DRILL_COLOR, DrillArt, EVENT_COLOR, EventArt } from './campArt';
-import { Icon, Info, Tag, type IconName } from './ds';
+import { Icon, Info, Tag, useNarrow, type IconName } from './ds';
 import { Portrait } from './Portrait';
 
 /** Les exercices, dans l'ordre des tuiles : le groupe, les spécialités, la récupération. */
@@ -158,8 +158,21 @@ export function CampCard({ game }: { game: Game }) {
                   <DrillTile key={k} k={k} picked={k === drill} advice={k === advice} risky={risk >= 0.05 && k === drill} onPick={() => setPicked(k)} />
                 ))}
               </div>
-              <p className="camp-drill-text" style={{ ['--drill' as string]: DRILL_COLOR[drill] }}>
-                <strong>{d.label}</strong> · {d.text}
+              {/* Ce que l'exercice fait monter, en pastilles ; sa phrase reste pour ceux qui n'ont pas de note à eux (le fond, l'amical, le repos). */}
+              <p className="camp-drill-text" style={{ ['--drill' as string]: DRILL_COLOR[drill] }} title={d.text}>
+                <strong>{d.label}</strong>
+                {d.details?.length ? (
+                  <span className="camp-drill-ups">
+                    {d.details.map((k) => (
+                      <Tag key={k} tone="good">
+                        ↑ {DETAIL_LABEL[k]}
+                      </Tag>
+                    ))}
+                    {d.load >= 2 && <Tag tone="warn">séance chargée</Tag>}
+                  </span>
+                ) : (
+                  <> · {d.text}</>
+                )}
                 {risk >= 0.05 && <span className="camp-risk"> Risque : un blessé toutes les {Math.max(2, Math.round(1 / risk))} séances comme celle-ci.</span>}
               </p>
               {drill === 'amical' && <FriendlyPicker game={game} tier={tier} onPick={setTier} />}
@@ -277,7 +290,10 @@ function CampReportView({ game, report, index }: { game: Game; report: CampRepor
   const star = report.star !== undefined ? byId.get(report.star) : undefined;
   const starRow = report.rows.find((r) => r.id === report.star);
   const lost = report.rows.length > 0 ? report.rows.reduce((s, r) => s + r.dfresh, 0) / report.rows.length : 0;
-  const shown = rows.slice(0, 6);
+  // Sur téléphone, le joueur de la séance (et le score d'un amical) restent seuls en vue : les progrès des autres
+  // attendent derrière « Les n autres ». Sans joueur de la séance, une rangée de trois.
+  const narrow = useNarrow();
+  const shown = rows.slice(0, narrow ? (star ? 0 : 3) : 6);
   return (
     <div className="camp-report" aria-live="polite">
       <p className="camp-report-head">
@@ -320,12 +336,14 @@ function CampReportView({ game, report, index }: { game: Game; report: CampRepor
           </p>
         ) : null;
       })}
-      <ul className="camp-cards">
-        {shown.map((r, i) => {
-          const p = byId.get(r.id);
-          return p ? <CampCardPlayer key={r.id} p={p} r={r} i={i} onOpen={() => openSheet(p.id)} /> : null;
-        })}
-      </ul>
+      {shown.length > 0 && (
+        <ul className="camp-cards">
+          {shown.map((r, i) => {
+            const p = byId.get(r.id);
+            return p ? <CampCardPlayer key={r.id} p={p} r={r} i={i} onOpen={() => openSheet(p.id)} /> : null;
+          })}
+        </ul>
+      )}
       {rows.length > shown.length && (
         <details className="camp-more">
           <summary>{rows.length - shown.length > 1 ? `Les ${rows.length - shown.length} autres` : 'Un autre'}</summary>

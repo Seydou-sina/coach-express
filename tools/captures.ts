@@ -7,6 +7,7 @@
 //   npm run captures -- --seulement=marche,gestion.finances     seulement les scènes dont le nom commence ainsi
 //   npm run captures -- --tailles=telephone                     telephone, tablette, ordinateur (défaut : telephone,ordinateur)
 //   npm run captures -- --sans-construire                       reprend le jeu déjà construit dans captures/site
+//   npm run captures -- --mots                                  … et classe les écrans du téléphone du plus bavard au moins bavard
 //
 // Ce qu'il fait : il construit le jeu (comme pour le publier) dans captures/site, le sert sur cette machine, lance un
 // navigateur sans fenêtre (Edge ou Chrome, déjà installés : rien à télécharger), et ouvre chaque scène de
@@ -177,6 +178,37 @@ class Browser {
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Ce qu'un écran donne à lire et à regarder : ses mots visibles (ceux des boutons à part : on les lit d'un coup d'œil),
+ * ses phrases (plus de douze mots d'affilée dans un même élément : de la prose, pas une ligne de chiffres), ses images (dessins, portraits, écussons d'au moins 20 points de côté),
+ * et sa hauteur en écrans. De quoi tenir le cap « plus d'images que de texte ».
+ */
+export interface Reading { words: number; sentences: number; pictures: number; screens: number; /** Le début de chaque phrase, pour la retrouver. */ texts: string[] }
+const READ = `(() => {
+  const seen = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const root = document.querySelector('dialog[open]') ?? document.body;
+  let words = 0, sentences = 0;
+  const own = new Map();
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const el = n.parentElement;
+    if (!el || !seen(el) || el.closest('button, nav, script, style, .sr-only, [aria-hidden="true"]')) continue;
+    if (el.closest('details:not([open])') && !el.closest('summary')) continue;
+    const k = (n.textContent ?? '').trim().split(/\\s+/).filter((w) => /[\\p{L}\\p{N}]/u.test(w)).length;
+    words += k;
+    own.set(el, (own.get(el) ?? 0) + k);
+  }
+  const texts = [];
+  for (const [el, k] of own) if (k > 12) { sentences++; texts.push((el.textContent ?? '').trim().replace(/\\s+/g, ' ').slice(0, 110)); }
+  let pictures = 0;
+  for (const el of root.querySelectorAll('svg, canvas, img')) {
+    const r = el.getBoundingClientRect();
+    if (seen(el) && r.width >= 20 && r.height >= 20 && !el.parentElement?.closest('svg')) pictures++;
+  }
+  return JSON.stringify({ words, sentences, pictures, texts, height: root === document.body ? document.documentElement.scrollHeight : root.getBoundingClientRect().height });
+})()`;
+const readings = new Map<string, Reading>();
+
 /** Photographie une scène à une taille d'écran. */
 async function shoot(browser: Browser, base: string, scene: Scene, size: Size): Promise<Buffer> {
   const { targetId } = await browser.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank' });
@@ -204,6 +236,11 @@ async function shoot(browser: Browser, base: string, scene: Scene, size: Size): 
       // une minute (une trentaine de secondes quand il est pris seul).
       if (Date.now() - t0 > 120_000) throw new Error("l'écran n'a jamais été prêt (120 s)");
       await sleep(100);
+    }
+    if (size.mobile && flag('mots')) {
+      const r = await page<{ result: { value?: string } }>('Runtime.evaluate', { expression: READ, returnByValue: true });
+      const m = JSON.parse(r.result.value ?? '{}') as { words: number; sentences: number; pictures: number; height: number; texts: string[] };
+      readings.set(scene.id, { words: m.words, sentences: m.sentences, pictures: m.pictures, screens: Math.round((m.height / size.height) * 10) / 10, texts: m.texts });
     }
     // Une fenêtre ouverte par-dessus l'écran (fiche, messages, négociation) se regarde telle qu'à l'écran.
     // Une planche (vue « page ») se photographie en entier, à toutes les tailles.
@@ -425,6 +462,15 @@ async function main(): Promise<void> {
   for (const r of results) {
     if (r.status === 'changee') console.log(`  changée  ${r.size}/${r.scene.id} : ${pct(r.share ?? 0)} de l'image${r.resized ? ` (taille ${r.resized})` : ''}`);
     if (r.status === 'erreur') console.log(`  erreur   ${r.size}/${r.scene.id} : ${r.error}`);
+  }
+
+  // Le classement des écrans du téléphone, du plus bavard au moins bavard (les planches du banc d'essai à part).
+  if (readings.size > 0) {
+    const rows = [...readings].filter(([id]) => !SCENES.find((s) => s.id === id)?.sheet).sort((a, b) => b[1].words - a[1].words);
+    writeFileSync(join(OUT, 'mots.json'), JSON.stringify(Object.fromEntries(rows), null, 1));
+    console.log('\nLes écrans du téléphone, du plus bavard au moins bavard (mots à lire, phrases, images, hauteur en écrans) :');
+    for (const [id, r] of rows.slice(0, 25)) console.log(`  ${String(r.words).padStart(4)} mots  ${String(r.sentences).padStart(2)} phrases  ${String(r.pictures).padStart(3)} images  ${r.screens.toLocaleString('fr-FR').padStart(4)} écr.  ${id}`);
+    console.log(`  (${rows.length} écrans ; tout est dans ${join(OUT, 'mots.json')})`);
   }
 
   // Les images de cette passe deviennent la référence : à la demande, ou d'office pour une scène qui n'en avait pas.

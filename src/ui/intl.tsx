@@ -6,7 +6,7 @@ import type { Game, IntlCall, Player } from '../core/types';
 import { plural } from '../core/util';
 import { useStore } from '../store';
 import { shortName } from './bits';
-import { Icon, Tag } from './ds';
+import { Icon, Tag, useNarrow } from './ds';
 import { Flag } from './flags';
 import { Portrait } from './Portrait';
 
@@ -20,6 +20,9 @@ export function IntlCard({ game }: { game: Game }) {
   const byId = new Map(game.players.map((p) => [p.id, p]));
   const calls = b.calls.filter((c) => byId.has(c.id));
   if (calls.length === 0) return null;
+  // Sur téléphone, deux convoqués en vue : les autres attendent derrière « Les n autres ».
+  const narrow = useNarrow();
+  const shown = narrow ? Math.min(2, SHOWN) : SHOWN;
   const item = (c: IntlCall) => (b.done ? <IntlBack key={c.id} p={byId.get(c.id)!} c={c} /> : <IntlCallCard key={c.id} p={byId.get(c.id)!} c={c} />);
   return (
     <section className="card intl" aria-labelledby="intl-title">
@@ -34,11 +37,11 @@ export function IntlCard({ game }: { game: Game }) {
           <h2 id="intl-title">Trêve internationale</h2>
         </div>
       </div>
-      <ul className="intl-list">{calls.slice(0, SHOWN).map(item)}</ul>
-      {calls.length > SHOWN && (
+      <ul className="intl-list">{calls.slice(0, shown).map(item)}</ul>
+      {calls.length > shown && (
         <details className="intl-more">
-          <summary>{calls.length - SHOWN > 1 ? `Les ${calls.length - SHOWN} autres` : 'Un autre'}</summary>
-          <ul className="intl-list">{calls.slice(SHOWN).map(item)}</ul>
+          <summary>{calls.length - shown > 1 ? `Les ${calls.length - shown} autres` : 'Un autre'}</summary>
+          <ul className="intl-list">{calls.slice(shown).map(item)}</ul>
         </details>
       )}
       {!b.done && (

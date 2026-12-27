@@ -1,20 +1,23 @@
-// Le dernier jour du mercato, sur l'écran du club (voir core/deadline.ts) : une horloge qui avance d'heure en heure,
-// l'affaire de l'heure en grand (à saisir avant qu'elle parte), et le fil « Officiel » des transferts des autres clubs.
+// Le dernier jour du mercato (voir core/deadline.ts), un moment qui s'ouvre en grand comme la conférence de presse
+// (voir moment.tsx) : une horloge qui avance d'heure en heure, l'affaire de l'heure en image avec ce qu'elle change en
+// pastilles (à saisir avant qu'elle parte), et le fil « Officiel » des transferts des autres clubs.
 
 import {
-  DEADLINE_DROP, DEADLINE_HOURS, DEADLINE_LABEL, deadlineDeals, deadlineHour, deadlineOf, isDeadlineDay, LAST_HOUR, type DeadlineKind,
+  DEADLINE_DROP, DEADLINE_HOURS, DEADLINE_LABEL, dealEffects, deadlineDeals, deadlineHour, deadlineOf, isDeadlineDay, LAST_HOUR, offerEffects, type DeadlineKind,
 } from '../core/deadline';
 import { budgetRefusal } from '../core/finances';
 import { userSquad } from '../core/league';
 import { ovr } from '../core/ratings';
 import type { Game, Listing, MercatoMove } from '../core/types';
-import { fmtMoney, marketWage, SQUAD_MAX, valueOf } from '../core/values';
+import { fmtMoney, marketWage, SQUAD_MAX } from '../core/values';
 import { useStore } from '../store';
 import { Crest, shortName } from './bits';
-import { Icon, PosBadge } from './ds';
+import { ChoiceBody } from './choiceArt';
+import { Icon, type IconName, PosBadge, Tag } from './ds';
 import { Portrait } from './Portrait';
 
 const KIND_COLOR: Record<DeadlineKind | 'offre', string> = { affaire: '#2f9e62', offre: '#d64545', pret: '#2f7fd1', poker: '#d9a521' };
+const KIND_ICON: Record<DeadlineKind | 'offre', IconName> = { affaire: 'tag', offre: 'euro', pret: 'swap', poker: 'star' };
 
 /** Les heures sur le cadran : 9 h, 13 h, 17 h, 21 h, 23 h 59. */
 const HOUR_OF = [9, 13, 17, 21, 23.98];
@@ -65,7 +68,7 @@ export function DeadlineCard({ game }: { game: Game }) {
         </div>
       </div>
 
-      {hour === 0 && <p className="deadline-intro">Les téléphones vont sonner : une affaire par heure, qui ne dure pas.</p>}
+      {hour === 0 && <p className="deadline-intro">Une affaire par heure, qui ne dure pas.</p>}
       {offer && <OfferDeal game={game} />}
       {deals
         .slice()
@@ -102,91 +105,80 @@ export function DeadlineCard({ game }: { game: Game }) {
   );
 }
 
-/** L'heure où une affaire part. */
-const expires = (l: Listing): string => (l.deadline!.until >= LAST_HOUR ? 'jusqu’à minuit' : `part à ${DEADLINE_HOURS[l.deadline!.until + 1]}`);
-
-/** Une affaire du marché : le joueur, son niveau, son prix (et sa valeur barrée), le bouton pour la saisir. */
+/**
+ * Une affaire du marché, comme une réponse de conférence de presse : le joueur en image, ce qu'elle change en pastilles
+ * (son rabais, ce qu'elle coûte, ce qu'il vaut face à ton onze), et le bouton pour la saisir.
+ */
 function ListingDeal({ game, l, index }: { game: Game; l: Listing; index: number }) {
   const buy = useStore((s) => s.buy);
   const borrow = useStore((s) => s.borrowPlayer);
   const openSheet = useStore((s) => s.openSheet);
   const kind = l.deadline!.kind;
   const p = l.player;
-  const value = Math.round(valueOf(p));
   const full = userSquad(game).length >= SQUAD_MAX;
   const budget = budgetRefusal(game, marketWage(p));
   const loan = kind === 'pret' && l.loan;
   const cost = loan ? l.loan!.fee : l.price;
   const refusal = full ? 'Effectif complet' : game.cash < cost ? 'Caisse insuffisante' : budget ? 'Budget de salaires' : null;
+  const fx = dealEffects(game, l);
   return (
-    <div className="deadline-deal" style={{ ['--kind' as string]: KIND_COLOR[kind] }}>
-      <span className="deadline-deal-tag">{DEADLINE_LABEL[kind]}</span>
-      <button type="button" className="deadline-deal-who" onClick={() => openSheet(p.id)} aria-label={`${p.first} ${p.last} : voir sa fiche`}>
-        <Portrait p={p} size={64} />
-        <span className="deadline-deal-name">
-          <PosBadge pos={p.pos} small /> {shortName(p)} <small>{p.age} ans</small>
-        </span>
-        <span className="deadline-deal-lvl">
-          niv. <b>{ovr(p)}</b>
-          {loan && <small> pot. {p.pot}</small>}
-        </span>
-      </button>
-      <span className="deadline-deal-price">
-        {loan ? (
+    <div className="choice has-art deal" style={{ ['--kind' as string]: KIND_COLOR[kind] }}>
+      <ChoiceBody
+        label={
           <>
-            <b>{fmtMoney(l.loan!.fee)}</b>
-            <small>prêt jusqu’à la fin de saison</small>
+            <span className="deal-kind">
+              <Icon name={KIND_ICON[kind]} /> {DEADLINE_LABEL[kind]}
+            </span>
+            <button type="button" className="deal-who" onClick={() => openSheet(p.id)} aria-label={`${p.first} ${p.last} : voir sa fiche`}>
+              <PosBadge pos={p.pos} small /> {shortName(p)}
+            </button>
           </>
-        ) : (
-          <>
-            {l.price < value && <s>{fmtMoney(value)}</s>}
-            <b>{fmtMoney(l.price)}</b>
-          </>
-        )}
-        <small className="deadline-deal-time">
-          <Icon name="clock" /> {expires(l)}
-        </small>
-      </span>
-      <button type="button" className="btn btn-primary" disabled={refusal !== null} onClick={() => (loan ? borrow(index) : buy(index))}>
-        {refusal ?? (loan ? 'Le prêter' : 'Signer')}
+        }
+        extra={
+          <Tag>
+            niv. {ovr(p)} · {p.age} ans
+          </Tag>
+        }
+        detail=""
+        art={{ icon: KIND_ICON[kind], color: KIND_COLOR[kind] }}
+        picture={<Portrait p={p} size={56} />}
+        given={fx.effects}
+        note={fx.note}
+      />
+      <button type="button" className="btn btn-primary deal-go" disabled={refusal !== null} onClick={() => (loan ? borrow(index) : buy(index))}>
+        {refusal ?? `${loan ? 'Le prêter' : 'Signer'} · ${fmtMoney(cost)}`}
       </button>
     </div>
   );
 }
 
-/** L'offre panique : le club, ton joueur, la somme, et une heure pour répondre. */
+/** L'offre panique, comme une question de conférence de presse : qui veut qui, et deux réponses en image. */
 function OfferDeal({ game }: { game: Game }) {
   const answer = useStore((s) => s.answerOffer);
   const o = game.offer!;
   const p = game.players.find((x) => x.id === o.playerId);
-  if (!p) return null;
-  const value = Math.round(valueOf(p));
+  const fx = offerEffects(game);
+  if (!p || !fx) return null;
+  const club = game.clubs[o.clubId];
   return (
-    <div className="deadline-deal is-offer" style={{ ['--kind' as string]: KIND_COLOR.offre }}>
-      <span className="deadline-deal-tag">{DEADLINE_LABEL.offre}</span>
-      <span className="deadline-deal-who">
-        <Crest club={game.clubs[o.clubId]} size={44} />
-        <Icon name="chevron" className="deadline-arrow" />
-        <Portrait p={p} size={56} />
-        <span className="deadline-deal-name">
-          {game.clubs[o.clubId].name} veut {shortName(p)}
+    <div className="deal-offer" style={{ ['--kind' as string]: KIND_COLOR.offre }}>
+      <p className="deal-ask">
+        <Crest club={club} size={34} />
+        <span>
+          <span className="deal-kind">
+            <Icon name={KIND_ICON.offre} /> {DEADLINE_LABEL.offre} · une heure
+          </span>
+          {club.name} veut {shortName(p)}
         </span>
-      </span>
-      <span className="deadline-deal-price">
-        <s>{fmtMoney(value)}</s>
-        <b>{fmtMoney(o.amount)}</b>
-        <small className="deadline-deal-time">
-          <Icon name="clock" /> une heure
-        </small>
-      </span>
-      <span className="deadline-deal-btns">
-        <button type="button" className="btn btn-primary" onClick={() => answer('accept')}>
-          Vendre
+      </p>
+      <div className="choices">
+        <button type="button" className="choice has-art" onClick={() => answer('accept')}>
+          <ChoiceBody label={`Vendre · ${fmtMoney(o.amount)}`} detail="" art={{ icon: 'euro', color: KIND_COLOR.affaire }} picture={<Portrait p={p} size={52} />} given={fx.sell} />
         </button>
-        <button type="button" className="btn" onClick={() => answer('refuse')}>
-          Refuser
+        <button type="button" className="choice has-art" onClick={() => answer('refuse')}>
+          <ChoiceBody label="Refuser" detail="" art={{ icon: 'check', color: '#3d5a80' }} given={fx.keep} />
         </button>
-      </span>
+      </div>
     </div>
   );
 }

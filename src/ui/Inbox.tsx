@@ -9,7 +9,7 @@ import { KIND_LABEL, kindOf, targetOf, toHandle, unread, type InboxKind, type Me
 import type { InboxItem } from '../core/types';
 import { ROUNDS } from '../core/world';
 import { useStore, type Screen } from '../store';
-import { Icon, Info, Note, Todo, type IconName } from './ds';
+import { Icon, Info, Note, Tag, Todo, type IconName } from './ds';
 import { momentTask } from './moment';
 import { tasksOf } from './today';
 
@@ -138,6 +138,11 @@ export function InboxDialog() {
     groups[groups.length - 1].items.push(m);
   }
   for (const grp of groups) grp.items.sort((a, b) => Number(!!b.summary) - Number(!!a.summary));
+  // La dernière journée et les journées qui ont du nouveau restent en vue ; les autres se rangent.
+  const isFresh = (grp: { items: InboxItem[] }, i: number): boolean => i === 0 || grp.items.some((m) => urgentIds.has(m.id));
+  const unseen = (list: { items: InboxItem[] }[]): number => list.reduce((s, grp) => s + grp.items.filter((m) => !m.read).length, 0);
+  const fresh = groups.filter(isFresh);
+  const older = groups.filter((grp, i) => !isFresh(grp, i));
 
   /** Va sur l'écran dont parle le message, et le marque comme lu. */
   const act = (m: InboxItem, a: MessageAction): void => {
@@ -240,12 +245,27 @@ export function InboxDialog() {
             <Note icon="mail">{all.length === 0 ? 'Aucun message pour l’instant. Ils arrivent après chaque match.' : 'Aucun autre message sur ce sujet.'}</Note>
           ) : (
             <div className="inbox-list">
-              {groups.map((grp) => (
+              {/* En vue : la dernière journée, et ce qui n'est pas lu. Le reste attend dans un volet : on n'a pas tout à relire. */}
+              {fresh.map((grp) => (
                 <section key={grp.label}>
                   <h3 className="sub">{grp.label}</h3>
                   <ul>{grp.items.map((m) => item(m, urgentIds.has(m.id)))}</ul>
                 </section>
               ))}
+              {older.length > 0 && (
+                <details className="inbox-older">
+                  <summary>
+                    Journées précédentes <span className="ds-count">{older.reduce((s, grp) => s + grp.items.length, 0)}</span>
+                    {unseen(older) > 0 && <Tag tone="warn">{unseen(older)} à lire</Tag>}
+                  </summary>
+                  {older.map((grp) => (
+                    <section key={grp.label}>
+                      <h3 className="sub">{grp.label}</h3>
+                      <ul>{grp.items.map((m) => item(m, urgentIds.has(m.id)))}</ul>
+                    </section>
+                  ))}
+                </details>
+              )}
             </div>
           )}
           <Info label="Décisions, messages : comment ça marche">

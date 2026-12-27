@@ -14,6 +14,7 @@ import { rnd } from './rng';
 import { ovr, slotsOf } from './ratings';
 import type { Player } from './types';
 import { hasTrait } from './character';
+import { effect, fact, odds, under, type Effect } from './effects';
 import { clamp } from './util';
 
 export type MomentId =
@@ -28,6 +29,10 @@ export interface Choice {
   label: string;
   /** Ce que le choix change, dit clairement au joueur. */
   detail: string;
+  /** Les mêmes effets en chiffres, quand le jeu sait les donner (la causerie) : l'écran en fait des pastilles. */
+  effects?: Effect[];
+  /** Ce que les chiffres ne disent pas : jusqu'à quand, à quel risque. */
+  note?: string;
 }
 
 export interface Moment {
@@ -104,8 +109,11 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
     return {
       id: 'talk',
       title: 'Causerie d’avant-match',
-      text: `${ctx.text} Que dis-tu à tes joueurs avant d'entrer sur le terrain ?`,
-      choices: TALKS.map((k) => ({ id: `talk_${k}`, label: TALK_LABEL[k], detail: talkDetail(talkEffect(k, ctx), ctx.leader) })),
+      text: `${ctx.text} Que dis-tu à tes joueurs ?`,
+      choices: TALKS.map((k) => {
+        const e = talkEffect(k, ctx);
+        return { id: `talk_${k}`, label: TALK_LABEL[k], detail: talkDetail(e, ctx.leader), ...talkChips(e, ctx.leader) };
+      }),
       skip: { id: 'talk_none', label: 'Ne rien dire' },
     };
   }
@@ -122,6 +130,8 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
         id: `pen:${x.player.id}`,
         label: `${x.player.first} ${x.player.last}`,
         detail: `But : ${pctText(x.chance)} (attaque ${x.player.att}, mental ${x.player.men}).`,
+        effects: [odds('but', x.chance)],
+        note: `Attaque ${x.player.att}, mental ${x.player.men}.`,
       })),
     };
   }
@@ -133,9 +143,9 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
       title: 'Prolongation',
       text: `${text} après 90 minutes : 30 minutes de plus, puis les tirs au but. Ton joueur le plus fatigué est à ${tiredest} % d'énergie. Tu as droit à un 6e changement.`,
       choices: [
-        { id: 'et_attack', label: 'Aller chercher la victoire', detail: `Attaque +12 %, défense −6 % jusqu'à la ${EXTRA_END}e. Éviter la loterie des tirs au but.` },
-        { id: 'et_hold', label: 'Tenir et viser les tirs au but', detail: 'Défense +10 % pendant la prolongation, et tes tireurs gagnent en sang-froid (+5 % de réussite).' },
-        { id: 'et_legs', label: 'Remobiliser les jambes', detail: 'Tous tes joueurs récupèrent 15 points d\'énergie.' },
+        { id: 'et_attack', label: 'Aller chercher la victoire', detail: `Attaque +12 %, défense −6 % jusqu'à la ${EXTRA_END}e. Éviter la loterie des tirs au but.`, effects: [effect('attaque', 12, '%'), effect('défense', -6, '%')], note: `Jusqu’à la ${EXTRA_END}e : éviter la loterie des tirs au but.` },
+        { id: 'et_hold', label: 'Tenir et viser les tirs au but', detail: 'Défense +10 % pendant la prolongation, et tes tireurs gagnent en sang-froid (+5 % de réussite).', effects: [effect('défense', 10, '%'), effect('réussite aux tirs au but', 5, '%')], note: 'Pendant la prolongation.' },
+        { id: 'et_legs', label: 'Remobiliser les jambes', detail: 'Tous tes joueurs récupèrent 15 points d\'énergie.', effects: [effect('énergie de tous', 15)] },
       ],
     };
   }
@@ -145,9 +155,9 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
   if (hurt !== undefined && t.hurt.includes(hurt) && !asked('injury')) {
     const sub = replacementFor(m, side, hurt, pm);
     const choices: Choice[] = [];
-    if (sub) choices.push({ id: 'inj_sub', label: `Faire entrer ${sub.last}`, detail: `${name(hurt)} sort, ${sub.last} (niveau ${ovr(sub)}) prend sa place. Utilise un changement.` });
-    choices.push({ id: 'inj_keep', label: `Le laisser jouer`, detail: `Il reste sur le terrain mais ne joue qu'à 65 % de son niveau, et son absence s'allonge de 2 matchs.` });
-    if (!sub) choices.push({ id: 'inj_def', label: 'Le laisser et resserrer les lignes', detail: `Plus de changement possible : défense +8 % jusqu'à la fin pour compenser.` });
+    if (sub) choices.push({ id: 'inj_sub', label: `Faire entrer ${sub.last}`, detail: `${name(hurt)} sort, ${sub.last} (niveau ${ovr(sub)}) prend sa place. Utilise un changement.`, effects: [fact(`${sub.last} entre, niveau ${ovr(sub)}`, true), fact('un changement de moins', false)] });
+    choices.push({ id: 'inj_keep', label: `Le laisser jouer`, detail: `Il reste sur le terrain mais ne joue qu'à 65 % de son niveau, et son absence s'allonge de 2 matchs.`, effects: [effect('son niveau', -35, '%'), effect('matchs d’absence', 2, '', true)] });
+    if (!sub) choices.push({ id: 'inj_def', label: 'Le laisser et resserrer les lignes', detail: `Plus de changement possible : défense +8 % jusqu'à la fin pour compenser.`, effects: [effect('défense', 8, '%')], note: 'Plus de changement possible. Jusqu’à la fin du match.' });
     return { id: 'injury', title: 'Blessure', text: `${name(hurt)} se tient la cuisse et grimace. Tu as utilisé ${t.subs} changement${t.subs > 1 ? 's' : ''} sur ${maxSubs(m)}.`, choices };
   }
 
@@ -157,9 +167,9 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
       title: 'Expulsion adverse',
       text: `${other.name} est réduit à 10. ${text}. Comment en profiter ?`,
       choices: [
-        { id: 'red_attack', label: 'Attaquer en nombre', detail: "Attaque +12 % jusqu'à la fin du match." },
-        { id: 'red_ball', label: 'Faire courir le ballon', detail: "Contrôle du jeu +8 % jusqu'à la fin. Leurs jambes vont lâcher." },
-        { id: 'red_safe', label: 'Rester prudent', detail: "Défense +8 % jusqu'à la fin. Pas de contre-attaque à 10 contre 11." },
+        { id: 'red_attack', label: 'Attaquer en nombre', detail: "Attaque +12 % jusqu'à la fin du match.", effects: [effect('attaque', 12, '%')], note: 'Jusqu’à la fin du match.' },
+        { id: 'red_ball', label: 'Faire courir le ballon', detail: "Contrôle du jeu +8 % jusqu'à la fin. Leurs jambes vont lâcher.", effects: [effect('contrôle du jeu', 8, '%')], note: 'Jusqu’à la fin du match.' },
+        { id: 'red_safe', label: 'Rester prudent', detail: "Défense +8 % jusqu'à la fin. Pas de contre-attaque à 10 contre 11.", effects: [effect('défense', 8, '%')], note: 'Jusqu’à la fin du match.' },
       ],
     };
   }
@@ -168,9 +178,9 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
   if (hot !== undefined && t.on.includes(hot) && !t.sentOff.includes(hot) && !asked('hot')) {
     const sub = replacementFor(m, side, hot, pm);
     const choices: Choice[] = [];
-    if (sub) choices.push({ id: 'hot_sub', label: `Le remplacer par ${sub.last}`, detail: 'Plus aucun risque de second carton. Utilise un changement.' });
-    choices.push({ id: 'hot_talk', label: 'Lui parler depuis le banc', detail: `Son mental (${pm.get(hot)?.men ?? 50}) décide : s'il ne se calme pas, gros risque de second jaune.` });
-    choices.push({ id: 'hot_keep', label: 'Le laisser faire', detail: "Il garde son agressivité, mais le risque d'expulsion est très élevé." });
+    if (sub) choices.push({ id: 'hot_sub', label: `Le remplacer par ${sub.last}`, detail: 'Plus aucun risque de second carton. Utilise un changement.', effects: [fact('plus de risque de second carton', true), fact('un changement de moins', false)] });
+    choices.push({ id: 'hot_talk', label: 'Lui parler depuis le banc', detail: `Son mental (${pm.get(hot)?.men ?? 50}) décide : s'il ne se calme pas, gros risque de second jaune.`, effects: [fact(`son mental décide : ${pm.get(hot)?.men ?? 50}`, (pm.get(hot)?.men ?? 50) >= 60)], note: 'S’il ne se calme pas, gros risque de second jaune.' });
+    choices.push({ id: 'hot_keep', label: 'Le laisser faire', detail: "Il garde son agressivité, mais le risque d'expulsion est très élevé.", effects: [fact('risque d’expulsion très élevé', false)], note: 'Il garde son agressivité.' });
     return { id: 'hot', title: 'Joueur sur les nerfs', text: `${name(hot)}, déjà averti, conteste chaque décision de l'arbitre.`, choices };
   }
 
@@ -181,9 +191,9 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
       title: 'Causerie de mi-temps',
       text: `${text}. Que dis-tu à tes joueurs dans le vestiaire ?`,
       choices: [
-        { id: 'shout', label: 'Hausser le ton', detail: "Attaque +10 % jusqu'à la 70e. Risque : 1 fois sur 4, l'équipe se crispe (défense −8 %)." },
-        { id: 'cheer', label: 'Encourager', detail: "Contrôle du jeu +6 % jusqu'à la fin du match. Aucun risque." },
-        { id: 'rest', label: 'Faire souffler', detail: "Tous tes joueurs récupèrent 12 points d'énergie." },
+        { id: 'shout', label: 'Hausser le ton', detail: "Attaque +10 % jusqu'à la 70e. Risque : 1 fois sur 4, l'équipe se crispe (défense −8 %).", effects: [effect('attaque', 10, '%'), ...under('Risque', [effect('défense', -8, '%')])], note: 'Jusqu’à la 70e. Risque : 1 fois sur 4.' },
+        { id: 'cheer', label: 'Encourager', detail: "Contrôle du jeu +6 % jusqu'à la fin du match. Aucun risque.", effects: [effect('contrôle du jeu', 6, '%')], note: 'Jusqu’à la fin du match. Aucun risque.' },
+        { id: 'rest', label: 'Faire souffler', detail: "Tous tes joueurs récupèrent 12 points d'énergie.", effects: [effect('énergie de tous', 12)] },
       ],
     };
   }
@@ -195,9 +205,9 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
       title: 'Coup franc bien placé',
       text: `${m.minute}e minute, faute à 22 mètres du but adverse. Comment le joues-tu ?`,
       choices: [
-        { id: 'direct', label: `Frappe directe de ${fk.striker.last}`, detail: `But : ${pctText(fk.strikeChance)} (attaque ${fk.striker.att}). Aucun risque.` },
-        { id: 'cross', label: `Centre pour la tête de ${fk.target.last}`, detail: `But : ${pctText(fk.crossChance)} (physique ${fk.target.phy}). Risque : contre-attaque 1 fois sur 4 si ça rate.` },
-        { id: 'short', label: 'Jouer court', detail: 'Pas de tir, mais attaque et contrôle +10 % pendant 15 minutes.' },
+        { id: 'direct', label: `Frappe directe de ${fk.striker.last}`, detail: `But : ${pctText(fk.strikeChance)} (attaque ${fk.striker.att}). Aucun risque.`, effects: [odds('but', fk.strikeChance)], note: `Attaque ${fk.striker.att}. Aucun risque.` },
+        { id: 'cross', label: `Centre pour la tête de ${fk.target.last}`, detail: `But : ${pctText(fk.crossChance)} (physique ${fk.target.phy}). Risque : contre-attaque 1 fois sur 4 si ça rate.`, effects: [odds('but', fk.crossChance)], note: `Physique ${fk.target.phy}. Risque : contre-attaque 1 fois sur 4 si ça rate.` },
+        { id: 'short', label: 'Jouer court', detail: 'Pas de tir, mais attaque et contrôle +10 % pendant 15 minutes.', effects: [effect('attaque', 10, '%'), effect('contrôle du jeu', 10, '%')], note: 'Pas de tir. Pendant 15 minutes.' },
       ],
     };
   }
@@ -212,8 +222,8 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
           ? `${other.name} mène et recule pour jouer la contre-attaque. Tu réagis ?`
           : `${other.name} passe au pressing pour aller chercher le match. Tu réagis ?`,
       choices: [
-        { id: 'sw_keep', label: 'Garder ton plan', detail: "Tes joueurs restent concentrés : contrôle du jeu +4 % jusqu'à la fin." },
-        { id: 'sw_close', label: 'Fermer le jeu', detail: "Défense +10 %, attaque −8 % jusqu'à la fin." },
+        { id: 'sw_keep', label: 'Garder ton plan', detail: "Tes joueurs restent concentrés : contrôle du jeu +4 % jusqu'à la fin.", effects: [effect('contrôle du jeu', 4, '%')], note: 'Jusqu’à la fin du match.' },
+        { id: 'sw_close', label: 'Fermer le jeu', detail: "Défense +10 %, attaque −8 % jusqu'à la fin.", effects: [effect('défense', 10, '%'), effect('attaque', -8, '%')], note: 'Jusqu’à la fin du match.' },
       ],
     };
   }
@@ -224,9 +234,9 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
       title: 'Le match est en main',
       text: `${LATE_MINUTE}e minute. ${text}. Comment gérer la fin ?`,
       choices: [
-        { id: 'mo_rest', label: 'Ménager les cadres', detail: "Tes joueurs récupèrent 15 points d'énergie : moins de fatigue, moins de blessures." },
-        { id: 'mo_more', label: 'Enfoncer le clou', detail: "Attaque +10 %, défense −5 % jusqu'à la fin. Pour la différence de buts." },
-        { id: 'mo_manage', label: 'Gérer le score', detail: "Défense +10 %, contrôle du jeu +3 % jusqu'à la fin." },
+        { id: 'mo_rest', label: 'Ménager les cadres', detail: "Tes joueurs récupèrent 15 points d'énergie : moins de fatigue, moins de blessures.", effects: [effect('énergie de tous', 15)], note: 'Moins de fatigue, moins de blessures.' },
+        { id: 'mo_more', label: 'Enfoncer le clou', detail: "Attaque +10 %, défense −5 % jusqu'à la fin. Pour la différence de buts.", effects: [effect('attaque', 10, '%'), effect('défense', -5, '%')], note: 'Jusqu’à la fin du match.' },
+        { id: 'mo_manage', label: 'Gérer le score', detail: "Défense +10 %, contrôle du jeu +3 % jusqu'à la fin.", effects: [effect('défense', 10, '%'), effect('contrôle du jeu', 3, '%')], note: 'Jusqu’à la fin du match.' },
       ],
     };
   }
@@ -237,9 +247,9 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
       title: 'Dernier corner',
       text: `${m.minute}e minute, tu es mené d'un but. Corner pour toi : c'est peut-être la dernière occasion.`,
       choices: [
-        { id: 'lc_keeper', label: 'Faire monter le gardien', detail: "But : environ 16 %. Risque : 1 fois sur 2, contre-attaque sur un but vide si ça rate." },
-        { id: 'lc_cross', label: 'Centre au second poteau', detail: 'But : environ 10 %. Aucun risque.' },
-        { id: 'lc_short', label: 'Jouer court et garder le ballon', detail: "But : environ 6 %, mais la pression continue : attaque +10 % jusqu'à la fin." },
+        { id: 'lc_keeper', label: 'Faire monter le gardien', detail: "But : environ 16 %. Risque : 1 fois sur 2, contre-attaque sur un but vide si ça rate.", effects: [odds('but', 0.16)], note: 'Risque : 1 fois sur 2, contre-attaque sur un but vide si ça rate.' },
+        { id: 'lc_cross', label: 'Centre au second poteau', detail: 'But : environ 10 %. Aucun risque.', effects: [odds('but', 0.1)], note: 'Aucun risque.' },
+        { id: 'lc_short', label: 'Jouer court et garder le ballon', detail: "But : environ 6 %, mais la pression continue : attaque +10 % jusqu'à la fin.", effects: [odds('but', 0.06), effect('attaque', 10, '%')], note: 'Jusqu’à la fin du match.' },
       ],
     };
   }
@@ -248,20 +258,20 @@ export function nextMoment(m: MatchState, side: 0 | 1, pm: PlayerMap): Moment | 
     const choices: Choice[] =
       diff < 0
         ? [
-            { id: 'allin', label: "Tout pour l'attaque", detail: "Attaque +18 %, défense −15 % jusqu'à la fin." },
-            { id: 'patient', label: 'Rester patient', detail: "Contrôle du jeu +6 % jusqu'à la fin. Aucun risque." },
-            { id: 'long', label: "Jouer long vers l'avant", detail: "Attaque +10 %, contrôle du jeu −8 % jusqu'à la fin." },
+            { id: 'allin', label: "Tout pour l'attaque", detail: "Attaque +18 %, défense −15 % jusqu'à la fin.", effects: [effect('attaque', 18, '%'), effect('défense', -15, '%')], note: 'Jusqu’à la fin du match.' },
+            { id: 'patient', label: 'Rester patient', detail: "Contrôle du jeu +6 % jusqu'à la fin. Aucun risque.", effects: [effect('contrôle du jeu', 6, '%')], note: 'Jusqu’à la fin du match. Aucun risque.' },
+            { id: 'long', label: "Jouer long vers l'avant", detail: "Attaque +10 %, contrôle du jeu −8 % jusqu'à la fin.", effects: [effect('attaque', 10, '%'), effect('contrôle du jeu', -8, '%')], note: 'Jusqu’à la fin du match.' },
           ]
         : diff === 0
           ? [
-              { id: 'win', label: 'Jouer la gagne', detail: "Attaque +12 %, défense −10 % jusqu'à la fin." },
-              { id: 'point', label: 'Assurer le point', detail: "Défense +12 %, attaque −12 % jusqu'à la fin." },
-              { id: 'steady', label: 'Garder le cap', detail: "Aucun changement tactique. Tes joueurs récupèrent 8 points d'énergie." },
+              { id: 'win', label: 'Jouer la gagne', detail: "Attaque +12 %, défense −10 % jusqu'à la fin.", effects: [effect('attaque', 12, '%'), effect('défense', -10, '%')], note: 'Jusqu’à la fin du match.' },
+              { id: 'point', label: 'Assurer le point', detail: "Défense +12 %, attaque −12 % jusqu'à la fin.", effects: [effect('défense', 12, '%'), effect('attaque', -12, '%')], note: 'Jusqu’à la fin du match.' },
+              { id: 'steady', label: 'Garder le cap', detail: "Aucun changement tactique. Tes joueurs récupèrent 8 points d'énergie.", effects: [effect('énergie de tous', 8)], note: 'Aucun changement tactique.' },
             ]
           : [
-              { id: 'lock', label: 'Fermer la boutique', detail: "Défense +15 %, attaque −20 % jusqu'à la fin." },
-              { id: 'keep', label: 'Garder le ballon', detail: "Contrôle du jeu +8 % jusqu'à la fin." },
-              { id: 'kill', label: 'Chercher un but de plus', detail: "Attaque +10 %, défense −8 % jusqu'à la fin." },
+              { id: 'lock', label: 'Fermer la boutique', detail: "Défense +15 %, attaque −20 % jusqu'à la fin.", effects: [effect('défense', 15, '%'), effect('attaque', -20, '%')], note: 'Jusqu’à la fin du match.' },
+              { id: 'keep', label: 'Garder le ballon', detail: "Contrôle du jeu +8 % jusqu'à la fin.", effects: [effect('contrôle du jeu', 8, '%')], note: 'Jusqu’à la fin du match.' },
+              { id: 'kill', label: 'Chercher un but de plus', detail: "Attaque +10 %, défense −8 % jusqu'à la fin.", effects: [effect('attaque', 10, '%'), effect('défense', -8, '%')], note: 'Jusqu’à la fin du match.' },
             ];
     return {
       id: 'late',
@@ -610,6 +620,23 @@ function talkEffect(k: TalkKind, c: TalkContext): TalkEffect {
 }
 
 /** Ce que fait une causerie, en clair. */
+/** La chance du risque d'une causerie, dite en mots. */
+const talkOdds = (chance: number): string => (chance >= 0.33 ? '1 fois sur 3' : chance >= 0.25 ? '1 fois sur 4' : '1 fois sur 5');
+const untilText = (until: number): string => (until >= 90 ? 'jusqu’à la fin du match' : `jusqu’à la ${until}e`);
+
+/** Les effets d'une causerie en chiffres (voir effects.ts), et ce que les chiffres ne disent pas. */
+function talkChips(e: TalkEffect, leader: boolean): { effects: Effect[]; note: string } {
+  // Un meneur sur le terrain ajoute sa part à ce qui monte, comme dans la phrase.
+  const chips = (b: TalkBoost, lead: boolean): Effect[] => {
+    const one = (label: string, x: number): Effect[] => (x === 1 ? [] : [effect(label, Math.round((x - 1) * 100 + (lead && x > 1 ? LEADER_TALK * 100 : 0)), '%')]);
+    return [...one('attaque', b.att), ...one('défense', b.def), ...one('contrôle du jeu', b.ctl)];
+  };
+  const until = untilText(e.boost.until);
+  const note = `${until[0].toUpperCase()}${until.slice(1)}.`;
+  if (!e.risk) return { effects: chips(e.boost, leader), note: `${note} Aucun risque.` };
+  return { effects: [...chips(e.boost, leader), ...under('Risque', chips(e.risk.boost, false))], note: `${note} Risque : ${talkOdds(e.risk.chance)}.` };
+}
+
 function talkDetail(e: TalkEffect, leader: boolean): string {
   const pct = (x: number): string => `${x > 1 ? '+' : '−'}${Math.round(Math.abs(x - 1) * 100 + (leader && x > 1 ? LEADER_TALK * 100 : 0))} %`;
   const parts = (b: TalkBoost): string => {
@@ -617,13 +644,13 @@ function talkDetail(e: TalkEffect, leader: boolean): string {
     if (b.att !== 1) out.push(`attaque ${pct(b.att)}`);
     if (b.def !== 1) out.push(`défense ${pct(b.def)}`);
     if (b.ctl !== 1) out.push(`contrôle du jeu ${pct(b.ctl)}`);
-    return `${out.join(', ')} ${b.until >= 90 ? 'jusqu’à la fin du match' : `jusqu’à la ${b.until}e`}`;
+    return `${out.join(', ')} ${untilText(b.until)}`;
   };
   const main = parts(e.boost);
   const text = `${main[0].toUpperCase()}${main.slice(1)}.`;
   if (!e.risk) return `${text} Aucun risque.`;
   const r = e.risk;
-  const odds = r.chance >= 0.33 ? '1 fois sur 3' : r.chance >= 0.25 ? '1 fois sur 4' : '1 fois sur 5';
+  const odds = talkOdds(r.chance);
   const neg = (b: TalkBoost): string => {
     const out: string[] = [];
     if (b.def !== 1) out.push(`défense −${Math.round((1 - b.def) * 100)} %`);

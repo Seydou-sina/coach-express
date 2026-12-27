@@ -133,7 +133,7 @@ export function Start() {
       <div className="start-head">
         <p className="kicker">{kicker}</p>
         <h1>Choisis ton club</h1>
-        <p className="lead">Les clubs sont classés du plus fort au plus faible. Plus le club est faible, plus le défi est grand.</p>
+        <p className="lead">Plus le club est faible, plus le défi est grand.</p>
         {dare}
         {game.abroad && (
           <fieldset className="seg">
@@ -145,7 +145,9 @@ export function Start() {
                 </button>
               ))}
             </div>
-            <Note icon="info">Les quatre pays ont chacun leur championnat de quatre divisions. Les autres vivent leur saison à côté de la tienne : leurs meilleurs clubs t'attendent en Coupe d'Europe, achètent tes joueurs, et peuvent un jour te proposer un poste.</Note>
+            <Info label="Que change le pays ?">
+              <p>Les quatre pays ont chacun leur championnat de quatre divisions. Les autres vivent leur saison à côté de la tienne : leurs meilleurs clubs t'attendent en Coupe d'Europe, achètent tes joueurs, et peuvent un jour te proposer un poste.</p>
+            </Info>
           </fieldset>
         )}
         <fieldset className="seg difficulty">

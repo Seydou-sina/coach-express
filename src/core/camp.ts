@@ -59,10 +59,10 @@ const fromSession = (k: SessionKey, days: number): CampDrillInfo => {
 };
 
 export const CAMP_DRILLS: Record<CampDrill, CampDrillInfo> = {
-  collectif: { label: 'Travail de fond', text: 'Un peu de tout, en grand groupe : la plus grosse part de progression, sans spécialiser personne.', load: 1, days: 0.8, who: 'all', group: 'fond' },
+  collectif: { label: 'Travail de fond', text: 'Un peu de tout : la plus grosse part de progression.', load: 1, days: 0.8, who: 'all', group: 'fond' },
   amical: {
     label: 'Match amical',
-    text: 'Choisis l’affiche : une recette, des supporters, et la mise en place du premier match (+2 % au collectif, jusqu’à +4 %).',
+    text: 'Une recette, des supporters, et +2 % au collectif du premier match.',
     load: 1.5, days: 0.5, who: 'all', group: 'fond',
   },
   finition: fromSession('finition', 0.5),
@@ -72,7 +72,7 @@ export const CAMP_DRILLS: Record<CampDrill, CampDrillInfo> = {
   physique: fromSession('physique', 0.6),
   puissance: fromSession('puissance', 0.6),
   mental: fromSession('mental', 0.4),
-  repos: { label: 'Récupération', text: 'Piscine et soins : chacun regagne un tiers de la fraîcheur qui lui manque. Pas de progrès.', load: 0, days: 0, who: 'all', group: 'repos' },
+  repos: { label: 'Récupération', text: 'Chacun regagne un tiers de la fraîcheur qui lui manque. Pas de progrès.', load: 0, days: 0, who: 'all', group: 'repos' },
 };
 export const CAMP_DRILL_KEYS = Object.keys(CAMP_DRILLS) as CampDrill[];
 
