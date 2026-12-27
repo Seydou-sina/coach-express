@@ -704,7 +704,7 @@ code { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-si
   .match-tactic { gap: 6px; }
   .match-tactic .seg { margin-bottom: 4px; }
   .match-tactic .board { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 12px; }
-  .match-tactic .hint { grid-column: 1 / -1; }
+  .match-tactic .board-top { grid-column: 1 / -1; }
   .match-tactic .pitch { grid-column: 1; grid-row: 2 / 4; }
   .match-tactic .bench-title { grid-column: 2; grid-row: 2; margin-top: 0; }
   .match-tactic .bench { grid-column: 2; grid-row: 3; align-content: start; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }

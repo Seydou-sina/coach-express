@@ -1,12 +1,12 @@
 import { spotFit, type Spot } from './attributes';
-import { FORMATION_DEFS, FORMATION_IDS, placesOf } from './formations';
+import { FORMATION_DEFS, FORMATION_IDS, formationDef, formationName, placesOf } from './formations';
 import { restNeed } from './fresh';
 import { formBonus } from './form';
 import type { FormationId, Mentality, Player, Pos, Style } from './types';
 
 // Les formations elles-mêmes (leurs rangées de postes, leur forme sur le terrain) sont décrites dans formations.ts.
 export const FORMATIONS = FORMATION_DEFS;
-export { FORMATION_IDS };
+export { FORMATION_IDS, formationDef, formationName };
 /** Les lignes, des gardiens aux attaquants : l'ordre des effectifs à l'écran. */
 export const POS_ORDER: Pos[] = ['G', 'D', 'M', 'A'];
 
@@ -27,15 +27,19 @@ export const POS_LABEL: Record<Pos, string> = { G: 'Gardien', D: 'Défenseur', M
 
 /** La ligne de chacune des 11 places d'une formation, dans leur ordre : gardien, puis les rangées de la défense vers l'attaque. */
 export function slotsOf(f: FormationId): readonly Pos[] {
-  return (SLOTS[f] ??= placesOf(f).map((p) => p.line));
+  let slots = SLOTS.get(f);
+  if (!slots) SLOTS.set(f, (slots = placesOf(f).map((p) => p.line)));
+  return slots;
 }
-const SLOTS: Partial<Record<FormationId, readonly Pos[]>> = {};
+const SLOTS = new Map<string, readonly Pos[]>();
 
 /** Le poste précis de chaque place d'une formation, dans le même ordre que `slotsOf`. */
 export function spotsOf(f: FormationId): readonly Spot[] {
-  return (SPOT_PLAN[f] ??= placesOf(f).map((p) => p.spot));
+  let spots = SPOT_PLAN.get(f);
+  if (!spots) SPOT_PLAN.set(f, (spots = placesOf(f).map((p) => p.spot)));
+  return spots;
 }
-const SPOT_PLAN: Partial<Record<FormationId, readonly Spot[]>> = {};
+const SPOT_PLAN = new Map<string, readonly Spot[]>();
 
 /** À quel point un joueur est à l'aise loin de sa ligne. */
 const FIT: Record<Pos, Record<Pos, number>> = {
@@ -130,7 +134,7 @@ export function repairLineup(squad: Player[], formation: FormationId, lineup: nu
   return out;
 }
 
-/** Toutes les façons de ranger `n` éléments (n ≤ 5 : 120 au plus), une fois pour toutes. */
+/** Toutes les façons de ranger `n` éléments (5 au plus dans une formation toute faite, 7 dans une formation libre), une fois pour toutes. */
 const PERMS: number[][][] = [];
 function permsOf(n: number): number[][] {
   if (PERMS[n]) return PERMS[n];

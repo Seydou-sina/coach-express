@@ -11,13 +11,14 @@ import {
 } from '../core/staff';
 import { isWindowOpen, windowText } from '../core/transfers';
 import type { DelegateKey, DeptKey, Game, RoleKey } from '../core/types';
-import { subOpen } from '../core/unlocks';
 import { fmtMoney, valueOf } from '../core/values';
 import { useStore } from '../store';
 import { assistantBrief } from './assistant';
 import { SubTabs } from './bits';
+import { SECTION_LABEL, sectionItems, type SectionItem } from './sections';
 import { Icon, Info, Meter, PosBadge, Tag, type IconName } from './ds';
-import { Academy, BuildingCard, canTreat, Medical } from './gestion';
+import { Academy, BuildingLink, Medical } from './gestion';
+import { StaffFace } from './staffFace';
 import { Portrait } from './Portrait';
 import { DeptCard } from './staff';
 
@@ -27,15 +28,16 @@ export function StaffScreen() {
   const game = useStore((s) => s.game)!;
   const tab = (useStore((s) => s.sub.staff) as StaffTab | undefined) ?? 'staff';
   const goSub = useStore((s) => s.goSub);
-  const items: { id: StaffTab; label: string; dot?: boolean }[] = [
-    { id: 'staff', label: 'Le staff' },
-    { id: 'delegations', label: 'Délégations' },
-    { id: 'medical', label: 'Centre médical', dot: canTreat(game) },
-    { id: 'formation', label: 'Centre de formation', dot: game.youth.length > 0 },
-  ];
+  const go = useStore((s) => s.go);
   return (
     <div className="subpage">
-      <SubTabs items={items.filter((x) => subOpen(game, 'staff', x.id) || x.id === tab)} value={tab} onChange={(id) => goSub('staff', id)} label="Staff" />
+      <SubTabs
+        items={sectionItems(game, 'staff', tab) as (SectionItem & { id: StaffTab })[]}
+        value={tab}
+        onChange={(id) => goSub('staff', id)}
+        label="Staff"
+        back={{ label: SECTION_LABEL.staff, onBack: () => go('staff') }}
+      />
       {tab === 'staff' && <StaffPage game={game} />}
       {tab === 'delegations' && <DelegationsPage game={game} />}
       {tab === 'medical' && <Medical game={game} />}
@@ -80,16 +82,23 @@ function StaffPage({ game }: { game: Game }) {
                   {members.length}/{capacity}
                 </Tag>
               </span>
-              <span className="staff-tile-list">
+              {/* Le service en visages : chacun avec son nom et sa spécialité en points ; un siège vide par poste libre. */}
+              <span className="staff-tile-faces">
                 {members.length === 0 && <span className="staff-tile-empty">Personne : engage un {ROLE_LABEL[chiefRole(d)].toLowerCase()}</span>}
                 {members.map((m) => (
-                  <span key={m.id} className="staff-tile-row">
-                    <span className="staff-tile-role">{ROLE_LABEL[m.role]}</span>
+                  <span key={m.id} className="staff-tile-face" title={`${ROLE_LABEL[m.role]} : ${fullName(m)}`}>
+                    <StaffFace m={m} size={44} />
                     <span className="staff-tile-name">{m.last}</span>
                     <SkillDots n={m.skill} label={ROLE_LABEL[m.role]} />
                   </span>
                 ))}
-                {free > 0 && members.length > 0 && <span className="staff-tile-free">+ {free} poste{free > 1 ? 's' : ''} libre{free > 1 ? 's' : ''}</span>}
+                {members.length > 0 &&
+                  Array.from({ length: free }, (_, k) => (
+                    <span key={`libre-${k}`} className="staff-tile-face is-free" title="Un poste libre">
+                      <span className="staff-tile-seat">+</span>
+                      <span className="staff-tile-name">libre</span>
+                    </span>
+                  ))}
               </span>
             </button>
           );
@@ -97,7 +106,8 @@ function StaffPage({ game }: { game: Game }) {
       </div>
       <div className="col">
         <DeptCard key={dept} game={game} dept={dept} />
-        <BuildingCard game={game} kind={DEPT_BUILDING[dept]} />
+        {/* Le bâtiment du service s'améliore sur sa propre page : ici, son niveau et la porte qui y mène. */}
+        <BuildingLink game={game} kind={DEPT_BUILDING[dept]} />
       </div>
     </div>
   );

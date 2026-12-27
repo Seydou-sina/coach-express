@@ -1,6 +1,7 @@
-// La boîte de réception : un bouton dans l'en-tête (avec le nombre de messages non lus) et une fenêtre
-// qui range tous les messages du club, du plus récent au plus ancien, filtrables par sujet.
-// Les messages ne s'affichent plus en bulle : c'est ici qu'on les lit.
+// La cloche : un bouton dans l'en-tête, avec le nombre de décisions qui attendent, et une fenêtre en deux temps.
+// En haut, « À décider » : tout ce qui attend une réponse de l'entraîneur (un moment remis à plus tard, une offre, des
+// contrats, des joueurs fatigués…), chaque ligne menant à l'écran où cela se règle. C'est le seul endroit du jeu où
+// vivent les décisions. Dessous, les messages du club, du plus récent au plus ancien, filtrables par sujet.
 
 import { openDialog } from './dialog';
 import { useEffect, useRef, useState } from 'react';
@@ -8,24 +9,36 @@ import { KIND_LABEL, kindOf, targetOf, toHandle, unread, type InboxKind, type Me
 import type { InboxItem } from '../core/types';
 import { ROUNDS } from '../core/world';
 import { useStore, type Screen } from '../store';
-import { Icon, Info, Note, type IconName } from './ds';
+import { Icon, Info, Note, Todo, type IconName } from './ds';
+import { momentTask } from './moment';
+import { tasksOf } from './today';
 
 /** Le pictogramme de chaque sujet de message. */
 const KIND_ICON: Record<InboxKind, IconName> = { transferts: 'swap', equipe: 'users', argent: 'euro', competitions: 'trophy' };
+
+/** Rien à faire de ces deux-là pour compter les décisions : on ne navigue pas. */
+const NOWHERE = { goSub: () => undefined, openSheet: () => undefined };
+/** Le nombre de décisions qui attendent l'entraîneur : le moment en cours, et tout ce que liste « À décider ». */
+export const decisionsOf = (game: NonNullable<ReturnType<typeof useStore.getState>['game']>): number => tasksOf(game, NOWHERE).length + (momentTask(game) ? 1 : 0);
 
 export function InboxButton() {
   const game = useStore((s) => s.game);
   const open = useStore((s) => s.openInbox);
   if (!game) return null;
-  const n = unread(game);
+  const n = decisionsOf(game);
+  const news = unread(game);
+  const label = `À décider : ${n === 0 ? 'rien' : `${n} décision${n > 1 ? 's' : ''}`}${news ? `, ${news} message${news > 1 ? 's' : ''} non lu${news > 1 ? 's' : ''}` : ''}`;
   return (
-    <button type="button" className={n ? 'btn btn-small inbox-btn has-new' : 'btn btn-small inbox-btn'} onClick={open} aria-label={n ? `Messages, ${n} non lu${n > 1 ? 's' : ''}` : 'Messages'}>
-      Messages
-      {/* La pastille change de clé avec le nombre : elle pulse à chaque nouveau message. */}
-      {n > 0 && (
+    <button type="button" className={`btn btn-small inbox-btn${n ? ' has-new' : ''}${!n && news ? ' has-mail' : ''}`} onClick={open} aria-label={label} title={label}>
+      <Icon name="bell" />
+      <span className="inbox-word">À décider</span>
+      {/* La pastille change de clé avec le nombre : elle pulse à chaque nouvelle décision. Sans décision, un point dit qu'un message attend. */}
+      {n > 0 ? (
         <span key={n} className="inbox-count">
           {n > 99 ? '99+' : n}
         </span>
+      ) : (
+        news > 0 && <span className="inbox-dot" />
       )}
     </button>
   );
@@ -83,8 +96,26 @@ export function InboxDialog() {
   const readAll = useStore((s) => s.readAll);
   const go = useStore((s) => s.go);
   const goSub = useStore((s) => s.goSub);
+  const openSheet = useStore((s) => s.openSheet);
+  const openMoment = useStore((s) => s.openMoment);
   const ref = useRef<HTMLDialogElement>(null);
   const [filter, setFilter] = useState<'tous' | InboxKind>('tous');
+  /** Les messages dépliés (lus en entier). */
+  const [wide, setWide] = useState<Set<number>>(new Set());
+  // Les décisions : chacune referme la cloche et mène à l'écran où elle se règle.
+  const moment = game ? momentTask(game) : null;
+  const tasks = game
+    ? tasksOf(game, {
+        goSub: (screen, sub) => {
+          close();
+          goSub(screen, sub);
+        },
+        openSheet: (id) => {
+          close();
+          openSheet(id);
+        },
+      })
+    : [];
 
   useEffect(() => {
     const d = ref.current;
@@ -97,7 +128,8 @@ export function InboxDialog() {
   const urgent = game ? toHandle(game) : [];
   const urgentIds = new Set(urgent.map((m) => m.id));
   const all = [...(game?.inbox ?? [])].reverse();
-  const shown = (filter === 'tous' ? all : all.filter((m) => kindOf(m) === filter)).filter((m) => !urgentIds.has(m.id));
+  // Les messages qui demandent une réponse restent à leur place dans le fil, marqués : la décision, elle, est en haut.
+  const shown = filter === 'tous' ? all : all.filter((m) => kindOf(m) === filter);
   // Les messages regroupés par journée, le résumé du match en tête.
   const groups: { label: string; items: InboxItem[] }[] = [];
   for (const m of shown) {
@@ -117,14 +149,19 @@ export function InboxDialog() {
 
   const item = (m: InboxItem, pinned = false) => {
     const a = actionOf(m, hasOffer);
-    const cls = ['inbox-item', m.read ? '' : 'is-new', m.summary ? 'is-summary' : '', pinned ? 'is-urgent' : ''].filter(Boolean).join(' ');
+    const cls = ['inbox-item', m.read ? '' : 'is-new', m.summary ? 'is-summary' : '', pinned ? 'is-urgent' : '', wide.has(m.id) ? 'is-wide' : ''].filter(Boolean).join(' ');
+    const word = m.summary ? 'Match' : KIND_LABEL[kindOf(m)];
     return (
       <li key={m.id} className={cls}>
-        <span className={`inbox-kind kind-${kindOf(m)}`}>
+        {/* Le sujet du message, en image : un pictogramme dans sa couleur (son nom reste dit aux lecteurs d'écran). */}
+        <span className={`inbox-kind kind-${m.summary ? 'match' : kindOf(m)}`} title={word}>
           <Icon name={m.summary ? 'whistle' : pinned ? 'alert' : KIND_ICON[kindOf(m)]} />
-          {pinned ? when(m).replace('Saison ', 'S') : m.summary ? 'Match' : KIND_LABEL[kindOf(m)]}
+          <span className="inbox-kind-word">{word}</span>
         </span>
-        <span className="inbox-text">{m.text}</span>
+        {/* Un long message tient en trois lignes ; on le touche pour le lire en entier. */}
+        <span className="inbox-text" onClick={() => setWide((w) => new Set(w.has(m.id) ? [...w].filter((x) => x !== m.id) : [...w, m.id]))}>
+          {m.text}
+        </span>
         {(a || pinned) && (
           <span className="inbox-actions">
             {a && (
@@ -148,26 +185,50 @@ export function InboxDialog() {
       {isOpen && (
         <div className="sheet-body">
           <div className="ds-head">
-            <h2 id="inbox-title">Messages du club</h2>
+            <h2 id="inbox-title">
+              À décider {tasks.length + (moment ? 1 : 0) > 0 && <span className="ds-count">{tasks.length + (moment ? 1 : 0)}</span>}
+            </h2>
             <span className="inbox-head-actions">
-              {game && game.inbox?.some((m) => !m.read) && (
-                <button type="button" className="btn btn-small btn-quiet" onClick={readAll}>
-                  Tout marquer comme lu
-                </button>
-              )}
               <button type="button" className="btn btn-small" onClick={close}>
                 Fermer
               </button>
             </span>
           </div>
-          {urgent.length > 0 && (
-            <section className="inbox-urgent" aria-labelledby="inbox-urgent-title">
-              <h3 id="inbox-urgent-title" className="sub">
-                À traiter <span className="ds-count">{urgent.length}</span>
-              </h3>
-              <ul>{urgent.map((m) => item(m, true))}</ul>
-            </section>
+          {tasks.length === 0 && !moment ? (
+            <Note tone="good" icon="check">
+              Rien n’attend ta décision.
+            </Note>
+          ) : (
+            <ul className="ds-list inbox-tasks">
+              {moment && (
+                <li>
+                  <Todo
+                    icon={moment.icon}
+                    title={moment.title}
+                    sub={moment.sub}
+                    tone={moment.blocks ? 'urgent' : undefined}
+                    onClick={() => {
+                      close();
+                      openMoment();
+                    }}
+                  />
+                </li>
+              )}
+              {tasks.map((t) => (
+                <li key={t.key}>
+                  <Todo icon={t.icon} title={t.title} sub={t.sub} count={t.count && t.count > 1 ? t.count : undefined} tone={t.tone} onClick={t.go} />
+                </li>
+              ))}
+            </ul>
           )}
+          <div className="ds-head inbox-mail-head">
+            <h3 className="inbox-mail-title">Messages du club</h3>
+            {game && game.inbox?.some((m) => !m.read) && (
+              <button type="button" className="btn btn-small btn-quiet" onClick={readAll}>
+                Tout marquer comme lu
+              </button>
+            )}
+          </div>
           <div className="sort-picker inbox-filters" role="group" aria-label="Sujet des messages">
             {FILTERS.map((f) => (
               <button key={f} type="button" className={f === filter ? 'is-on' : undefined} aria-pressed={f === filter} onClick={() => setFilter(f)}>
@@ -182,15 +243,16 @@ export function InboxDialog() {
               {groups.map((grp) => (
                 <section key={grp.label}>
                   <h3 className="sub">{grp.label}</h3>
-                  <ul>{grp.items.map((m) => item(m))}</ul>
+                  <ul>{grp.items.map((m) => item(m, urgentIds.has(m.id)))}</ul>
                 </section>
               ))}
             </div>
           )}
-          <Info label="Lus, à traiter : comment ça marche">
+          <Info label="Décisions, messages : comment ça marche">
             <p>
-              En fermant cette fenêtre, les messages sont marqués comme lus, sauf ceux à traiter : ils restent en haut jusqu'à ce que tu cliques sur « Vu » ou
-              sur leur bouton. Les 120 derniers messages sont gardés.
+              Tout ce qui attend ta réponse est en haut, dans « À décider », et nulle part ailleurs : chaque ligne mène à l'écran où cela se règle. Dessous, les
+              messages du club. En fermant cette fenêtre, ils sont marqués comme lus, sauf ceux qui demandent une réponse : ils le restent jusqu'à ce que tu
+              cliques sur « Vu » ou sur leur bouton. Les 120 derniers messages sont gardés.
             </p>
           </Info>
         </div>

@@ -2,9 +2,8 @@
 // plan des coups de pied arrêtés ont leur onglet (voir setPiecesPage.tsx).
 
 import { form, nextUserMatch, squadOf, validBench, validLineup } from '../core/league';
-import {
-  adviceAgainst, FAST_GAP, LINE, ORDER_HELP, ORDER_LABEL, ordersOf, PASSING, PRESS, speedGap, WIDTH,
-} from '../core/orders';
+import { adviceAgainst, FAST_GAP, ORDER_LABEL, ordersOf, speedGap } from '../core/orders';
+import { OrdersControls } from './ordersArt';
 import { autoLineup, ovr, POS_LABEL, slotsOf, STYLE_LABEL } from '../core/ratings';
 import { clubHabits, planText } from '../core/setPieces';
 import { ABILITIES, abilitiesOf, GRADE_LABEL } from '../core/abilities';
@@ -15,46 +14,9 @@ import { Crest, FormDots } from './bits';
 import { delegated } from '../core/assistant';
 import { DelegateToggle } from './assistant';
 import { Head, Icon, Info, Note, PlayerRow, Row, Stat, Tag } from './ds';
+import { formationName } from '../core/formations';
 
-type Key = 'press' | 'line' | 'width' | 'passing';
-const ROWS: { key: Key; legend: string; options: readonly string[] }[] = [
-  { key: 'press', legend: 'Pressing', options: PRESS },
-  { key: 'line', legend: 'Hauteur de la défense', options: LINE },
-  { key: 'width', legend: 'Largeur du jeu', options: WIDTH },
-  { key: 'passing', legend: 'Jeu de passes', options: PASSING },
-];
-
-/** Les cinq consignes d'équipe. En version compacte (pendant le match), sans les explications. */
-export function OrdersControls({ value, onChange, compact, disabled }: { value: Instructions; onChange: (o: Instructions) => void; compact?: boolean; disabled?: boolean }) {
-  return (
-    <div className={compact ? 'orders orders-compact' : 'orders'}>
-      {ROWS.map((r) => (
-        <fieldset key={r.key} className="seg" disabled={disabled}>
-          <legend>{r.legend}</legend>
-          <div className="seg-row">
-            {r.options.map((o) => (
-              <button
-                key={o}
-                type="button"
-                className={value[r.key] === o ? 'seg-btn is-on' : 'seg-btn'}
-                aria-pressed={value[r.key] === o}
-                onClick={() => onChange({ ...value, [r.key]: o } as Instructions)}
-              >
-                {(ORDER_LABEL[r.key] as Record<string, string>)[o]}
-              </button>
-            ))}
-          </div>
-          {!compact && <p className="muted small order-help">{(ORDER_HELP[r.key] as Record<string, string>)[value[r.key]]}</p>}
-        </fieldset>
-      ))}
-      <label className="check">
-        <input type="checkbox" checked={value.trap} disabled={disabled} onChange={(e) => onChange({ ...value, trap: e.target.checked })} />
-        Piège du hors-jeu
-      </label>
-      {!compact && <p className="muted small order-help">{ORDER_HELP.trap}</p>}
-    </div>
-  );
-}
+export { OrdersControls } from './ordersArt';
 
 const name = (p: Player): string => `${p.first[0]}. ${p.last}`;
 
@@ -114,7 +76,7 @@ export function OrdersPage({ game }: { game: Game }) {
           <Head title="Consignes d'équipe">{byAssistant && <Tag tone="info">par l'adjoint</Tag>}</Head>
           <DelegateToggle game={game} task="tactic" label="Laisser l'adjoint régler la tactique et les consignes avant chaque match" />
           {byAssistant && <Note icon="users">Ton adjoint a choisi ces consignes pour le prochain adversaire. Décoche la case pour reprendre la main.</Note>}
-          <OrdersControls value={orders} onChange={setOrders} disabled={byAssistant} />
+          <OrdersControls value={orders} onChange={setOrders} disabled={byAssistant} fast={gapTheirs >= FAST_GAP} />
         </section>
       </div>
 
@@ -163,7 +125,7 @@ export function OrdersPage({ game }: { game: Game }) {
                 className="opp-row"
                 lead={<Crest club={opp} size={40} />}
                 title={opp.name}
-                sub={`${opp.tactic.formation} · ${STYLE_LABEL[opp.tactic.style]} · niveau ${oppLevel}`}
+                sub={`${formationName(opp.tactic.formation)} · ${STYLE_LABEL[opp.tactic.style]} · niveau ${oppLevel}`}
                 end={<FormDots letters={form(game, opp.id).slice(-5)} />}
               />
               <div className="ds-stats opp-stats">

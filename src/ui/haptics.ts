@@ -19,6 +19,10 @@ export const haptics = {
     if (!on) buzz(0);
     enabled = on;
   },
+  /** Un joueur soulevé du terrain de composition : un coup bref. */
+  tick(): void {
+    buzz(12);
+  },
   /** But pour le joueur : trois coups, le dernier qui dure. */
   goal(): void {
     buzz([70, 50, 70, 50, 260]);

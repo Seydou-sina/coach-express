@@ -20,6 +20,8 @@ import { expiring } from './core/contracts';
 import { WINTER_ROUND } from './core/hooks';
 import { InstallButton } from './ui/InstallCard';
 import { InboxButton, InboxDialog } from './ui/Inbox';
+import { MomentDialog } from './ui/moment';
+import { isSection, SectionHub, useHub } from './ui/sections';
 import { CoachTip } from './ui/tips';
 import { SwapDialog } from './ui/swaps';
 import { SaleDialog } from './ui/proposals';
@@ -137,6 +139,8 @@ export default function App() {
   const openReplay = useStore((s) => s.openReplay);
   const round = game?.round;
   const mainRef = useRef<HTMLElement>(null);
+  // Sur téléphone, une section s'ouvre sur ses tuiles (voir ui/sections.tsx).
+  const hub = useHub(screen === 'season' ? 'club' : screen);
   useClubColors(game && game.userClubId >= 0 ? game.clubs[game.userClubId].colors : undefined);
   // Un défi se relève pendant la saison : pas avant d'avoir choisi son club, ni pendant le bilan de fin de saison.
   useChallengeLinks(!!game && game.userClubId >= 0 && game.round < ROUNDS);
@@ -145,7 +149,7 @@ export default function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
     mainRef.current?.scrollTo(0, 0);
-  }, [screen, round]);
+  }, [screen, round, hub]);
 
   // Un match ouvert depuis un fichier se revoit par-dessus tout le reste, même sans carrière en cours.
   if (replay) {
@@ -254,16 +258,18 @@ export default function App() {
       {/* Chaque écran arrive en fondu (rien si le système demande de réduire les animations). */}
       <main key={current} className="main ds-screen" ref={mainRef}>
         {current === 'club' && <ClubScreen />}
-        {current === 'squad' && <SquadScreen />}
-        {current === 'market' && <MarketScreen />}
-        {current === 'staff' && <StaffScreen />}
-        {current === 'manage' && <ManageScreen />}
-        {current === 'table' && <CompetitionsScreen />}
-        {current === 'trophy' && <TrophyScreen />}
-        {current === 'partie' && <PartieScreen />}
+        {hub && isSection(current) && <SectionHub screen={current} />}
+        {!hub && current === 'squad' && <SquadScreen />}
+        {!hub && current === 'market' && <MarketScreen />}
+        {!hub && current === 'staff' && <StaffScreen />}
+        {!hub && current === 'manage' && <ManageScreen />}
+        {!hub && current === 'table' && <CompetitionsScreen />}
+        {!hub && current === 'trophy' && <TrophyScreen />}
+        {!hub && current === 'partie' && <PartieScreen />}
       </main>
       <CoachTip />
       <InboxDialog />
+      <MomentDialog />
       <PlayerSheet />
       <SwapDialog />
       <SaleDialog />

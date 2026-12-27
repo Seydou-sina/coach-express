@@ -5,6 +5,7 @@
 import { BASES, sceneById, SCENES, type BaseName, type SceneTools } from './captureScenes';
 import type { Game } from './core/types';
 import { useStore } from './store';
+import { momentKey } from './ui/moment';
 import { portraitsBusy } from './ui/portraits';
 import { PLAYER_MODEL_URL } from './ui/playerChoice';
 
@@ -109,9 +110,12 @@ export async function startCapture(id: string): Promise<void> {
     const game = scene.base ? await loadBase(scene.base) : null;
     const state = game ? scene.state(game) : {};
     useStore.setState({
-      screen: 'club', sub: {}, sheet: null, inboxOpen: false, buyHaggle: null, saleTarget: null, swapTarget: null,
+      screen: 'club', sub: {}, hub: {}, sheet: null, inboxOpen: false, buyHaggle: null, saleTarget: null, swapTarget: null,
       // Ni conseil du guide, ni carrière mise de côté, ni son : rien qui dépende de la machine ou du moment.
       tipsOff: true, careers: [], careerId: null, sound: false, fx: false, replay: null,
+      // Un moment en attente (récompense, histoire, réunion) est remis à plus tard, pour voir l'écran dessous : une scène
+      // qui veut le montrer le rouvre (`momentLater: null`).
+      momentLater: game ? momentKey(game) : null,
       game, ...state,
     });
     if (scene.wall && game) {

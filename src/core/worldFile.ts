@@ -13,7 +13,7 @@
 import { SPOT_LINE, SPOTS, spotOf, type Spot } from './attributes';
 import { COUNTRY, COUNTRY_IDS, divisionCode, slotOf, type CountryId } from './countries';
 import { leagueNamesRefusal } from './editor';
-import { FORMATION_IDS } from './formations';
+import { isFormation } from './formations';
 import { PATTERNS } from './identity';
 import { GUEST_BASE } from './origin';
 import { ovr, STYLES } from './ratings';
@@ -179,7 +179,7 @@ export function readWorldFile(text: string): WorldData {
     const pattern = c.pattern ?? 'uni';
     if (!PATTERNS.some((p) => p.id === pattern)) bad(`${name} : le motif de son blason`);
     if (typeof c.division !== 'number' || !CODES.includes(c.division)) bad(`${name} : sa division (0 à 3, 10 à 13, 20 à 23 ou 30 à 33)`);
-    if (!(FORMATION_IDS as unknown[]).includes(c.formation)) bad(`${name} : sa formation`);
+    if (!isFormation(c.formation)) bad(`${name} : sa formation`);
     if (!(STYLES as unknown[]).includes(c.style)) bad(`${name} : son style de jeu`);
     const colors = c.colors as string[];
     return {

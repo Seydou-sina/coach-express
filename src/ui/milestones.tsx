@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DIVISION_FORMATION, divisionAwards, seasonAwards } from '../core/awards';
 import { latestFeats, nextSteps, STEP_GROUP_LABEL } from '../core/milestones';
+import { formationName } from '../core/formations';
 import type { Game } from '../core/types';
 import { useStore } from '../store';
 import { sfx } from './sfx';
@@ -194,7 +195,7 @@ export function AwardsCard({ game }: { game: Game }) {
       )}
       {done && eleven.length === 11 && (
         <>
-          <h3 className="sub">Onze type de la saison · {formation}</h3>
+          <h3 className="sub">Onze type de la saison · {formationName(formation)}</h3>
           <ul className="eleven">
             {eleven.map((p) => (
               <li key={p.playerId}>

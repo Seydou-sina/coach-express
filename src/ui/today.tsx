@@ -18,11 +18,13 @@ import { delegated } from '../core/assistant';
 import { useStore } from '../store';
 import { assistantBrief } from './assistant';
 import { FormDots, ordinal, shortName } from './bits';
-import { Head, Icon, Spark, Stat, Todo, Versus, type IconName } from './ds';
+import { Icon, Spark, Stat, Versus, type IconName } from './ds';
+import { momentTask } from './moment';
 import { MatchHype } from './hooksUi';
 import { challengeAgainst } from './period';
 import { PrepLine } from './training';
 import { leagueName } from '../core/countries';
+import { formationName } from '../core/formations';
 
 /** Les points du club, journée après journée, en championnat (cumulés). */
 export function pointsSeries(game: Game, clubId: number): number[] {
@@ -57,8 +59,29 @@ function placeNote(game: Game): string {
 }
 
 /** La carte du moment : le prochain match, l'enjeu, et un seul gros bouton pour le jouer. */
-export function NextMatchHero({ game }: { game: Game }) {
+/**
+ * L'action de l'écran du club : jouer le prochain match. Un moment qui engage le club (une récompense à choisir, une
+ * histoire, le président) passe avant : le bouton le rouvre. Sur téléphone, il reste en bas de l'écran, toujours sous le
+ * pouce (voir `.club-action`) ; sur un grand écran, il est dans la carte du prochain match.
+ */
+export function MatchAction({ game }: { game: Game }) {
   const go = useStore((s) => s.go);
+  const openMoment = useStore((s) => s.openMoment);
+  const waiting = momentTask(game);
+  if (!nextUserMatch(game)) return null;
+  return waiting?.blocks ? (
+    <button type="button" className="btn btn-primary btn-big" onClick={openMoment}>
+      <Icon name={waiting.icon} /> D’abord : {waiting.title.charAt(0).toLowerCase() + waiting.title.slice(1)}
+    </button>
+  ) : (
+    <button type="button" className="btn btn-primary btn-big" onClick={() => go('match')}>
+      <Icon name="play" /> Jouer le match
+    </button>
+  );
+}
+
+export function NextMatchHero({ game }: { game: Game }) {
+  const goSub = useStore((s) => s.goSub);
   const uf = nextUserMatch(game);
   if (!uf) return null;
   const me = game.clubs[game.userClubId];
@@ -93,7 +116,7 @@ export function NextMatchHero({ game }: { game: Game }) {
       <MatchHype game={game} oppId={opp.id} kind={uf.kind} />
       <div className="today-plan">
         <p>
-          <Icon name="target" /> {opp.name} joue en {opp.tactic.formation}, {STYLE_LABEL[opp.tactic.style].toLowerCase()}.
+          <Icon name="target" /> {opp.name} joue en {formationName(opp.tactic.formation)}, {STYLE_LABEL[opp.tactic.style].toLowerCase()}.
         </p>
         <PrepLine game={game} oppId={opp.id} />
         {stake && (
@@ -113,10 +136,8 @@ export function NextMatchHero({ game }: { game: Game }) {
         )}
       </div>
       <div className="ds-cta">
-        <button type="button" className="btn btn-primary btn-big" onClick={() => go('match')}>
-          <Icon name="play" /> Jouer le match
-        </button>
-        <button type="button" className="btn btn-quiet" onClick={() => go('squad')}>
+        <MatchAction game={game} />
+        <button type="button" className="btn btn-quiet" onClick={() => goSub('squad', 'compo')}>
           Préparer l'équipe
         </button>
       </div>
@@ -195,30 +216,6 @@ export function tasksOf(game: Game, act: { goSub: (screen: 'squad' | 'market' | 
     });
   }
   return out;
-}
-
-/** Les décisions qui attendent. Rien à décider : la carte disparaît. */
-export function TodoCard({ game }: { game: Game }) {
-  const goSub = useStore((s) => s.goSub);
-  const openSheet = useStore((s) => s.openSheet);
-  const tasks = tasksOf(game, { goSub, openSheet });
-  if (tasks.length === 0) return null;
-  return (
-    <section className="card">
-      <Head title="À décider">
-        <span className="ds-count" aria-label={`${tasks.length} décision${tasks.length > 1 ? 's' : ''}`}>
-          {tasks.length}
-        </span>
-      </Head>
-      <ul className="ds-list">
-        {tasks.map((t) => (
-          <li key={t.key}>
-            <Todo icon={t.icon} title={t.title} sub={t.sub} count={t.count && t.count > 1 ? t.count : undefined} tone={t.tone} onClick={t.go} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
 }
 
 /** Les chiffres du club : sa place (et la courbe de ses points), sa caisse, son vestiaire, ses supporters. Chacun mène à son écran. */

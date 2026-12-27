@@ -25,6 +25,7 @@ import { Head, Icon, Info, Level, Meter, Note, PlayerRow, Row, Tag, type IconNam
 import { wageBill } from '../core/values';
 import { ClubIdentityForm } from './identity';
 import { CountryPicker, DivPicker } from './classements';
+import { formationName } from '../core/formations';
 
 type Part = 'clubs' | 'divisions' | 'fichier';
 const PARTS: Part[] = ['clubs', 'divisions', 'fichier'];
@@ -77,7 +78,7 @@ export function WorldEditor({ game }: { game: Game }) {
                 <Row
                   lead={<Crest club={c} size={32} />}
                   title={c.name}
-                  sub={`${c.short} · ${c.tactic.formation} · ${STYLE_LABEL[c.tactic.style]}${c.id === game.userClubId ? ' · ton club' : ''}`}
+                  sub={`${c.short} · ${formationName(c.tactic.formation)} · ${STYLE_LABEL[c.tactic.style]}${c.id === game.userClubId ? ' · ton club' : ''}`}
                   onClick={() => setClubId(c.id)}
                   label={`Modifier ${c.name} et ses joueurs`}
                 />

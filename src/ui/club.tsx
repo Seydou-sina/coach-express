@@ -8,8 +8,8 @@ import type { Game } from '../core/types';
 import { leagueName } from '../core/countries';
 import { useStore } from '../store';
 import { Fold, PlayerChip } from './ds';
-import { ClubNumbers, NextMatchHero, TodoCard } from './today';
-import { ObjectivesCard, PressCard, RewardCard, StoryCard } from './hooksUi';
+import { ClubNumbers, MatchAction, NextMatchHero } from './today';
+import { ObjectivesCard } from './hooksUi';
 import { StepsCard } from './milestones';
 import { OpeningCard } from './unlocks';
 import { PeriodCard } from './period';
@@ -17,9 +17,10 @@ import { CampCard } from './camp';
 import { DeadlineCard } from './deadline';
 import { IntlCard } from './intl';
 import { PromisesCard } from './promises';
-import { MeetingCard } from './president';
 import { FeedCard } from './feed';
 import { Legend, Standings } from './classements';
+import { formationName } from '../core/formations';
+import { ClubMap } from './clubMap';
 
 /**
  * Un onze de départ, sur un terrain : le tien (écran Club), ou celui du prochain adversaire (écran Composition).
@@ -45,7 +46,7 @@ export function StartingEleven({ game, clubId, title, toLineup, compact }: { gam
         )}
       </div>
       <p className="muted small eleven-line">
-        {toLineup ? "" : `${club.name} · `}{club.tactic.formation} · {STYLE_LABEL[club.tactic.style]} · niveau moyen <strong>{level}</strong>
+        {toLineup ? "" : `${club.name} · `}{formationName(club.tactic.formation)} · {STYLE_LABEL[club.tactic.style]} · niveau moyen <strong>{level}</strong>
       </p>
       {/* Sur téléphone, le terrain attend dans un volet : la ligne du dessus en dit l'essentiel. */}
       <Fold label={toLineup ? 'Voir ton onze' : 'Voir leur onze'}>
@@ -75,32 +76,29 @@ export function ClubScreen() {
 
   return (
     <div className="screen screen-club ds-enter">
+      {/* Sur téléphone, l'action de l'écran reste en bas, sous le pouce : jouer le match (le stage a ses propres boutons). */}
+      {!game.camp && (
+        <div className="club-action">
+          <MatchAction game={game} />
+        </div>
+      )}
       {/* Colonne 1 : ce qu'il faut faire maintenant */}
       <div className="col">
-        {game.rewards ? (
-          <RewardCard />
-        ) : game.story ? (
-          <StoryCard />
-        ) : game.meeting && game.meeting.picked === undefined ? (
-          <MeetingCard game={game} />
-        ) : game.camp ? (
-          <CampCard game={game} />
-        ) : (
-          <NextMatchHero game={game} />
-        )}
-        {!game.rewards && !game.story && game.meeting?.picked !== undefined && <MeetingCard game={game} />}
-        {!game.rewards && !game.story && !game.camp && <IntlCard game={game} />}
-        {!game.rewards && !game.story && !game.camp && <DeadlineCard game={game} />}
-        {!game.rewards && !game.story && !game.camp && <PromisesCard game={game} />}
-        {!game.rewards && !game.story && !game.camp && game.press && <PressCard />}
+        {/* Toujours la même carte en tête : le prochain match, ou le stage qui le précède. Les moments (récompense,
+            histoire, réunion, presse) s'ouvrent par-dessus (ui/moment.tsx) ; les décisions vivent dans la cloche. */}
+        {game.camp ? <CampCard game={game} /> : <NextMatchHero game={game} />}
+        {!game.camp && <IntlCard game={game} />}
+        {!game.camp && <DeadlineCard game={game} />}
+        {!game.camp && <PromisesCard game={game} />}
         <OpeningCard game={game} />
-        <TodoCard game={game} />
         <PeriodCard game={game} />
       </div>
 
       {/* Colonne 2 : les chiffres du club, et sa division */}
       <div className="col">
         <ClubNumbers game={game} />
+        {/* Le plan du club : chaque bâtiment est une porte vers sa page (voir clubMap.tsx). */}
+        <ClubMap game={game} />
         <FeedCard game={game} />
         {/* Sur téléphone, le classement et les résultats attendent dans un volet : le chiffre clé « Classement » dit
             déjà la place. */}

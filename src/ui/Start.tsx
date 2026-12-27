@@ -13,6 +13,7 @@ import { PlayerCredits } from './playerCredits';
 import { Icon, Info, Level, Note, Tag } from './ds';
 import { COUNTRY, COUNTRY_IDS, countriesOf, homeCountry, leagueName } from '../core/countries';
 import { WorldEditor, WorldImportButton } from './editor';
+import { formationName } from '../core/formations';
 
 /** Le fond animé de l'accueil : téléchargé à part, après l'affichage de la page. */
 const StartBackdrop = lazy(() => import('./StartBackdrop'));
@@ -168,7 +169,7 @@ export function Start() {
               <div className="club-card-body">
                 <h2>{club.name}</h2>
                 <p>
-                  {club.tactic.formation} · {STYLE_LABEL[club.tactic.style]}
+                  {formationName(club.tactic.formation)} · {STYLE_LABEL[club.tactic.style]}
                 </p>
                 <Tag tone={d.tone}>{d.label}</Tag>
               </div>

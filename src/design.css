@@ -319,6 +319,42 @@ button.ds-pc-row:hover { border-color: var(--pos); background: var(--c-hover); }
 .ds-pc-chip { --face: 38px; }
 .ds-pc-chip .ds-pc-face .portrait { width: var(--face) !important; height: var(--face) !important; }
 .board.is-readonly .ds-pc-chip { cursor: default; }
+
+/* Le terrain de l'entraîneur : cinq bandes de cinq colonnes (un couloir de chaque côté, trois places dans l'axe), puis
+   le gardien. Une place libre attend un joueur : elle s'allume pour celui qu'on a en main, avec le niveau qu'il y aurait. */
+.board-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-4); }
+.board-top .hint { flex: 1 1 auto; min-width: 0; }
+.hint.is-why { color: var(--c-warn); font-weight: 700; }
+.board-shape { flex: none; font-size: var(--fs-xs); color: var(--c-text-2); white-space: nowrap; }
+.board-shape b { margin-right: var(--sp-2); font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; letter-spacing: 0.04em; color: var(--c-text); }
+.pitch-band { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-3); align-items: center; }
+.pitch-band > .ds-pc-chip { min-width: 0; padding-left: 2px; padding-right: 2px; }
+/* Cinq joueurs de front sur un téléphone : le nom de famille seul, dans la police étroite des tableaux d'affichage. */
+.pitch-band .ds-pc-name { font-family: var(--font-display); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.01em; }
+.pitch-free > .pitch-row > .ds-pc-chip { flex: 0 1 calc(20% - var(--sp-3)); }
+.slot {
+  justify-self: center; display: grid; place-content: center; justify-items: center; gap: 1px; width: var(--tap); height: var(--tap); padding: 0;
+  border: 2px dashed rgba(255, 255, 255, 0.32); border-radius: 50%; background: rgba(3, 9, 6, 0.22); color: rgba(255, 255, 255, 0.7);
+  font-family: var(--font-display); font-size: var(--fs-xs); line-height: 1; cursor: pointer; touch-action: manipulation;
+  transition: transform var(--t-fast) ease-out, background-color var(--t-fast) ease-out, border-color var(--t-fast) ease-out, opacity var(--t-fast) ease-out;
+}
+.slot b { font-weight: 700; letter-spacing: 0.04em; }
+.slot:hover { border-color: rgba(255, 255, 255, 0.6); }
+.slot.is-open { border-color: var(--c-warn); background: rgba(3, 9, 6, 0.66); color: var(--c-text); }
+.slot.is-shut { opacity: 0.3; cursor: not-allowed; }
+.slot.is-target { border-style: solid; background: var(--c-warn); color: #1c1400; transform: scale(1.16); }
+.slot-lvl { font-size: var(--fs-2xs); font-weight: 800; font-variant-numeric: tabular-nums; }
+/* Un appui prolongé soulève le joueur : ni menu du navigateur, ni texte sélectionné, ni image qu'on emporte. */
+.board .ds-pc-chip { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.board .ds-pc-chip img, .board .ds-pc-chip svg { -webkit-user-drag: none; pointer-events: none; }
+.board.is-dragging { cursor: grabbing; }
+/* À la souris, sur un grand écran, les places libres n'ont pas besoin de la taille d'un doigt, et le terrain se serre
+   pour que le banc reste à l'écran. */
+@media (min-width: 1100px) and (pointer: fine) {
+  .slot { width: 36px; height: 36px; }
+  .pitch-band.is-bare .slot { width: 32px; height: 32px; }
+  .screen-squad .pitch.pitch-free { padding: 8px; gap: 6px; }
+}
 /* Sur ordinateur, dans une fenêtre basse, les visages rapetissent pour que tout le terrain tienne. */
 @media (min-width: 1100px) and (max-height: 860px) {
   .ds-pc-chip { --face: 28px; min-height: 0; padding-top: 4px; padding-bottom: 4px; gap: 1px; }
@@ -1497,4 +1533,229 @@ html.capture .derby-flame { animation: none; }
      place : seule la zone qui répond au doigt grandit, de 12 px au-dessus et au-dessous (la marge négative rend la
      place prise par le rembourrage, qu'un nom trop long coupé en « … » ne rogne pas). */
   .linklike, .ds-pc-full button.ds-pc-name { position: relative; padding-block: var(--sp-5); margin-block: calc(-1 * var(--sp-5)); }
+}
+
+/* ---------- Une place pour chaque chose ----------
+   La cloche (dans l'en-tête) : le seul endroit des décisions. Le nombre de décisions sur le bouton ; sans décision, un
+   point dit qu'un message attend. Dans sa fenêtre : « À décider » en haut, les messages du club dessous. */
+.inbox-btn { display: inline-flex; align-items: center; gap: var(--sp-3); }
+.inbox-btn .ds-icon { width: 1.15em; height: 1.15em; }
+.inbox-btn.has-mail { border-color: var(--c-line-strong); }
+.inbox-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c-warn); }
+.inbox-btn .inbox-count { margin-left: 0; }
+.inbox-tasks { margin: 0; }
+.inbox-tasks .ds-row-title, .inbox-tasks .ds-row-sub { white-space: normal; }
+.inbox-mail-head { margin-top: var(--sp-5); padding-top: var(--sp-5); border-top: 1px solid var(--c-line); }
+.inbox-mail-title { margin: 0; font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--c-text-2); }
+@media (max-width: 700px) {
+  /* Sur téléphone, la cloche et son nombre suffisent. */
+  .inbox-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* Un moment (récompense, histoire, réunion, conférence de presse) : en grand, par-dessus l'écran du club. Sur téléphone,
+   il prend tout l'écran ; sur ordinateur, une fenêtre large au milieu. */
+.moment-sheet { width: min(760px, calc(100% - 32px)); max-height: calc(100% - 32px); background: var(--c-bg); border-color: var(--c-warn); }
+.moment-sheet .sheet-body { gap: var(--sp-5); padding: var(--sp-5); }
+.moment-sheet .card { margin: 0; animation: none; }
+.moment-sheet .choices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+.moment-end { display: flex; justify-content: center; }
+.moment-sheet .sheet-body .moment-end .btn { justify-self: center; min-width: 160px; }
+@media (max-width: 700px) {
+  .moment-sheet { width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; border: 0; border-radius: 0; }
+  .moment-sheet .sheet-body { min-height: 100%; align-content: center; }
+  .moment-sheet .choices { grid-template-columns: 1fr; }
+}
+
+/* Les tuiles d'une section (téléphone) : une page par tuile, son pictogramme, son nom, ce qu'il y a à y voir. */
+.hub { display: grid; gap: var(--sp-5); align-content: start; }
+.hub-title { margin: 0; font-family: var(--font-display); font-size: var(--fs-2xl); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.hub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
+.hub-tile {
+  position: relative; display: grid; justify-items: center; align-content: center; gap: var(--sp-2); width: 100%; min-height: 116px; padding: var(--sp-5) var(--sp-3);
+  background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-lg); color: var(--c-text); font: inherit; text-align: center; cursor: pointer;
+  transition: border-color var(--t-fast) ease-out, background-color var(--t-fast) ease-out, transform var(--t-fast) ease-out;
+}
+.hub-tile:hover { border-color: var(--c-line-strong); background: var(--c-raised); }
+.hub-tile:active { transform: scale(0.98); }
+.hub-tile.has-dot { border-color: var(--c-warn); }
+.hub-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: color-mix(in srgb, var(--c-accent) 22%, transparent); color: var(--c-text); }
+.hub-icon .ds-icon { width: 28px; height: 28px; vertical-align: 0; }
+.hub-tile strong { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; line-height: var(--lh-tight); }
+.hub-note { font-size: var(--fs-xs); color: var(--c-text-2); line-height: 1.2; }
+.hub-tile .nav-dot { position: absolute; top: var(--sp-4); right: var(--sp-4); }
+
+/* En tête d'une page, sur téléphone : le retour vers les tuiles de sa section, et le nom de la page. Sur un grand écran,
+   les onglets, tous visibles. */
+.backbar { display: none; }
+@media (max-width: 700px) {
+  .subtabs.has-back { display: none; }
+  .backbar { display: flex; align-items: center; gap: var(--sp-4); min-height: var(--tap); }
+  .backbar-btn {
+    display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-5) 0 var(--sp-3); flex: none;
+    background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 999px; color: var(--c-text-2); font: inherit; font-size: var(--fs-sm); font-weight: 700; cursor: pointer;
+  }
+  .backbar-here { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+}
+
+/* L'écran du club sur téléphone, toujours dans le même ordre : d'abord l'image du moment (le prochain match, ou le
+   stage, et ce qui se joue avec lui), puis les quatre chiffres du club, puis le reste. Sur un grand écran, trois colonnes. */
+@media (max-width: 700px) {
+  .screen-club > .col { display: contents; }
+  .screen-club > .col > * { order: 3; }
+  .screen-club > .col > .ds-hero, .screen-club > .col > .camp, .screen-club > .col > .intl, .screen-club > .col > .deadline { order: 0; }
+  .screen-club > .col > .today-numbers { order: 1; }
+  .screen-club > .col > .club-map { order: 2; }
+}
+.building-link .ds-row-sub { display: block; }
+
+/* ---------- Le dessin remplace le texte ----------
+   Les consignes d'équipe : le terrain qui les montre, quatre réglages en pictogrammes, leur effet en pastilles. */
+.orders-drawn { display: grid; gap: var(--sp-4); }
+.orders-pitch { display: block; width: 100%; height: auto; max-height: 240px; }
+.op-grass { fill: #1f7c46; stroke: var(--chalk, #ffffff55); stroke-width: 2; }
+.op-chalk { fill: none; stroke: #ffffff59; stroke-width: 1.5; }
+.op-press { fill: var(--c-warn); opacity: 0.22; transition: x var(--t-med, 220ms) ease-out; }
+.op-press-marks { fill: none; stroke: var(--c-warn); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
+.op-trap { fill: var(--c-warn); stroke: var(--c-warn); stroke-width: 1.6; stroke-dasharray: 5 4; }
+.op-trap path { stroke-dasharray: none; }
+.op-pass { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; opacity: 0.9; color: #fff; }
+.op-team circle { fill: var(--club, #e63946); stroke: #fff; stroke-width: 1.6; transition: cx var(--t-med, 220ms) ease-out, cy var(--t-med, 220ms) ease-out; }
+.op-team .op-keeper { fill: var(--c-pos-g); stroke: #1c1400; }
+.op-danger { color: var(--c-bad); stroke: var(--c-bad); fill: none; stroke-width: 2; }
+.op-danger circle { fill: var(--c-bad); stroke: #fff; stroke-width: 1.6; }
+.orders-effects { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin: 0; min-height: 26px; }
+.orders-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
+.orders-tile { margin: 0; padding: var(--sp-4); min-width: 0; border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-raised); }
+.orders-tile legend { float: left; width: 100%; display: flex; align-items: center; gap: var(--sp-3); padding: 0; margin-bottom: var(--sp-3); font-size: var(--fs-sm); color: var(--c-text-2); }
+.orders-tile legend strong { margin-left: auto; color: var(--c-text); font-family: var(--font-display); font-size: var(--fs-md); letter-spacing: 0.03em; text-transform: uppercase; }
+.orders-steps { clear: both; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.orders-step {
+  display: grid; place-items: center; min-height: var(--tap); padding: 0; border: 1px solid var(--c-line); border-radius: var(--r-sm); background: var(--c-well); color: var(--c-text-2); cursor: pointer;
+  transition: background-color var(--t-fast) ease-out, border-color var(--t-fast) ease-out, color var(--t-fast) ease-out;
+}
+.orders-step:hover { border-color: var(--c-line-strong); color: var(--c-text); }
+.orders-step.is-on { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent); }
+.orders-tile:disabled .orders-step, .orders-trap:disabled { cursor: not-allowed; opacity: 0.7; }
+.og { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.og-bars { stroke: none; }
+.og-bars rect { fill: currentColor; opacity: 0.28; }
+.og-bars rect.is-on { opacity: 1; }
+.orders-trap {
+  display: flex; align-items: center; gap: var(--sp-3); min-height: var(--tap); padding: 0 var(--sp-5); border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-raised);
+  color: var(--c-text-2); font: inherit; font-size: var(--fs-sm); cursor: pointer;
+}
+.orders-trap strong { margin-left: auto; color: var(--c-text); font-family: var(--font-display); letter-spacing: 0.03em; text-transform: uppercase; }
+.orders-trap.is-on { border-color: var(--c-warn); color: var(--c-warn); }
+.orders-drawn.orders-compact { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1100px) {
+  .orders-drawn.orders-compact .orders-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Le programme de la semaine : trois créneaux en tuiles, la vignette de la séance, sa charge en points ; la palette des
+   douze séances sous le créneau qu'on a touché. */
+.week-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.week-slot {
+  position: relative; display: grid; justify-items: center; gap: var(--sp-2); width: 100%; min-height: 128px; padding: var(--sp-4) var(--sp-2);
+  background: var(--c-well); border: 1px solid var(--c-line); border-radius: var(--r-md); color: var(--c-text); font: inherit; text-align: center; cursor: pointer;
+  transition: border-color var(--t-fast) ease-out, background-color var(--t-fast) ease-out;
+}
+.week-slot:hover { border-color: var(--c-line-strong); }
+.week-slot.is-open { border-color: var(--c-warn); background: var(--c-raised); }
+.week-slot .drill-art, .week-option .drill-art { border-radius: var(--r-md); }
+.week-slot strong { font-size: var(--fs-sm); line-height: var(--lh-tight); }
+.week-num { position: absolute; top: var(--sp-2); left: var(--sp-3); font-family: var(--font-display); font-size: var(--fs-md); font-weight: 800; color: var(--c-text-3); }
+.pips { display: inline-flex; gap: 3px; }
+.pip { width: 9px; height: 9px; border-radius: 50%; background: var(--c-line-strong); }
+.pip.is-on { background: var(--c-warn); }
+.pip.is-half { background: linear-gradient(90deg, var(--c-warn) 50%, var(--c-line-strong) 50%); }
+.week-pick { display: grid; gap: var(--sp-4); margin-top: var(--sp-4); padding: var(--sp-4); border: 1px solid var(--c-warn); border-radius: var(--r-md); background: var(--c-raised); }
+.week-group { display: grid; gap: var(--sp-2); }
+.week-group-name { margin: 0; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--c-text-3); }
+.week-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: var(--sp-3); }
+.week-option {
+  display: grid; justify-items: center; gap: var(--sp-2); min-height: 92px; padding: var(--sp-3) var(--sp-2); background: var(--c-well); border: 1px solid var(--c-line); border-radius: var(--r-md);
+  color: var(--c-text); font: inherit; font-size: var(--fs-xs); font-weight: 600; line-height: var(--lh-tight); text-align: center; cursor: pointer;
+}
+.week-option:hover { border-color: var(--c-line-strong); }
+.week-option.is-on { border-color: var(--c-accent); box-shadow: 0 0 0 2px var(--c-accent); }
+.week-effects { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin: 0; }
+
+/* Les finances en un dessin : deux barres à la même échelle (recettes, dépenses), découpées selon ce qui les compose. */
+.money { display: grid; gap: var(--sp-5); }
+.money-chart { display: grid; gap: var(--sp-2); }
+.money-line { display: flex; justify-content: space-between; align-items: baseline; margin: var(--sp-2) 0 0; font-size: var(--fs-sm); color: var(--c-text-2); }
+.money-line strong { font-family: var(--font-display); font-size: var(--fs-xl); font-variant-numeric: tabular-nums; }
+.money-bar { display: flex; gap: 2px; height: 30px; border-radius: var(--r-sm); overflow: hidden; background: var(--c-well); }
+.money-bar > span { min-width: 3px; }
+.money-bar > .money-void { background: transparent; min-width: 0; }
+.money-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: var(--sp-2) var(--sp-6); margin: 0; padding: 0; list-style: none; }
+.money-legend li { display: flex; align-items: center; gap: var(--sp-3); min-height: 28px; font-size: var(--fs-sm); }
+.money-dot { flex: none; width: 12px; height: 12px; border-radius: 3px; }
+.money-name { flex: 1 1 auto; min-width: 0; }
+.money-legend strong { flex: none; font-variant-numeric: tabular-nums; }
+
+/* Le staff en visages : chaque service montre ses membres (le visage, le nom, la spécialité en points) et un siège par
+   poste libre. */
+.staff-face-art { flex: none; border-radius: 50%; box-shadow: 0 0 0 2px var(--c-line-strong); }
+.staff-tile-faces { display: flex; flex-wrap: wrap; gap: var(--sp-4); align-items: start; }
+.staff-tile-face { display: grid; justify-items: center; gap: 2px; width: 62px; }
+.staff-tile-face .staff-tile-name { max-width: 100%; font-size: var(--fs-xs); text-align: center; }
+.staff-tile-seat { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 2px dashed var(--c-warn); color: var(--c-warn); font-size: var(--fs-xl); font-weight: 700; line-height: 1; }
+.staff-tile-face.is-free .staff-tile-name { color: var(--c-warn); font-weight: 700; }
+
+/* Les messages du club : le sujet de chacun en image (un pictogramme dans sa couleur), le texte en trois lignes au plus
+   (on le touche pour le lire en entier), et le bouton qui mène à l'écran dont il parle. */
+.inbox-item { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-4); }
+.inbox-kind { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, currentColor 16%, transparent); }
+.inbox-kind .ds-icon { width: 22px; height: 22px; vertical-align: 0; }
+.inbox-kind.kind-match, .inbox-kind.kind-competitions { color: var(--c-accent); }
+.inbox-kind-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.inbox-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; cursor: pointer; }
+.inbox-item.is-wide .inbox-text { -webkit-line-clamp: unset; line-clamp: unset; }
+@media (max-width: 700px) {
+  .inbox-item { grid-template-columns: auto minmax(0, 1fr); }
+  .inbox-actions { grid-column: 2; justify-content: flex-start; }
+}
+
+/* Un choix en image (récompense, causerie, presse, réunion, histoire) : son pictogramme dans sa couleur, son nom, ses
+   effets en pastilles, et le reste de la phrase en petit. */
+.choice.has-art { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--sp-5); text-align: left; }
+.choice .choice-art { display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--r-md); color: #fff; box-shadow: inset 0 0 0 1px #ffffff33; }
+.choice-art .ds-icon { width: 28px; height: 28px; vertical-align: 0; stroke-width: 2; }
+.choice .choice-text { display: grid; gap: var(--sp-2); min-width: 0; color: inherit; font-size: inherit; }
+.choice-text strong { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.choice .choice-effects { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.choice .choice-rest { color: var(--c-text-2); font-size: var(--fs-sm); line-height: var(--lh-text); }
+
+/* ---------- Le club dessiné ----------
+   Le plan du club, sur son écran d'accueil : onze bâtiments, chacun une porte vers sa page. */
+.club-map { padding: var(--sp-3); }
+.club-map svg { display: block; width: 100%; height: auto; }
+.map-ground { fill: #0d2318; }
+.map-road { fill: none; stroke: #1b3628; stroke-width: 13; stroke-linecap: round; }
+.map-road-line { fill: none; stroke: #ffffff26; stroke-width: 1.2; stroke-dasharray: 7 9; }
+.map-door { cursor: pointer; outline: none; }
+.map-hit { fill: transparent; stroke: transparent; stroke-width: 2; transition: fill var(--t-fast) ease-out, stroke var(--t-fast) ease-out; }
+.map-door:hover .map-hit { fill: #ffffff0f; }
+.map-door:focus-visible .map-hit { fill: #ffffff14; stroke: var(--c-warn); }
+.map-door:active .map-hit { fill: #ffffff1f; }
+.map-label { fill: var(--c-text); font-family: var(--font-display); font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; paint-order: stroke; stroke: #0d2318; stroke-width: 3px; }
+.map-score { fill: #ffd76a; font-family: var(--font-display); font-size: 17px; font-weight: 800; }
+.map-pip { fill: #2a4034; }
+.map-pip.is-on { fill: var(--c-warn); }
+.map-badge circle { fill: var(--c-warn); stroke: #0d2318; stroke-width: 2; }
+.map-badge text { fill: #241c05; font-size: 11.5px; font-weight: 800; font-family: var(--font-body); }
+
+/* L'action de l'écran du club : sur téléphone, un seul gros bouton, fixé en bas de l'écran au-dessus des onglets ; sur un
+   grand écran, il reste dans la carte du prochain match. */
+.club-action { display: none; }
+@media (max-width: 700px) {
+  .club-action { display: block; position: fixed; left: 10px; right: 10px; bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 19; order: 99; }
+  .club-action .btn { width: 100%; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6); }
+  .club-action:empty { display: none; }
+  .screen-club .ds-hero .ds-cta > .btn-big { display: none; }
+  .screen-club { padding-bottom: 68px; }
+  /* Sur une capture (toute la page d'un coup), il se pose au bas de la page, comme la barre des onglets. */
+  html.capture .club-action { position: absolute; }
+  .club-action .btn-big { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
 }

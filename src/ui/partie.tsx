@@ -5,6 +5,7 @@ import { DIFFICULTY, DIFFICULTY_LABEL, difficultyOf } from '../core/values';
 import type { Game } from '../core/types';
 import { useStore } from '../store';
 import { SubTabs } from './bits';
+import { SECTION_LABEL, sectionItems, type SectionItem } from './sections';
 import { CareersCard } from './Careers';
 import { Head, Stat } from './ds';
 import { WorldEditor } from './editor';
@@ -19,14 +20,16 @@ export function PartieScreen() {
   const game = useStore((s) => s.game)!;
   const tab = (useStore((s) => s.sub.partie) as PartieTab | undefined) ?? 'sauvegarde';
   const goSub = useStore((s) => s.goSub);
-  const items: { id: PartieTab; label: string }[] = [
-    { id: 'sauvegarde', label: 'Sauvegarde' },
-    { id: 'identite', label: 'Identité' },
-    { id: 'editeur', label: 'Éditeur' },
-  ];
+  const go = useStore((s) => s.go);
   return (
     <div className="subpage">
-      <SubTabs items={items} value={tab} onChange={(id) => goSub('partie', id)} label="Partie" />
+      <SubTabs
+        items={sectionItems(game, 'partie', tab) as (SectionItem & { id: PartieTab })[]}
+        value={tab}
+        onChange={(id) => goSub('partie', id)}
+        label="Partie"
+        back={{ label: SECTION_LABEL.partie, onBack: () => go('partie') }}
+      />
       {/* Une page neuve à chaque club (après un changement de club, le formulaire repart de son identité). */}
       {tab === 'identite' && <IdentityPage key={game.userClubId} game={game} />}
       {tab === 'editeur' && <WorldEditor game={game} />}

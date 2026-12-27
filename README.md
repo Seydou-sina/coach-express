@@ -20,7 +20,8 @@ Le plus simple sur Windows : double-cliquer sur **`init.bat`**. La première foi
 | `npm run rythme` | Mesure le rythme du jeu dans le noyau spatial : une passe toutes les combien de secondes, combien de temps un joueur garde le ballon (libre ou pressé), le vol du ballon, et l'allure des joueurs selon leur tâche (10 secondes par match ; `-- --n 16` pour plus de matchs, `-- --set dwell=0` pour essayer un réglage) |
 | `npm run terrain` | Mesure le jeu sur le terrain dans le noyau spatial, à comparer au football réel : touches, corners, six mètres, hors-jeu, centres, tirs contrés, possessions ; ce qui fait sortir le ballon (le dernier geste avant l'arrêt), où se joue le ballon, d'où viennent les hors-jeu (24 matchs, deux minutes environ ; `-- --n 48` pour plus de matchs, `-- --set shotClose=0` pour essayer un réglage) |
 | `npm run styles` | Vérifie qu'aucun style n'en bat un autre dans le noyau spatial : les six duels entre deux équipes jumelles, avec l'avance de chacune et sa marge d'erreur (six à dix minutes ; `-- --matches 144` pour voir une avance d'un demi-point, `-- --plus 10` pour voir l'effet du niveau selon le style, `-- --set wary=0.3` pour essayer un réglage) |
-| `npm run formations` | Vérifie qu'aucune formation ne gagne ni ne perd d'office : chacune affronte le 4-4-2 avec deux équipes jumelles, autant à domicile qu'à l'extérieur, sur 12 effectifs (trois mondes, quatre divisions), dans le moteur par temps forts (une minute) ; `-- --moteur noyau` dans le noyau spatial, sur 5 processus, avec le détail du jeu : tirs, centres, têtes, passes en profondeur, possession (vingt minutes environ) ; `-- --seulement 4-3-3,5-3-2`, `-- --matches 800`, `-- --set 4-3-3.att=1.1` pour essayer d'autres coefficients |
+| `npm run formations` | Vérifie qu'aucune formation ne gagne ni ne perd d'office : chacune affronte le 4-4-2 avec deux équipes jumelles, autant à domicile qu'à l'extérieur, sur 12 effectifs (trois mondes, quatre divisions), dans le moteur par temps forts (une minute) ; `-- --moteur noyau` dans le noyau spatial, sur 5 processus, avec le détail du jeu : tirs, centres, têtes, passes en profondeur, possession (vingt minutes environ) ; `-- --seulement 4-3-3,5-3-2`, `-- --matches 800`, `-- --set 4-3-3.att=1.1` pour essayer d'autres coefficients ; `-- --libres` pour trente formations libres, des plus sages aux plus extrêmes (dix minutes ; `-- --seulement` accepte aussi leur identifiant, `-- --libre handicap=0.12` essaie d'autres réglages) |
+| `npm run formes` | Calcule, sans jouer un match, ce que la forme d'une formation fait d'elle-même au moteur par temps forts (les moyennes des lignes, qui tire), pour les 3 449 formes que le terrain de l'entraîneur permet, et vérifie que les poids des formations libres (`FREE_TUNE.lines`, `src/core/formations.ts`) sont à jour (quelques secondes ; `-- --detail` pour les dix formations toutes faites) |
 | `npm run coups-de-pied` | Rejoue des centaines de penalties, coups francs et corners pour vérifier les tireurs désignés, chaque combinaison sur corner et le plan (combien montent, la défense, combien restent devant, les coups francs sur un côté) (cinq minutes environ ; `-- --essais 1500` pour plus d'essais, `-- --seulement tireurs`, `combinaisons` ou `plan`) |
 | `npm run roles` | Vérifie que chaque rôle (latéral offensif, ailier intérieur, attaquant de profondeur…) et chaque consigne individuelle (tirer, dribbler, passes, presser) change ce qu'il promet dans le noyau spatial (quelques minutes ; `-- --only lat` pour un seul duel de rôles, `-- --only press` pour une seule consigne, `-- --matches 16` pour plus de matchs) |
 | `npm run notes` | Vérifie que chaque qualité des joueurs (passe, dribble, finition, tacle, réflexes du gardien…) déplace sa mesure dans le noyau spatial (un quart d'heure environ ; `-- --only finish` pour une seule qualité, `-- --matches 16` pour plus de matchs, `-- --capacites` pour les capacités spéciales seulement) |
@@ -122,9 +123,12 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
     qui attendent (une offre, un joueur qui veut partir, des contrats, des titulaires fatigués, des absents, le rapport du
     scout, des jeunes à signer), chacune menant au bon écran ; les chiffres du club (classement avec la courbe des points,
     caisse, vestiaire, supporters), chacun menant à son écran ; puis la division, ton onze, la direction.
-  - **Équipe › Composition** : les joueurs du terrain et du banc avec leur visage ; l'effectif en lignes groupées
-    (titulaires, remplaçants, réserve), avec la fraîcheur et le moral en petites jauges et la mention qui compte ; les
-    explications derrière un « ? ».
+  - **Équipe › Composition** : le terrain de l'entraîneur et ses vingt-deux places, les onze joueurs avec leur visage,
+    les places libres en pointillé. On glisse un joueur sur un autre pour les échanger, ou sur une place libre pour
+    changer son poste ; on peut aussi toucher l'un, puis l'autre. Le joueur en main allume les places où il peut
+    aller, avec le niveau qu'il y aurait ; la formation que dessinent les joueurs s'écrit au-dessus du terrain. Le banc
+    avec les visages ; l'effectif en lignes groupées (titulaires, remplaçants, réserve), avec la fraîcheur et le moral
+    en petites jauges et la mention qui compte ; les explications derrière un « ? ».
   - **Marché** : chaque joueur à vendre (et chaque joueur libre, chaque rapport du scout, chaque jeune du centre) en carte
     de joueur en grand ; la caisse, l'effectif et la marge de salaires en tête.
   - **Match** : le visage de chaque joueur à la sortie du tunnel ; les commandes rangées (jouer et la tactique en grand,
@@ -197,6 +201,69 @@ rien à faire dans un écran, et un écran nouveau se fait avec les briques exis
     et la fin du match en interrupteurs, le reste dans un volet « Plus d'options » ; la décision à prendre en carte du
     moment ; le fil du match et les statistiques avec leurs en-têtes.
 - Tous les écrans du jeu sont refaits avec le système.
+
+### Une place pour chaque chose (décembre 2026)
+
+Chaque sorte de chose a un endroit, et un seul. Sur téléphone, un écran se lit toujours dans le même ordre :
+
+1. **Le repère**, en haut : le club, la caisse, et la cloche.
+2. **L'image** de l'écran : le prochain match, le terrain, le stade, un graphique.
+3. **Les chiffres** : quatre au plus, sur une rangée (deux par deux sur un petit écran).
+4. **Le détail**, en tuiles ou en volets.
+5. **L'action** : un seul gros bouton par écran.
+
+- **La cloche** (`src/ui/Inbox.tsx`) est le seul endroit des décisions. Le bouton porte le nombre de décisions qui
+  attendent (sans décision, un point dit qu'un message est arrivé). Sa fenêtre s'ouvre sur « À décider » : un moment
+  remis à plus tard, une offre, un joueur qui veut partir, des contrats, des titulaires fatigués, des absents, le
+  rapport du scout, des jeunes à signer ; chaque ligne mène à l'écran où cela se règle. Dessous, les messages du club,
+  chacun avec le pictogramme de son sujet et trois lignes de texte au plus (on le touche pour le lire en entier). La
+  carte « À décider » a quitté l'écran du club.
+- **Les moments** (`src/ui/moment.tsx`) : la carte de récompense d'après-match, une histoire des coulisses, une réunion
+  avec le président, une conférence de presse. Chacun s'ouvre en grand par-dessus l'écran du club (tout l'écran sur
+  téléphone) et disparaît une fois réglé. « Plus tard » le range dans la cloche ; tant qu'un moment qui engage le club
+  attend (tous, sauf la conférence de presse), le bouton du prochain match dit « D'abord : … » et le rouvre. L'écran du
+  club garde ainsi toujours la même carte en tête : le prochain match, ou le stage.
+- **Les tuiles d'une section** (`src/ui/sections.tsx`) : sur téléphone, les sous-onglets ne tenaient pas dans la largeur
+  (huit pour l'Équipe, dont trois cachés). Une section s'ouvre maintenant sur ses tuiles : une par page, avec son
+  pictogramme, son nom et ce qu'il y a à y voir (la formation, « 4 en fin », « 6 à vendre », la confiance de la
+  direction, la caisse, le nombre de places…), et un point quand quelque chose y attend. Chaque page a en tête un bouton
+  de retour vers les tuiles ; le bouton de la section, dans la barre du bas, y ramène toujours. Sur un grand écran, les
+  onglets restent : ils tiennent tous. Les pages de toutes les sections sont décrites à un seul endroit
+  (`sectionItems`) : les onglets, les tuiles et le plan du club en sortent.
+- **Un sujet, un endroit** : chaque bâtiment n'a qu'une carte dans tout le jeu, sur la page de son service (le centre
+  d'entraînement dans Équipe › Entraînement, l'infirmerie et le centre de formation dans leurs pages du Staff) ;
+  ailleurs, une ligne donne son niveau et y renvoie.
+
+### Le dessin remplace le texte (décembre 2026)
+
+- **Équipe › Consignes** (`src/ui/ordersArt.tsx`) : un terrain où le bloc de l'équipe prend la forme de ses consignes
+  (la ligne de défense avance ou recule, le bloc s'élargit ou se resserre, une bande montre où l'équipe presse, des
+  flèches la longueur de ses passes, une ligne le piège du hors-jeu ; un attaquant rouge file dans le dos de la défense
+  quand ceux d'en face sont plus rapides et qu'elle joue haut). Quatre réglages en pictogrammes à trois crans, et
+  l'effet du tout en pastilles (« Défense −2 % », « Contrôle +3 % », « Fatigue +10 % ») au lieu d'une phrase par
+  réglage ; les phrases restent derrière un « ? ».
+- **Équipe › Entraînement, le programme de la semaine** (`src/ui/training.tsx`) : trois créneaux en tuiles, chacun avec
+  la vignette de sa séance et sa charge en points ; toucher un créneau ouvre la palette des douze séances. La charge de
+  la semaine et ses effets en pastilles (progression, blessures, fatigue, récupération).
+- **Gestion › Finances** : les recettes et les dépenses d'une journée moyenne en un seul dessin, deux barres à la même
+  échelle découpées selon ce qui les compose ; l'écart entre les deux, c'est le solde.
+- **Le staff** (`src/ui/staffFace.tsx`) : chaque membre a son visage, dessiné en code d'après son numéro et son nom, dans
+  la tenue de son métier (le survêtement du club, la blouse, la casquette, la veste) ; chaque service montre ses
+  visages et un siège vide par poste libre.
+- **Les choix** (`src/ui/choiceArt.tsx`) : les cartes de récompense, la causerie d'avant-match, les décisions du match,
+  la conférence de presse, la réunion avec le président et les histoires des coulisses. Chaque choix porte un
+  pictogramme dans sa couleur et ses effets en pastilles, vertes pour ce qu'il donne, rouges pour ce qu'il coûte
+  (« Direction +6 », « Moral du groupe −5 ») ; ce que la phrase dit de plus (jusqu'à quand, à quel risque) reste écrit
+  dessous, en petit.
+
+### Le club dessiné (décembre 2026)
+
+Sur l'écran du club, sous les quatre chiffres : le plan du club (`src/ui/clubMap.tsx`), dessiné en code. Onze bâtiments,
+chacun une porte vers sa page : la direction, le stade (aux couleurs du club), la boutique des supporters, le terrain
+d'entraînement, le vestiaire (la composition), l'infirmerie, le centre de formation, la salle des trophées, la banque
+(les finances), la gare du mercato et le tableau du classement, qui affiche la place du club. Une pastille dit ce qui
+attend derrière une porte (trois jeunes à signer, un rapport du scout), et des points le niveau du bâtiment. Il se
+parcourt au clavier comme au doigt.
 
 ## Sauvegardes
 
@@ -1319,6 +1386,61 @@ moyenne, chacune dans le hasard) ; celles à un seul attaquant centrent deux à 
 presque aucune passe en profondeur (0,1 à 0,6 par match, contre 4 à 5). Le coup franc sur un côté « au choix du
 tireur », le réglage par défaut, ne menace presque jamais (0,5 but pour 100).
 
+### Le quatorzième tour : les formations libres (décembre 2026)
+
+L'entraîneur n'est plus tenu aux dix formations : sur le terrain de composition, il pose chaque joueur de champ où il
+veut, comme dans Football Manager (voir « Formations libres », dans ce que contient le jeu). Restait à vérifier qu'aucune
+des 3 449 formes que le terrain permet ne gagne d'office, dans les deux moteurs.
+
+**Dans le noyau**, rien à régler : il ne lit que la place de chaque joueur, à la profondeur de son poste, et une forme
+libre se place comme une formation toute faite (les joueurs de l'axe d'une bande à égale distance, ceux des couloirs
+de part et d'autre ; un joueur de couloir garde son couloir même seul dans sa bande). `npm run formations -- --moteur
+noyau --seulement L:…` les mesure contre le 4-4-2, à effectif égal :
+
+| Forme | Avance sur le 4-4-2 (points par match) | Matchs |
+|---|---|---|
+| 3-2-1-4 (trois défenseurs, quatre attaquants) | +0,72 ± 0,17 | 192 |
+| 3-2-5 | +0,41 ± 0,18 | 192 |
+| 3-3-4 | +0,31 ± 0,18 | 192 |
+| 4-2-4 | −0,13 ± 0,24 | 96 |
+| 4-1-1-4 | −0,34 ± 0,17 | 192 |
+| 3-1-3-3, 4-1-2-3, 3-2-2-3 (trois attaquants, deux ou trois milieux offensifs) | +0,09, +0,06, +0,05 (± 0,18) | 192 |
+| 3-4-3 (la formation toute faite, pour repère) | −0,05 ± 0,18 | 192 |
+
+Un surnombre devant gagnait d'office : quatre ou cinq attaquants devant trois défenseurs, et le 4-4-2 de l'ordinateur ne
+sait pas en profiter dans leur dos. À trois attaquants, plus rien, même avec trois défenseurs et trois milieux
+offensifs ; à quatre attaquants devant quatre défenseurs non plus. D'où le garde-fou : **pas plus d'attaquants que de
+défenseurs** (avec un gardien, trois défenseurs, deux milieux et un attaquant au moins). Le 4-2-4 reste possible.
+
+**Dans le moteur par temps forts**, chaque formation toute faite a trois coefficients (attaque, défense, contrôle),
+réglés un à un. Une forme libre n'en a pas : il lui faut une règle. Un premier essai, des pentes tirées des dix
+formations, laissait les formes libres entre −0,33 et +0,18 point par match du 4-4-2 : un pour cent d'écart sur un
+coefficient vaut 0,03 à 0,04 point, et une règle approchée ne suffit pas. La règle retenue (`FREE_TUNE`,
+`src/core/formations.ts`) tient en trois temps :
+
+1. **Ce que la forme fait d'elle-même au jeu**, avant tout coefficient. Dans ce moteur, chaque ligne vaut la moyenne de
+   ses joueurs et un attaquant tire cinq fois plus souvent qu'un défenseur : selon le nombre de joueurs à chaque poste,
+   les moyennes et les tireurs changent. Cela se calcule sans jouer un match : `npm run formes` le fait pour les 3 449
+   formes sur les douze effectifs du banc (deux secondes), et en tire un poids par poste (un second, au carré, pour les
+   postes de l'axe). L'erreur de ces treize poids : 0,014 point par match en moyenne, 0,058 au pire.
+2. **Le handicap de toute formation qui n'est pas le 4-4-2** : 0,10 point par match, mesuré sur vingt-sept formations
+   (les neuf autres toutes faites le portent aussi : leurs coefficients le rattrapent). Une pointe seule coûte 0,08 de
+   plus ; trois attaquants ou plus rapportent 0,04 de trop, qu'on retire.
+3. **Le caractère** : plus d'attaquants, plus d'attaque et moins de défense ; plus de défenseurs, l'inverse ; plus de
+   milieux, plus de contrôle. Les pentes sont celles qui séparent les dix formations toutes faites.
+
+Les trois coefficients prennent leur caractère, puis montent ou descendent ensemble de ce qu'il faut pour que le tout
+s'annule. `npm run formations -- --libres` joue trente formes libres, des plus sages aux plus extrêmes (dix-huit ont
+servi au réglage, douze sont de contrôle), 4 800 matchs chacune : toutes sont à 0,06 point du 4-4-2 au plus (de −0,06 à
++0,06, pour une marge d'erreur de 0,04). Une forme qui est celle d'une formation toute faite garde ses coefficients.
+
+Restes connus : dans le noyau, les formes à cinq défenseurs et celles qui n'occupent pas les couloirs perdent nettement
+(un 5-2-3 à −0,72 ± 0,24, un 5-1-2-1-1 sans milieu de couloir à −0,97 ± 0,25, sur 96 matchs) : comme les formations à
+un seul attaquant, elles centrent peu. C'est le prix d'un mauvais choix, pas un choix gagnant. Seul le nombre de
+joueurs à chaque poste compte : deux défenseurs centraux se placent toujours l'un à gauche, l'autre à droite (pas de
+charnière penchée d'un côté). Le glisser au doigt n'a été essayé qu'avec des gestes simulés, pas encore sur un vrai
+téléphone.
+
 ### Le match du joueur sur le noyau (le moteur par défaut)
 
 Avant le coup d'envoi, l'écran de match propose deux moteurs : « Noyau spatial » (par défaut) et « Temps forts » (le
@@ -1641,7 +1763,7 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
 - `src/core/character.ts` — le caractère des joueurs : les traits, leurs effets, la patience en tribune ; et ses notes cachées (régularité, grands matchs, robustesse), avec ce que le club en sait.
 - `src/core/finances.ts` — droits télé, maillots des vedettes, budget de salaires de la direction.
 - `src/core/looks.ts` — l'apparence de chaque joueur (teint, cheveux, barbe, visage, taille, carrure), tirée de son identifiant.
-- `src/core/formations.ts` — les dix formations : leurs rangées de postes précis, d'où viennent la ligne, le poste et la place sur le terrain de chacune de leurs onze places.
+- `src/core/formations.ts` — les dix formations toutes faites et les formations libres : leurs rangées de postes précis, d'où viennent la ligne, le poste et la place sur le terrain de chacune de leurs onze places ; le terrain de l'entraîneur (cinq bandes, vingt et une places de champ), le joueur qu'on pose sur une place libre, les garde-fous, et la règle qui donne ses coefficients à une formation libre.
 - `src/core/roles.ts`, `src/ui/roles.tsx` — les rôles : ceux de chaque poste, ce que chacun change dans le noyau, où ils se rangent dans la tactique, et la carte où on les choisit ; et les consignes individuelles de chaque joueur (tirer, dribbler, passes, presser), qu'on donne sur sa fiche (`src/ui/PlayerSheet.tsx`).
 - `src/core/agents.ts` — les agents : qui ils sont (nom et profil, tirés de l'identifiant d'origine du joueur), leur commission.
 - `src/core/press.ts`, `src/core/dressing.ts`, `src/ui/dressing.tsx` — la vie du club : les conférences de presse (quand, quelles questions, ce que font les réponses, le pari) ; le vestiaire (cadres, cohésion, réactions aux décisions) et sa page.
@@ -1656,7 +1778,11 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   moyenne d'une famille reste sa note : l'économie, la progression et les matchs n'y voient aucune différence, et les
   anciennes sauvegardes n'ont rien à convertir. Un poste précis enregistré (`Player.spot`) l'emporte sur le tirage.
 - `src/design.css`, `src/ui/ds.tsx`, `src/ui/dsBoard.tsx` — le système de design : ses jetons, ses briques, et leur planche.
-- `src/ui/today.tsx` — l'accueil « Aujourd'hui » : le prochain match, les décisions qui attendent, les chiffres du club.
+- `src/ui/today.tsx` — l'accueil « Aujourd'hui » : le prochain match, les chiffres du club, et la liste des décisions qui attendent (affichée par la cloche).
+- `src/ui/Inbox.tsx`, `src/ui/moment.tsx` — la cloche (« À décider », puis les messages du club) et les moments qui s'ouvrent en grand (récompense, histoire, réunion, conférence de presse).
+- `src/ui/sections.tsx` — la carte du jeu : les pages de chaque section, d'où sortent les onglets (grand écran), les tuiles (téléphone) et les points du plan du club.
+- `src/ui/clubMap.tsx` — le plan du club, sur son écran d'accueil : onze bâtiments dessinés, chacun une porte vers sa page.
+- `src/ui/ordersArt.tsx`, `src/ui/choiceArt.tsx`, `src/ui/staffFace.tsx` — le dessin à la place du texte : les consignes d'équipe sur un terrain, les choix en image (pictogramme et effets en pastilles), le visage des membres du staff.
 - `src/ui/gait.ts`, `src/ui/locomotion.ts`, `src/ui/dribble.ts`, `src/ui/rig.ts` — le mouvement des joueurs en 3D : le choix de l'allure, l'orientation du corps et ses appuis, la conduite de balle, et le joueur du terrain (avec le geste du gardien face à un tir et le duel à l'épaule).
 - `src/ui/moveBench.ts`, `src/ui/paths.ts` — le banc d'essai des mouvements (les planches du mode capture) et ses trajets.
 - `tools/allures.ts`, `tools/squelette.ts` — le nettoyage et le calcul des allures, sur le squelette du joueur hors du navigateur.
@@ -1988,6 +2114,29 @@ Sur téléphone, les écrans s'empilent et la page défile ; les onglets sont da
   temps forts, chacune a son effet sur l'attaque, la défense et le contrôle du jeu, comme les cinq premières. Aucune ne
   gagne ni ne perd d'office contre le 4-4-2, à effectif égal, dans l'un ou l'autre moteur : `npm run formations` le
   vérifie (voir le treizième tour du noyau).
+- Formations libres (`src/core/formations.ts`, `src/ui/LineupBoard.tsx`, Équipe › Composition et le panneau « Tactique
+  et changements » d'un match) : comme dans Football Manager, l'entraîneur décide du poste de chacun. Le terrain a cinq
+  bandes, de la défense vers l'attaque : la défense (un latéral de chaque côté, trois défenseurs centraux au plus),
+  devant la défense (trois milieux défensifs au plus), le milieu (un milieu de chaque côté, trois milieux centraux au
+  plus), derrière l'attaque (trois milieux offensifs au plus) et l'attaque (un ailier de chaque côté, trois
+  avant-centres au plus) : vingt et une places de champ, et le gardien.
+  - On glisse un titulaire sur une place libre : il y joue, et la formation prend la forme que dessinent les onze
+    joueurs. Les dix autres ne bougent pas, et chacun garde son rôle ; le joueur déplacé perd le sien s'il change de
+    poste. À la souris, le glisser part tout de suite ; au doigt, un appui de deux dixièmes de seconde soulève le
+    joueur (le téléphone vibre), pour que la page défile encore quand on la pousse. On peut aussi toucher le joueur,
+    puis la place.
+  - Le joueur en main allume les places où il peut aller, avec le niveau qu'il y aurait : on voit d'un coup d'œil où
+    il est le meilleur. Sur le terrain, une flèche (« → MDC ») dit à quel poste un joueur serait mieux.
+  - Les garde-fous : un gardien, trois défenseurs, deux milieux et un attaquant au moins, et pas plus d'attaquants que
+    de défenseurs. Une place qui les ferait tomber s'éteint, et la toucher dit pourquoi (« Il faut au moins 3
+    défenseurs »).
+  - Les dix formations restent, en raccourcis : un bouton replace les onze joueurs. Une forme qui est celle d'une
+    formation toute faite porte son nom ; les autres s'écrivent par bande (« 4-1-3-2 sur mesure »). Cela fait 3 449
+    formes en tout. Les clubs de l'ordinateur gardent les dix formations.
+  - Une formation libre s'écrit dans la sauvegarde comme les autres, par le nombre de joueurs à chaque poste
+    (« L:121-1-020-1-110 ») : aucune nouvelle version de sauvegarde, et un défi ou un match exporté la transporte
+    tel quel.
+  - Aucune forme ne gagne d'office : voir le quatorzième tour du noyau.
 - Rôles (`src/core/roles.ts`, Équipe › Composition, carte « Rôles ») : à chaque place de sa formation, l'entraîneur
   peut demander une façon de jouer. Sans rôle, le joueur joue comme le veut son poste (dans un 5-3-2, les latéraux sont
   des pistons : ils montent comme des latéraux offensifs, et la carte l'affiche, « Selon son poste : piston »).

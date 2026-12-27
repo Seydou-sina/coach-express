@@ -4,7 +4,7 @@
 // Aucun accès au navigateur ni à la sauvegarde : on peut le tester et le rejouer à l'identique.
 
 import { hashSeed, makeRng, rint, rnd, weighted, type Rng } from './rng';
-import { autoLineup, FORMATIONS, levelAt, levelIn, slotsOf, STYLE_LABEL } from './ratings';
+import { autoLineup, formationDef, levelAt, levelIn, slotsOf, STYLE_LABEL } from './ratings';
 import type { Mentality, Player, Pos, Style, Tactic } from './types';
 import { FAST_GAP, orderMods, ordersOf, pressDrain, pressFouls, speedGap } from './orders';
 import { matchLoad } from './fresh';
@@ -14,6 +14,8 @@ import { takerOf } from './setPieces';
 import { bigNight, cardFactor, dayNoise, frailty, leaderLift } from './character';
 import { playerLines, xgOf, type PlayerLine } from './stats';
 import { plural } from './util';
+import { moveInTactic } from './roles';
+import type { Spot } from './attributes';
 
 export type PlayerMap = Map<number, Player>;
 
@@ -348,7 +350,7 @@ export interface Powers {
 export function powers(m: MatchState, side: 0 | 1, pm: PlayerMap): Powers {
   const t = m.teams[side];
   const o = m.teams[side === 0 ? 1 : 0];
-  const f = FORMATIONS[t.tactic.formation];
+  const f = formationDef(t.tactic.formation);
   const slots = slotsOf(t.tactic.formation);
   const sum: Record<Pos, number> = { G: 0, D: 0, M: 0, A: 0 };
   const cnt: Record<Pos, number> = { G: 0, D: 0, M: 0, A: 0 };
@@ -768,6 +770,20 @@ export function setTactic(m: MatchState, side: 0 | 1, tactic: Tactic, pm: Player
 export function swapSlots(m: MatchState, side: 0 | 1, i: number, j: number): void {
   const on = m.teams[side].on;
   [on[i], on[j]] = [on[j], on[i]];
+}
+
+/**
+ * L'entraîneur pose le joueur de la place `i` sur une place libre du poste `spot` : la formation change de forme, les
+ * autres gardent leur place et leur rôle (voir `moveInTactic`). Renvoie la raison du refus, ou null si c'est fait.
+ */
+export function moveOnPitch(m: MatchState, side: 0 | 1, i: number, spot: Spot, rank?: number): string | null {
+  const t = m.teams[side];
+  if (m.finished || t.sentOff.includes(t.on[i])) return 'Ce joueur ne peut plus bouger';
+  const r = moveInTactic(t.tactic, t.on, i, spot, rank);
+  if (typeof r === 'string') return r;
+  t.tactic = r.tactic;
+  t.on = r.on;
+  return null;
 }
 
 /** L'ordinateur dirige son équipe : il attaque s'il est mené et remplace les joueurs épuisés. */

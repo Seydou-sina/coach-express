@@ -24,6 +24,8 @@ import { captainChosen, clubCaptain } from './core/dressing';
 import { agentFee } from './core/agents';
 import { completeFriendly, decode, encode, LinkError, receive, rememberCode, startChallenge, type ChallengeMessage, type LevelRule, type Received } from './core/challenge';
 import { autoLineup } from './core/ratings';
+import { moveInTactic } from './core/roles';
+import type { Spot } from './core/attributes';
 import { migrate, readSaveFile, SAVE_VERSION, SaveError, saveFileName, toSaveFile } from './core/saveFile';
 import type { BuildingKey, DelegateKey, Difficulty, Game, Pos, ScoutBand, ScoutCriteria, StatKey, Tactic } from './core/types';
 import { setFocus, startRetrain, stopRetrain } from './core/development';
@@ -99,6 +101,8 @@ interface Store {
   go: (s: Screen) => void;
   /** Sous-onglet ouvert dans chaque écran (affichage seulement, pas sauvegardé). */
   sub: Partial<Record<Screen, string>>;
+  /** Sur téléphone : la section est ouverte sur ses tuiles (vrai), ou sur une de ses pages (faux). Affichage seulement. */
+  hub: Partial<Record<Screen, boolean>>;
   goSub: (screen: Screen, sub: string) => void;
   /** Crée un nouveau monde ; le joueur choisit ensuite son club. */
   startCareer: () => void;
@@ -106,6 +110,8 @@ interface Store {
   pickCountry: (country: CountryId) => void;
   chooseClub: (clubId: number, difficulty?: Difficulty) => void;
   setTactic: (t: Tactic) => void;
+  /** Pose le titulaire de la place `i` sur une place libre du poste `spot` : la formation change de forme. */
+  movePlayer: (i: number, spot: Spot, rank?: number) => void;
   setLineup: (ids: number[]) => void;
   /** Titulaires et remplaçants en une fois (les autres joueurs passent en réserve). */
   setMatchSquad: (on: number[], subs: number[]) => void;
@@ -195,6 +201,11 @@ interface Store {
   /** Laisse filer un joueur du rapport du scout. */
   dropFind: (index: number) => void;
   /** La boîte de réception ouverte (affichage seulement). Le fermer marque tous les messages comme lus. */
+  /** Le moment (récompense, histoire, réunion, conférence de presse) remis à plus tard : sa clé (voir ui/moment.tsx). Affichage seulement. */
+  momentLater: string | null;
+  laterMoment: (key: string) => void;
+  /** Rouvre le moment en cours, sur l'écran du club. */
+  openMoment: () => void;
   inboxOpen: boolean;
   openInbox: () => void;
   closeInbox: () => void;
@@ -338,10 +349,12 @@ export const useStore = create<Store>()(
           if (screen === 'match' && get().game?.camp) update((g) => finishCamp(g), () => 'match');
           // Une trêve internationale pas encore jouée : elle a lieu avant le coup d'envoi (voir core/intl.ts).
           else if (screen === 'match' && get().game && intlOf(get().game!) && !intlOf(get().game!)!.done) update((g) => void playIntl(g), () => 'match');
-          else set({ screen });
+          // Ouvrir une section, c'est (sur téléphone) revenir à ses tuiles ; ouvrir une de ses pages, c'est les quitter.
+          else set({ screen, hub: { ...get().hub, [screen]: true } });
         },
         sub: {},
-        goSub: (screen, sub) => set({ screen, sub: { ...get().sub, [screen]: sub } }),
+        hub: {},
+        goSub: (screen, sub) => set({ screen, sub: { ...get().sub, [screen]: sub }, hub: { ...get().hub, [screen]: false } }),
         // Une nouvelle carrière : un monde de quatre pays (voir countries.ts), le sien choisi ensuite sur l'écran des clubs.
         startCareer: () => {
           // « Générer d'autres clubs » garde le pays déjà choisi.
@@ -380,6 +393,14 @@ export const useStore = create<Store>()(
             // Les consignes restent celles affichées, même si le style change ensuite.
             club.tactic = { ...t, orders: t.orders ?? ordersOf(club.tactic) };
             if (t.captain !== undefined) captainChosen(g, captain, clubCaptain(g));
+          }),
+        movePlayer: (i, spot, rank) =>
+          update((g) => {
+            const club = g.clubs[g.userClubId];
+            const r = moveInTactic(club.tactic, validLineup(g, club), i, spot, rank);
+            if (typeof r === 'string') return;
+            club.tactic = r.tactic;
+            club.lineup = r.on;
           }),
         setLineup: (ids) => update((g) => void (g.clubs[g.userClubId].lineup = [...ids])),
         setMatchSquad: (on, subs) =>
@@ -577,6 +598,9 @@ export const useStore = create<Store>()(
         hireTutor: (playerId) => update((g) => void hireTutor(g, playerId)),
         dismissStaff: (memberId) => update((g) => void dismiss(g, memberId)),
         trainStaff: (memberId, what) => update((g) => void startCourse(g, memberId, what)),
+        momentLater: null,
+        laterMoment: (key) => set({ momentLater: key }),
+        openMoment: () => set({ momentLater: null, screen: 'club' }),
         inboxOpen: false,
         openInbox: () => set({ inboxOpen: true }),
         closeInbox: () => {

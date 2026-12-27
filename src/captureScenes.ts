@@ -42,6 +42,8 @@ export interface SceneState {
   /** La fiche d'un joueur, ouverte. */
   sheet?: number | null;
   inboxOpen?: boolean;
+  /** Le moment remis à plus tard (sa clé, voir ui/moment.tsx) : l'écran du club se voit sans lui. */
+  momentLater?: string | null;
   buyHaggle?: { source: 'market' | 'scout'; index: number } | null;
   saleTarget?: number | null;
   swapTarget?: number | null;
@@ -216,6 +218,8 @@ export const SCENES: Scene[] = [
   { id: 'design', group: 'Accueil', title: 'Le système de design : toutes les briques', base: 'petit', state: () => ({ screen: 'club' }), board: 'design', view: 'page' },
 
   on('Club', 'club', 'Club : petit club, mi-saison', 'petit', 'club'),
+  // Le moment d'après-match : la carte de récompense s'ouvre en grand par-dessus l'écran du club.
+  { id: 'club.recompense', group: 'Club', title: 'Club : la récompense d’après-match, en grand', base: 'petit', view: 'ecran', state: () => ({ screen: 'club', momentLater: null }) },
   // Une conférence de presse avant le derby (voir core/press.ts) : la première question répondue, la seconde en attente.
   {
     id: 'club.presse', group: 'Club', title: 'Club : une conférence de presse avant le derby', base: 'petit',
@@ -228,8 +232,9 @@ export const SCENES: Scene[] = [
       slump.form = [-1.5, -1.2, -1];
       g.press = makePress(g);
       answerPress(g, 0, 1);
-      return { screen: 'club' };
+      return { screen: 'club', momentLater: null };
     },
+    view: 'ecran',
   },
   {
     // La récompense d'après-match choisie : l'accueil montre le prochain match.
@@ -328,16 +333,18 @@ export const SCENES: Scene[] = [
       g.rewards = null;
       g.story = null;
       g.press = null;
-      return { screen: 'club' };
+      return { screen: 'club', momentLater: null };
     },
+    view: 'ecran',
   },
   // Un des trois meilleurs joueurs n'a plus qu'un an de contrat : le président veut qu'on le prolonge.
   {
     id: 'club.president.contrat', group: 'Club', title: 'Club : le président s’inquiète d’un contrat qui finit', base: 'petit',
     state: (g) => {
       presidentContract(g);
-      return { screen: 'club' };
+      return { screen: 'club', momentLater: null };
     },
+    view: 'ecran',
   },
   // Les comptes dans le rouge à la reprise : le président veut baisser le budget de salaires.
   {
@@ -345,8 +352,9 @@ export const SCENES: Scene[] = [
     state: (g) => {
       g.meeting = null;
       openBudgetMeeting(g, true);
-      return { screen: 'club' };
+      return { screen: 'club', momentLater: null };
     },
+    view: 'ecran',
   },
   on('Club', 'club.grand', 'Club : club de Division 1', 'grand', 'club'),
   on('Club', 'club.reprise', 'Club : début de la saison 2', 'reprise', 'club'),
@@ -404,9 +412,30 @@ export const SCENES: Scene[] = [
   on('Club', 'fin-de-saison', 'Bilan de fin de saison', 'fin', 'club'),
   { id: 'messages', group: 'Club', title: 'Messages', base: 'petit', view: 'ecran', state: () => ({ screen: 'club', inboxOpen: true }) },
 
+  // Sur téléphone, une section s'ouvre sur ses tuiles : une par page, avec ce qu'il y a à y voir (voir ui/sections.tsx).
+  ...(['squad', 'market', 'staff', 'manage', 'table', 'trophy'] as const).map((screen): Scene => ({
+    ...on('Sections', `tuiles.${screen}`, `Les tuiles d’une section : ${screen}`, 'petit', screen),
+    only: 'telephone',
+  })),
   on('Équipe', 'equipe.compo', 'Équipe › Composition', 'petit', 'squad', 'compo'),
   // Une formation à quatre rangées : le terrain de composition prend sa forme (deux milieux défensifs, trois offensifs).
   { ...on('Équipe', 'equipe.compo.4231', 'Équipe › Composition en 4-2-3-1', 'petit', 'squad', 'compo'), act: (t) => t.click('4-2-3-1') },
+  // Une composition sur mesure : un milieu central monté d'un cran (la formation n'est plus une des dix), puis le milieu
+  // droit en main : les places libres s'allument, avec le niveau qu'il aurait à chacune.
+  {
+    ...on('Équipe', 'equipe.compo.libre', 'Équipe › Composition sur mesure, un joueur en main', 'petit', 'squad', 'compo'),
+    act: async (t) => {
+      await t.until('.pitch-free .slot');
+      const starter = (spot: string): HTMLButtonElement | undefined =>
+        [...document.querySelectorAll<HTMLButtonElement>('.pitch-band .ds-pc-chip')].find((c) => c.querySelector('.ds-pc-spot')?.textContent === spot);
+      starter('MC')?.click();
+      await t.until('.slot.is-open');
+      document.querySelector<HTMLButtonElement>('.slot[data-slot^="MOC:"]')?.click();
+      await t.until('.pitch-band .ds-pc-chip[title="Milieu offensif"], .pitch-band .ds-pc-chip[title*="milieu offensif"]');
+      starter('MD')?.click();
+      await t.until('.slot.is-open');
+    },
+  },
   // Un 5-3-2 sans rôle choisi : ses latéraux jouent en pistons, et la carte des rôles le dit (sur téléphone, on ouvre son
   // volet ; sur ordinateur, on la fait venir à l'écran).
   {

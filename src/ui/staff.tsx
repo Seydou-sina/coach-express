@@ -11,10 +11,10 @@ import {
 } from '../core/staff';
 import type { DeptKey, Game, StaffCandidate, StaffMember } from '../core/types';
 import { useStore } from '../store';
-import { Head, Icon, Info, Meter, Tag, type IconName } from './ds';
+import { Head, Icon, Info, Meter, Tag } from './ds';
 
 /** Le pictogramme de chaque service. */
-const DEPT_ICON: Record<DeptKey, IconName> = { medical: 'medic', entrainement: 'whistle', formation: 'cap', recrutement: 'eye' };
+import { StaffFace } from './staffFace';
 
 const days = (n: number): string => `${n} journée${n > 1 ? 's' : ''}`;
 const missing = (g: Game, cost: number): string => `Il te manque ${fmtMoney(Math.round((cost - g.cash) * 10) / 10)}.`;
@@ -44,9 +44,7 @@ function knownCountries(m: StaffMember): string {
 function Identity({ m }: { m: StaffMember }) {
   return (
     <div className="staff-who">
-      <span className="staff-face" aria-hidden="true">
-        <Icon name={DEPT_ICON[deptOf(m.role)]} />
-      </span>
+      <StaffFace m={m} size={48} />
       <span className="staff-name">
         <strong>{fullName(m)}</strong>
         <span>

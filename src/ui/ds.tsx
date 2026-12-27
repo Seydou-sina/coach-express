@@ -52,6 +52,18 @@ const ICONS = {
   stadium: 'M4 20V9l8-5 8 5v11M9 20v-6h6v6M2 20h20',
   whistle: 'M3 10h11a5 5 0 1 1-4.500 7L3 14zM14 10V7h4',
   info: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 11v6M12 7.500v.500',
+  // Les pages des sections (voir sections.tsx) : le terrain, le tableau des consignes, le drapeau de corner, l'haltère,
+  // le chariot du marché, le globe.
+  pitch: 'M3 5h18v14H3zM12 5v14M12 9.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 0 0 0-5zM3 9h3v6H3M21 9h-3v6h3',
+  board: 'M8 4h8v3H8zM8 5.500H5v15h14v-15h-3M9 11h6M9 15h6',
+  flag: 'M6 21V4M6 5h11l-2.500 3.500L17 12H6',
+  dumbbell: 'M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12',
+  cart: 'M3 4h3l2.500 11h9.500l2-8H7.500M9.500 20h.010M17.500 20h.010',
+  globe: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM3 12h18M12 3c-3 3-3 15 0 18M12 3c3 3 3 15 0 18',
+  // Les choix en image (voir choiceArt.tsx) : la flamme, l'étiquette de prix, la tente du stage.
+  flame: 'M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3.500 2-4.500C9.500 11 11 9.500 12 3z',
+  tag: 'M3 12l9-9h8v8l-9 9zM16 8h.010',
+  tent: 'M3 20l9-15 9 15zM12 5v15M9 20l3-5 3 5',
 } as const;
 export type IconName = keyof typeof ICONS;
 
@@ -440,11 +452,13 @@ export function PlayerRow({ p, level, sub, end, onOpen, dim, full, size = 40, la
  * énergie pendant). `note` : la mention à dire de lui (« hors poste », « blessé »…). Les autres propriétés sont
  * celles d'un bouton : la composition s'en sert pour le choisir et le glisser.
  */
-export function PlayerChip({ p, level, bar, barTone, barLabel, note, noteTone, selected, off, still, spot, className, ...rest }: {
+export function PlayerChip({ p, level, bar, barTone, barLabel, note, noteTone, selected, off, still, spot, name, className, ...rest }: {
   p: Player; level: number; bar?: number; barTone?: Tone; barLabel?: string; note?: string; noteTone?: 'bad' | 'warn';
   selected?: boolean; off?: boolean; still?: boolean; className?: string;
   /** Le sigle d'un poste précis, devant le nom : celui de la place sur le terrain, ou celui du joueur sur le banc. */
   spot?: string;
+  /** Son nom tel qu'on l'écrit ici, quand la place manque (son nom de famille seul) ; sinon l'initiale et le nom. */
+  name?: string;
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type'>) {
   return (
     <button
@@ -458,7 +472,7 @@ export function PlayerChip({ p, level, bar, barTone, barLabel, note, noteTone, s
       <span className="ds-pc-mark">
         <FormMark p={p} />
       </span>
-      <span className="ds-pc-name">{shortName(p)}</span>
+      <span className="ds-pc-name">{name ?? shortName(p)}</span>
       {note && <span className={`ds-pc-note${noteTone ? ` is-${noteTone}` : ''}`}>{note}</span>}
       {bar !== undefined && <Meter value={bar} tone={barTone} size="thin" label={barLabel} className="is-on-photo" />}
     </button>

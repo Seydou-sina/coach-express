@@ -5,7 +5,7 @@ import { EURO_ROUND_NAMES } from '../core/euro';
 import { createUserMatch } from '../core/game';
 import { playerMap } from '../core/league';
 import {
-  controlShare, FULL_TIME, maxSubs, rateMatch, resultOf, setTactic, stepMinute, substitute, swapBeforeKickoff, swapSlots, undoableSub, undoSubstitute,
+  controlShare, FULL_TIME, maxSubs, moveOnPitch, rateMatch, resultOf, setTactic, stepMinute, substitute, swapBeforeKickoff, swapSlots, undoableSub, undoSubstitute,
   type MatchEvent, type MatchResult, type MatchState, type PlayerMap,
 } from '../core/match';
 import { applyChoice, nextMoment } from '../core/moments';
@@ -37,6 +37,9 @@ import { AnalysisScreen } from './AnalysisScreen';
 import { PlayerCredits } from './playerCredits';
 import { haptics } from './haptics';
 import { sfx } from './sfx';
+import { formationName } from '../core/formations';
+import { choiceArt, ChoiceBody } from './choiceArt';
+import type { Spot } from '../core/attributes';
 
 
 /** Les vues du terrain, dans l'ordre des boutons. */
@@ -79,7 +82,7 @@ function Tunnel({ m, pm, clubs, me, info, onEnter }: { m: MatchState; pm: Player
                 <div>
                   <strong>{clubs[s].name}</strong>
                   <span className="muted small">
-                    {team.tactic.formation} · {STYLE_LABEL[team.tactic.style]} · niveau {avg}
+                    {formationName(team.tactic.formation)} · {STYLE_LABEL[team.tactic.style]} · niveau {avg}
                   </span>
                 </div>
               </header>
@@ -675,6 +678,12 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
     bump();
   };
 
+  /** Un titulaire posé sur une place libre du terrain : la formation change de forme (le noyau suit au prochain pas). */
+  const move = (i: number, spot: Spot, rank: number): void => {
+    moveOnPitch(m, me, i, spot, rank);
+    bump();
+  };
+
   const scorersOf = (side: 0 | 1): string =>
     goals
       .filter((e) => e.side === side)
@@ -858,7 +867,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
             </div>
             <p className="muted small">
               {composing ? 'Compose ton onze : avant le coup d’envoi, les échanges avec le banc sont libres.' : 'Le match est en pause.'} En face :{' '}
-              {theirs.tactic.formation} · {STYLE_LABEL[theirs.tactic.style]}.
+              {formationName(theirs.tactic.formation)} · {STYLE_LABEL[theirs.tactic.style]}.
             </p>
             <TacticControls value={mine.tactic} onChange={changeTactic} row />
             {ordersView ? (
@@ -866,6 +875,7 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
             ) : (
             <LineupBoard
               formation={mine.tactic.formation}
+              onMove={move}
               on={mine.on}
               bench={mine.bench}
               pm={pm}
@@ -984,9 +994,8 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
           <p className="moment-text">{moment.text}</p>
           <div className="choices">
             {moment.choices.map((c) => (
-              <button key={c.id} type="button" className="choice" onClick={() => choose(c.id)}>
-                <strong>{c.label}</strong>
-                <span>{c.detail}</span>
+              <button key={c.id} type="button" className="choice has-art" onClick={() => choose(c.id)}>
+                <ChoiceBody label={c.label} detail={c.detail} art={choiceArt(c.label)} />
               </button>
             ))}
           </div>
@@ -1078,10 +1087,10 @@ function LiveMatch({ setup }: { setup: MatchSetup }) {
           </div>
           <p className="match-shapes">
             <span>
-              {clubs[0].short} · {home.tactic.formation} · {STYLE_LABEL[home.tactic.style]}
+              {clubs[0].short} · {formationName(home.tactic.formation)} · {STYLE_LABEL[home.tactic.style]}
             </span>
             <span>
-              {clubs[1].short} · {away.tactic.formation} · {STYLE_LABEL[away.tactic.style]}
+              {clubs[1].short} · {formationName(away.tactic.formation)} · {STYLE_LABEL[away.tactic.style]}
             </span>
           </p>
         </section>

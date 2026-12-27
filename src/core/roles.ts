@@ -8,6 +8,7 @@
 // temps forts ne connaît pas les positions.
 
 import type { Spot } from './attributes';
+import { isFree, moveTo } from './formations';
 import { spotsOf } from './ratings';
 import type { FormationId, Tactic } from './types';
 
@@ -138,6 +139,26 @@ export function withRole(t: Tactic, i: number, role: PlayRole | null): Tactic {
   while (list.length < 11) list.push(null);
   list[i] = role;
   return { ...t, roles: { ...t.roles, [f]: list } };
+}
+
+/**
+ * La tactique et le onze une fois le joueur de la place `i` posé sur une place libre du poste `spot` (voir `moveTo`,
+ * formations.ts) : la formation change de forme, sans replacer les autres. Les rôles suivent les places : chacun garde
+ * le sien, sauf le joueur déplacé s'il change de poste. `rank` : son rang parmi les joueurs de ce poste, de la gauche
+ * vers la droite. Renvoie la raison du refus (une phrase) si le déplacement n'est pas possible.
+ */
+export function moveInTactic(t: Tactic, on: readonly number[], i: number, spot: Spot, rank?: number): { tactic: Tactic; on: number[] } | string {
+  const mv = moveTo(t.formation, on, i, spot, rank);
+  if (typeof mv === 'string') return mv;
+  const old = t.roles?.[t.formation];
+  const kept = spotsOf(t.formation)[i] === spot;
+  const next = mv.from.map((k) => (k === i && !kept ? null : (old?.[k] ?? null)));
+  const roles = { ...t.roles };
+  // Une forme libre qu'on quitte ne garde pas ses rôles : aucun bouton n'y ramène.
+  if (isFree(t.formation)) delete roles[t.formation];
+  if (next.some((r) => r !== null)) roles[mv.formation] = next;
+  else delete roles[mv.formation];
+  return { tactic: { ...t, formation: mv.formation, roles: Object.keys(roles).length > 0 ? roles : undefined }, on: mv.on };
 }
 
 // ---------- Les consignes individuelles ----------

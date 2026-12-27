@@ -13,7 +13,11 @@ import type { AbilityKey, Grade } from './abilities';
 export type Pos = 'G' | 'D' | 'M' | 'A';
 export type Style = 'possession' | 'contre' | 'pressing';
 export type Mentality = 'defensif' | 'equilibre' | 'offensif';
-export type FormationId = '4-4-2' | '4-3-3' | '3-5-2' | '5-3-2' | '4-5-1' | '4-2-3-1' | '4-1-4-1' | '4-3-1-2' | '3-4-3' | '5-4-1';
+/** Les dix formations toutes faites : celles des clubs de l'ordinateur, et les raccourcis de l'entraîneur. */
+export type PresetId = '4-4-2' | '4-3-3' | '3-5-2' | '5-3-2' | '4-5-1' | '4-2-3-1' | '4-1-4-1' | '4-3-1-2' | '3-4-3' | '5-4-1';
+/** Une formation composée à la main : « L: » puis le nombre de joueurs à chaque poste (voir formations.ts). */
+export type FreeId = `L:${string}`;
+export type FormationId = PresetId | FreeId;
 
 /** Les consignes d'équipe (voir orders.ts). */
 export interface Instructions {

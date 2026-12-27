@@ -11,7 +11,7 @@ import { squadOf, validBench, validLineup } from '../core/league';
 import { levelAt, ovr, POS_LABEL, slotsOf, stars, POS_ORDER } from '../core/ratings';
 import type { Game, Player, Pos } from '../core/types';
 import { useStore } from '../store';
-import { subOpen } from '../core/unlocks';
+import { SECTION_LABEL, sectionItems, type SectionItem } from './sections';
 import { Stars, SubTabs } from './bits';
 import { Icon, Info, PlayerFull, Tag } from './ds';
 import { delegated } from '../core/assistant';
@@ -20,7 +20,7 @@ import { fullName, holders, staffLevel } from '../core/staff';
 import { ScoutPage } from './scout';
 import { FreeAgentsPage, MercatoPage } from './mercato';
 import { LoansPage } from './loans';
-import { borrowRefusal, CLOSED, isWindowOpen, lendRefusal, loanedIn, loanedOut, splitPlan, windowText } from '../core/transfers';
+import { borrowRefusal, CLOSED, isWindowOpen, lendRefusal, splitPlan, windowText } from '../core/transfers';
 import { SwapsPage } from './swaps';
 import { SELL_ON_DISCOUNT, SELL_ON_PCT } from '../core/mercato';
 import { HaggleBox, outcomeText } from './haggle';
@@ -234,16 +234,8 @@ export function MarketScreen() {
   const tab = (useStore((s) => s.sub.market) as MarketTab | undefined) ?? 'acheter';
   const goSub = useStore((s) => s.goSub);
   const shown: MarketTab = tab === 'offre' && !game.offer ? 'acheter' : tab;
-  const items: { id: MarketTab; label: string; dot?: boolean }[] = [
-    { id: 'acheter', label: `Acheter (${game.market.length})` },
-    { id: 'libres', label: `Libres (${game.free.length})` },
-    { id: 'vendre', label: 'Vendre' },
-    { id: 'echanges', label: 'Échanges' },
-    { id: 'prets', label: loanedOut(game).length + loanedIn(game).length ? `Prêts (${loanedOut(game).length + loanedIn(game).length})` : 'Prêts' },
-    { id: 'scout', label: game.scouting.finds.length ? `Scout (${game.scouting.finds.length})` : 'Scout', dot: game.scouting.finds.length > 0 },
-  ];
-  items.push({ id: 'mercato', label: 'Mercato' });
-  if (game.offer) items.push({ id: 'offre', label: 'Offre reçue', dot: true });
+  const go = useStore((s) => s.go);
+  const items = sectionItems(game, 'market', tab) as (SectionItem & { id: MarketTab })[];
 
   const open = isWindowOpen(game);
   const lend = useStore((s) => s.lend);
@@ -260,10 +252,11 @@ export function MarketScreen() {
   return (
     <div className="subpage">
       <SubTabs
-        items={items.filter((x) => subOpen(game, 'market', x.id) || x.id === tab)}
+        items={items}
         value={shown}
         onChange={(id) => goSub('market', id)}
         label="Marché des transferts"
+        back={{ label: SECTION_LABEL.market, onBack: () => go('market') }}
         extra={<span className={open ? 'tag tag-good' : 'tag tag-mid'}>{windowText(game)}</span>}
       />
       {shown === 'offre' && (

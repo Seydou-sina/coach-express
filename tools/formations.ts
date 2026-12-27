@@ -12,6 +12,9 @@
 //                                               jouer plus ou moins)
 //   npm run formations -- --seulement 4-3-3,3-4-3   quelques formations seulement
 //   npm run formations -- --set 4-3-3.att=1.1      essaie d'autres coefficients (moteur par temps forts)
+//   npm run formations -- --libres                 les formations libres : dix-huit formes composées à la main, des plus
+//                                               sages aux plus extrêmes (--seulement accepte aussi leur identifiant)
+//   npm run formations -- --libres --libre handicap=0.12,att.front=0.11   essaie d'autres réglages des formes libres
 //
 // Les deux moteurs ne tiennent pas les formations de la même façon : dans le moteur par temps forts, chacune a ses
 // coefficients d'attaque, de défense et de contrôle (src/core/formations.ts) ; dans le noyau, les joueurs se placent
@@ -22,11 +25,12 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { playerMap, squadOf } from '../src/core/league';
 import { createMatch, simulate } from '../src/core/match';
+import { FREE_TUNE, formationDef, formationName, isFormation, isFree } from '../src/core/formations';
 import { autoBench, autoLineup, FORMATION_IDS, FORMATIONS } from '../src/core/ratings';
 import { FULL_TIME } from '../src/core/spatial/rules';
 import { runSpatial } from '../src/core/spatial/step';
 import { createSpatial, type Spatial } from '../src/core/spatial/world';
-import type { FormationId, Game, Player, Tactic } from '../src/core/types';
+import type { FormationId, Game, Player, PresetId, Tactic } from '../src/core/types';
 import { createWorld } from '../src/core/world';
 
 const argOf = (name: string): string | undefined => {
@@ -40,11 +44,43 @@ const SQUADS: [number, number][] = [99, 4242, 77001].flatMap((seed) => [5, 15, 2
 const COUNT = Math.min(SQUADS.length, Number(argOf('effectifs') ?? (CORE ? 4 : SQUADS.length)));
 const REF: FormationId = '4-4-2';
 const only = argOf('seulement')?.split(',');
-const OTHERS = FORMATION_IDS.filter((f) => f !== REF && (!only || only.includes(f)));
+/**
+ * Des formations libres à l'essai : des formes sages (un 4-3-1-2 à milieux de couloir, un 4-2-2-2), une forme d'une autre
+ * époque (le 4-2-4), des formes penchées d'un côté, et les plus extrêmes que le terrain permette (trois défenseurs et
+ * trois attaquants avec trois milieux offensifs, cinq défenseurs et un seul attaquant sans couloirs).
+ */
+const FREE_SAMPLE: FormationId[] = [
+  'L:121-0-111-1-020', 'L:121-2-000-2-020', 'L:121-0-020-0-121', 'L:030-0-121-1-020', 'L:030-2-101-0-111', 'L:131-0-020-0-111',
+  'L:131-2-000-1-020', 'L:121-1-101-2-010', 'L:030-2-121-0-010', 'L:131-1-020-1-010', 'L:121-0-020-1-111', 'L:030-0-020-2-111',
+  'L:121-0-021-0-120', 'L:121-0-030-0-111', 'L:131-0-030-0-020', 'L:121-2-000-3-010', 'L:121-3-000-0-111', 'L:130-0-121-0-110',
+  // Douze formes de contrôle : elles n'ont servi à régler ni le handicap ni les pentes.
+  'L:120-1-021-1-011', 'L:030-3-101-0-020', 'L:121-1-010-2-020', 'L:121-0-020-2-020', 'L:131-0-020-1-020', 'L:111-1-101-1-111',
+  'L:030-0-131-0-020', 'L:121-0-111-0-111', 'L:121-1-030-0-020', 'L:030-1-000-3-111', 'L:131-1-010-0-111', 'L:021-2-020-1-020',
+];
+for (const f of [...FREE_SAMPLE, ...(only ?? [])]) if (!isFormation(f)) throw new Error(`Formation illisible : ${f}`);
+const LIBRES = process.argv.includes('--libres');
+const OTHERS: FormationId[] = only
+  ? (only as FormationId[]).filter((f) => f !== REF)
+  : LIBRES
+    ? FREE_SAMPLE
+    : FORMATION_IDS.filter((f) => f !== REF);
+/** Le rang d'une formation, pour tirer ses matchs : celui des dix toutes faites ne change pas, les libres viennent après. */
+const rankOf = (f: FormationId): number => (isFree(f) ? 20 + Math.max(0, FREE_SAMPLE.indexOf(f)) : FORMATION_IDS.indexOf(f as PresetId));
+const libre = argOf('libre');
+for (const part of libre ? libre.split(',') : []) {
+  const [key, value] = part.split('=');
+  if (key === 'handicap' || key === 'lone' || key === 'trio') {
+    FREE_TUNE[key] = Number(value);
+    continue;
+  }
+  const [k, slope] = key.split('.') as ['att' | 'def' | 'ctl', 'back' | 'front' | 'low' | 'high'];
+  if (!FREE_TUNE.char[k] || !(slope in FREE_TUNE.char[k])) throw new Error(`Réglage inconnu : ${key} (handicap, ou par exemple att.front)`);
+  FREE_TUNE.char[k][slope] = Number(value);
+}
 const set = argOf('set');
 for (const part of set ? set.split(',') : []) {
   const [key, value] = part.split('=');
-  const [f, k] = key.split('.') as [FormationId, 'att' | 'def' | 'ctl'];
+  const [f, k] = key.split('.') as [PresetId, 'att' | 'def' | 'ctl'];
   if (!FORMATIONS[f] || !['att', 'def', 'ctl'].includes(k)) throw new Error(`Coefficient inconnu : ${key} (par exemple 4-3-3.att)`);
   (FORMATIONS[f] as { att: number; def: number; ctl: number })[k] = Number(value);
 }
@@ -91,7 +127,7 @@ function work(f: FormationId, emit: (row: Row) => void): void {
     const tactic = (formation: FormationId): Tactic => ({ ...base, formation, style: 'possession', mentality: 'equilibre', orders: undefined });
     for (let i = 0; i < MATCHES; i++) {
       const aHome = i % 2 === 0;
-      const matchSeed = 60000 + s * 7919 + FORMATION_IDS.indexOf(f) * 100003 + i;
+      const matchSeed = 60000 + s * 7919 + rankOf(f) * 100003 + i;
       let a: number, b: number;
       let d: number[] | undefined;
       if (CORE) {
@@ -140,6 +176,7 @@ async function gather(): Promise<Row[]> {
           '--effectifs',
           String(COUNT),
           ...(set ? ['--set', set] : []),
+          ...(libre ? ['--libre', libre] : []),
         ],
         {
           stdio: ['ignore', 'pipe', 'inherit'],
@@ -180,6 +217,12 @@ async function drive(): Promise<void> {
     return Math.sqrt(v.reduce((x, y) => x + (y - m) ** 2, 0) / Math.max(1, v.length - 1) / Math.max(1, v.length));
   };
   const n = (v: number, d = 2): string => v.toFixed(d);
+  /** Le nom d'une formation dans les tableaux : une formation libre y montre aussi sa forme, poste par poste. */
+  const label = (f: FormationId): string => {
+    if (!isFree(f)) return f.padEnd(10);
+    const d = formationDef(f);
+    return `${formationName(f).padEnd(10)} ${f.slice(2)} ${d.att.toFixed(2)}/${d.def.toFixed(2)}/${d.ctl.toFixed(2)}`;
+  };
   console.log('  formation   points (4-4-2)   avance sur le 4-4-2   buts pour – contre   selon l’effectif (avance)');
   let failed = 0;
   let seen = 0;
@@ -197,7 +240,7 @@ async function drive(): Promise<void> {
     const per = Array.from({ length: COUNT }, (_, s) => mean(lead.filter((_, k) => R[k].squad === s)));
     const ptsRef = mean(R.map((r) => (r.pts === 0 ? 3 : r.pts === 1 ? 1 : 0)));
     console.log(
-      `${ok ? '  ' : '✗ '}${f.padEnd(10)}  ${n(mean(R.map((r) => r.pts)))} (${n(ptsRef)})      ${mean(lead) >= 0 ? '+' : ''}${n(mean(lead))} ±${n(se(lead))}        ` +
+      `${ok ? '  ' : '✗ '}${label(f)}  ${n(mean(R.map((r) => r.pts)))} (${n(ptsRef)})      ${mean(lead) >= 0 ? '+' : ''}${n(mean(lead))} ±${n(se(lead))}        ` +
         `${n(mean(R.map((r) => r.gf)))} – ${n(mean(R.map((r) => r.ga)))}          de ${n(Math.min(...per))} à ${n(Math.max(...per))}`,
     );
   }
@@ -207,7 +250,7 @@ async function drive(): Promise<void> {
     for (const f of OTHERS) {
       const R = rows.filter((r) => r.f === f && r.d);
       const cells = DETAILS.map((_, k) => `${n(mean(R.map((r) => r.d![2 * k])), 1)} – ${n(mean(R.map((r) => r.d![2 * k + 1])), 1)}`.padEnd(22));
-      console.log(`  ${f.padEnd(10)}  ${cells.join('')}`);
+      console.log(`  ${label(f)}  ${cells.join('')}`);
     }
   }
   const verdict =

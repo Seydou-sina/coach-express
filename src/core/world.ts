@@ -5,7 +5,7 @@ import { COUNTRY, COUNTRY_IDS, divisionCode, type CountryData, type CountryId } 
 import { gauss, hashSeed, makeRng, pick, rint, rnd, shuffle, type Rng } from './rng';
 import { autoLineup, FORMATION_IDS, levelIn, ovr, STYLES } from './ratings';
 import { roundRobin } from './schedule';
-import type { Club, Fixture, FormationId, Game, Player, Pos, Scouting, Staff } from './types';
+import type { Club, Fixture, FormationId, Game, Player, Pos, PresetId, Scouting, Staff } from './types';
 import { clampStat } from './util';
 
 export const DIVISIONS = 4;
@@ -25,7 +25,7 @@ const SQUAD_SIZE = SQUAD.reduce((t, [, count]) => t + count, 0);
 const FORMATION_SWITCH = 0.6;
 
 /** Les formations voisines de chacune : celles qu'un entraîneur essaie quand la sienne ne convient pas à ses joueurs. */
-const COUSINS: Record<FormationId, readonly FormationId[]> = {
+const COUSINS: Record<PresetId, readonly PresetId[]> = {
   '4-4-2': ['4-3-1-2', '4-2-3-1', '4-3-3'],
   '4-3-3': ['3-4-3', '4-2-3-1', '4-4-2'],
   '3-5-2': ['3-4-3', '5-3-2', '4-3-1-2'],
@@ -42,7 +42,7 @@ const COUSINS: Record<FormationId, readonly FormationId[]> = {
  * La formation qui convient à un effectif : celle que l'entraîneur avait en tête, sauf si une formation voisine donne un
  * onze nettement meilleur.
  */
-export function fittingFormation(squad: Player[], wanted: FormationId): FormationId {
+export function fittingFormation(squad: Player[], wanted: PresetId): PresetId {
   const byId = new Map(squad.map((p) => [p.id, p]));
   const level = (f: FormationId): number => {
     const on = autoLineup(squad, f);
@@ -178,7 +178,7 @@ function buildLeague(rng: Rng, country: CountryData, slot: number, clubs: Club[]
     for (let i = 0; i < CLUBS_PER_DIV; i++) {
       const id = clubs.length;
       const city = cities[id - first];
-      const formation: FormationId = rnd(rng) < 0.5 ? pick(rng, ['4-4-2', '4-3-3'] as const) : pick(rng, FORMATION_IDS);
+      const formation: PresetId = rnd(rng) < 0.5 ? pick(rng, ['4-4-2', '4-3-3'] as const) : pick(rng, FORMATION_IDS);
       clubs.push({
         id,
         name: `${clubPrefix(rng, country, city)} ${city}`,

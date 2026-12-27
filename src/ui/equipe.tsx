@@ -11,6 +11,7 @@ import { useStore } from '../store';
 import { SeasonRating, shortName, SubTabs, TacticControls } from './bits';
 import { Fold, Icon, Info, Level, Meter, Note, PlayerRow, Tag } from './ds';
 import { LineupBoard } from './LineupBoard';
+import { SECTION_LABEL, sectionItems, type SectionItem } from './sections';
 import { ContractsPage } from './contracts';
 import { moraleOf, moraleWord } from '../core/morale';
 import { XI_GAMES } from '../core/promises';
@@ -19,10 +20,7 @@ import { OrdersPage } from './orders';
 import { DressingPage } from './dressing';
 import { delegated } from '../core/assistant';
 import { DelegateToggle } from './assistant';
-import { expiring } from '../core/contracts';
-import { WINTER_ROUND } from '../core/hooks';
 import { Potential } from './ds';
-import { subOpen } from '../core/unlocks';
 import { SetPiecesPage } from './setPiecesPage';
 import { AbilitiesPage } from './abilitiesPage';
 import { StartingEleven } from './club';
@@ -100,25 +98,15 @@ export function SquadScreen() {
   const game = useStore((s) => s.game)!;
   const tab = (useStore((s) => s.sub.squad) as 'compo' | 'consignes' | 'arretes' | 'vestiaire' | 'contrats' | 'progression' | 'entrainement' | 'capacites' | undefined) ?? 'compo';
   const goSub = useStore((s) => s.goSub);
-  const ending = expiring(game).length;
+  const go = useStore((s) => s.go);
   return (
     <div className="subpage">
       <SubTabs
-        items={(
-          [
-            { id: 'compo', label: 'Composition' },
-            { id: 'consignes', label: 'Consignes' },
-            { id: 'arretes', label: 'Coups de pied arrêtés' },
-            { id: 'vestiaire', label: 'Vestiaire' },
-            { id: 'contrats', label: ending ? `Contrats (${ending} en fin)` : 'Contrats', dot: ending > 0 && game.round >= WINTER_ROUND },
-            { id: 'progression', label: 'Progression' },
-            { id: 'entrainement', label: 'Entraînement' },
-            { id: 'capacites', label: 'Capacités' },
-          ] as { id: typeof tab; label: string; dot?: boolean }[]
-        ).filter((x) => subOpen(game, 'squad', x.id) || x.id === tab)}
+        items={sectionItems(game, 'squad', tab) as (SectionItem & { id: typeof tab })[]}
         value={tab}
         onChange={(id) => goSub('squad', id)}
         label="Équipe"
+        back={{ label: SECTION_LABEL.squad, onBack: () => go('squad') }}
       />
       {tab === 'compo' && <LineupPage />}
       {tab === 'consignes' && <OrdersPage game={game} />}
@@ -136,6 +124,7 @@ function LineupPage() {
   const game = useStore((s) => s.game)!;
   const setTactic = useStore((s) => s.setTactic);
   const setMatchSquad = useStore((s) => s.setMatchSquad);
+  const movePlayer = useStore((s) => s.movePlayer);
   const openSheet = useStore((s) => s.openSheet);
   const club = game.clubs[game.userClubId];
   const pm = useMemo(() => playerMap(game), [game]);
@@ -232,6 +221,7 @@ function LineupPage() {
           reserve={reserve}
           pm={pm}
           onSwap={swap}
+          onMove={movePlayer}
           benchTitle={`Remplaçants (${bench.length} sur ${BENCH_SIZE})`}
           readOnly={delegated(game, 'lineup')}
         />

@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type React from 'react';
 import type { FormLetter } from '../core/league';
-import { FORMATION_IDS, FORMATIONS, MENTALITIES, MENTALITY_LABEL, STYLE_LABEL, STYLES } from '../core/ratings';
+import { FORMATION_IDS, formationDef, formationName, MENTALITIES, MENTALITY_LABEL, STYLE_LABEL, STYLES } from '../core/ratings';
+import { isFree } from '../core/formations';
 import type { Club, FormationId, Player, Tactic } from '../core/types';
 
 export const shortName = (p: Player): string => `${p.first[0]}. ${p.last}`;
@@ -175,7 +176,7 @@ export function TacticControls({ value, onChange, row, assistant }: { value: Tac
   return (
     <div className={row ? 'tactic tactic-row' : 'tactic'}>
       <Segmented<FormationId>
-        legend={`Formation — ${FORMATIONS[value.formation].label}`}
+        legend={isFree(value.formation) ? `Formation — ${formationName(value.formation)} sur mesure` : `Formation — ${formationDef(value.formation).label}`}
         options={FORMATION_IDS}
         label={(f) => f}
         value={value.formation}
@@ -231,13 +232,16 @@ export function SubTabs<T extends string>({
   onChange,
   label,
   extra,
+  back,
 }: {
-  items: { id: T; label: string; dot?: boolean }[];
+  items: { id: T; label: string; dot?: boolean; short?: string }[];
   value: T;
   onChange: (id: T) => void;
   label: string;
   /** Un élément affiché au bout de la barre (un état, une info). */
   extra?: React.ReactNode;
+  /** Sur téléphone, les onglets laissent la place à un retour vers les tuiles de la section : son nom, et le geste. */
+  back?: { label: string; onBack: () => void };
 }) {
   // L'onglet ouvert, s'il est caché au bout de la barre (sur téléphone, la barre défile), revient en vue.
   const ref = useRef<HTMLElement>(null);
@@ -263,8 +267,21 @@ export function SubTabs<T extends string>({
       live = false;
     };
   }, [value]);
+  const here = items.find((t) => t.id === value);
   return (
-    <nav className="subtabs" aria-label={label} ref={ref}>
+    <>
+    {back && (
+      <div className="backbar">
+        <button type="button" className="backbar-btn" onClick={back.onBack} aria-label={`Retour : ${back.label}`}>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          {back.label}
+        </button>
+        <strong className="backbar-here">{here?.short ?? here?.label}</strong>
+      </div>
+    )}
+    <nav className={back ? 'subtabs has-back' : 'subtabs'} aria-label={label} ref={ref}>
       {items.map((t) => (
         <button
           key={t.id}
@@ -279,6 +296,7 @@ export function SubTabs<T extends string>({
       ))}
       {extra && <span className="subtabs-extra">{extra}</span>}
     </nav>
+    </>
   );
 }
 

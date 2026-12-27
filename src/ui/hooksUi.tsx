@@ -8,6 +8,8 @@ import { objectiveStatus } from '../core/objectives';
 import { targetBoost } from '../core/game';
 import { standings } from '../core/league';
 import { BADGES } from '../core/hooks';
+import { SECTION_LABEL, sectionItems, type SectionItem } from './sections';
+import { choiceArt, ChoiceBody, rewardArt } from './choiceArt';
 import type { Game } from '../core/types';
 import { DIVISIONS, MOVES, ROUNDS } from '../core/world';
 import { useStore } from '../store';
@@ -108,9 +110,8 @@ export function RewardCard() {
       <p className="lead">Une seule des trois. Les deux autres disparaissent.</p>
       <div className="choices">
         {rewards.map((r, i) => (
-          <button key={i} type="button" className={`choice reward reward-${r.kind}`} onClick={() => pick(i)}>
-            <strong>{r.title}</strong>
-            <span>{r.text}</span>
+          <button key={i} type="button" className={`choice has-art reward reward-${r.kind}`} onClick={() => pick(i)}>
+            <ChoiceBody label={r.title} detail={r.text} art={rewardArt(r.kind)} />
           </button>
         ))}
       </div>
@@ -128,20 +129,16 @@ export function StoryCard() {
       <h2 id="story-title">{story.title}</h2>
       <p className="lead">{story.text}</p>
       <div className="choices">
-        <button type="button" className="choice" onClick={() => answer('a')}>
-          <strong>{story.a.label}</strong>
-          <span>{story.a.detail}</span>
-        </button>
-        <button type="button" className="choice" onClick={() => answer('b')}>
-          <strong>{story.b.label}</strong>
-          <span>{story.b.detail}</span>
-        </button>
-        {story.c && (
-          <button type="button" className="choice" onClick={() => answer('c')}>
-            <strong>{story.c.label}</strong>
-            <span>{story.c.detail}</span>
-          </button>
-        )}
+        {(['a', 'b', 'c'] as const).map((k) => {
+          const c = story[k];
+          return (
+            c && (
+              <button key={k} type="button" className="choice has-art" onClick={() => answer(k)}>
+                <ChoiceBody label={c.label} detail={c.detail} art={choiceArt(c.label)} />
+              </button>
+            )
+          );
+        })}
       </div>
     </section>
   );
@@ -168,9 +165,8 @@ export function PressCard() {
           {q.picked === undefined ? (
             <div className="choices">
               {q.answers.map((a, j) => (
-                <button key={a.label} type="button" className="choice" onClick={() => answer(i, j)}>
-                  <strong>{a.label}</strong>
-                  <span>{a.detail}</span>
+                <button key={a.label} type="button" className="choice has-art" onClick={() => answer(i, j)}>
+                  <ChoiceBody label={a.label} detail={a.detail} art={choiceArt(a.label)} />
                 </button>
               ))}
             </div>
@@ -512,16 +508,17 @@ export function TrophyScreen() {
 
   const tab = (useStore((s) => s.sub.trophy) as 'vitrine' | 'trophees' | 'records' | 'defis' | undefined) ?? 'vitrine';
   const goSub = useStore((s) => s.goSub);
-  const items = [
-    { id: 'vitrine' as const, label: 'Vitrine et saisons' },
-    { id: 'trophees' as const, label: `Trophées (${game.badges.length}/${BADGES.length})` },
-    { id: 'records' as const, label: 'Records et légendes' },
-    { id: 'defis' as const, label: 'Défis entre amis' },
-  ];
+  const go = useStore((s) => s.go);
 
   return (
     <div className="subpage">
-      <SubTabs items={items} value={tab} onChange={(id) => goSub('trophy', id)} label="Palmarès" />
+      <SubTabs
+        items={sectionItems(game, 'trophy', tab) as (SectionItem & { id: typeof tab })[]}
+        value={tab}
+        onChange={(id) => goSub('trophy', id)}
+        label="Palmarès"
+        back={{ label: SECTION_LABEL.trophy, onBack: () => go('trophy') }}
+      />
       {tab === 'vitrine' && (
       <div className="screen screen-two">
       <div className="col">

@@ -6,7 +6,7 @@ import {
   autoNationalSquad, coachOf, lineupLevel, NATION_ROUND_ONE, NATION_ROUNDS, NATIONAL_REP, NATIONAL_SIZE, nationalOffers, nationalPool, nationalSquad,
   nationalTeamName, nationOf, nationsFixture, nationsRunning, ofNation, picksRefusal, reputation, reputationWord, theNation, type Nation,
 } from '../core/coach';
-import { ovr, POS_LABEL, slotsOf, POS_ORDER } from '../core/ratings';
+import { formationName, ovr, POS_LABEL, slotsOf, POS_ORDER } from '../core/ratings';
 import type { Game, NationsGame, Player, Pos } from '../core/types';
 import { useStore } from '../store';
 import { Head, Info, Note, Ring } from './ds';
@@ -102,7 +102,7 @@ export function NationsCard({ game }: { game: Game }) {
         <>
           <p className="muted small">
             {nat.picks ? 'Ta sélection' : 'La sélection proposée par la fédération (selon le niveau, la forme de la saison et ta formation)'} : onze de
-            départ de niveau <strong>{lineupLevel(squad, formation)}</strong> en {formation}. Elle joue avec la tactique de ton club, à
+            départ de niveau <strong>{lineupLevel(squad, formation)}</strong> en {formationName(formation)}. Elle joue avec la tactique de ton club, à
             élimination directe : quarts, demies, finale. Tu diriges chaque match depuis le banc, ou tu laisses simuler.
           </p>
           {next && (
@@ -239,7 +239,7 @@ function SelectionDialog({ game, onClose }: { game: Game; onClose: () => void })
             <span key={pos} className={count(pos) < need(pos) + (pos === 'G' ? 1 : 0) ? 'money-bad' : undefined}>
               {i > 0 ? ' · ' : ''}
               {PLURAL[pos]} {count(pos)}
-              {pos === 'G' ? '' : ` (${need(pos)} titulaires en ${formation})`}
+              {pos === 'G' ? '' : ` (${need(pos)} titulaires en ${formationName(formation)})`}
             </span>
           ))}
         </p>

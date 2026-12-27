@@ -9,6 +9,7 @@ import type { Game, Meeting } from '../core/types';
 import { useStore } from '../store';
 import { Head, Icon, Note, Tag } from './ds';
 import { Portrait } from './Portrait';
+import { choiceArt, ChoiceBody } from './choiceArt';
 
 const SKIN = ['#f3cfb1', '#dcaa83', '#a8714d', '#6e452b'];
 const HAIR = ['#d9d9d9', '#9a9a9a', '#3b2a20', '#f2f2f2'];
@@ -128,16 +129,19 @@ export function MeetingCard({ game }: { game: Game }) {
       <p className="lead meeting-text">« {m.text} »</p>
       <div className="choices">
         {m.answers.map((a, j) => (
-          <button key={a.label} type="button" className="choice" onClick={() => answer(j)}>
-            <strong>
-              {a.label}
-              {a.effect.ask && (
-                <Tag tone={trust >= a.effect.ask.need ? 'good' : 'bad'} title={`Confiance de la direction : ${trust}, il en faut ${a.effect.ask.need}`}>
-                  {trust}/{a.effect.ask.need}
-                </Tag>
-              )}
-            </strong>
-            <span>{a.detail}</span>
+          <button key={a.label} type="button" className="choice has-art" onClick={() => answer(j)}>
+            <ChoiceBody
+              label={a.label}
+              detail={a.detail}
+              art={choiceArt(a.label)}
+              extra={
+                a.effect.ask && (
+                  <Tag tone={trust >= a.effect.ask.need ? 'good' : 'bad'} title={`Confiance de la direction : ${trust}, il en faut ${a.effect.ask.need}`}>
+                    {trust}/{a.effect.ask.need}
+                  </Tag>
+                )
+              }
+            />
           </button>
         ))}
       </div>

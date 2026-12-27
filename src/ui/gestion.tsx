@@ -9,10 +9,7 @@ import { SoloCard } from './individual';
 import { programOf, SESSIONS, sessionsOn, type SessionKey } from '../core/training';
 import { SponsorsPage } from './sponsors';
 import { ValueCard } from './owner';
-import { subOpen } from '../core/unlocks';
-import { ultimatumOf } from '../core/owner';
 import { jerseyIncome, jerseyStars, tvFixed, tvShowcase, wageBudget, wageRoom } from '../core/finances';
-import { sponsorsWaiting } from '../core/sponsors';
 import { squadOf, standings } from '../core/league';
 import { ovr, POS_LABEL } from '../core/ratings';
 import type { BuildingKey, Game } from '../core/types';
@@ -30,6 +27,7 @@ import { FOCUS_SHARE, STAT_LABEL, STATS } from '../core/development';
 import type { Player, Pos, StatKey } from '../core/types';
 import { boardAnswer, canAsk, REQUEST_COST, REQUEST_TRUST, trustOf, wageRaise } from '../core/board';
 import { FansPage } from './feed';
+import { SECTION_LABEL, sectionItems, type SectionItem } from './sections';
 
 type Tab = 'direction' | 'finances' | 'sponsors' | 'stade' | 'supporters';
 
@@ -37,16 +35,16 @@ export function ManageScreen() {
   const game = useStore((s) => s.game)!;
   const tab = (useStore((s) => s.sub.manage) as Tab | undefined) ?? 'finances';
   const goSub = useStore((s) => s.goSub);
-  const items: { id: Tab; label: string; dot?: boolean }[] = [
-    { id: 'direction', label: 'Direction', dot: trustOf(game) < ultimatumOf(game) },
-    { id: 'finances', label: 'Finances' },
-    { id: 'sponsors', label: 'Sponsors', dot: sponsorsWaiting(game) },
-    { id: 'stade', label: 'Stade' },
-    { id: 'supporters', label: 'Supporters' },
-  ];
+  const go = useStore((s) => s.go);
   return (
     <div className="subpage">
-      <SubTabs items={items.filter((x) => subOpen(game, 'manage', x.id) || x.id === tab)} value={tab} onChange={(id) => goSub('manage', id)} label="Gestion du club" />
+      <SubTabs
+        items={sectionItems(game, 'manage', tab) as (SectionItem & { id: Tab })[]}
+        value={tab}
+        onChange={(id) => goSub('manage', id)}
+        label="Gestion du club"
+        back={{ label: SECTION_LABEL.manage, onBack: () => go('manage') }}
+      />
       {tab === 'direction' && <BoardPage game={game} />}
       {tab === 'finances' && <Finances game={game} />}
       {tab === 'sponsors' && <SponsorsPage game={game} />}
@@ -92,23 +90,88 @@ export function BuildingCard({ game, kind, title }: { game: Game; kind: Building
   );
 }
 
+/** Où se trouve chaque bâtiment : la page de son service. Le centre de recrutement n'en a pas d'autre que le staff. */
+const BUILDING_HOME: Partial<Record<BuildingKey, { screen: 'squad' | 'staff'; sub: string }>> = {
+  entrainement: { screen: 'squad', sub: 'entrainement' },
+  medical: { screen: 'staff', sub: 'medical' },
+  formation: { screen: 'staff', sub: 'formation' },
+};
+
+/**
+ * Un bâtiment, là où il n'est pas chez lui : son nom, son niveau, et la porte vers la page où on l'améliore. Chaque
+ * bâtiment n'a qu'une carte dans tout le jeu (voir `BuildingCard`) ; ailleurs, on y renvoie.
+ */
+export function BuildingLink({ game, kind }: { game: Game; kind: BuildingKey }) {
+  const goSub = useStore((s) => s.goSub);
+  const home = BUILDING_HOME[kind];
+  if (!home) return <BuildingCard game={game} kind={kind} />;
+  const level = game.buildings[kind];
+  return (
+    <Row
+      className="building-link"
+      lead={<Icon name="stadium" />}
+      title={BUILDING_LABEL[kind]}
+      sub={<Meter value={level} max={MAX_LEVEL} size="thin" label={`Niveau ${level} sur ${MAX_LEVEL}`} />}
+      end={<Tag>niveau {level}/{MAX_LEVEL}</Tag>}
+      onClick={() => goSub(home.screen, home.sub)}
+      label={`${BUILDING_LABEL[kind]}, niveau ${level} sur ${MAX_LEVEL} : ouvrir sa page`}
+    />
+  );
+}
+
 // ---------- Finances ----------
 
-function Flow({ label, note, value, max, sign }: { label: string; note?: string; value: number; max: number; sign: '+' | '−' }) {
+interface Money { label: string; value: number; color: string; note?: string }
+
+/**
+ * Les recettes et les dépenses d'une journée moyenne, en un seul dessin : deux barres à la même échelle, chacune
+ * découpée selon ce qui la compose ; l'écart entre les deux, c'est le solde. La légende dit le reste.
+ */
+function MoneyChart({ ins, outs }: { ins: Money[]; outs: Money[] }) {
+  const sum = (list: Money[]): number => Math.round(list.reduce((t, x) => t + x.value, 0) * 10) / 10;
+  const [totalIn, totalOut] = [sum(ins), sum(outs)];
+  const scale = Math.max(totalIn, totalOut, 0.1);
+  const bar = (list: Money[], total: number) => (
+    <span className="money-bar">
+      {list.filter((x) => x.value > 0).map((x) => (
+        <span key={x.label} style={{ flexGrow: x.value, background: x.color }} title={`${x.label} : ${fmtMoney(x.value)}`} />
+      ))}
+      {scale - total > 0.05 && <span className="money-void" style={{ flexGrow: scale - total }} />}
+    </span>
+  );
+  const legend = (list: Money[], sign: string) =>
+    list.filter((x) => x.value > 0).map((x) => (
+      <li key={x.label}>
+        <span className="money-dot" style={{ background: x.color }} />
+        <span className="money-name">
+          {x.label}
+          {x.note && <span className="muted small"> · {x.note}</span>}
+        </span>
+        <strong className={sign === '+' ? 'money-good' : 'money-bad'}>
+          {sign}
+          {fmtMoney(x.value)}
+        </strong>
+      </li>
+    ));
   return (
-    <li className="flow">
-      <span className="flow-label">
-        {label}
-        {note && <span className="muted small"> · {note}</span>}
-      </span>
-      <span className={`flow-bar ${sign === '+' ? 'flow-in' : 'flow-out'}`} aria-hidden="true">
-        <span style={{ width: `${Math.max(2, (100 * value) / Math.max(1, max))}%` }} />
-      </span>
-      <strong className={sign === '+' ? 'money-good' : 'money-bad'}>
-        {value > 0 ? sign : ''}
-        {fmtMoney(value)}
-      </strong>
-    </li>
+    <div className="money">
+      <div className="money-chart" role="img" aria-label={`Par journée, en moyenne : ${fmtMoney(totalIn)} de recettes, ${fmtMoney(totalOut)} de dépenses.`}>
+        <p className="money-line">
+          <span>Recettes</span>
+          <strong className="money-good">+{fmtMoney(totalIn)}</strong>
+        </p>
+        {bar(ins, totalIn)}
+        <p className="money-line">
+          <span>Dépenses</span>
+          <strong className="money-bad">−{fmtMoney(totalOut)}</strong>
+        </p>
+        {bar(outs, totalOut)}
+      </div>
+      <ul className="money-legend">
+        {legend(ins, '+')}
+        {legend(outs, '−')}
+      </ul>
+    </div>
   );
 }
 
@@ -131,7 +194,6 @@ function Finances({ game }: { game: Game }) {
   const budget = wageBudget(game);
   const room = wageRoom(game);
   const frozen = game.wageBudget?.season === game.season && game.wageBudget.frozen;
-  const max = Math.max(sponsor, gate, win, tv, jerseys, wages, staff, buildings, loan);
   // Une estimation simple : un match sur deux à domicile, une victoire sur deux, un match sur trois à l'affiche.
   const perRound = Math.round((sponsor + gate / 2 + win / 2 + tv + showcase / 3 + jerseys - wages - staff - buildings - loan) * 10) / 10;
   const topWages = squadOf(game, me)
@@ -174,22 +236,31 @@ function Finances({ game }: { game: Game }) {
 
       <div className="col">
         <section className="card">
-          <h2>Recettes et dépenses</h2>
-          <h3 className="sub">Recettes</h3>
-          <ul className="flows">
-            <Flow label="Sponsors" note="chaque journée" value={sponsor} max={max} sign="+" />
-            <Flow label="Billetterie" note="match à domicile" value={gate} max={max} sign="+" />
-            <Flow label="Prime de victoire" note="derby ×2" value={win} max={max} sign="+" />
-            <Flow label="Droits télé" note={`chaque journée, +${fmtMoney(showcase)} si le match est à l'affiche`} value={tv} max={max} sign="+" />
-            <Flow label="Maillots" note={stars.length > 0 ? `portés par ${stars.map((s) => s.p.last).join(', ')}` : 'aucune vedette'} value={jerseys} max={max} sign="+" />
-          </ul>
-          <h3 className="sub">Dépenses, chaque journée</h3>
-          <ul className="flows">
-            <Flow label="Salaires des joueurs" value={wages} max={max} sign="−" />
-            <Flow label="Salaires du staff" value={staff} max={max} sign="−" />
-            <Flow label="Entretien des bâtiments" value={buildings} max={max} sign="−" />
-            {loan > 0 && <Flow label="Emprunt" note={`encore ${game.loan!.left} j.`} value={loan} max={max} sign="−" />}
-          </ul>
+          <Head title="Recettes et dépenses">
+            <span className="muted small">par journée, en moyenne</span>
+          </Head>
+          <MoneyChart
+            ins={[
+              { label: 'Sponsors', value: sponsor, color: '#3ccf8e' },
+              { label: 'Billetterie', value: Math.round(gate * 5) / 10, color: '#7cc4ff', note: 'un match sur deux' },
+              { label: 'Primes de victoire', value: Math.round(win * 5) / 10, color: '#ffc857', note: 'une sur deux' },
+              { label: 'Droits télé', value: Math.round((tv + showcase / 3) * 10) / 10, color: '#b79cff' },
+              { label: 'Maillots', value: jerseys, color: '#ff9bd2', note: stars.length > 0 ? stars.map((x) => x.p.last).join(', ') : undefined },
+            ]}
+            outs={[
+              { label: 'Salaires des joueurs', value: wages, color: '#ff6b6b' },
+              { label: 'Salaires du staff', value: staff, color: '#ff9b4a' },
+              { label: 'Entretien', value: buildings, color: '#c9a27a' },
+              { label: 'Emprunt', value: loan, color: '#9aa5b1', note: game.loan ? `encore ${game.loan.left} j.` : undefined },
+            ]}
+          />
+          <Info label="Ce que valent une recette, une prime">
+            <p>
+              Un match à domicile rapporte {fmtMoney(gate)} de billetterie ; une victoire, {fmtMoney(win)} de prime (le double pour un derby) ; un match à
+              l'affiche, {fmtMoney(showcase)} de droits télé en plus des {fmtMoney(tv)} de chaque journée. Le dessin compte un match sur deux à domicile,
+              une victoire sur deux et un match sur trois à l'affiche.
+            </p>
+          </Info>
         </section>
         <LoanCard game={game} />
         <section className="card ds-section">

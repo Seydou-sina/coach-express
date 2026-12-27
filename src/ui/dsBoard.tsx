@@ -7,6 +7,9 @@ import { squadOf } from '../core/league';
 import { levelAt, ovr } from '../core/ratings';
 import type { Game, Player } from '../core/types';
 import { SubTabs } from './bits';
+import { choiceArt, ChoiceBody, rewardArt } from './choiceArt';
+import { OrdersControls } from './ordersArt';
+import type { IconName } from './ds';
 import { Bars, Duel, Fold, freshBar, Gauge, Head, Icon, Info, Level, Meter, Note, PlayerChip, PlayerFull, PlayerRow, PosBadge, Ring, Row, Spark, Stat, Tag, Todo, Versus } from './ds';
 
 const SWATCHES: [string, string][] = [
@@ -179,6 +182,49 @@ export function DesignBoard({ game }: { game: Game }) {
           <Head title="Affiche de match" />
           <Versus home={me} away={other} homeNote="4e" awayNote="7e" />
           <Versus home={me} away={other} score="2 – 1" size={40} />
+        </section>
+      </div>
+
+      <div className="ds-board-grid">
+        <section className="card ds-section">
+          <Head title="Choix en image" />
+          <div className="choices">
+            <button type="button" className="choice has-art">
+              <ChoiceBody label="Exiger beaucoup" detail="Attaque +10 % jusqu’à la 45e. Aucun risque." art={choiceArt('Exiger beaucoup')} />
+            </button>
+            <button type="button" className="choice has-art">
+              <ChoiceBody label="Les joueurs vont m’entendre" detail="Direction +2, moral du groupe −5." art={choiceArt('Les joueurs vont m’entendre')} />
+            </button>
+            <button type="button" className="choice has-art reward">
+              <ChoiceBody label="Joueur en feu" detail="Niveau +4 pendant 3 matchs." art={rewardArt('fire')} />
+            </button>
+          </div>
+        </section>
+        <section className="card ds-section">
+          <Head title="Tuiles d’une section" />
+          <ul className="hub-grid">
+            {[
+              { icon: 'pitch', label: 'Composition', note: '4-4-2' },
+              { icon: 'doc', label: 'Contrats', note: '4 en fin', dot: true },
+              { icon: 'dumbbell', label: 'Entraînement' },
+              { icon: 'star', label: 'Capacités' },
+            ].map((t) => (
+              <li key={t.label}>
+                <button type="button" className={t.dot ? 'hub-tile has-dot' : 'hub-tile'}>
+                  <span className="hub-icon">
+                    <Icon name={t.icon as IconName} />
+                  </span>
+                  <strong>{t.label}</strong>
+                  {t.note && <span className="hub-note">{t.note}</span>}
+                  {t.dot && <span className="nav-dot" role="img" aria-label="à voir" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="card ds-section">
+          <Head title="Réglages dessinés" />
+          <OrdersControls value={{ press: 'haut', line: 'haute', width: 'large', passing: 'long', trap: true }} onChange={noop} fast />
         </section>
       </div>
 

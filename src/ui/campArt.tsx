@@ -155,9 +155,34 @@ const KEEPER_ART = (
   </>
 );
 const KEEPER_COLOR = '#5e9e2f';
+/** Préparer l'adversaire : le tableau, ses croix, ses ronds et la flèche du plan. */
+const BOARD_ART = (
+  <>
+    <rect x={9} y={12} width={46} height={34} rx={3} {...S} />
+    <path d="M18 21l6 6m0-6l-6 6M40 35l6 6m0-6l-6 6" {...S} strokeWidth={2.5} />
+    <circle cx={21} cy={38} r={4} {...S} strokeWidth={2.5} />
+    <path d="M27 36c6-2 9-8 12-13m-5 1l5-1 1 5" {...S} strokeWidth={2.5} />
+    <path d="M24 46l-4 9M40 46l4 9" {...S} />
+  </>
+);
+/** Les coups de pied arrêtés : le drapeau de corner, le ballon et sa courbe. */
+const CORNER_ART = (
+  <>
+    <path d="M14 54V10" {...S} />
+    <path d="M14 11h17l-5 6 5 6H14z" fill={W} />
+    <path d="M14 54h40M14 42a12 12 0 0 1 12 12" {...S} opacity={0.6} />
+    <circle cx={24} cy={46} r={5} fill={W} />
+    <path d="M30 40c8-12 16-16 24-17" {...S} strokeWidth={2.5} strokeDasharray="1 6" />
+  </>
+);
+const EXTRA_ART: Partial<Record<SessionKey, { art: ReactNode; color: string }>> = {
+  gardiens: { art: KEEPER_ART, color: KEEPER_COLOR },
+  adversaire: { art: BOARD_ART, color: '#3d5a80' },
+  arretes: { art: CORNER_ART, color: '#7a9e2f' },
+};
 
 /** La couleur d'un exercice de séance particulière : celle du stage, ou le vert des gardiens. */
-export const soloColor = (k: SessionKey): string => (k === 'gardiens' ? KEEPER_COLOR : (DRILL_COLOR[k as CampDrill] ?? '#6b7a8c'));
+export const soloColor = (k: SessionKey): string => EXTRA_ART[k]?.color ?? DRILL_COLOR[k as CampDrill] ?? '#6b7a8c';
 
 /** La vignette d'un exercice de séance particulière : celle du stage, ou le gant des gardiens. */
 export function SoloArt({ k, size = 44 }: { k: SessionKey; size?: number }) {
@@ -171,7 +196,7 @@ export function SoloArt({ k, size = 44 }: { k: SessionKey; size?: number }) {
       aria-hidden="true"
       style={{ background: `radial-gradient(circle at 30% 20%, color-mix(in srgb, ${color} 70%, #fff), ${color} 70%)` }}
     >
-      {k === 'gardiens' ? KEEPER_ART : ART[k as CampDrill]}
+      {EXTRA_ART[k]?.art ?? ART[k as CampDrill]}
     </svg>
   );
 }
